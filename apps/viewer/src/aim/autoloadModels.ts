@@ -19,6 +19,7 @@
 import type { SOURCE } from './bridge-core.js';
 import { aimModelFile, aimModelFileName, aimModelLastModified } from './modelFile.js';
 import { pruneModelCache, type PruneTarget } from './cachePrune.js';
+import { rememberModelUrl } from './modelUrls.js';
 
 /** Prah cache pre modely z AIM (bez neho platí CACHE_SIZE_THRESHOLD 10 MiB; VZT má 9,98 MB). */
 export const AIM_CACHE_MIN_SIZE = 1024 * 1024;
@@ -74,7 +75,21 @@ export function progressThrottle(post: (phase: LoadPhase, percent: number) => vo
   };
 }
 
-function postToHost(msg: LoadProgressMessage): void {
+/** Downloads an AIM model as a `File` for `addModel` (gzip unpacked, stable lastModified). */
+export async function downloadAimModel(
+  doFetch: (url: string) => Promise<Response>,
+  url: URL,
+  report: (phase: LoadPhase, percent: number) => void,
+): Promise<File> {
+  report('download', 0);
+  const res = await doFetch(url.href);
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  const blob = await readBody(res, (p) => report('download', p));
+  // Archív revízie je gzip a nesie názov modelu (D-135); lastModified drží cache (AIM #308).
+  return aimModelFile(url, blob, aimModelLastModified(url, res.headers.get('last-modified')));
+}
+
+export function postToHost(msg: LoadProgressMessage): void {
   if (window.parent === window) return;
   // Ten istý cieľ ako most (AimBridge.tsx): pôvod hosta z referreru pri štarte.
   const origin = document.referrer ? new URL(document.referrer).origin : '*';
@@ -82,7 +97,7 @@ function postToHost(msg: LoadProgressMessage): void {
 }
 
 /** Ďalší snímok (ohraničene: skrytá karta rAF nespúšťa). */
-function nextFrameOrTimeout(): Promise<void> {
+export function nextFrameOrTimeout(): Promise<void> {
   return new Promise((resolve) => {
     const done = () => { clearTimeout(timer); resolve(); };
     const timer = setTimeout(done, 250);
@@ -98,14 +113,8 @@ export async function autoloadModels(urls: string[], deps: AutoloadDeps): Promis
   const total = urls.length;
   const loaded: PruneTarget[] = [];
 
-  const download = async (url: URL, report: (phase: LoadPhase, percent: number) => void): Promise<File> => {
-    report('download', 0);
-    const res = await doFetch(url.href);
-    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-    const blob = await readBody(res, (p) => report('download', p));
-    // Archív revízie je gzip a nesie názov modelu (D-135); lastModified drží cache (AIM #308).
-    return aimModelFile(url, blob, aimModelLastModified(url, res.headers.get('last-modified')));
-  };
+  const download = (url: URL, report: (phase: LoadPhase, percent: number) => void): Promise<File> =>
+    downloadAimModel(doFetch, url, report);
 
   const load = async (index: number, file: Promise<File>, report: (phase: LoadPhase, percent: number) => void) => {
     const url = new URL(urls[index]);
@@ -119,6 +128,7 @@ export async function autoloadModels(urls: string[], deps: AutoloadDeps): Promis
       unwatch();
       unwatch = null;
       if (id) {
+        rememberModelUrl(url.href, id); // MODELS_SET (AIM D-236) diffs the next list against this one
         loaded.push({ fileName: ready.name, fileSize: ready.size });
         await nextFrame(); // model je v store, geometria sa nahrá do GPU pri najbližšom snímku
         post({ source: 'aim-bridge', type: 'FIRST_GEOMETRY', model, index, total });

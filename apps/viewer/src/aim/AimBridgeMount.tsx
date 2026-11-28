@@ -11,8 +11,12 @@
  * tried uložená v localStorage sa neobnovuje.
  */
 
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useViewerStore } from '../store/index.js';
+import { useIfcLoader } from '../hooks/useIfcLoader.js';
+import { useIfcFederation } from '../hooks/useIfcFederation.js';
+import { showLoadError } from '../lib/analytics.js';
+import { useTranslation } from '../i18n/index.js';
 import { TYPE_VISIBILITY_SEMANTIC_DEFAULTS } from '../store/constants.js';
 import { AUTOLOAD_COMPLETE_EVENT, parseAutoloadUrls } from '../lib/autoload.js';
 import { useBim } from '../sdk/BimProvider.js';
@@ -27,6 +31,17 @@ import { createAutoloadLatch } from './autoloadLatch.js';
 export interface BridgeEntryDeps {
   bim: ReturnType<typeof useBim>;
   selectPickedGlobalId: typeof selectPickedGlobalId;
+  /** Federation and allowlist for MODELS_SET (AIM D-236, `modelsSet.ts`). */
+  models: BridgeModelsDeps;
+}
+
+export interface BridgeModelsDeps {
+  addModel: (file: File, options: { federatedCache: { minSize: number } }) => Promise<string | null>;
+  removeModel: (modelId: string) => void;
+  hasModel: (modelId: string) => boolean;
+  allowUrls: (urls: string[]) => string[];
+  fail: (err: unknown, retry: (() => void) | null) => void;
+  watchProgress: (fn: (percent: number) => void) => () => void;
 }
 
 const AimBridge = lazy(() => import('./AimBridge.js').then((m) => ({ default: m.AimBridge })));
@@ -46,7 +61,32 @@ export function AimBridgeMount() {
   const [latch] = useState(() => createAutoloadLatch(autoloadVeil));
   const modelCount = useViewerStore((s) => s.models.size);
   const bim = useBim();
-  const entry = useMemo<BridgeEntryDeps>(() => ({ bim, selectPickedGlobalId }), [bim]);
+  const federation = useIfcFederation(useIfcLoader().loadFile);
+  const { t } = useTranslation();
+  // MODELS_SET (AIM D-236) keeps one runner per bridge mount: stable forwarders to the latest hooks.
+  const latest = useRef({ federation, t });
+  latest.current = { federation, t };
+  const [models] = useState<BridgeModelsDeps>(() => ({
+    addModel: (file, options) => latest.current.federation.addModel(file, options),
+    removeModel: (id) => latest.current.federation.removeModel(id),
+    hasModel: (id) => useViewerStore.getState().models.has(id),
+    // The `?models=` rules (same origin or the model allowlist, count cap), resolved like the autoload.
+    allowUrls: (urls) => {
+      const base = window.location.href;
+      const search = new URLSearchParams({ models: urls.join(',') }).toString();
+      return parseAutoloadUrls(`?${search}`, base).map((u) => new URL(u, base).href);
+    },
+    fail: (err, retry) => {
+      const { setError, setLastLoadRetry } = useViewerStore.getState();
+      const reason = err instanceof Error ? err.message : String(err);
+      const message = latest.current.t('viewportLighting.container.modelUrlAutoload.fetchFailed', { reason });
+      showLoadError(setError, setLastLoadRetry, message, 'model_url_fetch_failed', retry);
+    },
+    watchProgress: (fn) => useViewerStore.subscribe((s, prev) => {
+      if (s.progress !== prev.progress && s.progress) fn(s.progress.percent);
+    }),
+  }));
+  const entry = useMemo<BridgeEntryDeps>(() => ({ bim, selectPickedGlobalId, models }), [bim]);
 
   useEffect(() => {
     if (!embedded) return;

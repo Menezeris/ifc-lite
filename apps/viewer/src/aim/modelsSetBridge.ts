@@ -1,0 +1,75 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/**
+ * AimBridge side of the host's model messages (AIM D-236), one handler per bridge mount:
+ * - `MODELS_SET`: waits for the `?models=` autoload, loads `modelsSet.ts` lazily, validates the message
+ *   there and runs every change through one runner. While a change runs, MODELS_LOADED comes from its end
+ *   (`onSettled`, also for an empty or unchanged list), not from the bridge's model-count latch, which
+ *   the bridge holds like during the autoload.
+ * - `HOST_ACTIONS`: the actions the host handles, for the AIM ribbon group "Models" (`aimHostActions.ts`).
+ */
+
+import type { AutoloadLatch } from './autoloadLatch.js';
+import type { BridgeModelsDeps } from './AimBridgeMount.js';
+import type { ModelsSetRunner } from './modelsSet.js';
+import { parseHostActions, setHostActionPost, setHostActions } from './aimHostActions.js';
+
+let modelsSet: Promise<typeof import('./modelsSet.js')> | null = null;
+const loadModelsSet = () => (modelsSet ??= import('./modelsSet.js'));
+
+export interface ModelsSetBridge {
+  autoload: AutoloadLatch;
+  /** Stable forwarders to the latest federation hooks (AimBridgeMount). */
+  models: BridgeModelsDeps;
+  post: (msg: object) => void;
+  onStart: () => void;
+  onSettled: () => void;
+}
+
+export interface ModelsSetHandler {
+  /** true = the message was MODELS_SET or HOST_ACTIONS and is handled. */
+  handle: (data: unknown) => boolean;
+  dispose: () => void;
+}
+
+const typed = (data: unknown, type: string) =>
+  !!data && typeof data === 'object' && (data as { type?: unknown }).type === type && (data as { source?: unknown }).source === 'aim-bridge';
+
+export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandler {
+  let runner: ModelsSetRunner | null = null;
+  const { models } = bridge;
+  setHostActionPost(bridge.post);
+
+  const run = (raw: unknown) => {
+    loadModelsSet().then((m) => {
+      if (!m.isModelsSetMessage(raw)) {
+        console.warn('[aim-bridge] MODELS_SET: invalid message', raw);
+        return;
+      }
+      runner ??= m.createModelsSetRunner({
+        ...models,
+        post: bridge.post,
+        onStart: bridge.onStart,
+        onSettled: bridge.onSettled,
+      });
+      return runner.request(raw.urls);
+    }).catch((err: unknown) => console.warn('[aim-bridge] MODELS_SET failed', err));
+  };
+
+  const handle = (data: unknown): boolean => {
+    if (typed(data, 'HOST_ACTIONS')) {
+      const actions = parseHostActions(data);
+      if (actions) setHostActions(actions);
+      return true;
+    }
+    if (!typed(data, 'MODELS_SET')) return false;
+    // The initial autoload owns the scene until it ends; onComplete fires at once when it already ended.
+    if (bridge.autoload.active) bridge.autoload.onComplete(() => run(data));
+    else run(data);
+    return true;
+  };
+
+  return { handle, dispose: () => setHostActionPost(null) };
+}

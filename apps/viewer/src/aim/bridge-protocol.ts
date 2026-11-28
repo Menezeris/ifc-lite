@@ -13,9 +13,9 @@
 
 import type { EntityRef } from '../store/index.js';
 import type { DerivedRelationWire } from './derivations-protocol.js';
-import { SOURCE } from './bridge-core.js';
+import { SOURCE, type ViewerCapability } from './bridge-core.js';
 
-export { SOURCE, guidForEntity } from './bridge-core.js';
+export { SOURCE, VIEWER_CAPABILITIES, guidForEntity } from './bridge-core.js';
 
 /** Blue-400 — matches the old FILTER_COLOR in the AIM three.js viewer. */
 export const FILTER_COLOR = '#60a5fa';
@@ -168,7 +168,7 @@ export type InboundMessage =
   | { source: typeof SOURCE; type: 'AIM_TREE_DECORATIONS'; decorations: Record<string, AimTreeDecoration> };
 
 export type OutboundMessage =
-  | { source: typeof SOURCE; type: 'READY' }
+  | { source: typeof SOURCE; type: 'READY'; capabilities?: readonly ViewerCapability[] } // AIM D-236, bridge-core.ts
   | { source: typeof SOURCE; type: 'MODELS_LOADED'; count: number }
   | { source: typeof SOURCE; type: 'ENTITY_SELECTED'; guid: string }
   | { source: typeof SOURCE; type: 'ENTITY_DESELECTED' }
