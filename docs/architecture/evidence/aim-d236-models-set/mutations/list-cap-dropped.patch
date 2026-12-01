@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/modelsSet.ts a/apps/viewer/src/aim/modelsSet.ts
+index e4f76efa..9b509115 100644
+--- b/apps/viewer/src/aim/modelsSet.ts
++++ a/apps/viewer/src/aim/modelsSet.ts
+@@ -43,7 +43,7 @@ export function isModelsSetMessage(data: unknown): data is ModelsSetMessage {
+   if (!data || typeof data !== 'object') return false;
+   const msg = data as { source?: unknown; type?: unknown; urls?: unknown };
+   if (msg.source !== 'aim-bridge' || msg.type !== 'MODELS_SET') return false;
+-  if (!Array.isArray(msg.urls)) return false;
++  if (!Array.isArray(msg.urls) || msg.urls.length > MODELS_SET_MAX_URLS) return false;
+   return msg.urls.every((u) => typeof u === 'string');
+ }
+ 
