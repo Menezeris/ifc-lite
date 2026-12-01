@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/modelsSet.ts a/apps/viewer/src/aim/modelsSet.ts
+index 99352371..9b509115 100644
+--- b/apps/viewer/src/aim/modelsSet.ts
++++ a/apps/viewer/src/aim/modelsSet.ts
+@@ -170,7 +170,7 @@ export function createModelsSetRunner(deps: ModelsSetDeps): ModelsSetRunner {
+   }
+ 
+   function request(urls: string[]): Promise<void> {
+-    pending ??= urls;
++    pending = urls;
+     running ??= drain();
+     return running;
+   }

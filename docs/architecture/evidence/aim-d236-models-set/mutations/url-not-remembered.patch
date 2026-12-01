@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/modelsSet.ts a/apps/viewer/src/aim/modelsSet.ts
+index 65238551..9b509115 100644
+--- b/apps/viewer/src/aim/modelsSet.ts
++++ a/apps/viewer/src/aim/modelsSet.ts
+@@ -100,7 +100,7 @@ export function createModelsSetRunner(deps: ModelsSetDeps): ModelsSetRunner {
+         report('error', 0); // addModel reported the error itself
+         return null;
+       }
+-
++      rememberModelUrl(url, id);
+       await nextFrame();
+       post({ source: 'aim-bridge', type: 'FIRST_GEOMETRY', model: aimModelFileName(new URL(url)), index, total });
+       report('done', 100);

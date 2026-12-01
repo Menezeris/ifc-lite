@@ -13,6 +13,7 @@
  *   · Derivations: the AIM derivations layer (D-089, DerivationsRibbonGroup.tsx),
  *     whose rules open the `aim-layers` panel (D-104)
  *   · Overovanie: model-wide verification checks (D-185 UI, AimVerifyRibbonGroup.tsx)
+ *   · Models: host model tools, only the actions the host announced (AIM D-236, AimModelsRibbonGroup.tsx)
  *
  * Nothing new and nothing moved out from under anyone: every button drives
  * the same store action the classic toolbar and the sidebar rail already
@@ -27,7 +28,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { BookCheck, Files, Map as MapIcon, Package, Ruler } from 'lucide-react';
+import { BookCheck, Boxes, FileUp, Files, History, Map as MapIcon, Package, RotateCcw, Ruler } from 'lucide-react';
 import { DisplayAll, HideSelected, List, Refresh } from '@/icons';
 import { useViewerStore } from '@/store';
 import {
@@ -43,6 +44,8 @@ import { safeManageUrl } from './derivations';
 import type { DerivationsRibbonUi } from './DerivationsRibbonGroup';
 import type { IcddRibbonUi } from './AimIcddRibbonGroup';
 import type { VerifyRibbonUi } from './AimVerifyRibbonGroup';
+import type { ModelsRibbonUi } from './AimModelsRibbonGroup';
+import { sendHostAction, useAimHostActions } from './aimHostActions';
 import { useAimVerify } from './aimVerifyStore';
 import { requestIcddCheck, requestIcddExport, useAimIcdd } from './aimIcddStore';
 import { isBusy } from './icddPlan';
@@ -68,6 +71,15 @@ const AimVerifyRibbonGroup = lazy(() =>
   import('./AimVerifyRibbonGroup').then((m) => ({ default: m.AimVerifyRibbonGroup })),
 );
 const VERIFY_UI: VerifyRibbonUi = { ...ICDD_UI, icon: Ruler };
+// Lazy: the Models group (AIM D-236), shown once the host announced its actions.
+const AimModelsRibbonGroup = lazy(() =>
+  import('./AimModelsRibbonGroup').then((m) => ({ default: m.AimModelsRibbonGroup })),
+);
+const MODELS_UI: ModelsRibbonUi = {
+  Group: RibbonGroup,
+  Button: RibbonContentLargeButton,
+  icons: { models: Boxes, import: FileUp, versions: History, load_last: RotateCcw },
+};
 const DERIVATIONS_UI: DerivationsRibbonUi = {
   Group: RibbonGroup,
   Button: RibbonContentLargeButton,
@@ -82,6 +94,7 @@ export function DocumentsRibbonTab() {
   const underlayPanelVisible = useViewerStore((s) => s.underlayPanelVisible);
 
   const icddHostReady = useAimIcdd((st) => st.hostReady);
+  const hostActions = useAimHostActions((st) => st.actions);
   const reqTabActive = useAimViewTabs((s) => s.activeId === 'req' || s.besideId === 'req');
   const icddBusy = useAimIcdd((st) => isBusy(st.run));
   const verifyBusy = useAimVerify((st) => (st.runAll?.busy ? st.runAll.check : null));
@@ -99,6 +112,16 @@ export function DocumentsRibbonTab() {
 
   return (
     <>
+      {hostActions.length > 0 && (
+        <>
+          <Suspense fallback={null}>
+            <AimModelsRibbonGroup ui={MODELS_UI} actions={hostActions} onAction={sendHostAction} />
+          </Suspense>
+
+          <RibbonGroupDivider />
+        </>
+      )}
+
       <RibbonGroup label="Library">
         <RibbonCommandLargeButton
           commandId="panel:documents"

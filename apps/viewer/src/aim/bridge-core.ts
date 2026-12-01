@@ -13,6 +13,14 @@ import type { GuidResolvableModel } from './bridge-protocol.js';
 
 export const SOURCE = 'aim-bridge' as const;
 
+/**
+ * Announced in READY (AIM D-236): a host that sees `models_set` sends MODELS_SET instead of remounting the
+ * viewer; `host_actions` = the AIM ribbon group "Models" sends HOST_ACTION. Additive, older hosts ignore it.
+ */
+export const VIEWER_CAPABILITIES = ['models_set', 'host_actions'] as const;
+
+export type ViewerCapability = (typeof VIEWER_CAPABILITIES)[number];
+
 /** GlobalId for a given EntityRef, or undefined if the model/entity is gone. */
 export function guidForEntity(
   models: ReadonlyMap<string, GuidResolvableModel>,

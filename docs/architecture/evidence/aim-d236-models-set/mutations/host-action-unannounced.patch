@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/aimHostActions.ts a/apps/viewer/src/aim/aimHostActions.ts
+index 003e9ce6..d8f45e47 100644
+--- b/apps/viewer/src/aim/aimHostActions.ts
++++ a/apps/viewer/src/aim/aimHostActions.ts
+@@ -67,6 +67,6 @@ export function setHostActions(actions: HostAction[]): void {
+ }
+ 
+ export function sendHostAction(action: HostAction): void {
+-  if (!post) return;
++  if (!post || !useAimHostActions.getState().actions.includes(action)) return;
+   post(hostActionMessage(action));
+ }

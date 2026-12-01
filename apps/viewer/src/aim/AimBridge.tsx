@@ -21,9 +21,10 @@
 import { useEffect, useRef } from 'react';
 import { useViewerStore } from '../store/index.js';
 import {
-  SOURCE, FILTER_COLOR, FOCUS_COLOR, isInboundMessage, guidForEntity, resolveGuids, resolveSelector,
+  SOURCE, VIEWER_CAPABILITIES, FILTER_COLOR, FOCUS_COLOR, isInboundMessage, guidForEntity, resolveGuids, resolveSelector,
   type InboundMessage, type OutboundMessage,
 } from './bridge-protocol.js';
+import { createModelsSetHandler } from './modelsSetBridge.js';
 import { isCommandMessage, type AppliedMessage, type CommandInboundMessage } from './command-protocol.js';
 import { ACK_TOTAL_MS, createAckBudget, withinBudget } from './ackBudget.js';
 import { createCommandGate, noteIssue, resetCommandState, settled, takeIssues, track } from './command-gate.js';
@@ -186,7 +187,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
         if (aimTyped(raw, 'IDS_LOAD')) command(run); else run();
         return;
       }
-      if (hostReply(e.data)) return; // knižnica požiadaviek (D-182) a overenie výmer (D-185 UI): odpoveď hneď
+      if (hostReply(e.data) || modelsSet.handle(e.data)) return; // knižnica požiadaviek (D-182) a overenie výmer (D-185 UI): odpoveď hneď; MODELS_SET and HOST_ACTIONS ungated (AIM D-236)
       if (aimTyped(e.data, 'CLASH_LOAD') || aimTyped(e.data, 'CLASH_SAVED')) {
         const raw: unknown = e.data; // Test clash a stavy z AIM do panela clash (D-164); potvrdenie uloženia ide hneď
         const run = () => track(loadClash().then((m) => m.runClashMessage(raw, { noteIssue })));
@@ -261,6 +262,8 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
       }
     }
 
+    const modelsSet = createModelsSetHandler({ autoload, models: entry.models, post: (m) => window.parent.postMessage(m, origin()), // AIM D-236: MODELS_LOADED at the end of a change, like the autoload
+      onStart: () => { modelsAnnouncedRef.current = false; autoloadingRef.current = true; }, onSettled: () => { autoloadingRef.current = false; announceModels(true); } });
     setIdsHostPost((msg) => window.parent.postMessage(msg, origin())); // tlačidlo "Uložiť do AIM" v paneloch IDS (D-162)
     startHostReplies((guids, frame) => runVisibility({ source: SOURCE, type: 'FOCUS', guids, ...(frame === false ? { frame } : {}) })); // detail overenia výmer (D-185 UI)
     setIcddHostPost((msg, transfer) => window.parent.postMessage(msg, origin(), transfer ?? [])); // ribbon AIM, tlačidlo ICDD (D-181)
@@ -272,10 +275,10 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
     });
 
     window.addEventListener('message', onMessage);
-    post({ source: SOURCE, type: 'READY' });
+    post({ source: SOURCE, type: 'READY', capabilities: VIEWER_CAPABILITIES });
     return () => {
       window.removeEventListener('message', onMessage);
-      setIdsHostPost(null);
+      modelsSet.dispose(); setIdsHostPost(null);
       setIcddHostPost(null);
       void ids?.then((m) => m.stopIds());
       void clash?.then((m) => m.stopClash());
@@ -309,11 +312,11 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
   // vždy, aj pri zlyhaní URL — host nesmie čakať navždy); bez autoload
   // parametrov ostáva pôvodný 0 → N latch (manuálny load v embede).
   const modelCount = useViewerStore((s) => s.models.size);
-  const announceModels = () => {
+  const announceModels = (always = false) => {
     const count = useViewerStore.getState().models.size;
-    if (count === 0 || modelsAnnouncedRef.current) return;
-    modelsAnnouncedRef.current = true;
-    startGrace();
+    if (!always && (count === 0 || modelsAnnouncedRef.current)) return;
+    modelsAnnouncedRef.current = count > 0;
+    if (count > 0) startGrace();
     gateRef.current.flush();
     window.parent.postMessage(
       { source: SOURCE, type: 'MODELS_LOADED', count } satisfies OutboundMessage,

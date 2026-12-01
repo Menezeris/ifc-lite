@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/modelsSet.ts a/apps/viewer/src/aim/modelsSet.ts
+index 954464aa..9b509115 100644
+--- b/apps/viewer/src/aim/modelsSet.ts
++++ a/apps/viewer/src/aim/modelsSet.ts
+@@ -120,7 +120,7 @@ export function createModelsSetRunner(deps: ModelsSetDeps): ModelsSetRunner {
+     const retry = () => { void request(urls); };
+     if (allowed.length < wanted.length) {
+       deps.fail(new RefusedUrlError(wanted.length - allowed.length), null);
+-      // continues
++      return;
+     }
+ 
+     const loadedNow = loadedModelUrls(deps.hasModel);

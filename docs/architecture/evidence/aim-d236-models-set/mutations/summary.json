@@ -1,0 +1,156 @@
+{
+  "dedupe-no-trim": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/modelsSetPlan.test.ts; that file has a green, attributable baseline.",
+    "base": "00342312684ce2c0c2dffcb9c4d170f63eb509c0",
+    "head": "90a561e680f7b41b41199846b769f3ee09293f85",
+    "production": [
+      "apps/viewer/src/aim/modelsSetPlan.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/modelsSetPlan.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "failed-download-continues": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/modelsSet.test.ts; that file has a green, attributable baseline.",
+    "base": "00342312684ce2c0c2dffcb9c4d170f63eb509c0",
+    "head": "90a561e680f7b41b41199846b769f3ee09293f85",
+    "production": [
+      "apps/viewer/src/aim/modelsSet.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/modelsSet.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "host-action-unannounced": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimHostActions.test.ts; that file has a green, attributable baseline.",
+    "base": "00342312684ce2c0c2dffcb9c4d170f63eb509c0",
+    "head": "90a561e680f7b41b41199846b769f3ee09293f85",
+    "production": [
+      "apps/viewer/src/aim/aimHostActions.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimHostActions.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "host-actions-kept-after-disconnect": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimHostActions.test.ts; that file has a green, attributable baseline.",
+    "base": "00342312684ce2c0c2dffcb9c4d170f63eb509c0",
+    "head": "90a561e680f7b41b41199846b769f3ee09293f85",
+    "production": [
+      "apps/viewer/src/aim/aimHostActions.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimHostActions.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "host-actions-unknown-kept": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimHostActions.test.ts; that file has a green, attributable baseline.",
+    "base": "00342312684ce2c0c2dffcb9c4d170f63eb509c0",
+    "head": "90a561e680f7b41b41199846b769f3ee09293f85",
+    "production": [
+      "apps/viewer/src/aim/aimHostActions.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimHostActions.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "list-cap-dropped": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/modelsSet.test.ts; that file has a green, attributable baseline.",
+    "base": "00342312684ce2c0c2dffcb9c4d170f63eb509c0",
+    "head": "90a561e680f7b41b41199846b769f3ee09293f85",
+    "production": [
+      "apps/viewer/src/aim/modelsSet.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/modelsSet.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "plan-ignores-removed": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/modelsSetPlan.test.ts; that file has a green, attributable baseline.",
+    "base": "00342312684ce2c0c2dffcb9c4d170f63eb509c0",
+    "head": "90a561e680f7b41b41199846b769f3ee09293f85",
+    "production": [
+      "apps/viewer/src/aim/modelsSetPlan.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/modelsSetPlan.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "plan-readds-loaded": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/modelsSetPlan.test.ts; that file has a green, attributable baseline.",
+    "base": "00342312684ce2c0c2dffcb9c4d170f63eb509c0",
+    "head": "90a561e680f7b41b41199846b769f3ee09293f85",
+    "production": [
+      "apps/viewer/src/aim/modelsSetPlan.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/modelsSetPlan.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "queue-keeps-oldest": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/modelsSet.test.ts; that file has a green, attributable baseline.",
+    "base": "00342312684ce2c0c2dffcb9c4d170f63eb509c0",
+    "head": "90a561e680f7b41b41199846b769f3ee09293f85",
+    "production": [
+      "apps/viewer/src/aim/modelsSet.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/modelsSet.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "refused-url-continues": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/modelsSet.test.ts; that file has a green, attributable baseline.",
+    "base": "00342312684ce2c0c2dffcb9c4d170f63eb509c0",
+    "head": "90a561e680f7b41b41199846b769f3ee09293f85",
+    "production": [
+      "apps/viewer/src/aim/modelsSet.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/modelsSet.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "url-not-remembered": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/modelsSet.test.ts; that file has a green, attributable baseline.",
+    "base": "00342312684ce2c0c2dffcb9c4d170f63eb509c0",
+    "head": "90a561e680f7b41b41199846b769f3ee09293f85",
+    "production": [
+      "apps/viewer/src/aim/modelsSet.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/modelsSet.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}
