@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/modelsSetPlan.ts a/apps/viewer/src/aim/modelsSetPlan.ts
+index 4e90630e..0a3fed22 100644
+--- b/apps/viewer/src/aim/modelsSetPlan.ts
++++ a/apps/viewer/src/aim/modelsSetPlan.ts
+@@ -26,7 +26,7 @@ export function dedupeUrls(urls: readonly string[]): string[] {
+   const seen = new Set<string>();
+   const out: string[] = [];
+   for (const raw of urls) {
+-    const url = raw;
++    const url = raw.trim();
+     if (!url || seen.has(url)) continue;
+     seen.add(url);
+     out.push(url);

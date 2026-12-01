@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/modelsSetPlan.ts a/apps/viewer/src/aim/modelsSetPlan.ts
+index 924664a9..0a3fed22 100644
+--- b/apps/viewer/src/aim/modelsSetPlan.ts
++++ a/apps/viewer/src/aim/modelsSetPlan.ts
+@@ -39,7 +39,7 @@ export function planModelsSet(loaded: readonly LoadedModelUrl[], desired: readon
+   const wantedSet = new Set(wanted);
+   const loadedUrls = new Set(loaded.map((m) => m.url));
+   return {
+-    remove: [],
++    remove: loaded.filter((m) => !wantedSet.has(m.url)).map((m) => m.modelId),
+     add: wanted.filter((url) => !loadedUrls.has(url)),
+   };
+ }

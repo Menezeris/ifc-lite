@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimHostActions.ts a/apps/viewer/src/aim/aimHostActions.ts
+index 3608644d..d8f45e47 100644
+--- b/apps/viewer/src/aim/aimHostActions.ts
++++ a/apps/viewer/src/aim/aimHostActions.ts
+@@ -42,7 +42,7 @@ export function parseHostActions(data: unknown): HostAction[] | null {
+   if (!data || typeof data !== 'object') return null;
+   const msg = data as { source?: unknown; type?: unknown; actions?: unknown };
+   if (msg.source !== SOURCE || msg.type !== 'HOST_ACTIONS' || !Array.isArray(msg.actions)) return null;
+-  return msg.actions as HostAction[];
++  return HOST_ACTIONS.filter((a) => (msg.actions as unknown[]).includes(a));
+ }
+ 
+ interface HostActionsState {

@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimHostActions.ts a/apps/viewer/src/aim/aimHostActions.ts
+index 7a88b7c1..d8f45e47 100644
+--- b/apps/viewer/src/aim/aimHostActions.ts
++++ a/apps/viewer/src/aim/aimHostActions.ts
+@@ -59,7 +59,7 @@ let post: Post | null = null;
+ /** Set by AimBridge on connect, cleared on disconnect (the announced actions go with it). */
+ export function setHostActionPost(next: Post | null): void {
+   post = next;
+-  if (false) useAimHostActions.setState({ actions: [] });
++  if (!next) useAimHostActions.setState({ actions: [] });
+ }
+ 
+ export function setHostActions(actions: HostAction[]): void {

@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/modelsSet.ts a/apps/viewer/src/aim/modelsSet.ts
+index 8dd4d3e8..9b509115 100644
+--- b/apps/viewer/src/aim/modelsSet.ts
++++ a/apps/viewer/src/aim/modelsSet.ts
+@@ -132,7 +132,7 @@ export function createModelsSetRunner(deps: ModelsSetDeps): ModelsSetRunner {
+     const downloads = plan.add.map((url, i) => downloadAimModel(doFetch, new URL(url), reports[i]));
+     const files = await Promise.allSettled(downloads);
+     const failed = files.findIndex((r) => r.status === 'rejected');
+-    if (failed >= 0 && false) {
++    if (failed >= 0) {
+       files.forEach((r, i) => { if (r.status === 'rejected') reports[i]('error', 0); });
+       deps.fail((files[failed] as PromiseRejectedResult).reason, retry);
+       return;
