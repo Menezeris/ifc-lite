@@ -22,8 +22,8 @@
 // `~icons/viewer/*` virtual modules (#6315 broke that build).
 import { BarChart3, Bot, Box, CalendarRange, ChartLine, ClipboardCheck, ClipboardPen, Cloud, Coins, Crosshair, DraftingCompass, FileText, FileWarning, GitBranch, GitCompareArrows, History, Info, Link2, Layers as LayersIcon, ListChecks, ListTree, MessageSquare, Move3d, Paintbrush, Palette, PencilRuler, Presentation, Puzzle, Ruler, Scan, Sun, Table2, Terminal, type LucideIcon, Users, Workflow } from 'lucide-react';
 import type { TranslationKey } from '@/i18n';
-// >>> AIM-FORK: icons for the fork-only panels below (D-072, D-075, D-089)
-import { Map as MapIcon, Files, GitBranch as AimLayersIcon } from 'lucide-react';
+// >>> AIM-FORK: icons for the fork-only panels below (D-072, D-075, D-089); AIM layers use Network since upstream gave GitBranch to Change sets
+import { Map as MapIcon, Files, Network as AimLayersIcon } from 'lucide-react';
 // <<< AIM-FORK
 
 /** Every panel reachable from the unified sidebar rail. `properties` is the

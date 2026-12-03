@@ -3,6 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import type { Catalogue } from '../registry';
+import { aimForkFr } from './fr/aim-fork'; // AIM-FORK: this line, fork-only strings (catalogues/aim-fork.en.ts)
 import { registryFr } from './fr/registry';
 import { agentBridgeFr } from './fr/agent-bridge';
 import { a2uiFr } from './fr/a2ui';
@@ -341,4 +342,5 @@ export default {
   ...agentBridgeFr,
   ...a2uiFr,
   ...storeyManagerFr,
+  ...aimForkFr, // AIM-FORK: this line
 } satisfies Catalogue;

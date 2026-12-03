@@ -5,7 +5,7 @@ import { TOOL_IDS } from '@/lib/viewport-ui/tool-ids';
 import { TOOL_FEATURE, toolFeatureRows } from '@/lib/features/tools';
 import { WORKSPACE_PANELS } from '@/lib/panels/registry';
 import { viewerOperations } from './registry';
-import { panelControlAudits, toolControlAudits, type AuditFamily } from './coverage-audit';
+import { panelControlAudits, toolControlAudits, aimForkControlBoundaries, type AuditFamily } from './coverage-audit'; // AIM-FORK: this line, aimForkControlBoundaries added
 import { clashControlBindings } from './clash-native-inventory';
 import { coreControlInventory } from './core-inventory';
 import { analyticsControlInventory, analyticsControlBoundaries } from './analytics-inventory';
@@ -57,6 +57,7 @@ export function operationControlInventory(): Inventory[] {
       controls: [control(row.controls.join('; '), row.operations, classify(row.status), 'boundary' in row ? row.boundary : undefined)], notes: [] })),
     ...appearanceNativeControlBindings.map(row => ({ owner: 'appearance', family: 'appearance' as const,
       controls: [control(row.controls.join('; '), row.operations, classify(row.status), row.boundary)], notes: [] })),
+    ...aimForkControlBoundaries.map(row => ({ owner: row.owner, family: 'coordination' as const, controls: [control(row.control, [], 'native-boundary', row.reason)], notes: [] })), // AIM-FORK: this line, fork panels
   ];
 }
 interface CoverageGap { id: string; reason: string }

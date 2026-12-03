@@ -1774,5 +1774,13 @@
   "a2ui.table.group": {
     "value": "{group} ({count})",
     "reason": "Group header made only of runtime placeholders (the group value and its row count); no English prose."
+  },
+  "aimFork.panelGroups.aim": {
+    "value": "AIM",
+    "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."
+  },
+  "ribbon.tab.documents": {
+    "value": "AIM",
+    "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."
   }
 }

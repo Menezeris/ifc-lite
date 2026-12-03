@@ -71,6 +71,7 @@ const wallEnd = (index: number) => useViewerStore.getState().readWallEndpoints(M
 function clock(t: TestContext) {
   let now = Date.now();
   t.mock.method(Date, 'now', () => now);
+  const start = performance.now(); const base = now; t.mock.method(performance, 'now', () => start + now - base); // AIM-FORK (aim/tapTiming): this line, the tap length is read from the input time
   return { advance: (ms: number) => { now += ms; } };
 }
 

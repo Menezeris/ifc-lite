@@ -3,6 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import type { Catalogue } from '../registry';
+import { aimForkDe } from './de/aim-fork'; // AIM-FORK: this line, fork-only strings (catalogues/aim-fork.en.ts)
 import { activityTrayDe } from './de/activity-tray';
 import { aiReportsDe } from './de/ai-reports';
 import { alignmentSectionDe } from './de/alignment-section';
@@ -341,4 +342,5 @@ export default {
   ...workspaceMigrationDe,
   ...zoneEmissionDe,
   ...zonesPanelDe,
+  ...aimForkDe, // AIM-FORK: this line
 } satisfies Catalogue;

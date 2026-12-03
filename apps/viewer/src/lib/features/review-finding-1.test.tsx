@@ -18,7 +18,8 @@ afterEach(() => {
   if (tourStorage === null) window.localStorage.removeItem('ifc-lite:tours:v1');
   else window.localStorage.setItem('ifc-lite:tours:v1', tourStorage);
 });
-it('does not mount the location map from GeoreferencingPanel when third parties are off (#10176)', () => {
+it('does not mount the location map from GeoreferencingPanel when third parties are off (#10176)', (t) => {
+  window.localStorage.setItem('ifc-lite:properties:section:georef-map', 'open'); t.after(() => window.localStorage.removeItem('ifc-lite:properties:section:georef-map')); // AIM-FORK: this line, the map section (aim/AimMapSection) is closed by default
   const panel = () => render(<GeoreferencingPanel schemaVersion="IFC4" georef={{ hasGeoreference: true, source: 'mapConversion',
     mapConversion: { id: 1, sourceCRS: 2, targetCRS: 3, eastings: 0, northings: 0, orthogonalHeight: 0, scale: 1 },
     projectedCRS: { id: 3, name: 'unknown' },

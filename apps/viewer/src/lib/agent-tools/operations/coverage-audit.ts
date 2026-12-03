@@ -18,6 +18,13 @@ export const panelControlAudits: Readonly<Record<WorkspacePanelId, readonly Audi
   // AIM-FORK (fork panels): next 1 lines
   'drawing-underlay': ['coordination'], documents: ['coordination'], 'aim-layers': ['coordination'],
 };
+// >>> AIM-FORK (fork panels): their controls are host boundaries, the AIM host owns the data and the writes
+export const aimForkControlBoundaries = [
+  { owner: 'drawing-underlay', control: 'Drawing underlay placement and calibration', reason: 'PDF underlays come from the AIM host; placing or calibrating one is a native gesture saved in AIM, not a viewer operation.' },
+  { owner: 'documents', control: 'Project document library', reason: 'Documents live in the AIM platform; the panel only opens them, through the AIM host.' },
+  { owner: 'aim-layers', control: 'AIM derivation rule visibility', reason: 'Derivation rules run in the AIM host; the panel only shows or hides their results.' },
+] as const;
+// <<< AIM-FORK
 export interface ToolControlAudit { controls: string; operations: readonly string[]; native_tools?: readonly (keyof typeof VIEWER_COMMAND_SPECS)[]; notes?: string }
 const authoring: ToolControlAudit = {
   controls: 'Numerical native authoring, detached preview/apply/discard, dimensions/profiles/defaults and exact transaction/Undo',

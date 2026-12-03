@@ -93,6 +93,7 @@ function fakeRenderer(state: FakeRendererState): Renderer {
     consumeRenderRequest: () => { state.renderRequested = false; },
     requestRender: () => { state.renderRequested = true; },
     clearCaches: () => {},
+    setPickPreflight: () => {}, // AIM-FORK (pickPreflight.ts): this line, the loop installs the pick preflight on mount
     getModelBounds: () => null,
     getFrameStats: () => null,
     renderWithResult: (options: RenderOptions) => {

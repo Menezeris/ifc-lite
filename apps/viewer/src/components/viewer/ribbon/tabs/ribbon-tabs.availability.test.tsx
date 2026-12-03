@@ -70,6 +70,6 @@ for (const [id, Tab] of TABS) {
 
 it('author tab opens on its first shown group when editing is off', () => {
   resetFeaturesForTest({ default: 'none', enable: ['view.appearance', 'automate.extensions'] });
-  assert.deepEqual(availableRibbonTabs().map((tab) => tab.id), ['file', 'home', 'view', 'elements', 'analyze', 'author']);
+  assert.deepEqual(availableRibbonTabs().map((tab) => tab.id).filter((id) => id !== 'documents'), ['file', 'home', 'view', 'elements', 'analyze', 'author']); // AIM-FORK: this line, the AIM tab holds host groups no feature switches off
   assert.equal(bandShape(render(<AuthorTab />)), 'G|G');
 });

@@ -2250,5 +2250,13 @@
   "a2ui.card.classifications": {
     "value": "Classifications",
     "reason": "The French word for classification systems is spelled the same as the English one."
+  },
+  "aimFork.panelGroups.aim": {
+    "value": "AIM",
+    "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."
+  },
+  "ribbon.tab.documents": {
+    "value": "AIM",
+    "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."
   }
 }

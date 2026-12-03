@@ -22,7 +22,7 @@ import { useEffect, useRef } from 'react';
 import { useIfcLoader } from './useIfcLoader.js';
 import { useIfcFederation } from './useIfcFederation.js';
 import { useWebGpuOpenGuard } from './useWebGpuOpenGuard';
-// AIM-FORK (autoloadModels replaces the single-URL fetch, so its supersession watcher import is gone)
+import { watchLoadSupersession } from './modelLoadCanceller.js';
 import { showLoadError } from '@/lib/analytics';
 import { useViewerStore } from '@/store';
 import { useTranslation, type TranslationKey } from '@/i18n';
@@ -99,19 +99,25 @@ export function useModelUrlAutoload(): void {
       if (!pageUrlModelAllowed('model')) return; // a host asked for its own model; checked again on Retry
       markLoadIntent(); // the model is fetched before the load starts
       if (!guardWebGpu(() => { void attempt(); }, { replay: 'free' })) return;
+      // A load the user starts while the models download is what they want
+      // to see; the autoload then drops out quietly (L9).
+      const supersession = watchLoadSupersession('any');
       try {
         // Lazy: nothing of it is needed at boot (entry chunk stays as it was).
         const { autoloadModels } = await import('@/aim/autoloadModels');
         await autoloadModels(source.urls, {
           addModel,
           fail: failFetch,
+          signal: supersession.signal,
+          ownLoadStarts: () => supersession.stop(), // the adds below are this autoload's own loads
           watchProgress: (fn) => useViewerStore.subscribe((s, prev) => {
             if (s.progress !== prev.progress && s.progress) fn(s.progress.percent);
           }),
         });
       } catch (err) {
-        failFetch(err, () => { void attempt(); });
+        if (!supersession.signal.aborted) failFetch(err, () => { void attempt(); });
       } finally {
+        supersession.stop();
         window.dispatchEvent(new Event(AUTOLOAD_COMPLETE_EVENT));
       }
     };
