@@ -25,9 +25,9 @@
 #
 # Regenerate: node scripts/check-agents-md-size.mjs --update
 # A raise:    node scripts/check-agents-md-size.mjs --update --allow-raise
- 43497 AGENTS.md
-  5410 apps/viewer/AGENTS.md
-  1638 packages/collab-server/AGENTS.md
-  2013 packages/collab/AGENTS.md
+ 44379 AGENTS.md
+  5407 apps/viewer/AGENTS.md
+  2065 packages/collab-server/AGENTS.md
+  1983 packages/collab/AGENTS.md
   3815 packages/geometry/AGENTS.md
   4122 rust/AGENTS.md

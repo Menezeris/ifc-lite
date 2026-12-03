@@ -507,6 +507,7 @@ function historyGap(shas) {
   const need = () => (isShallow() ? 'this is a shallow checkout' : `commit(s) ${missing(shas).map((m) => m.slice(0, 10)).join(', ')} are not in this clone`);
   if (!isShallow() && missing(shas).length && (REQUIRE_HISTORY || process.env.GITHUB_ACTIONS === 'true')) {
     spawnSync('git', ['fetch', '--no-tags', 'origin', 'refs/pull/8377/head'], { cwd: REPO, encoding: 'utf8' });
+    if (missing(shas).length) spawnSync('git', ['fetch', '--no-tags', 'https://github.com/LTplus-AG/ifc-lite.git', 'refs/pull/8377/head'], { cwd: REPO, encoding: 'utf8' }); // AIM-FORK: this line, in the fork #8377 is upstream's PR, so its head comes from upstream
   }
   if (!isShallow() && !missing(shas).length) return false;
   const why = `${need()}; the silent-revert lane replays this with fetch-depth: 0 and the PR head ref`;
