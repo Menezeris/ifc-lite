@@ -13,7 +13,7 @@
  * a user who was mid-orbit.
  */
 
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react'; // AIM-FORK: `useMemo` for the storey options
 import { useViewerStore } from '@/store';
 import { usePlacedSectionStoreys } from './usePlacementCoordinateInfo';
 // >>> AIM-FORK: drawing / split / 2D views (D-072, D-075)

@@ -31,7 +31,7 @@ import { ToolOverlays } from './ToolOverlays';
 import { ZoneOverlay, ZoneAssignmentSyncMount } from './tools/ZoneOverlay';
 import { AnnotationLayer } from './annotations/AnnotationLayer';
 // AIM-FORK (D-073): next line, Reality Capture pin billboard
-const CapturePinLayer = lazy(() => import('../../aim/CapturePinLayer').then((m) => ({ default: m.CapturePinLayer })));
+const CapturePinLayer = lazyChunk(() => import('../../aim/CapturePinLayer').then((m) => ({ default: m.CapturePinLayer })));
 import { CollabPresenceLayer } from './CollabPresenceLayer';
 import { MeasurementSceneLayer } from './scene/MeasurementSceneLayer';
 import { BasepointOverlay } from './BasepointOverlay';
@@ -39,9 +39,9 @@ import { StructuralGlyphLayer } from './structural/StructuralGlyphLayer';
 import { SceneOverlayRoot } from '@/components/viewport-ui/scene';
 import { DrawingRuntimeHost } from './drawing/DrawingRuntimeHost';
 // AIM-FORK (D-072): next 3 lines, drawing-underlay overlays; lazy, nothing draws until an underlay is calibrated or placed
-const CalibrationOverlay3D = lazy(() => import('./CalibrationOverlay3D').then((m) => ({ default: m.CalibrationOverlay3D })));
-const DrawingLocationOverlay3D = lazy(() => import('./DrawingLocationOverlay3D').then((m) => ({ default: m.DrawingLocationOverlay3D })));
-const CalibrationPdfOverlay = lazy(() => import('./CalibrationPdfOverlay').then((m) => ({ default: m.CalibrationPdfOverlay })));
+const CalibrationOverlay3D = lazyChunk(() => import('./CalibrationOverlay3D').then((m) => ({ default: m.CalibrationOverlay3D })));
+const DrawingLocationOverlay3D = lazyChunk(() => import('./DrawingLocationOverlay3D').then((m) => ({ default: m.DrawingLocationOverlay3D })));
+const CalibrationPdfOverlay = lazyChunk(() => import('./CalibrationPdfOverlay').then((m) => ({ default: m.CalibrationPdfOverlay })));
 import { BCFOverlay } from './bcf/BCFOverlay';
 import { CesiumOverlay } from './CesiumOverlay';
 import { CesiumPlacementGizmo } from './placement/CesiumPlacementGizmo';

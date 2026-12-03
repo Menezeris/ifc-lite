@@ -28,7 +28,8 @@ function openMenuFor(id: number): HTMLElement {
   mounted.push({ root, container });
   return container;
 }
-const boxCutButton = (c: HTMLElement) => c.querySelector<HTMLButtonElement>('button[data-command-id="aim:box-cut"]');
+// The menu content is portaled to document.body (upstream Radix ContextMenu), so search the whole document.
+const boxCutButton = (_c: HTMLElement) => document.body.querySelector<HTMLButtonElement>('button[data-command-id="aim:box-cut"]');
 
 beforeEach(async () => {
   unmountAll();

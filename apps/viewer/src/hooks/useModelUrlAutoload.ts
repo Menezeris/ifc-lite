@@ -22,7 +22,7 @@ import { useEffect, useRef } from 'react';
 import { useIfcLoader } from './useIfcLoader.js';
 import { useIfcFederation } from './useIfcFederation.js';
 import { useWebGpuOpenGuard } from './useWebGpuOpenGuard';
-import { watchLoadSupersession } from './modelLoadCanceller.js';
+// AIM-FORK (autoloadModels replaces the single-URL fetch, so its supersession watcher import is gone)
 import { showLoadError } from '@/lib/analytics';
 import { useViewerStore } from '@/store';
 import { useTranslation, type TranslationKey } from '@/i18n';

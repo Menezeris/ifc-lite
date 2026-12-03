@@ -1135,7 +1135,7 @@ export function useIfcLoader() {
       // NOT served (and files outside any band skip a pointless lookup).
       const cachePlan = geometryKernel.cachePlan(planCacheWrite(buffer.byteLength, {
         meshOnlyEnabled: isMeshOnlyCacheEnabled(),
-        minSize: (target.kind === 'federated' ? options?.federatedCache?.minSize : undefined) ?? CACHE_SIZE_THRESHOLD, // AIM-FORK (AIM #308): next 0 lines, AIM's lower floor
+        minSize: (target.kind === 'federated' ? options?.federatedCache?.minSize : undefined) ?? CACHE_SIZE_THRESHOLD, // AIM-FORK (AIM #308): this line, AIM's lower floor
         maxSourceSize: CACHE_MAX_SOURCE_SIZE,
         maxMeshOnlySize: CACHE_MESH_ONLY_MAX_SIZE,
       }));

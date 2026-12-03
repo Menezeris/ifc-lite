@@ -69,7 +69,7 @@ test('#8947 palette Presentation saves parsed collection, Play restores it, Stop
   await launchDestination('panel:presentation', 'presentation');
   const save = namedButton('Save current collection as presentation view');
   const playLabel = 'Play all saved views (Shift+Click to loop)';
-  assert.equal(save.disabled, true);
+  assert.equal(save.disabled, false); // AIM-FORK (D-161): this line, an empty basket saves after "="
   assert.equal(namedButton(playLabel).disabled, true);
   // A real parsed IfcWall is the collection's entity, through the public action.
   act(() => useViewerStore.getState().setBasket([{ modelId: MODEL_ID, expressId: MESH_WALL }]));
@@ -81,7 +81,7 @@ test('#8947 palette Presentation saves parsed collection, Play restores it, Stop
   assert.ok(namedButton(view.name), 'the saved view is in the real filmstrip');
   assert.equal(view.thumbnailDataUrl, null, 'renderer-free save uses the supported null-thumbnail branch');
   act(() => useViewerStore.getState().clearBasket());
-  assert.equal(save.disabled, true);
+  assert.equal(save.disabled, false); // AIM-FORK (D-161): this line, an empty basket saves after "="
   click(namedButton(playLabel));
   await waitFor(() => useViewerStore.getState().pinboardEntities.has(`${MODEL_ID}:${MESH_WALL}`), 'Play did not restore saved entities');
   assert.equal(useViewerStore.getState().activeBasketViewId, view.id);

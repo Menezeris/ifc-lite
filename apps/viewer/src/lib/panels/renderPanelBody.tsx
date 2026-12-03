@@ -44,12 +44,12 @@ import { useViewerStore } from '@/store';
 // below so they stay off the boot path (perf ratchet viewer-entry/eager-js).
 // An earlier bundler build broke react-dom's CJS interop on a lazy chunk here;
 // the e2e boot smoke covers that the current one does not.
-const DrawingUnderlayPanel = lazy(() => import('@/components/viewer/DrawingUnderlayPanel').then((m) => ({ default: m.DrawingUnderlayPanel })));
+const DrawingUnderlayPanel = lazyChunk(() => import('@/components/viewer/DrawingUnderlayPanel').then((m) => ({ default: m.DrawingUnderlayPanel })));
 // >>> AIM-FORK: "Show in 3D" switch under the Underlays panel (D-133 addendum)
-const AimUnderlaysPanel = lazy(() => import('@/aim/AimUnderlaysPanel').then((m) => ({ default: m.AimUnderlaysPanel })));
+const AimUnderlaysPanel = lazyChunk(() => import('@/aim/AimUnderlaysPanel').then((m) => ({ default: m.AimUnderlaysPanel })));
 // <<< AIM-FORK
-const DocumentsPanel = lazy(() => import('@/components/documents/DocumentsPanel').then((m) => ({ default: m.DocumentsPanel })));
-const AimLayersPanel = lazy(() => import('@/aim/AimLayersPanel').then((m) => ({ default: m.AimLayersPanel })));
+const DocumentsPanel = lazyChunk(() => import('@/components/documents/DocumentsPanel').then((m) => ({ default: m.DocumentsPanel })));
+const AimLayersPanel = lazyChunk(() => import('@/aim/AimLayersPanel').then((m) => ({ default: m.AimLayersPanel })));
 // <<< AIM-FORK
 // Lazy: the Layers panel pulls in @ifc-lite/merge (engine + blake3); a
 // dynamic chunk keeps it out of the initial bundle until first opened.

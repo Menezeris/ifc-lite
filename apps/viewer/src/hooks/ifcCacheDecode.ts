@@ -290,7 +290,7 @@ export async function decodeCachedModel(
       totalVertices: open.totalVertices,
       totalTriangles: open.totalTriangles,
       coordinateInfo: open.coordinateInfo,
-      ...cacheResult.instancedGeometry, // AIM-FORK (AIM #308): next 0 lines, maps the binary format does not carry
+      ...cacheResult.instancedGeometry, // AIM-FORK (AIM #308): this line, maps the binary format does not carry
     },
     instancedShards: readCachedInstancedShards(decoded),
   };

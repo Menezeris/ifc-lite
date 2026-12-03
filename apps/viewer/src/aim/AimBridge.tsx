@@ -346,14 +346,12 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
     // Počas autoloadu ohlasuje completion event vyššie, nie prvý nárast size.
     if (autoloadingRef.current) return;
     announceModels();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modelCount]);
 
   // Geometria dotiekla -> zaradené príkazy hosta sa vykonajú (D-101); nový prúd znova spustí odklad.
   useEffect(() => useViewerStore.subscribe((s, prev) => {
     if (!prev.geometryStreamingActive && s.geometryStreamingActive) startGrace();
     if (prev.geometryStreamingActive && !s.geometryStreamingActive) gateRef.current.flush();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }), []);
 
   // 3D -> DB: forward native selection changes to the host. The host

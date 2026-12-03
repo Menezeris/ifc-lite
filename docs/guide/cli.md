@@ -2030,7 +2030,7 @@ The `semantic` command reads JSON/SPARQL providers, generates shared profile art
 | `georef` | Read, write, check and fix georeferencing ("georef --help") |
 | `site-context` | Swiss terrain, parcel + neighbouring buildings around a georeferenced model as one GLB ("site-context --help") |
 | `ask` | Natural language BIM queries |
-| `view` | Interactive 3D viewer in browser (default bind 127.0.0.1) |
+| `view` | Interactive 3D viewer in browser |
 | `analyze` | Query + visualize analysis results |
 | `lod` | Generate lightweight LOD artifacts |
 | `simplify` | Demesher: simplify meshes, write lighter IFC |

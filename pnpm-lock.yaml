@@ -261,6 +261,9 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.8.0
         version: 1.14.0(zod@4.6.7)
+      '@assetinspace/design-kit':
+        specifier: https://github.com/Menezeris/design-kit/archive/d41bbbb0472923d1cdc5104565a423898b7a7a1b.tar.gz
+        version: https://codeload.github.com/Menezeris/design-kit/tar.gz/d41bbbb0472923d1cdc5104565a423898b7a7a1b
       '@aws-sdk/client-s3':
         specifier: ^3.1169.0
         version: 3.1179.0
@@ -1683,7 +1686,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^5.0.3
-        version: 5.0.3(@edge-runtime/vm@3.2.0)(@types/node@26.6.5)(happy-dom@21.0.3)(vite@8.3.4(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/embed-protocol:
     devDependencies:

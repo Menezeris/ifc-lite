@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 import { PersistentToolHosts } from './PersistentToolHosts';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'; // AIM-FORK: `lazy` for the D-075 / D-182 panes
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Panel, Group as PanelGroup, Separator as PanelResizeHandle } from 'react-resizable-panels';
 import type { PanelImperativeHandle } from 'react-resizable-panels';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -57,9 +57,9 @@ const LEFT_PANEL_MIN_SIZE = 10;
 import { ActivityTrayDialog } from './activity/ActivityTray';
 import { CommandPaletteHost as CommandPalette } from './CommandPaletteHost';
 // >>> AIM-FORK: D-075 document pane in the center split, D-182 library tab (both lazy, off the boot path)
-const DocumentPane = lazy(() => import('@/components/documents/DocumentPane').then((m) => ({ default: m.DocumentPane })));
-const AimCenterPane = lazy(() => import('@/aim/AimCenterPane').then((m) => ({ default: m.AimCenterPane })));
-const AimViewTabsBar = lazy(() => import('@/aim/AimViewTabsBar').then((m) => ({ default: m.AimViewTabsBar })));
+const DocumentPane = lazyChunk(() => import('@/components/documents/DocumentPane').then((m) => ({ default: m.DocumentPane })));
+const AimCenterPane = lazyChunk(() => import('@/aim/AimCenterPane').then((m) => ({ default: m.AimCenterPane })));
+const AimViewTabsBar = lazyChunk(() => import('@/aim/AimViewTabsBar').then((m) => ({ default: m.AimViewTabsBar })));
 // <<< AIM-FORK
 import { SearchModal } from './SearchModal';
 import { FlowStartupPrompt } from './flow/FlowStartupPrompt';

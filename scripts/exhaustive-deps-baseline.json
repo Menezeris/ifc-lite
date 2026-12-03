@@ -1,5 +1,9 @@
 {
   "apps/viewer-embed/src/components/EmbedViewer.tsx": 1,
+  "apps/viewer/src/aim/AimBridge.tsx": 1,
+  "apps/viewer/src/aim/AimBridgeMount.tsx": 1,
+  "apps/viewer/src/aim/AimClashBar.tsx": 2,
+  "apps/viewer/src/aim/AimRoomFillLayer.tsx": 21,
   "apps/viewer/src/components/a2ui/runtime.tsx": 1,
   "apps/viewer/src/components/error-report/ErrorReportDialog.tsx": 1,
   "apps/viewer/src/components/extensions/useBundleReview.ts": 3,
@@ -140,6 +144,7 @@
   "apps/viewer/src/hooks/useDrawingElementPropertiesLookup.ts": 1,
   "apps/viewer/src/hooks/useDrawingExport.ts": 5,
   "apps/viewer/src/hooks/useDrawingRtcContext.ts": 3,
+  "apps/viewer/src/hooks/useDrawingUnderlay.ts": 3,
   "apps/viewer/src/hooks/useDxfUnderlay.ts": 11,
   "apps/viewer/src/hooks/useElementTags.ts": 5,
   "apps/viewer/src/hooks/useExportDimensions.ts": 3,

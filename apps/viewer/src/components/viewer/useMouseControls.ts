@@ -43,7 +43,7 @@ import { refuseCaptureHeldPick } from '@/lib/viewport-capture';
 import { createCommandPressController } from './commandPress.js';
 import { handleSelectionClick, handleContextMenu as handleContextMenuSelection } from './selectionHandlers.js'; import { setViewportInteractionCursor } from './useViewportCursor.js';
 import { handleMeasureDoubleClick } from './measurementDoubleClick.js';
-import { createViewportWheelZoom } from './wheelZoom.js';
+import { createViewportWheelZoom, createFineZoomModifierTracker } from './wheelZoom.js'; // AIM-FORK: next 0 lines, the tracker gates the D-072 cut nudge
 import { cameraPoseKey, createZoomSurfacePicker } from './zoomSurface.js';
 import { createFlyController } from './flyControls.js';
 import { applyDragNavigation, dragNavigationFor } from './dragNavigation.js';
@@ -796,6 +796,7 @@ export function useMouseControls(params: UseMouseControlsParams): void {
       onStep: afterWheelMove,
       onSettle: () => endWheelGesture('zoom'),
     });
+    const fineZoomModifier = createFineZoomModifierTracker(); // AIM-FORK: next 0 lines, physical Ctrl/Cmd for the D-072 cut nudge
     const fly = createFlyController({
       camera,
       // Fly moves the camera through setters the embed `?controls=` freeze does not gate, so gate it here (#4868).
@@ -877,6 +878,7 @@ export function useMouseControls(params: UseMouseControlsParams): void {
       canvas.removeEventListener('dblclick', onDoubleClick);
       commandPress.dispose();
       wheelZoom.dispose();
+      fineZoomModifier.dispose(); // AIM-FORK: next 0 lines
       fly.dispose();
       if (wheelIdleTimer) clearTimeout(wheelIdleTimer);
 

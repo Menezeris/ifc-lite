@@ -59,12 +59,10 @@ async function main() {
   // operator meant it. The loopback case still only warns.
   const posture = checkStartupPosture({ host, hasTokenSecret: !!tokenSecret, allowAnonymous });
   if (!posture.ok) {
-    // eslint-disable-next-line no-console
     console.error(`[collab-server] ${posture.error}`);
     process.exit(1);
   }
   if (posture.warning) {
-    // eslint-disable-next-line no-console
     console.warn(`[collab-server] ⚠ ${posture.warning}`);
   }
   // <<< AIM-FORK

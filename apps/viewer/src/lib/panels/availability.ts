@@ -55,6 +55,11 @@ export const PANEL_FEATURE: Readonly<Record<Exclude<WorkspacePanelId, 'hierarchy
   extensions: 'automate.extensions',
   assistant: 'ai.assistant',
   collab: 'collab.sessions',
+  // >>> AIM-FORK: fork panels follow the closest upstream feature switch
+  'drawing-underlay': 'view.drawings',
+  documents: 'data.documents',
+  'aim-layers': 'data.layers',
+  // <<< AIM-FORK
 };
 
 /** Whether the host left this panel's feature on. A panel that is not available never opens or renders. */

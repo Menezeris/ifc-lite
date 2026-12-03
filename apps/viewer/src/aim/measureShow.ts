@@ -4,8 +4,7 @@
 
 /**
  * Kóta od hosta (AIM D-124): `MEASURE_SHOW` vloží úseky do nástroja Measure
- * ako hotové merania, tou istou cestou ako dva kliky (`addMeasurePoint` +
- * `completeMeasurement`). Kreslí ich upstream `MeasurementSceneLayer` aj bez
+ * ako hotové merania (priamo do zoznamu `measurements`). Kreslí ich upstream `MeasurementSceneLayer` aj bez
  * otvoreného nástroja, so vzdialenosťou a jednotkami viewera; vlastný renderer
  * tu nie je (D-098). Body chodia v IFC svete (Z hore, m) a prevedú sa do render
  * rámca ako póza kamery od hosta. Kóty od hosta si modul pamätá: ďalšia správa
@@ -20,10 +19,11 @@ export function showMeasurements(msg: MeasureMessage): void {
   const state = useViewerStore.getState();
   addHostMeasurements(
     () => useViewerStore.getState(),
-    (p) => useViewerStore.setState({ pendingMeasurePoint: p }),
+    (measurements) => useViewerStore.setState({ measurements }),
     msg,
     bcfWorldOffset(state.models, state.geometryResult),
   );
+  useViewerStore.getState().setMeasurementsVisible?.(true);
   // Čiary kreslí overlay zo `screenX/Y`; slučka ich prepočíta až pri pohybe kamery.
   const project = state.cameraCallbacks.projectToScreen;
   if (project) useViewerStore.getState().updateMeasurementScreenCoords(project);

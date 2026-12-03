@@ -15,6 +15,8 @@ export const panelControlAudits: Readonly<Record<WorkspacePanelId, readonly Audi
   drawing: ['analytics'], measurements: ['analytics'], presentation: ['analytics'], document: ['analytics', 'coordination'],
   pointclouds: ['analytics'], sources: ['coordination'], loadReport: ['coordination'], influx: ['coordination'],
   semantic: ['coordination'], flow: ['coordination'], script: ['coordination'], extensions: ['coordination'], assistant: ['coordination'],
+  // AIM-FORK (fork panels): next 1 lines
+  'drawing-underlay': ['coordination'], documents: ['coordination'], 'aim-layers': ['coordination'],
 };
 export interface ToolControlAudit { controls: string; operations: readonly string[]; native_tools?: readonly (keyof typeof VIEWER_COMMAND_SPECS)[]; notes?: string }
 const authoring: ToolControlAudit = {

@@ -20,7 +20,7 @@ import {
   getAttributeNames,
   type IfcDataStore,
 } from '@ifc-lite/parser';
-import { RelationshipType } from '@ifc-lite/data';
+import { RelationshipType, yieldToEventLoop } from '@ifc-lite/data';
 import {
   compileIdentifierPattern,
   compileIdentifierSearchPattern,
@@ -79,27 +79,6 @@ const NON_TARGET_TYPES = new Set([
 export interface IdentifierIndexModel {
   id: string;
   ifcDataStore: IfcDataStore | null;
-}
-
-function yieldToEventLoop(): Promise<void> {
-  const maybeScheduler = (globalThis as typeof globalThis & {
-    scheduler?: { yield?: () => Promise<void> };
-  }).scheduler;
-  if (typeof maybeScheduler?.yield === 'function') return maybeScheduler.yield();
-  if (typeof setImmediate === 'function') {
-    return new Promise<void>((resolve) => {
-      setImmediate(() => resolve());
-    });
-  }
-  return new Promise<void>((resolve) => {
-    const channel = new MessageChannel();
-    channel.port1.onmessage = () => {
-      channel.port1.close();
-      channel.port2.close();
-      resolve();
-    };
-    channel.port2.postMessage(null);
-  });
 }
 
 /**
