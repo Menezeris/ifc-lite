@@ -15,7 +15,7 @@
  * before anything that pulls in `react-dom`. See that file for why.
  */
 
-import { act } from 'react';
+import { act, Profiler } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ReactNode } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -35,6 +35,35 @@ export function render(node: ReactNode): HTMLElement {
   });
   mounted.push({ root, container });
   return container;
+}
+
+/**
+ * Mount `node` and record `read(container)` at every React commit (#12305).
+ * State copied from a prop in an effect commits once with the old value and
+ * again with the new one; state adjusted during render commits once. So
+ * `during(action)` returns what each commit the action caused showed, and a
+ * stale first entry is the defect. `rerender(next)` is `during` for new props.
+ */
+export function renderCommits<T>(node: ReactNode, read: (container: HTMLElement) => T): {
+  container: HTMLElement;
+  during: (action: () => void) => T[];
+  rerender: (next: ReactNode) => T[];
+} {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const commits: T[] = [];
+  const wrap = (child: ReactNode) => (
+    <TooltipProvider><Profiler id="commits" onRender={() => { commits.push(read(container)); }}>{child}</Profiler></TooltipProvider>
+  );
+  act(() => { root.render(wrap(node)); });
+  mounted.push({ root, container });
+  const during = (action: () => void): T[] => {
+    const from = commits.length;
+    act(action);
+    return commits.slice(from);
+  };
+  return { container, during, rerender: (next) => during(() => root.render(wrap(next))) };
 }
 
 /** Unmount everything {@link render} mounted. Safe to call when nothing is mounted. */
@@ -96,8 +125,11 @@ export function activate(target: HTMLElement, key: 'Enter' | ' ' = 'Enter'): voi
   act(() => {
     const down = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
     const proceed = target.dispatchEvent(down);
-    target.dispatchEvent(new window.KeyboardEvent('keyup', { key, bubbles: true, cancelable: true }));
-    if (proceed && target instanceof window.HTMLButtonElement) target.click();
+    // Enter's default action precedes keyup; Space activates on release (#9233).
+    const button = target instanceof window.HTMLButtonElement;
+    if (proceed && button && key === 'Enter') target.click();
+    const released = target.dispatchEvent(new window.KeyboardEvent('keyup', { key, bubbles: true, cancelable: true }));
+    if (proceed && released && button && key === ' ') target.click();
   });
 }
 
@@ -144,6 +176,38 @@ export async function advance(ms: number): Promise<void> {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, ms));
   });
+}
+
+/** Captured at load: `settle()`'s frame wait stays bounded under mocked timers (its settled wait uses the test's). */
+const realSetTimeout = globalThis.setTimeout;
+const realClearTimeout = globalThis.clearTimeout;
+
+/**
+ * Let an edit reach the panels (#10535). While an edit is in flight, components
+ * outside the viewport read the state from before it; the store publishes the
+ * edit two frames after its geometry has drained, or at the settle cap. Call
+ * this after a store edit and before asserting on what a panel shows. Where
+ * the store has no settled view (main before #10535), the frames are all.
+ */
+export async function settle(): Promise<void> {
+  await act(async () => {
+    // The store queues its frames from a microtask; queue ours after them.
+    await Promise.resolve();
+    await Promise.resolve();
+    await new Promise<void>((resolve, reject) => {
+      // The deadline uses the real timers, so mocked ones cannot hang it.
+      const limit = realSetTimeout(() => reject(new Error('settle: no animation frame ran within 5 s; with frames run by hand, step them or use waitFor')), 5000);
+      requestAnimationFrame(() => requestAnimationFrame(() => realSetTimeout(() => { realClearTimeout(limit); resolve(); }, 0)));
+    });
+  });
+  // Imported here, not at the top, so plain render() users do not load the store.
+  type LiveApi = ReturnType<typeof import('@/store')['getViewerStoreApi']>;
+  const store: typeof import('@/store') & { settledStoreOf?: (live: LiveApi) => { getState(): unknown } } =
+    await import('@/store');
+  if (!store.settledStoreOf) return;
+  const live = store.getViewerStoreApi();
+  const settled = store.settledStoreOf(live);
+  await waitFor(() => settled.getState() === live.getState(), 'the held edit reaches the panels');
 }
 
 /**

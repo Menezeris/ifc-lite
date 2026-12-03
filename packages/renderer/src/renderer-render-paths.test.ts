@@ -14,7 +14,11 @@ import { mainShaderSource } from './shaders/main.wgsl.js';
 import type { RenderPipeline } from './pipeline.js';
 import { DEFAULT_GHOST_ALPHA } from './overlay-routing.js';
 import { rteRelativePositionF32 } from './relative-to-eye.js';
-import { MESH_UNIFORM_OFFSET } from './mesh-rte-uniforms.js';
+import { MESH_UNIFORM_BYTES, MESH_UNIFORM_OFFSET } from './mesh-rte-uniforms.js';
+import type { MeshUniformSlot } from './mesh-uniform-arena.js';
+import { sectionExclusions } from './section-exclusions.js';
+import { MESH_FLAG_ENTITY_VISIBILITY } from './entity-visibility-table.js';
+import type { GaussianBackend } from './gaussian/gaussian-backend.js';
 
 async function requireColorTable() {
     const module = await import('./entity-color-table.js').catch(() => null);
@@ -77,20 +81,24 @@ interface Harness {
         /** how many times a readback buffer was actually mapped */
         mapAsync: number;
         /** every `queue.writeBuffer` payload, copied at call time */
-        writes: { buffer: unknown; floats: Float32Array }[];
+        writes: { buffer: unknown; offset: number; floats: Float32Array }[];
+        /** what each buffer holds after every write, kept when a test clears `writes` */
+        gpuBytes: Map<unknown, Uint8Array>;
         /**
          * Ordered log of `setPipeline` / `setBindGroup` / `drawIndexed` calls on
          * the render pass, so a test can assert command ORDER (e.g. that the
          * lighting environment is rebound at group(1) after the sky pass).
          */
-        commands: { op: string; index?: number; pipeline?: unknown }[];
+        commands: { op: string; index?: number; pipeline?: unknown; bindGroup?: GPUBindGroupDescriptor; indexCount?: number; vertexBuffer?: unknown }[];
         /** label of every `beginRenderPass` in call order (so a test can assert
          *  the sun shadow depth pass IS or is NOT encoded). */
         passes: string[];
+        renderPasses: { descriptor: GPURenderPassDescriptor; groups: Map<number, GPUBindGroupDescriptor> }[];
+        canvasViews: GPUTextureView[];
         /** number of GPU textures allocated after the harness is constructed */
         createdTextures: number;
         /** label and size of every texture allocated, in call order */
-        textures: { label: string; width: number; height: number }[];
+        textures: { label: string; width: number; height: number; format: GPUTextureFormat; views: GPUTextureView[] }[];
         /** label of every texture whose `destroy()` fired (shadow depth-texture
          *  release on toggle-off). */
         destroyedTextures: string[];
@@ -109,6 +117,8 @@ interface Harness {
         pickFault: 'id-copy' | 'depth-encode' | 'depth-copy' | 'finish' | 'mapped-range' | null;
         /** make popErrorScope() reject (device lost while scope pending) */
         popRejects: boolean;
+        /** when set, every popErrorScope() returns this for the popped filter (a delayed scope outcome) */
+        scopeOutcome: ((filter: GPUErrorFilter) => Promise<GPUError | null>) | null;
         /**
          * The GPU device behind the stub is gone (destroyed by us, or lost to a
          * driver reset / GPU-process crash). Set automatically by
@@ -137,12 +147,13 @@ const OPAQUE_PIPELINE = { label: 'opaque', getBindGroupLayout: () => ({}) };
 const TRANSPARENT_PIPELINE = { label: 'transparent' };
 const GHOST_PIPELINE = { label: 'ghost' };
 
-function makeHarness(): Harness {
-    const stats: Harness['stats'] = { push: 0, pop: 0, submissions: 0, draws: [], createdBuffers: [], mapAsync: 0, writes: [], commands: [], passes: [], createdTextures: 0, textures: [], destroyedTextures: [], boundColorTables: [] };
+function makeHarness(rasterHdr = false, maxSampleCount = 4): Harness {
+    const stats: Harness['stats'] = { push: 0, pop: 0, submissions: 0, draws: [], createdBuffers: [], mapAsync: 0, writes: [], gpuBytes: new Map(), commands: [], passes: [], renderPasses: [], canvasViews: [], createdTextures: 0, textures: [], destroyedTextures: [], boundColorTables: [] };
     const knobs: Harness['knobs'] = {
         textureMode: 'texture', visibilityCompilation: null, encodeThrows: false, submitThrows: false, popRejects: false, gpuDead: false,
-        deferMaps: false, pickFault: null,
+        deferMaps: false, pickFault: null, scopeOutcome: null,
     };
+    const scopes: GPUErrorFilter[] = [];
     let loseDevice!: () => void;
     const lost = new Promise<void>((resolve) => { loseDevice = resolve; });
     const parkedMaps: { resolve: () => void; reject: (e: unknown) => void }[] = [];
@@ -178,6 +189,7 @@ function makeHarness(): Harness {
     };
 
     let boundVertexBuffer: unknown = null;
+    let currentPass: Harness['stats']['renderPasses'][number] | undefined;
     const pass = new Proxy({} as Record<string | symbol, unknown>, {
         get(_t, prop) {
             if (prop === 'setVertexBuffer') {
@@ -187,14 +199,18 @@ function makeHarness(): Harness {
                 return (pipeline: unknown) => { stats.commands.push({ op: 'setPipeline', pipeline }); };
             }
             if (prop === 'setBindGroup') {
-                return (index: number) => { stats.commands.push({ op: 'setBindGroup', index }); };
+                return (index: number, bindGroup: GPUBindGroupDescriptor) => {
+                    stats.commands.push({ op: 'setBindGroup', index, bindGroup });
+                    currentPass?.groups.set(index, bindGroup);
+                };
             }
             if (prop === 'drawIndexed') {
-                return () => {
-                    stats.commands.push({ op: 'drawIndexed' });
+                return (indexCount: number) => {
+                    stats.commands.push({ op: 'drawIndexed', indexCount, vertexBuffer: boundVertexBuffer });
                     stats.draws.push(boundVertexBuffer);
                 };
             }
+            if (prop === 'end') return () => { stats.commands.push({ op: 'end' }); };
             // The sky pass issues a NON-indexed draw (pass.draw(3)); record it
             // so a test can pin the env rebind to AFTER the sky draw, not merely
             // after the sky pipeline was set (the boundary Greptile/CodeRabbit
@@ -209,8 +225,10 @@ function makeHarness(): Harness {
     const encoder = new Proxy({} as Record<string | symbol, unknown>, {
         get(_t, prop) {
             if (prop === 'beginRenderPass') {
-                return (desc?: { label?: string }) => {
-                    stats.passes.push(desc?.label ?? '');
+                return (descriptor: GPURenderPassDescriptor) => {
+                    stats.passes.push(descriptor.label ?? '');
+                    currentPass = { descriptor, groups: new Map() };
+                    stats.renderPasses.push(currentPass);
                     if (knobs.encodeThrows) throw new Error('boom mid-encode');
                     return pass;
                 };
@@ -237,11 +255,17 @@ function makeHarness(): Harness {
         // Copied eagerly: the renderer reuses one scratch array for every
         // per-mesh uniform, so holding the reference would read back only the
         // LAST value written in the frame.
-        writeBuffer(buffer: unknown, _offset: number, data: ArrayBufferView | ArrayBuffer) {
+        writeBuffer(buffer: unknown, offset: number, data: ArrayBufferView | ArrayBuffer) {
             const floats = ArrayBuffer.isView(data)
                 ? new Float32Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength))
                 : new Float32Array(data.slice(0));
-            stats.writes.push({ buffer, floats });
+            stats.writes.push({ buffer, offset, floats });
+            const written = new Uint8Array(floats.buffer, floats.byteOffset, floats.byteLength);
+            const previous = stats.gpuBytes.get(buffer);
+            const held = new Uint8Array(Math.max(previous?.length ?? 0, offset + written.length));
+            if (previous) held.set(previous);
+            held.set(written, offset);
+            stats.gpuBytes.set(buffer, held);
         },
         writeTexture() { /* no-op */ },
         copyExternalImageToTexture() { /* no-op */ },
@@ -252,25 +276,32 @@ function makeHarness(): Harness {
         get(_t, prop) {
             switch (prop) {
                 case 'lost': return lost;
-                case 'limits': return { maxTextureDimension2D: 8192, maxBufferSize: 256 * 1024 * 1024 };
+                case 'limits': return { maxSampleCount, maxTextureDimension2D: 8192, maxBufferSize: 256 * 1024 * 1024, maxStorageBufferBindingSize: 128 * 1024 * 1024 };
                 case 'queue': return queue;
-                case 'pushErrorScope': return () => { stats.push++; };
+                case 'pushErrorScope': return (filter: GPUErrorFilter) => { stats.push++; scopes.push(filter); };
                 case 'popErrorScope': return () => {
                     stats.pop++;
+                    const filter = scopes.pop() ?? 'validation';
+                    if (knobs.scopeOutcome) return knobs.scopeOutcome(filter);
                     return knobs.popRejects
                         ? Promise.reject(new Error('Instance dropped in popErrorScope'))
                         : Promise.resolve(null);
                 };
                 case 'createCommandEncoder': return () => encoder;
                 case 'createBuffer': return (desc: { size: number }) => makeBuffer(desc);
-                case 'createBindGroup': return () => ({});
-                case 'createTexture': return (desc: { label?: string; size: { width: number; height: number } }) => {
+                case 'createBindGroup': return (descriptor: GPUBindGroupDescriptor) => descriptor;
+                case 'createTexture': return (desc: { label?: string; size: { width: number; height: number }; format: GPUTextureFormat }) => {
                     stats.createdTextures++;
-                    stats.textures.push({ label: desc.label ?? '', width: desc.size.width, height: desc.size.height });
+                    const views: GPUTextureView[] = [];
+                    stats.textures.push({ label: desc.label ?? '', width: desc.size.width, height: desc.size.height, format: desc.format, views });
                     return {
                         width: desc.size.width,
                         height: desc.size.height,
-                        createView: () => ({}),
+                        createView() {
+                            const view = {} as GPUTextureView;
+                            views.push(view);
+                            return view;
+                        },
                         destroy() { stats.destroyedTextures.push(desc.label ?? ''); },
                     };
                 };
@@ -296,7 +327,14 @@ function makeHarness(): Harness {
     const fakeContext = {
         configure() { /* no-op */ },
         getCurrentTexture() {
-            return knobs.textureMode === 'texture' ? { createView: () => ({}) } : null;
+            if (knobs.textureMode !== 'texture') return null;
+            return {
+                createView() {
+                    const view = {} as GPUTextureView;
+                    stats.canvasViews.push(view);
+                    return view;
+                },
+            };
         },
     };
 
@@ -306,7 +344,7 @@ function makeHarness(): Harness {
         getBoundingClientRect: () => ({ width: 256, height: 256 }),
     } as unknown as HTMLCanvasElement;
 
-    const renderer = new Renderer(canvas);
+    const renderer = new Renderer(canvas, { rasterHdr });
     // Wire the stub GPU into the real WebGPUDevice wrapper (init() needs a
     // browser); keep lastWidth/lastHeight in sync so no reconfigure fires.
     const wdev = renderer['device'] as unknown as Record<string, unknown>;
@@ -328,10 +366,16 @@ function makeHarness(): Harness {
                     case 'needsResize': return () => false;
                     case 'getSampleCount': return () => 1;
                     case 'getMultisampleTextureView': return () => null;
-                    case 'getUniformBufferSize': return () => 336;
+                    case 'getUniformBufferSize': return () => MESH_UNIFORM_BYTES; // the real block size: arena slots stage exactly this many bytes
                     case 'getQuantizedPipelineVariant': return () => null;
+                    // The selection keeps its copies here; the batch highlight route
+                    // (#10264 S3) is pinned in selection-batch-highlight.test.ts.
+                    case 'getBatchSelectionPipeline': return () => null;
                     // Stable identities so a test can tell which pipeline drew what.
                     case 'getPipeline': return () => OPAQUE_PIPELINE;
+                    // Opaque draws resolve through opaquePipeline (its twin or the base); the
+                    // stub answers with the base, as before the twins compile.
+                    case 'opaquePipeline': return (kind: string) => kind === 'instanced' ? {} : OPAQUE_PIPELINE;
                     case 'getTransparentPipeline': return () => TRANSPARENT_PIPELINE;
                     case 'getGhostPipeline': return () => GHOST_PIPELINE;
                     case 'setEntityColorTableBuffer': return (buffer: unknown) => { stats.boundColorTables.push(buffer); };
@@ -405,6 +449,120 @@ function seedBatches(h: Harness): { grey: BatchedMesh; red: BatchedMesh } {
     return { grey, red };
 }
 
+it('#12435 allocates and resolves floating-point scene colour only when enabled', async () => {
+    for (const [rasterHdr, sampleCount] of [[false, 1], [false, 4], [true, 1], [true, 4]] as const) {
+        const h = makeHarness(rasterHdr, sampleCount);
+        h.renderer['pipeline'] = null;
+        h.renderer['device'].init = async () => { /* stub is already initialized */ };
+        h.renderer['overlays'].init = () => { /* skip the browser-only text atlas */ };
+        try {
+            await h.renderer.init();
+            assert.equal(h.renderer.loadGeometry([triangle(1, GREY)]).ok, true);
+            for (let frame = 0; frame < 2; frame++) {
+                const firstPass = h.stats.renderPasses.length;
+                h.render();
+                const canvas = h.stats.canvasViews[frame];
+                assert.ok(canvas, 'frame acquires a canvas view');
+                const passes = h.stats.renderPasses.slice(firstPass);
+                const main = passes.find(record => record.descriptor.depthStencilAttachment);
+                assert.ok(main, 'frame encodes a main scene pass');
+                const [attachment] = main.descriptor.colorAttachments;
+                assert.ok(attachment, 'main pass has a color attachment');
+                const target = sampleCount > 1 ? attachment.resolveTarget : attachment.view;
+                const resolves = passes.filter(record => record.descriptor.label === 'Raster resolve');
+                const textures = h.stats.textures.filter(t => t.label === 'Raster HDR scene');
+                assert.equal(textures.length, Number(rasterHdr), 'scene texture is allocated once only for HDR');
+                assert.equal(resolves.length, Number(rasterHdr), 'resolve runs once only for HDR');
+                if (!rasterHdr) {
+                    assert.equal(target, canvas, 'direct path presents the scene to the canvas');
+                    continue;
+                }
+                const [scene] = textures;
+                assert.equal(scene.format, 'rgba16float', 'HDR scene texture uses float format');
+                const [sceneView] = scene.views;
+                assert.ok(sceneView, 'HDR scene texture has a view');
+                assert.equal(target, sceneView, 'main pass presents to the HDR scene view');
+                const [resolve] = resolves;
+                const [output] = resolve.descriptor.colorAttachments;
+                const input = resolve.groups.get(0)?.entries;
+                const source = input && Array.from(input).find(entry => entry.binding === 0)?.resource;
+                assert.notEqual(source, output?.view, 'resolve must sample and write distinct views');
+                assert.equal(source, sceneView, 'resolve samples the HDR scene view');
+                assert.equal(output?.view, canvas, 'resolve presents to the canvas');
+            }
+        } finally {
+            h.renderer.destroy();
+        }
+        assert.equal(h.stats.destroyedTextures.filter(label => label === 'Raster HDR scene').length, Number(rasterHdr));
+    }
+});
+
+// #8564 round 5: section resolution used to persist the visible Gaussian union
+// into fit bounds. Exercise the real render/submit path, not just layer callbacks.
+for (const action of ['hide', 'remove'] as const) {
+    for (const keepSection of [false, true]) {
+        it(`#8564 section render preserves model/annotation bounds after ${action}, section=${keepSection}`, async () => {
+            const h = makeHarness();
+            const fields = h.renderer as unknown as Record<string, unknown>;
+            fields.ready = true;
+            const layer = fields.gaussianLayer as Record<string, unknown>;
+            (layer.slot as Record<string, unknown>).createBackend = async (): Promise<GaussianBackend> => ({
+                upstreamReverseZ: true,
+                createScene: () => ({ gpuBytes: 64, async replaceRows(_layout: unknown, fill: (writer: { write(): void; copy(): void }) => Promise<unknown>) { await fill({ write() {}, copy() {} }); }, setFilter() {}, encode() {}, destroy() {} }),
+            });
+            const mesh = triangle(1, GREY);
+            mesh.positions = new Float32Array([0, 0, 0, 100, 0, 0, 0, 100, 100]);
+            assert.equal(h.renderer.loadGeometry([mesh]).ok, true);
+            // Keep the real overlay/bounds facade, stubbing only its GPU renderer.
+            (fields.overlays as Record<string, unknown>).section2DOverlayRenderer = new Proxy({}, { get: () => () => undefined });
+            h.renderer.setLineOverlay('annotation', new Float32Array([-20, -20, -20, 120, 120, 120]));
+            const persistent = structuredClone(h.renderer.getModelBounds());
+            assert.deepEqual(persistent, { min: { x: -20, y: -20, z: -20 }, max: { x: 120, y: 120, z: 120 } });
+            const camera = h.renderer.getCamera();
+            camera.setProjectionMode('orthographic');
+            camera.setPosition(-200, 50, 50);
+            camera.setTarget(0, 50, 50);
+            const attributes = {
+                count: 1, positions: new Float32Array([500, 50, 50]), scales: new Float32Array([1, 1, 1]),
+                rotations: new Float32Array([1, 0, 0, 0]), colors: new Float32Array([1, 0, 0, 1]),
+                opacities: new Float32Array([1]), sphericalHarmonics: new Float32Array(), sphericalHarmonicsDegree: 0 as const,
+            };
+            const handle = await h.renderer.gaussianSplats.add({ attributes, placement: { matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }, modelIndex: 0 }, { qualification: 'internal-unqualified' });
+            const render = (enabled: boolean) => {
+                const before = h.stats.submissions;
+                h.render({ sectionPlane: { enabled, axis: 'side', position: 50 } });
+                assert.equal(h.stats.submissions, before + 1, 'the actual section frame submits successfully');
+            };
+            // Reverse-Z orthographic clip depth for a point 700m along +X from
+            // this eye: view z=-700, and the public projection must map to [0,1].
+            const centreClipDepth = () => {
+                const m = camera.getProjMatrix().m;
+                return -700 * m[10] + m[14];
+            };
+            try {
+                render(true);
+                assert.equal(h.renderer.getSectionPlaneFrames()[0].distance, 250, 'transient slider spans IFC 0..100 plus the visible centre at 500');
+                assert.deepEqual(h.renderer.getModelBounds(), persistent, 'section rendering cannot pollute fit bounds or drop annotations');
+                assert.deepEqual(camera.getSceneBounds(), persistent, 'persistent camera bounds also retain annotations');
+                assert.ok(centreClipDepth() >= 0 && centreClipDepth() <= 1, 'visible centre is inside the rendered near/far interval');
+                render(keepSection);
+                if (action === 'hide') h.renderer.gaussianSplats.setVisible(handle, false);
+                else h.renderer.gaussianSplats.remove(handle);
+                render(keepSection);
+                assert.equal(h.renderer.getSectionPlaneFrames()[0].distance, 50, 'slider returns to IFC bounds after withdrawal');
+                assert.deepEqual(h.renderer.getModelBounds(), persistent, 'fits retain only model/annotation bounds');
+                assert.deepEqual(camera.getSceneBounds(), persistent);
+                assert.ok(centreClipDepth() < 0, 'withdrawn far centre no longer inflates the rendered depth interval');
+                assert.equal(h.renderer.getDiagnostics().errors, 0);
+            } finally {
+                h.renderer.gaussianSplats.remove(handle);
+                h.renderer.destroy();
+                await h.settle();
+            }
+        });
+    }
+}
+
 describe('canonical render submission result (#6709)', () => {
     it('reports a new submitted frame while preserving render() void behavior', () => {
         const h = makeHarness();
@@ -447,6 +605,127 @@ describe('canonical render submission result (#6709)', () => {
             assert.strictEqual(h.renderer.renderWithResult({ visualEnhancement: { enabled: false } }), true);
             assert.strictEqual(h.stats.submissions, 1);
         } finally { restore.mock.restore(); warn.mock.restore(); }
+    });
+});
+
+// #9002: render() is what notes the pick clip, so a cut change moves
+// getPickClipRevision() (the viewer's Measure Point Live reading, #8886). A
+// capture render's cleared or swapped clip is restored by the next frame, so it
+// must not count as a change; a real change around a capture still does.
+describe('pick clip revision wiring (#9002)', () => {
+    const cut = (distance: number): RenderOptions => ({ sectionPlane: { axis: 'side', position: 50, enabled: true, normal: [0, 1, 0], distance } });
+
+    it('a cut change bumps the revision; the same cut on the next frame does not', () => {
+        const h = makeHarness();
+        h.render();
+        const uncut = h.renderer.getPickClipRevision();
+        h.render(cut(2));
+        const cutRev = h.renderer.getPickClipRevision();
+        assert.ok(cutRev > uncut, 'adding a section kept the revision');
+        h.render(cut(2));
+        assert.strictEqual(h.renderer.getPickClipRevision(), cutRev, 'an unchanged cut bumped the revision');
+        h.render(cut(3));
+        assert.ok(h.renderer.getPickClipRevision() > cutRev, 'moving the section kept the revision');
+        h.render();
+        assert.ok(h.renderer.getPickClipRevision() > cutRev + 1, 'removing the section kept the revision');
+    });
+
+    it('a capture render with the clip cleared does not outlive its frame', () => {
+        const h = makeHarness();
+        h.render(cut(2));
+        const before = h.renderer.getPickClipRevision();
+        // idsBcfViewpoints captures with the section, extra planes and clip box cleared.
+        assert.strictEqual(h.renderer.renderWithResult({ sectionPlane: undefined, restoreEvictedForCapture: true, visualEnhancement: { enabled: false } }), true);
+        const during = h.renderer.getPickClipRevision();
+        // A pick until the next frame reads through the cleared clip: it must not match the cut's revision.
+        assert.notStrictEqual(during, before, 'the capture frame\'s cleared clip shares the cut\'s revision');
+        h.render(cut(2));
+        assert.strictEqual(h.renderer.getPickClipRevision(), before, 'restoring the cut after a capture left a new revision, ending Live');
+        h.render(cut(2));
+        assert.strictEqual(h.renderer.getPickClipRevision(), before);
+        assert.notStrictEqual(during, before, 'a reading taken during the capture would survive the restore');
+    });
+
+    it('a real cut change across a capture still bumps the revision', () => {
+        const h = makeHarness();
+        h.render(cut(2));
+        const before = h.renderer.getPickClipRevision();
+        h.renderer.renderWithResult({ restoreEvictedForCapture: true, visualEnhancement: { enabled: false } });
+        const during = h.renderer.getPickClipRevision();
+        h.render(cut(3));
+        const moved = h.renderer.getPickClipRevision();
+        assert.ok(moved !== before && moved !== during, 'a cut moved during the capture reused an earlier revision');
+        h.renderer.renderWithResult({ ...cut(3), restoreEvictedForCapture: true, visualEnhancement: { enabled: false } });
+        assert.strictEqual(h.renderer.getPickClipRevision(), moved, 'a capture of the same cut moved the revision');
+        h.render();
+        assert.ok(h.renderer.getPickClipRevision() !== moved, 'removing the cut after a capture kept the revision');
+    });
+});
+
+// The corner markers belong to the surfaces a pick could hit. Hiding a model or a class, isolating a
+// storey, or cutting a section changes those surfaces while the pointer rests, so no new pick runs to
+// retire them: render() sees every resolved input and must withdraw them (#12126).
+describe('corner markers follow what the frame shows (#12126)', () => {
+    const cut = (distance: number): RenderOptions => ({ sectionPlane: { axis: 'side', position: 50, enabled: true, normal: [0, 1, 0], distance } });
+    const markers = (renderer: Renderer) => ({ viewKey: renderer.readbackRaycastViewKey(), activeIndex: 0,
+        candidates: [{ screen: { x: 10, y: 10 }, position: { x: 0, y: 0, z: 0 }, expressId: 1, distancePx: 1 }] });
+    const drawn = (h: Harness, options: RenderOptions) => {
+        const channel = h.renderer.cornerMarkers;
+        h.render(options);
+        channel.set(markers(h.renderer));
+        assert.ok(channel.get(), 'the markers are published');
+        return channel;
+    };
+
+    it('hiding entities (a model or a class resolves to these ids) withdraws them', () => {
+        const h = makeHarness();
+        const channel = drawn(h, {});
+        h.render({ hiddenIds: new Set([1]) });
+        assert.strictEqual(channel.get(), null);
+    });
+
+    it('isolating (a storey resolves to these ids) withdraws them', () => {
+        const h = makeHarness();
+        const channel = drawn(h, {});
+        h.render({ isolatedIds: new Set([2]) });
+        assert.strictEqual(channel.get(), null);
+    });
+
+    it('a section cut withdraws them', () => {
+        const h = makeHarness();
+        const channel = drawn(h, {});
+        h.render({ sectionPlane: { axis: 'side', position: 50, enabled: true, normal: [0, 1, 0], distance: 2 } });
+        assert.strictEqual(channel.get(), null);
+    });
+
+    it('a capture frame with another clip, and the return from it, keep them', () => {
+        const h = makeHarness();
+        const channel = drawn(h, cut(2));
+        h.renderer.renderWithResult({ sectionPlane: undefined, restoreEvictedForCapture: true, visualEnhancement: { enabled: false } });
+        assert.ok(channel.get(), 'a screenshot capture withdrew the markers');
+        h.render(cut(2));
+        assert.ok(channel.get(), 'returning from a capture withdrew the markers');
+        h.render(cut(3));
+        assert.strictEqual(channel.get(), null, 'a real cut change after a capture kept them');
+    });
+
+    it('an isolation capture frame, and the return from it, keep them', () => {
+        const h = makeHarness();
+        const channel = drawn(h, { isolatedIds: new Set([1, 2]) });
+        h.renderer.renderWithResult({ isolatedIds: new Set([7]), restoreEvictedForCapture: true, visualEnhancement: { enabled: false } });
+        assert.ok(channel.get(), 'an isolation capture withdrew the markers');
+        h.render({ isolatedIds: new Set([2, 1]) });
+        assert.ok(channel.get(), 'returning from an isolation capture withdrew the markers');
+        h.render({ isolatedIds: new Set([2]) });
+        assert.strictEqual(channel.get(), null, 'a lasting isolate change after a capture kept them');
+    });
+
+    it('a frame that changes nothing keeps them', () => {
+        const h = makeHarness();
+        const options: RenderOptions = { hiddenIds: new Set([1]), isolatedIds: new Set([2]), sectionPlane: { axis: 'side', position: 50, enabled: true, normal: [0, 1, 0], distance: 2 } };
+        const channel = drawn(h, options);
+        h.render({ ...options, hiddenIds: new Set([1]) });
+        assert.ok(channel.get(), 'an identical frame withdrew the markers');
     });
 });
 
@@ -722,6 +1001,28 @@ describe('lighting environment bind ordering', () => {
         );
         assert.ok(envBind >= 0, 'group(1) must be bound before the first geometry draw');
     });
+
+    // #9060: the main layout pads group(2). WebGPU before gpuweb#4946 rejects
+    // a draw with any layout slot unbound, empty or not, so every frame was
+    // invalid ("No bind group set at group index 2") and nothing rendered.
+    for (const skyEnabled of [false, true]) {
+        it(`binds the group(2) padding after the sky and before geometry (sky ${skyEnabled ? 'on' : 'off'})`, () => {
+            const h = makeHarness();
+            seedBatches(h);
+            h.stats.commands.length = 0;
+            h.render(skyEnabled ? { environment: { skyEnabled: true, sunDirection: [0.45, 0.83, 0.33] } } : {});
+
+            const cmds = h.stats.commands;
+            const skyDraw = cmds.findIndex((c) => c.op === 'draw');
+            const firstGeometryDraw = cmds.findIndex((c) => c.op === 'drawIndexed');
+            assert.ok(firstGeometryDraw >= 0, 'geometry must draw');
+            assert.equal(skyDraw >= 0, skyEnabled);
+            const paddingBind = cmds.findIndex(
+                (c, i) => c.op === 'setBindGroup' && c.index === 2 && i > skyDraw && i < firstGeometryDraw,
+            );
+            assert.ok(paddingBind >= 0, 'group(2) must be bound before the first geometry draw');
+        });
+    }
 });
 
 describe('visibility epoch drives the batched draw path', () => {
@@ -733,17 +1034,20 @@ describe('visibility epoch drives the batched draw path', () => {
         h.render({ hiddenIds: hidden });
         assert.ok(h.stats.draws.includes(grey.vertexBuffer), 'grey batch draws while nothing is hidden');
         assert.ok(h.stats.draws.includes(red.vertexBuffer));
+        assert.strictEqual(visibilityTested(h, grey), false, 'a fully visible batch keeps the discard-free path');
 
         // Mutate the SAME Set in place: id 1 hides, grey batch {1,2} becomes
-        // partially visible and must be replaced by a sub-batch clone.
+        // partially visible. It draws whole from its own buffers and the GPU
+        // discards entity 1 (#10264 S2); no sub-batch is cut.
         hidden.add(1);
         h.stats.draws.length = 0;
         h.render({ hiddenIds: hidden });
-        assert.ok(!h.stats.draws.includes(grey.vertexBuffer),
-            'partially hidden batch must not draw from its own buffers');
+        assert.ok(h.stats.draws.includes(grey.vertexBuffer), 'partially hidden batch draws from its own buffers');
+        assert.strictEqual(visibilityTested(h, grey), true, 'with the per-fragment visibility test');
         assert.ok(h.stats.draws.includes(red.vertexBuffer), 'red batch is unaffected');
-        const scene = sceneOf(h);
-        assert.strictEqual(scene['partialBatchCache'].size, 1, 'a partial sub-batch was built');
+        assert.strictEqual(visibilityTested(h, red), false);
+        assert.strictEqual(sceneOf(h)['partialBatchCache'].size, 0, 'no sub-batch from the CPU copy');
+        assert.deepStrictEqual([...tableImage(h)], [1, 0, 0, 0, 1], 'the table holds this frame\'s hidden id');
 
         // Mutate in place again: id 2 hides too, the grey batch is now fully
         // hidden — the batched path must notice (no grey geometry at all).
@@ -751,7 +1055,7 @@ describe('visibility epoch drives the batched draw path', () => {
         h.stats.draws.length = 0;
         h.render({ hiddenIds: hidden });
         const greyIshDraws = h.stats.draws.filter((d) => d !== red.vertexBuffer);
-        assert.strictEqual(greyIshDraws.length, 0, 'fully hidden batch (and its sub-batch) must not draw');
+        assert.strictEqual(greyIshDraws.length, 0, 'fully hidden batch must not draw');
     });
 
     it('does NOT rebuild caches for a fresh Set with identical content', () => {
@@ -763,7 +1067,7 @@ describe('visibility epoch drives the batched draw path', () => {
 
         h.render({ hiddenIds: new Set([1]) });
         assert.strictEqual(h.renderer['_visibilityVersion'], version, 'same content, new reference: no epoch bump');
-        assert.strictEqual(h.stats.createdBuffers.length, buffersAfterFirst, 'no partial sub-batch rebuild');
+        assert.strictEqual(h.stats.createdBuffers.length, buffersAfterFirst, 'nothing reallocated');
     });
 
     it('treats empty hidden set, undefined, and null isolation as the same no-filter state', () => {
@@ -777,42 +1081,802 @@ describe('visibility epoch drives the batched draw path', () => {
         assert.strictEqual(h.renderer['_visibilityVersion'], version);
     });
 
-    it('rapid hide -> show-all -> same set -> different set: partial caches drop and rebuild, buffers destroyed exactly once', () => {
+    it('hide -> show-all -> same set -> different set: no sub-batch, and the table is written once per change (#10264 S2)', () => {
+        const h = makeHarness();
+        const { grey } = seedBatches(h);
+        const writes = () => h.stats.writes.filter((w) => w.buffer === sectionExclusions(h.renderer['device'].getDevice()).visibility).length;
+        const steps: Array<[RenderOptions, boolean, number[]]> = [
+            [{ hiddenIds: new Set([1]) }, true, [1, 0, 0, 0, 1]],
+            [{ hiddenIds: new Set([1]) }, true, [1, 0, 0, 0, 1]],
+            [{}, false, [0, 0, 0, 0]],
+            [{ hiddenIds: new Set([2]) }, true, [1, 0, 0, 0, 2]],
+            [{ isolatedIds: new Set([2]) }, true, [0, 1, 1, 0, 2]],
+        ];
+        let expectedWrites = writes();
+        let last: number[] | null = null;
+        for (const [options, tested, image] of steps) {
+            h.stats.draws.length = 0;
+            h.render(options);
+            assert.ok(h.stats.draws.includes(grey.vertexBuffer));
+            assert.strictEqual(visibilityTested(h, grey), tested, JSON.stringify(image));
+            assert.deepStrictEqual([...tableImage(h)], image);
+            if (last === null || last.join() !== image.join()) expectedWrites++;
+            last = image;
+            assert.strictEqual(writes(), expectedWrites, 'an unchanged frame uploads nothing');
+            assert.strictEqual(sceneOf(h)['partialBatchCache'].size, 0);
+        }
+    });
+});
+
+describe('a partly visible batch is drawn whole, so residency keeps it like any drawn batch (#9034, #10264 S2)', () => {
+    const lastDrawn = (h: Harness, batch: BatchedMesh) => sceneOf(h)['lastDrawnFrame'].getAnyUse(batch.id);
+    const frame = (h: Harness) => sceneOf(h)['residencyFrame'];
+    const IDLE_FRAMES = 100; // well past MIN_EVICTION_AGE_FRAMES (30)
+
+    for (const [label, filter] of [
+        ['hide', { hiddenIds: new Set([1, 3]) }],
+        ['isolate', { isolatedIds: new Set([2]) }],
+    ] as const) {
+        it(`${label}: the partially visible batch stays drawn and GPU-resident; the undrawn batch still ages out`, () => {
+            const h = makeHarness();
+            const { grey, red } = seedBatches(h);
+            const scene = sceneOf(h);
+            scene.setGpuResidencyBudget(1); // everything is over budget
+            for (let i = 0; i < IDLE_FRAMES; i++) h.render(filter);
+
+            assert.strictEqual(scene['partialBatchCache'].size, 0, 'no sub-batch');
+            assert.notStrictEqual(grey.gpuResident, false, 'its own buffers are read every frame');
+            assert.strictEqual(lastDrawn(h, grey), frame(h));
+            assert.strictEqual(visibilityTested(h, grey), true);
+            assert.strictEqual(red.gpuResident, false, 'a batch that is truly not drawn is still evicted');
+            assert.strictEqual(lastDrawn(h, red), undefined);
+        });
+    }
+
+    it('a GPU-evicted batch revealed partly is rebuilt through the queue, then drawn whole under the test, never as a subset', () => {
+        const h = makeHarness();
+        const { grey } = seedBatches(h);
+        const scene = sceneOf(h);
+        scene.setGpuResidencyBudget(1);
+        for (let i = 0; i < 40; i++) h.render({ hiddenIds: new Set([1, 2, 3]) });
+        assert.strictEqual(grey.gpuResident, false);
+
+        h.render({ hiddenIds: new Set([1, 3]) });
+        assert.strictEqual(h.renderer.getFrameStats()?.batchesNotResident, 1, 'missing this frame, and counted');
+        assert.strictEqual(scene.hasResidencyRestoreWork(), true, 'its own buffers are asked back');
+        assert.strictEqual(scene['partialBatchCache'].size, 0, 'nothing cut from the CPU copy meanwhile');
+        scene.setGpuResidencyBudget(Infinity);
+        scene.processResidencyRestores(h.renderer['device'].getDevice(), h.renderer['pipeline'] as never, Infinity);
+        const rebuilt = scene.getBatchedMeshes().find((b) => b.expressIds.includes(2))!;
+        rebuilt.bounds = undefined;
+        h.stats.draws.length = 0;
+        h.render({ hiddenIds: new Set([1, 3]) });
+        assert.ok(h.stats.draws.includes(rebuilt.vertexBuffer));
+        assert.strictEqual(visibilityTested(h, rebuilt), true);
+    });
+
+    // The dependency the audit recorded (docs/architecture/viewer-cpu-geometry.md,
+    // "What breaks when it runs"): with the CPU copy released, a partly hidden
+    // batch used to vanish, visible batchmates and shadow included.
+    for (const [label, filter] of [
+        ['hide', { hiddenIds: new Set([1]) }],
+        ['isolate', { isolatedIds: new Set([2]) }],
+        ['storey-style isolate across batches', { isolatedIds: new Set([2, 3]) }],
+    ] as const) {
+        it(`${label} after the CPU geometry is released: visible batchmates still draw and cast, from the batch's own buffers`, () => {
+            const h = makeHarness();
+            const { grey, red } = seedBatches(h);
+            const scene = sceneOf(h);
+            h.renderer.setModelBounds(UNIT_BOUNDS);
+            scene.releaseGeometryData();
+            assert.strictEqual(scene.getMeshDataPieces(2), undefined, 'setup: no CPU pieces left to cut a subset from');
+            h.stats.draws.length = 0;
+            h.stats.commands.length = 0;
+            h.render({ ...filter, sunShadows: { enabled: true } });
+            const greyDraws = h.stats.draws.filter((d) => d === grey.vertexBuffer).length;
+            assert.strictEqual(greyDraws, 2, 'grey draws in the shadow pass and the colour pass');
+            assert.strictEqual(visibilityTested(h, grey), true);
+            assert.strictEqual(scene['partialBatchCache'].size, 0);
+            const redVisible = 'isolatedIds' in filter ? filter.isolatedIds.has(3) : true;
+            assert.strictEqual(h.stats.draws.includes(red.vertexBuffer), redVisible);
+            assert.strictEqual(h.renderer.getFrameStats()?.batchesNotResident, 0, 'nothing missing');
+        });
+    }
+
+    it('when the table cannot hold the sets, a partly visible batch is left out rather than drawn with its hidden entity', () => {
+        const h = makeHarness();
+        const { grey, red } = seedBatches(h);
+        const table = sectionExclusions(h.renderer['device'].getDevice());
+        const write = table.writeVisibility.bind(table);
+        table.writeVisibility = () => false; // over the device's storage binding limit
+        try {
+            h.render({ hiddenIds: new Set([1]) });
+            assert.ok(!h.stats.draws.includes(grey.vertexBuffer), 'grey would show entity 1 without the test');
+            assert.ok(h.stats.draws.includes(red.vertexBuffer), 'a fully visible batch needs no table');
+            assert.strictEqual(h.renderer.getFrameStats()?.batchesNotResident, 1, 'reported as missing, not silent');
+        } finally {
+            table.writeVisibility = write;
+        }
+    });
+
+    it('a table growth rejected later by out-of-memory is never bound, is not retried, and recovers (#10636)', async () => {
+        const h = makeHarness();
+        const { grey, red } = seedBatches(h);
+        const table = sectionExclusions(h.renderer['device'].getDevice());
+        const bound = table.visibility as unknown as { size: number; destroyed: number };
+        // Each growth's two scopes settle only when the test says so: WebGPU
+        // reports createBuffer OOM through the scope, after the call returned.
+        // Frame-level scopes settle clean at once.
+        const outcomes: Array<(error: GPUError | null) => void> = [];
+        h.knobs.scopeOutcome = filter => filter === 'out-of-memory'
+            ? new Promise(resolve => outcomes.push(resolve)) : Promise.resolve(null);
+        const settleGrowth = async (memory: GPUError | null) => {
+            assert.strictEqual(outcomes.length, 1, 'one growth, one pending out-of-memory scope');
+            outcomes.splice(0)[0]!(memory);
+            await h.settle();
+        };
+        const large = (base: number) => new Set([1, ...Array.from({ length: 20_000 }, (_, i) => base + i)]);
+        const groupBuffers = () => h.stats.commands.flatMap(c => c.op === 'setBindGroup' && c.index === 3
+            ? (c.bindGroup?.entries ?? []).flatMap(e => 'buffer' in e.resource ? [e.resource.buffer as unknown as { size: number; destroyed: number }] : [])
+            : []);
+        const frame = (options: RenderOptions) => {
+            h.stats.draws.length = 0; h.stats.commands.length = 0;
+            h.render({ ...options, sunShadows: { enabled: true } });
+        };
+
+        // 20k ids outgrow the initial table; growth doubles it.
+        const grown = () => h.stats.createdBuffers.filter(b => b.size === 2 * bound.size) as unknown as Array<{ size: number; destroyed: number }>;
+        frame({ hiddenIds: large(1000) });
+        assert.strictEqual(grown().length, 1, 'one replacement allocated');
+        const candidate = grown()[0]!;
+        assert.ok(!h.stats.draws.includes(grey.vertexBuffer), 'no colour or shadow draw relies on the unconfirmed table');
+        assert.ok(h.stats.draws.includes(red.vertexBuffer), 'fully visible batches still draw');
+        assert.ok(groupBuffers().length > 0 && !groupBuffers().includes(candidate), 'the unconfirmed buffer is never in a submitted group');
+        assert.strictEqual(bound.destroyed, 0, 'the validated table stays alive and bound');
+        h.renderer.consumeRenderRequest();
+
+        await settleGrowth({ message: 'Out of memory' } as GPUError);
+        assert.strictEqual(candidate.destroyed, 1, 'the rejected buffer is released');
+        assert.strictEqual(table.visibility, bound as unknown as GPUBuffer);
+        assert.strictEqual(h.renderer.consumeRenderRequest(), false, 'a rejected growth requests no redraw');
+
+        // Sustained OOM: the same state neither reallocates nor asks for frames.
+        for (let i = 0; i < 3; i++) frame({ hiddenIds: large(1000) });
+        assert.strictEqual(grown().length, 1, 'a rejected image is not retried');
+        assert.strictEqual(outcomes.length, 0);
+        assert.ok(!h.stats.draws.includes(grey.vertexBuffer));
+        assert.strictEqual(h.renderer.consumeRenderRequest(), false, 'no render loop under sustained OOM');
+
+        // A state that fits the validated table works at once.
+        frame({ hiddenIds: new Set([1]) });
+        assert.ok(h.stats.draws.includes(grey.vertexBuffer), 'recovered with a smaller image');
+        assert.strictEqual(visibilityTested(h, grey), true);
+        assert.strictEqual(h.renderer.getFrameStats()?.batchesNotResident, 0);
+
+        // A new large state may try once more; a clean outcome is bound and redrawn.
+        frame({ hiddenIds: large(50_000) });
+        assert.strictEqual(grown().length, 2, 'a new state retries once');
+        const retry = grown()[1]!;
+        assert.ok(!h.stats.draws.includes(grey.vertexBuffer));
+        h.renderer.consumeRenderRequest();
+        await settleGrowth(null);
+        assert.strictEqual(h.renderer.consumeRenderRequest(), true, 'the confirmed table redraws the frame');
+        assert.strictEqual(bound.destroyed, 1, 'the old table is released once replaced');
+        frame({ hiddenIds: large(50_000) });
+        assert.ok(h.stats.draws.includes(grey.vertexBuffer));
+        assert.ok(groupBuffers().includes(retry) && !groupBuffers().includes(bound), 'every group now binds the confirmed table');
+        const written = h.stats.gpuBytes.get(retry as never);
+        assert.ok(written && new Uint32Array(written.buffer, written.byteOffset, 1)[0] === 20_001, 'the current image was written into the new table');
+    });
+});
+
+describe('sub-batch residency: a parent drawn only as X-Ray or promotion subsets keeps its CPU pieces (#9050)', () => {
+    const IDLE_FRAMES = 100; // well past MIN_EVICTION_AGE_FRAMES (30)
+    const device = (h: Harness) => h.renderer['device'].getDevice();
+    const pipeline = (h: Harness) => h.renderer['pipeline'] as never;
+    const greyOf = (h: Harness) => sceneOf(h).getBatchedMeshes().find((b) => b.expressIds.includes(2))!;
+    const subBatchKeys = (h: Harness) => [...sceneOf(h)['partialBatchCacheKeys'].keys()];
+
+    it('a capture still rebuilds an evicted batch it reveals whose subset was not on screen', () => {
+        const h = makeHarness();
+        const { grey } = seedBatches(h);
+        const scene = sceneOf(h);
+        scene.setGpuResidencyBudget(1);
+        for (let i = 0; i < IDLE_FRAMES; i++) h.render({ hiddenIds: new Set([1, 2]) });
+        assert.strictEqual(grey.gpuResident, false);
+        h.stats.draws.length = 0;
+        h.render({ restoreEvictedForCapture: true });
+        assert.notStrictEqual(greyOf(h).gpuResident, false);
+        assert.ok(h.stats.draws.includes(greyOf(h).vertexBuffer), 'complete in the capture frame');
+    });
+
+    it('a cold parent waiting for its pieces under isolate counts as not resident (#9227)', async () => {
+        const h = makeHarness();
+        seedBatches(h);
+        await coldGrey(h);
+        h.render({ isolatedIds: new Set([2]) });
+        assert.strictEqual(h.renderer.getFrameStats()?.batchesNotResident, 1, 'its subset is missing this frame');
+    });
+
+    it('a full draw and a subset draw of the same parent in one frame keep its own buffers resident, in either order', () => {
+        for (const order of ['full-first', 'subset-first'] as const) {
+            const h = makeHarness();
+            const { grey } = seedBatches(h);
+            const scene = sceneOf(h);
+            scene.setGpuResidencyBudget(1);
+            for (let i = 0; i < IDLE_FRAMES; i++) {
+                scene.beginResidencyFrame();
+                if (order === 'full-first') { scene.recordBatchDrawn(grey); scene.recordBatchSubsetDrawn(grey); }
+                else { scene.recordBatchSubsetDrawn(grey); scene.recordBatchDrawn(grey); }
+                scene.enforceGpuBudget();
+            }
+            assert.notStrictEqual(grey.gpuResident, false, `${order}: the full draw reads the parent buffers`);
+        }
+    });
+
+    // Shared set-up: grey {1,2} cold (hidden past both passes), provider ready.
+    const coldGrey = async (h: Harness) => {
+        const scene = sceneOf(h);
+        const source = [triangle(1, GREY), triangle(2, GREY), triangle(3, RED)];
+        scene.setColdGeometryProvider({ loadMeshesInBounds: async () => source.map((m) => ({ ...m })) });
+        await scene.drainColdTier(); // The cold tier is loaded on demand.
+        scene.setGpuResidencyBudget(1);
+        scene.setHostResidencyBudget(1);
+        for (let i = 0; i < 260; i++) h.render({ hiddenIds: new Set([1, 2, 3]) });
+        const grey = greyOf(h);
+        assert.ok(scene['coldBuckets'].has(grey.colorKey));
+        grey.bounds = { min: [-1, -1, -1], max: [2, 2, 2] }; // the disk fetch is by bounds
+        return grey;
+    };
+
+    it('a cold batch revealed partly, then whole, while its disk fetch is in flight: the full draw gets its GPU rebuild', async () => {
         const h = makeHarness();
         seedBatches(h);
         const scene = sceneOf(h);
+        await coldGrey(h);
+        h.render({ isolatedIds: new Set([2]) });
+        scene.processResidencyRestores(device(h), pipeline(h), Infinity); // disk fetch in flight
+        h.render({ hiddenIds: new Set([3]) });                            // grey fully visible now
+        await Promise.all(scene['coldRestoresInFlight'].values());
+        scene.processResidencyRestores(device(h), pipeline(h), Infinity);
+        assert.notStrictEqual(greyOf(h).gpuResident, false, 'the full draw\'s request wins over the earlier subset request');
+    });
 
-        h.render({ hiddenIds: new Set([1]) });
-        assert.strictEqual(scene['partialBatchCache'].size, 1);
-        const firstClone = [...scene['partialBatchCache'].values()][0] as BatchedMesh;
-        const firstVb = firstClone.vertexBuffer as unknown as FakeBuffer;
-
-        // Show all: the return-to-fully-visible transition must free the clone.
+    it('a subset drawn only as a shadow caster does not qualify its parent for the un-isolate rebuild', () => {
+        const h = makeHarness();
+        const { grey } = seedBatches(h);
+        const scene = sceneOf(h);
+        scene.setGpuResidencyBudget(1);
+        for (let i = 0; i < IDLE_FRAMES; i++) h.render({ hiddenIds: new Set([1, 2]) });
+        assert.strictEqual(grey.gpuResident, false);
+        scene.beginResidencyFrame();
+        scene.recordBatchSubsetDrawn(grey, false); // the shadow pass cast {2}; the view did not show it
         h.render({});
-        assert.strictEqual(scene['partialBatchCache'].size, 0, 'partial caches dropped on show-all');
-        assert.strictEqual(firstVb.destroyed, 1);
+        assert.strictEqual(greyOf(h), grey, 'not rebuilt synchronously');
+        assert.strictEqual(scene.hasResidencyRestoreWork(), true);
+        assert.ok(scene.getMeshDataPieces(2)?.length, 'its pieces still count as used');
+    });
 
-        // Hide the SAME set again: a fresh clone is built (old one stays freed).
-        h.render({ hiddenIds: new Set([1]) });
-        assert.strictEqual(scene['partialBatchCache'].size, 1);
-        const secondClone = [...scene['partialBatchCache'].values()][0] as BatchedMesh;
-        assert.notStrictEqual(secondClone, firstClone, 'dropped clone must not be resurrected');
-        assert.strictEqual(firstVb.destroyed, 1, 'no double-destroy of the dropped clone');
-
-        // Different set while filtering holds: in-place invalidation replaces
-        // the clone and frees the previous one exactly once.
-        h.render({ hiddenIds: new Set([2]) });
-        assert.strictEqual((secondClone.vertexBuffer as unknown as FakeBuffer).destroyed, 1);
-        assert.strictEqual(scene['partialBatchCache'].size, 1);
-
-        // Back to show-all: everything freed exactly once, nothing twice.
+    it('an evicted batch whose subset was NOT on screen is still restored through the time-sliced queue', () => {
+        const h = makeHarness();
+        const { grey } = seedBatches(h);
+        const scene = sceneOf(h);
+        scene.setGpuResidencyBudget(1);
+        for (let i = 0; i < IDLE_FRAMES; i++) h.render({ hiddenIds: new Set([1, 2]) });
+        assert.strictEqual(grey.gpuResident, false);
         h.render({});
-        assert.strictEqual(scene['partialBatchCache'].size, 0);
-        assert.strictEqual(firstVb.destroyed, 1);
-        assert.strictEqual((secondClone.vertexBuffer as unknown as FakeBuffer).destroyed, 1);
-        for (const buf of h.stats.createdBuffers) {
-            assert.ok(buf.destroyed <= 1, 'a VRAM-tracked buffer was destroyed more than once');
-        }
+        assert.strictEqual(greyOf(h), grey, 'not rebuilt synchronously');
+        assert.strictEqual(scene.hasResidencyRestoreWork(), true);
+    });
+
+    describe('a fully visible batch drawn only as X-Ray alpha or promotion sub-batches (#9136)', () => {
+        // Grey {1, 2} resolves to two alphas: {1} faded, {2} native. Red {3} stays uniform.
+        const XRAY = { transparencyOverrides: new Map([[1, 0.18]]) } as const;
+        const TRANSPARENT: [number, number, number, number] = [0.2, 0.4, 0.8, 0.4];
+        /** Count every rebuild of the batch holding `expressId`, synchronous or queued: both go through rebuildEvicted. */
+        const countRebuilds = (scene: Scene, expressId: number): { n: number } => {
+            const residency = scene['subsetResidency'];
+            const rebuild = residency.rebuildEvicted.bind(residency);
+            const count = { n: 0 };
+            residency.rebuildEvicted = ((...args: Parameters<typeof rebuild>) => {
+                if (args[1].expressIds.includes(expressId)) count.n++;
+                return rebuild(...args);
+            }) as typeof rebuild;
+            return count;
+        };
+        /** The sub-batches cut from `batch`, by slot. */
+        const subBatchesOf = (h: Harness, batch: BatchedMesh): BatchedMesh[] => subBatchKeys(h)
+            .filter((k) => k.startsWith(`${batch.colorKey}:${batch.id}:`))
+            .map((k) => sceneOf(h)['partialBatchCache'].get(sceneOf(h)['partialBatchCacheKeys'].get(k)!) as BatchedMesh);
+        /** Seed glass {4, 5}: natively transparent, with {4} carrying a promoting override. */
+        const seedGlass = (h: Harness): BatchedMesh => {
+            const scene = sceneOf(h);
+            scene.appendToBatches([triangle(4, TRANSPARENT), triangle(5, TRANSPARENT)], device(h), pipeline(h), false);
+            const glass = scene.getBatchedMeshes().find((b) => b.expressIds.includes(4))!;
+            glass.bounds = undefined;
+            scene.setColorOverrides(new Map([[4, [1, 0, 0, 1]]]), device(h), pipeline(h));
+            return glass;
+        };
+        /** One frame plus the app loop's restore drain, the way the viewer drives it. */
+        const frame = (h: Harness, options: RenderOptions) => {
+            h.render(options);
+            sceneOf(h).processResidencyRestores(device(h), pipeline(h), Infinity);
+        };
+
+        it('X-Ray alpha split: the parent\'s own buffers are evicted, both alpha groups keep drawing, nothing asks for a GPU rebuild', () => {
+            const h = makeHarness();
+            const { grey, red } = seedBatches(h);
+            const scene = sceneOf(h);
+            scene.setGpuResidencyBudget(1);
+            const rebuilds = countRebuilds(scene, 1);
+            for (let i = 0; i < IDLE_FRAMES; i++) h.render(XRAY);
+
+            assert.strictEqual(grey.gpuResident, false, 'nothing reads the parent buffers, so the GPU tier frees them');
+            assert.notStrictEqual(red.gpuResident, false, 'a uniform batch drawn whole keeps its own buffers');
+            assert.ok(scene.getMeshDataPieces(1)?.length && scene.getMeshDataPieces(2)?.length, 'the pieces stay warm');
+            assert.strictEqual(scene['partialBatchCache'].size, 2, 'one sub-batch per alpha group');
+            const subs = [...scene['partialBatchCache'].values()] as BatchedMesh[];
+            const drawsBefore = h.stats.draws.length;
+            h.render(XRAY);
+            const drawn = h.stats.draws.slice(drawsBefore);
+            for (const sub of subs) assert.ok(drawn.includes(sub.vertexBuffer), 'each alpha group is still drawn');
+            assert.strictEqual(scene.hasResidencyRestoreWork(), false, 'no GPU rebuild is queued');
+            assert.strictEqual(rebuilds.n, 0, 'and none happened synchronously');
+        });
+
+        it('promotion split: a transparent batch with mixed overrides frees its own buffers, both sub-batches keep drawing', () => {
+            const h = makeHarness();
+            seedBatches(h);
+            const scene = sceneOf(h);
+            const glass = seedGlass(h);
+            scene.setGpuResidencyBudget(1);
+            const rebuilds = countRebuilds(scene, 4);
+            for (let i = 0; i < IDLE_FRAMES; i++) frame(h, {});
+
+            assert.strictEqual(glass.gpuResident, false, 'the :promoted and :remaining sub-batches never read the parent buffers');
+            assert.ok(scene.getMeshDataPieces(4)?.length && scene.getMeshDataPieces(5)?.length);
+            const slots = subBatchKeys(h).filter((k) => k.startsWith(`${glass.colorKey}:${glass.id}`));
+            assert.deepStrictEqual(slots.map((k) => k.slice(k.lastIndexOf(':'))).sort(), [':promoted', ':remaining']);
+            const drawsBefore = h.stats.draws.length;
+            h.render({});
+            const drawn = h.stats.draws.slice(drawsBefore);
+            for (const slot of slots) {
+                const sub = scene['partialBatchCache'].get(scene['partialBatchCacheKeys'].get(slot)!) as BatchedMesh;
+                assert.ok(drawn.includes(sub.vertexBuffer), `${slot} is still drawn`);
+            }
+            assert.strictEqual(rebuilds.n, 0);
+            assert.strictEqual(scene.getBatchedMeshes().find((b) => b.expressIds.includes(4)), glass, 'the same shell, never rebuilt');
+        });
+
+        it('no thrash: with the app loop draining restores every frame, the parent is evicted once and never rebuilt', () => {
+            const h = makeHarness();
+            const { grey } = seedBatches(h);
+            const scene = sceneOf(h);
+            scene.setGpuResidencyBudget(1);
+            const rebuilds = countRebuilds(scene, 1);
+            const residency = scene['subsetResidency'];
+            const noteEvicted = residency.noteEvicted.bind(residency);
+            let greyEvictions = 0;
+            residency.noteEvicted = ((batch: BatchedMesh) => { if (batch.expressIds.includes(1)) greyEvictions++; noteEvicted(batch); }) as typeof noteEvicted;
+            let evictedAt = -1;
+            for (let i = 0; i < 3 * IDLE_FRAMES; i++) {
+                frame(h, XRAY);
+                if (evictedAt < 0 && grey.gpuResident === false) evictedAt = i;
+                if (evictedAt >= 0) {
+                    assert.strictEqual(greyOf(h), grey, `frame ${i}: the evicted shell was replaced by a rebuild`);
+                    assert.strictEqual(grey.gpuResident, false, `frame ${i}: the parent buffers came back`);
+                }
+            }
+            assert.ok(evictedAt >= 0, 'the parent was evicted');
+            assert.strictEqual(greyEvictions, 1, 'evicted exactly once');
+            assert.strictEqual(rebuilds.n, 0, 'never rebuilt, neither synchronously nor through the queue');
+        });
+
+        it('a cold parent under X-Ray gets its pieces back, not its GPU buffers, and then splits', async () => {
+            const h = makeHarness();
+            seedBatches(h);
+            const scene = sceneOf(h);
+            await coldGrey(h);
+            const rebuilds = countRebuilds(scene, 1);
+            h.render(XRAY);
+            assert.ok(scene['subsetResidency'].warmOnly.has(greyOf(h).colorKey), 'queued for its pieces only');
+            scene.processResidencyRestores(device(h), pipeline(h), Infinity);
+            await Promise.all(scene['coldRestoresInFlight'].values());
+            scene.processResidencyRestores(device(h), pipeline(h), Infinity);
+            assert.ok(scene.getMeshDataPieces(1)?.length && scene.getMeshDataPieces(2)?.length, 'warm again');
+            assert.strictEqual(rebuilds.n, 0, 'no parent GPU rebuild');
+            const grey = greyOf(h);
+            assert.strictEqual(grey.gpuResident, false);
+            grey.bounds = undefined;
+            const drawsBefore = h.stats.draws.length;
+            h.render(XRAY);
+            const subs = subBatchesOf(h, grey);
+            assert.strictEqual(subs.length, 2, 'one sub-batch per alpha group');
+            const drawn = h.stats.draws.slice(drawsBefore);
+            for (const sub of subs) assert.ok(drawn.includes(sub.vertexBuffer), 'each alpha group draws from the restored pieces');
+            scene.processResidencyRestores(device(h), pipeline(h), Infinity);
+            assert.strictEqual(rebuilds.n, 0);
+            assert.strictEqual(greyOf(h), grey);
+        });
+
+        it('a cold transparent batch with mixed promotion gets its pieces back, not its GPU buffers', async () => {
+            const h = makeHarness();
+            seedBatches(h);
+            const scene = sceneOf(h);
+            let glass = seedGlass(h);
+            scene.setColorOverrides(new Map(), device(h), pipeline(h)); // no split while it goes cold
+            const source = [triangle(1, GREY), triangle(2, GREY), triangle(3, RED), triangle(4, TRANSPARENT), triangle(5, TRANSPARENT)];
+            scene.setColdGeometryProvider({ loadMeshesInBounds: async () => source.map((m) => ({ ...m })) });
+            await scene.drainColdTier(); // The cold tier is loaded on demand.
+            scene.setGpuResidencyBudget(1);
+            scene.setHostResidencyBudget(1);
+            for (let i = 0; i < 260; i++) h.render({ hiddenIds: new Set([1, 2, 3, 4, 5]) });
+            glass = scene.getBatchedMeshes().find((b) => b.expressIds.includes(4))!;
+            assert.ok(scene['coldBuckets'].has(glass.colorKey), 'glass went cold while hidden');
+            glass.bounds = { min: [-1, -1, -1], max: [2, 2, 2] }; // the disk fetch is by bounds
+            scene.setColorOverrides(new Map([[4, [1, 0, 0, 1]]]), device(h), pipeline(h));
+            const rebuilds = countRebuilds(scene, 4);
+            h.render({ hiddenIds: new Set([1, 2, 3]) });
+            assert.ok(scene['subsetResidency'].warmOnly.has(glass.colorKey), 'queued for its pieces only');
+            scene.processResidencyRestores(device(h), pipeline(h), Infinity);
+            await Promise.all(scene['coldRestoresInFlight'].values());
+            scene.processResidencyRestores(device(h), pipeline(h), Infinity);
+            assert.ok(scene.getMeshDataPieces(4)?.length && scene.getMeshDataPieces(5)?.length, 'warm again');
+            glass = scene.getBatchedMeshes().find((b) => b.expressIds.includes(4))!;
+            glass.bounds = undefined;
+            const drawsBefore = h.stats.draws.length;
+            h.render({ hiddenIds: new Set([1, 2, 3]) });
+            const subs = subBatchesOf(h, glass);
+            assert.strictEqual(subs.length, 2, ':promoted and :remaining');
+            const drawn = h.stats.draws.slice(drawsBefore);
+            for (const sub of subs) assert.ok(drawn.includes(sub.vertexBuffer));
+            scene.processResidencyRestores(device(h), pipeline(h), Infinity);
+            assert.strictEqual(rebuilds.n, 0, 'no parent GPU rebuild');
+            assert.strictEqual(glass.gpuResident, false);
+        });
+
+        it('X-Ray still on but the batch no longer splits: rebuilt and drawn whole on that frame, its alpha slots retired', () => {
+            const h = makeHarness();
+            const { grey } = seedBatches(h);
+            const scene = sceneOf(h);
+            scene.setGpuResidencyBudget(1);
+            for (let i = 0; i < IDLE_FRAMES; i++) h.render(XRAY);
+            assert.strictEqual(grey.gpuResident, false);
+            const oldSubs = subBatchesOf(h, grey);
+            assert.strictEqual(oldSubs.length, 2);
+            h.stats.draws.length = 0;
+            h.render({ transparencyOverrides: new Map([[3, 0.18]]) }); // grey uniform again; X-Ray stays active
+            const rebuilt = greyOf(h);
+            assert.notStrictEqual(rebuilt, grey);
+            assert.notStrictEqual(rebuilt.gpuResident, false);
+            assert.ok(h.stats.draws.includes(rebuilt.vertexBuffer), 'drawn whole on the transition frame');
+            assert.ok(!scene['residencyRestoreQueue'].has(rebuilt.colorKey));
+            assert.deepStrictEqual(subBatchesOf(h, grey), [], 'the old alpha slots are gone');
+            for (const sub of oldSubs) assert.strictEqual((sub.vertexBuffer as unknown as FakeBuffer).destroyed, 1);
+        });
+
+        it('X-Ray cleared: the evicted parent is rebuilt and drawn on the transition frame', () => {
+            const h = makeHarness();
+            const { grey } = seedBatches(h);
+            const scene = sceneOf(h);
+            scene.setGpuResidencyBudget(1);
+            for (let i = 0; i < IDLE_FRAMES; i++) h.render(XRAY);
+            assert.strictEqual(grey.gpuResident, false);
+            h.stats.draws.length = 0;
+            h.render({});
+            const rebuilt = greyOf(h);
+            assert.notStrictEqual(rebuilt, grey);
+            assert.notStrictEqual(rebuilt.gpuResident, false, 'rebuilt in the transition frame');
+            assert.ok(h.stats.draws.includes(rebuilt.vertexBuffer), 'drawn whole in the transition frame');
+            assert.ok(!scene['residencyRestoreQueue'].has(rebuilt.colorKey));
+        });
+
+        it('an evicted batch that cannot be partitioned is restored whole under X-Ray, not left waiting for pieces', () => {
+            const h = makeHarness();
+            const { grey } = seedBatches(h);
+            const scene = sceneOf(h);
+            scene.setGpuResidencyBudget(1);
+            for (let i = 0; i < IDLE_FRAMES; i++) h.render({ hiddenIds: new Set([1, 2]) }); // grey undrawn: evicted, still warm
+            assert.strictEqual(grey.gpuResident, false);
+            scene.canPartitionBatch = () => false; // e.g. a colour-merged piece
+            frame(h, XRAY);
+            assert.ok(!scene['subsetResidency'].warmOnly.has(grey.colorKey), 'no pieces-only restore for a warm batch');
+            const rebuilt = greyOf(h);
+            assert.notStrictEqual(rebuilt.gpuResident, false, 'the whole-batch fallback asked for its own buffers back');
+            h.stats.draws.length = 0;
+            h.render(XRAY);
+            assert.ok(h.stats.draws.includes(rebuilt.vertexBuffer), 'drawn whole at the batch-wide alpha');
+        });
+
+        it('regression guard: a resident batch that cannot be partitioned still draws whole under X-Ray and keeps its own buffers', () => {
+            const h = makeHarness();
+            const { grey } = seedBatches(h);
+            const scene = sceneOf(h);
+            scene.setGpuResidencyBudget(1);
+            scene.canPartitionBatch = () => false; // e.g. a colour-merged piece
+            const rebuilds = countRebuilds(scene, 1);
+            for (let i = 0; i < IDLE_FRAMES; i++) frame(h, XRAY);
+            assert.notStrictEqual(grey.gpuResident, false, 'the whole-batch fallback reads its own buffers');
+            assert.strictEqual(scene['partialBatchCache'].size, 0);
+            assert.strictEqual(rebuilds.n, 0);
+        });
+
+        it('with sun shadows on, the shadow pass casts the parent whole, so it stays resident and is never rebuilt', () => {
+            const h = makeHarness();
+            const { grey } = seedBatches(h);
+            const scene = sceneOf(h);
+            h.renderer.setModelBounds(UNIT_BOUNDS);
+            scene.setGpuResidencyBudget(1);
+            const rebuilds = countRebuilds(scene, 1);
+            for (let i = 0; i < IDLE_FRAMES; i++) frame(h, { ...XRAY, sunShadows: { enabled: true } });
+            assert.notStrictEqual(grey.gpuResident, false, 'the shadow pass reads its own buffers');
+            assert.strictEqual(greyOf(h), grey);
+            assert.strictEqual(rebuilds.n, 0);
+            assert.strictEqual(scene['partialBatchCache'].size, 2, 'the colour pass still splits it');
+        });
+
+        describe('follow-ups (#9227)', () => {
+            /** The pipeline the colour pass bound for each draw of `vertexBuffer`. */
+            const pipelinesOf = (h: Harness, vertexBuffer: GPUBuffer): unknown[] => {
+                let bound: unknown = null;
+                let draw = 0;
+                const out: unknown[] = [];
+                for (const c of h.stats.commands) {
+                    if (c.op === 'setPipeline') bound = c.pipeline;
+                    if (c.op === 'drawIndexed' && h.stats.draws[draw++] === vertexBuffer) out.push(bound);
+                }
+                return out;
+            };
+            const evictedUnderXRay = (h: Harness, options: RenderOptions = XRAY) => {
+                const { grey } = seedBatches(h);
+                sceneOf(h).setGpuResidencyBudget(1);
+                for (let i = 0; i < IDLE_FRAMES; i++) h.render(options);
+                assert.strictEqual(grey.gpuResident, false);
+                const subs = subBatchesOf(h, grey);
+                assert.strictEqual(subs.length, 2);
+                return { grey, subs };
+            };
+
+            it('#9227: a natively transparent parent stands in through the transparent pipeline after un-X-Ray', () => {
+                const h = makeHarness();
+                const scene = sceneOf(h);
+                scene.appendToBatches([triangle(4, TRANSPARENT), triangle(5, TRANSPARENT)], device(h), pipeline(h), false);
+                const glass = scene.getBatchedMeshes().find((b) => b.expressIds.includes(4))!;
+                glass.bounds = undefined;
+                scene.setGpuResidencyBudget(1);
+                const X = { transparencyOverrides: new Map([[4, 0.18]]) };
+                for (let i = 0; i < IDLE_FRAMES; i++) h.render(X);
+                assert.strictEqual(glass.gpuResident, false);
+                const subs = subBatchesOf(h, glass);
+                assert.strictEqual(subs.length, 2);
+                scene['subsetResidency'].rebuildBudgetMs = 0;
+                h.stats.draws.length = 0; h.stats.commands.length = 0;
+                h.render({});
+                for (const sub of subs) assert.deepStrictEqual(pipelinesOf(h, sub.vertexBuffer), [TRANSPARENT_PIPELINE]);
+            });
+            it('#9227: a stand-in frame keeps the parent eligible for the next frame\'s capped rebuild; no double draw', () => {
+                const h = makeHarness();
+                const { grey, subs } = evictedUnderXRay(h);
+                const scene = sceneOf(h);
+                scene['subsetResidency'].rebuildBudgetMs = 0;
+                h.render({});
+                scene['subsetResidency'].rebuildBudgetMs = 32;
+                h.stats.draws.length = 0;
+                h.render({});
+                const rebuilt = greyOf(h);
+                assert.notStrictEqual(rebuilt, grey, 'rebuilt in-frame, not via the queue');
+                assert.ok(h.stats.draws.includes(rebuilt.vertexBuffer));
+                for (const sub of subs) {
+                    assert.ok(!h.stats.draws.includes(sub.vertexBuffer), 'stand-in not drawn beside the rebuild');
+                    assert.strictEqual((sub.vertexBuffer as unknown as FakeBuffer).destroyed, 1);
+                }
+            });
+            it('#9227: show-all frees a RESIDENT parent\'s sub-batches at once under a budget', () => {
+                const h = makeHarness();
+                const { grey } = seedBatches(h);
+                const scene = sceneOf(h);
+                scene.setGpuResidencyBudget(1);
+                h.render({});
+                h.render(XRAY);
+                assert.notStrictEqual(grey.gpuResident, false, 'still resident: drawn whole a frame ago');
+                assert.strictEqual(scene['partialBatchCache'].size, 2);
+                h.render({});
+                assert.strictEqual(scene['partialBatchCache'].size, 0);
+            });
+            it('#9227 / #10264 S2: hiding a stand-in element while still evicted draws the stand-ins under the visibility test', () => {
+                const h = makeHarness();
+                const { grey, subs } = evictedUnderXRay(h);
+                const scene = sceneOf(h);
+                scene['subsetResidency'].rebuildBudgetMs = 0;
+                h.render({});
+                h.stats.draws.length = 0;
+                h.render({ hiddenIds: new Set([2]) });
+                assert.strictEqual(greyOf(h), grey, 'still evicted past the cap');
+                for (const sub of subs) {
+                    assert.ok(h.stats.draws.includes(sub.vertexBuffer), 'the stand-ins keep the visible element on screen');
+                    assert.strictEqual(visibilityTested(h, sub), true, 'and the GPU drops the hidden one from them');
+                    assert.strictEqual((sub.vertexBuffer as unknown as FakeBuffer).destroyed, 0, 'not cut again');
+                }
+                assert.deepStrictEqual(subBatchesOf(h, grey), subs, 'no new subset from the CPU copy');
+            });
+            it('X-Ray cleared past the rebuild cap: the alpha sub-batches stand in, opaque, until the queue rebuilds the parent', () => {
+                const h = makeHarness();
+                const { grey, subs } = evictedUnderXRay(h);
+                const scene = sceneOf(h);
+                scene['subsetResidency'].rebuildBudgetMs = 0;
+                for (let frame = 0; frame < 3; frame++) {
+                    h.stats.draws.length = 0;
+                    h.stats.commands.length = 0;
+                    h.render({});
+                    assert.strictEqual(greyOf(h), grey, `frame ${frame}: not rebuilt past the cap`);
+                    for (const sub of subs) {
+                        assert.strictEqual((sub.vertexBuffer as unknown as FakeBuffer).destroyed, 0, `frame ${frame}: kept`);
+                        assert.deepStrictEqual(pipelinesOf(h, sub.vertexBuffer), [OPAQUE_PIPELINE], `frame ${frame}: drawn once, at the native alpha`);
+                    }
+                }
+                assert.strictEqual(scene.hasResidencyRestoreWork(), true, 'the rebuild is queued');
+                scene.processResidencyRestores(device(h), pipeline(h), Infinity);
+                const rebuilt = greyOf(h);
+                assert.notStrictEqual(rebuilt, grey);
+                for (const sub of subs) assert.strictEqual((sub.vertexBuffer as unknown as FakeBuffer).destroyed, 1, 'freed with the replaced shell');
+                h.stats.draws.length = 0;
+                h.render({});
+                assert.ok(h.stats.draws.includes(rebuilt.vertexBuffer));
+                assert.strictEqual(scene['partialBatchCache'].size, 0);
+            });
+
+            it('X-Ray cleared while hide stays on, past the cap: the alpha slot sweep keeps the stand-ins', () => {
+                const h = makeHarness();
+                const hideRed = { hiddenIds: new Set([3]) };
+                const { grey, subs } = evictedUnderXRay(h, { ...XRAY, ...hideRed });
+                sceneOf(h)['subsetResidency'].rebuildBudgetMs = 0;
+                h.stats.draws.length = 0;
+                h.render(hideRed);
+                assert.strictEqual(greyOf(h), grey);
+                for (const sub of subs) {
+                    assert.strictEqual((sub.vertexBuffer as unknown as FakeBuffer).destroyed, 0);
+                    assert.ok(h.stats.draws.includes(sub.vertexBuffer), 'each alpha group stands in');
+                }
+            });
+
+            it('stand-ins of a parent that then leaves the view are freed after the eviction age', () => {
+                const h = makeHarness();
+                const { subs } = evictedUnderXRay(h);
+                const scene = sceneOf(h);
+                scene['subsetResidency'].rebuildBudgetMs = 0;
+                h.render({});
+                for (let i = 0; i < IDLE_FRAMES; i++) h.render({ hiddenIds: new Set([1, 2]) });
+                for (const sub of subs) assert.strictEqual((sub.vertexBuffer as unknown as FakeBuffer).destroyed, 1);
+                assert.strictEqual(scene['partialBatchCache'].size, 0);
+                assert.strictEqual(scene['subsetResidency'].parents.size, 0);
+            });
+
+            it('a capture under the same X-Ray neither rebuilds the parent nor cuts its alpha sub-batches again', () => {
+                const h = makeHarness();
+                const { grey, subs } = evictedUnderXRay(h);
+                const scene = sceneOf(h);
+                const rebuilds = countRebuilds(scene, 1);
+                const createdBefore = h.stats.createdBuffers.length;
+                h.stats.draws.length = 0;
+                h.render({ ...XRAY, restoreEvictedForCapture: true });
+                assert.strictEqual(rebuilds.n, 0, 'the capture draws the split from the warm pieces');
+                assert.strictEqual(greyOf(h), grey);
+                assert.deepStrictEqual(subBatchesOf(h, grey), subs, 'the same sub-batches');
+                for (const sub of subs) assert.ok(h.stats.draws.includes(sub.vertexBuffer));
+                assert.strictEqual(h.stats.createdBuffers.length, createdBefore, 'no GPU allocation for the capture');
+                for (let i = 0; i < IDLE_FRAMES; i++) h.render(XRAY);
+                assert.strictEqual(rebuilds.n, 0, 'nothing for the budget to evict again');
+            });
+
+            it('a cold parent waiting for its pieces under X-Ray counts as not resident', async () => {
+                const h = makeHarness();
+                seedBatches(h);
+                await coldGrey(h);
+                h.render({ ...XRAY, hiddenIds: new Set([3]) });
+                assert.ok(sceneOf(h)['subsetResidency'].warmOnly.has(greyOf(h).colorKey), 'waiting for its pieces');
+                assert.strictEqual(h.renderer.getFrameStats()?.batchesNotResident, 1, 'missing this frame');
+            });
+        });
+
+        describe('a transparent batch with mixed promotion that cannot be partitioned draws whole (#9220)', () => {
+            /** The pipeline of every colour-pass draw from `vertexBuffer`, in order. */
+            const pipelinesDrawing = (h: Harness, vertexBuffer: GPUBuffer): unknown[] => {
+                const out: unknown[] = [];
+                let pipeline: unknown = null;
+                let draw = 0;
+                for (const c of h.stats.commands) {
+                    if (c.op === 'setPipeline') pipeline = c.pipeline;
+                    if (c.op === 'drawIndexed' && h.stats.draws[draw++] === vertexBuffer) out.push(pipeline);
+                }
+                return out;
+            };
+            /** Indices the colour pass drew from `batch` and every sub-batch cut from it (any slot). */
+            const indicesDrawnFrom = (h: Harness, batch: BatchedMesh): number => {
+                const scene = sceneOf(h);
+                const subs = subBatchKeys(h)
+                    .filter((k) => k === `${batch.colorKey}:${batch.id}` || k.startsWith(`${batch.colorKey}:${batch.id}:`))
+                    .map((k) => scene['partialBatchCache'].get(scene['partialBatchCacheKeys'].get(k)!) as BatchedMesh);
+                return [batch, ...subs].reduce((n, b) => n + b.indexCount * pipelinesDrawing(h, b.vertexBuffer).length, 0);
+            };
+            const clearFrame = (h: Harness) => { h.stats.draws.length = 0; h.stats.commands.length = 0; };
+            /**
+             * Glass {4, 5} whose merged piece holds BOTH entities, tagged per vertex, beside a
+             * plain piece of {5}: the batch lists 4 and 5, and {4} carries a promoting override.
+             * Promoted {4} and remaining {5} would each pull the merged piece in.
+             */
+            const seedMergedGlass = (h: Harness, extra: MeshData[] = []): BatchedMesh => {
+                const scene = sceneOf(h);
+                const merged = { ...triangle(4, TRANSPARENT), entityIds: new Uint32Array([4, 5, 5]) } as MeshData;
+                scene.appendToBatches([merged, triangle(5, TRANSPARENT), ...extra], device(h), pipeline(h), false);
+                const glass = scene.getBatchedMeshes().find((b) => b.expressIds.includes(4))!;
+                glass.bounds = undefined;
+                assert.deepStrictEqual([...new Set(glass.expressIds)].sort(), [4, 5, ...extra.map((m) => m.expressId)].sort(), 'setup: one batch');
+                assert.strictEqual(scene.canPartitionBatch(glass), false, 'setup: a colour-merged piece');
+                scene.setColorOverrides(new Map([[4, [1, 0, 0, 1]]]), device(h), pipeline(h));
+                return glass;
+            };
+
+            it('under geometryReleased, a transparent batch with one promoted member still draws, whole', () => {
+                const h = makeHarness();
+                seedBatches(h);
+                const scene = sceneOf(h);
+                const glass = seedGlass(h);
+                scene.releaseGeometryData();
+                assert.strictEqual(scene.isGeometryDataReleased(), true, 'setup: released');
+                clearFrame(h);
+                h.render({});
+                assert.deepStrictEqual(pipelinesDrawing(h, glass.vertexBuffer), [TRANSPARENT_PIPELINE], 'drawn once, whole, at its native routing');
+                assert.strictEqual(indicesDrawnFrom(h, glass), 6, 'both triangles');
+                assert.strictEqual(scene['partialBatchCache'].size, 0, 'no sub-batch asked for: there is no CPU geometry to cut one from');
+            });
+
+            it('a colour-merged piece in a fully visible batch is drawn exactly once, and the batch keeps its own buffers', () => {
+                const h = makeHarness();
+                seedBatches(h);
+                const scene = sceneOf(h);
+                const glass = seedMergedGlass(h);
+                assert.strictEqual(glass.indexCount, 6, 'setup: the merged piece and the plain {5}');
+                scene.setGpuResidencyBudget(1);
+                const rebuilds = countRebuilds(scene, 4);
+                for (let i = 0; i < IDLE_FRAMES; i++) frame(h, {});
+                clearFrame(h);
+                h.render({});
+                assert.strictEqual(indicesDrawnFrom(h, glass), 6, 'each triangle once: the merged piece is not drawn again');
+                assert.deepStrictEqual(pipelinesDrawing(h, glass.vertexBuffer), [TRANSPARENT_PIPELINE], 'whole, at its native routing');
+                assert.strictEqual(scene['partialBatchCache'].size, 0);
+                assert.notStrictEqual(glass.gpuResident, false, 'the whole draw reads its own buffers, so they stay');
+                assert.strictEqual(scene.getBatchedMeshes().find((b) => b.expressIds.includes(4)), glass, 'never rebuilt');
+                assert.strictEqual(rebuilds.n, 0, 'no evict/rebuild cycle');
+            });
+
+            it('under hide, a batch with a colour-merged piece is drawn whole, once, under the visibility test (#10264 S2)', () => {
+                const h = makeHarness();
+                seedBatches(h);
+                const scene = sceneOf(h);
+                const glass = seedMergedGlass(h, [triangle(6, TRANSPARENT)]);
+                clearFrame(h);
+                h.render({ hiddenIds: new Set([6]) });
+                assert.deepStrictEqual(subBatchKeys(h).filter((k) => k.startsWith(`${glass.colorKey}:${glass.id}`)), [], 'no sub-batch at all');
+                assert.strictEqual(scene['partialBatchCache'].size, 0);
+                assert.deepStrictEqual(pipelinesDrawing(h, glass.vertexBuffer), [TRANSPARENT_PIPELINE], 'one draw, at its native routing');
+                assert.strictEqual(indicesDrawnFrom(h, glass), glass.indexCount, 'the merged piece once; the lane test drops entity 6');
+                assert.strictEqual(visibilityTested(h, glass), true);
+            });
+
+            it('regression guard: a partitionable transparent batch under hide still splits by promotion', () => {
+                const h = makeHarness();
+                seedBatches(h);
+                const scene = sceneOf(h);
+                scene.appendToBatches([4, 5, 6].map((id) => triangle(id, TRANSPARENT)), device(h), pipeline(h), false);
+                const glass = scene.getBatchedMeshes().find((b) => b.expressIds.includes(4))!;
+                glass.bounds = undefined;
+                assert.strictEqual(scene.canPartitionBatch(glass), true, 'setup');
+                scene.setColorOverrides(new Map([[4, [1, 0, 0, 1]]]), device(h), pipeline(h));
+                h.render({ hiddenIds: new Set([6]) });
+                const slots = subBatchKeys(h).filter((k) => k.startsWith(`${glass.colorKey}:${glass.id}`));
+                assert.deepStrictEqual(slots.map((k) => k.slice(k.lastIndexOf(':'))).sort(), [':promoted', ':remaining']);
+            });
+        });
     });
 });
 
@@ -996,6 +2060,42 @@ describe('drawables outside the RTE eye envelope (#6128)', () => {
         assert.deepStrictEqual(await h.renderer.pickRect(0, 0, 8, 8), new Set());
     });
 
+    it('still picks supported templates when another instance is outside the source envelope (#12490)', async () => {
+        const h = makeHarness();
+        const device = h.renderer['device'];
+        const scene = sceneOf(h);
+        const transform = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+        scene.addInstancedShard(device.getDevice(), {
+            carriesItemIds: false,
+            templates: [0, 1003742820.7033234].map(x => ({
+                positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+                normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
+                indices: new Uint32Array([0, 1, 2]),
+                origin: [x, 0, 0] as [number, number, number],
+            })),
+            instances: [
+                { templateIndex: 0, entityId: 21, color: GREY, transform },
+                { templateIndex: 1, entityId: 22, color: RED, transform },
+            ],
+        }, 0);
+        const [near, unsupported] = scene.getInstancedTemplates();
+        assert.equal(unsupported!.canonicalAnchors[0], 1003742820.7033234);
+
+        const picker = new Picker(device, 256, 256);
+        h.renderer['pickingManager'].setPicker(picker);
+        try {
+            // This harness records draw commands and returns an empty GPU readback.
+            assert.equal(await h.renderer.pick(10, 10), null);
+            assert.equal(h.stats.mapAsync, 1);
+            assert.deepEqual(h.stats.draws, [near!.vertexBuffer]);
+            h.stats.draws.length = 0;
+            assert.deepEqual(await h.renderer.pickRect(0, 0, 8, 8), new Set());
+            assert.deepEqual(h.stats.draws, [near!.vertexBuffer]);
+        } finally {
+            picker.destroy();
+        }
+    });
+
     it('the colour frame draws the near mesh, skips the far one, and does not degrade', () => {
         const h = makeHarness();
         const { near, far } = seedNearAndFar(h);
@@ -1135,6 +2235,17 @@ describe('pick path survives the device dying mid-readback (#1901)', () => {
     }
 
     /**
+     * The picker allocates its id/depth targets and per-mesh slot buffers on
+     * its first pick and keeps them; they are not per-pick transients. Warm it
+     * so an allocation count taken afterwards measures one pick's own buffers.
+     */
+    async function warm(h: Harness, picker: Picker): Promise<Picker> {
+        await picker.pick(0, 0, 64, 64, [], new Float32Array(16));
+        h.stats.mapAsync = 0;
+        return picker;
+    }
+
+    /**
      * Run the pick up to the point where it is parked on `mapAsync`. Boxed in
      * an object because `await` unwraps a promise-of-a-promise — returning the
      * in-flight promise directly would await the very thing we want to keep
@@ -1148,10 +2259,65 @@ describe('pick path survives the device dying mid-readback (#1901)', () => {
         return { inflight };
     }
 
+    it('grows pick visibility before recording any shared bind group (#10636)', async () => {
+        const h = makeHarness();
+        const picker = installPicker(h);
+        await h.settle();
+        const device = h.renderer['device'].getDevice();
+        const table = sectionExclusions(device);
+        table.writeVisibility(new Uint32Array(4));
+        const initial = table.visibility;
+        h.stats.commands.length = 0;
+        const buffer = device.createBuffer({ size: 256, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.INDEX });
+        // 20k ids outgrow the initial table: the pick waits for the confirmed
+        // replacement rather than failing or binding it unconfirmed.
+        await picker.pick(0, 0, 64, 64, [], new Float32Array(16),
+            undefined, undefined, [], null, h.renderer.getCamera().getRelativeToEyeFrame().snapshot(),
+            { draws: [{ layout: 'flat', vertexBuffer: buffer, indexBuffer: buffer, indexCount: 3, origin: [0, 0, 0], anchor: 0 }],
+              hiddenIds: new Set(Array.from({ length: 20_000 }, (_, i) => i + 100)) });
+        assert.notStrictEqual(table.visibility, initial, 'the table grew before the pick encoded');
+        const groups = h.stats.commands.filter(command => command.op === 'setBindGroup' && command.index === 3);
+        assert.ok(groups.length > 0, 'the actual pick encoded the shared group');
+        assert.ok(groups.every(command => command.bindGroup?.entries.some(e => 'buffer' in e.resource && e.resource.buffer === table.visibility)),
+            'the pick binds only the confirmed table');
+        for (const command of groups) for (const entry of command.bindGroup?.entries ?? []) {
+            if ('buffer' in entry.resource) {
+                const held = entry.resource.buffer as unknown as { destroyed: number };
+                assert.equal(held.destroyed, 0, 'no recorded bind group may reference a destroyed buffer');
+            }
+        }
+        picker.destroy();
+    });
+
+    it('overlapping picks wait for their own visibility capacity (#10636)', async () => {
+        const h = makeHarness();
+        const picker = installPicker(h);
+        await h.settle();
+        const frame = h.renderer.getCamera().getRelativeToEyeFrame().snapshot();
+        const pick = (count: number) => picker.pick(0, 0, 64, 64, [], new Float32Array(16),
+            undefined, undefined, [], null, frame,
+            { draws: [], hiddenIds: new Set(Array.from({ length: count }, (_, i) => i + 100)) });
+        await Promise.all([pick(20_000), pick(40_000)]);
+        assert.ok(h.stats.mapAsync >= 2, 'both picks reach their readback instead of throwing on the second growth');
+        picker.destroy();
+    });
+
     for (const kind of ['point', 'rectangle'] as const) {
-        it(`suppresses a completed-map result after device loss and releases exactly once: ${kind} (#6881)`, async () => {
+        it(`does not allocate after teardown during the initial await: ${kind} (#10636)`, async () => {
             const h = makeHarness();
             const picker = installPicker(h);
+            const inflight = kind === 'point'
+                ? picker.pick(0, 0, 64, 64, [], new Float32Array(16))
+                : picker.pickRect(0, 0, 8, 8, 64, 64, [], new Float32Array(16));
+            picker.destroy();
+            const allocations = h.stats.createdBuffers.length;
+            assert.deepEqual(await inflight, kind === 'point' ? null : new Set());
+            assert.equal(h.stats.createdBuffers.length, allocations, 'teardown must not be followed by fresh pick allocations');
+        });
+
+        it(`suppresses a completed-map result after device loss and releases exactly once: ${kind} (#6881)`, async () => {
+            const h = makeHarness();
+            const picker = await warm(h, installPicker(h));
             const before = h.stats.createdBuffers.length;
             const { inflight } = await park(h, () => kind === 'point'
                 ? picker.pick(0, 0, 64, 64, [], new Float32Array(16))
@@ -1264,7 +2430,7 @@ describe('pick path survives the device dying mid-readback (#1901)', () => {
     it('point-pick transient allocation stays bounded across viewport sizes (#6881)', async () => {
         for (const [width, height] of [[64, 64], [1292, 1047]]) {
             const h = makeHarness();
-            const picker = installPicker(h);
+            const picker = await warm(h, installPicker(h));
             const before = h.stats.createdBuffers.length;
             const { inflight } = await park(h, () => picker.pick(0, 0, width, height, [], new Float32Array(16)));
             const owned = h.stats.createdBuffers.slice(before);
@@ -1280,7 +2446,7 @@ describe('pick path survives the device dying mid-readback (#1901)', () => {
     for (const fault of ['id-copy', 'depth-encode', 'depth-copy', 'finish', 'submit', 'mapped-range'] as const) {
         it(`point-pick releases every owned buffer when ${fault} fails (#6881)`, async () => {
             const h = makeHarness();
-            const picker = installPicker(h);
+            const picker = await warm(h, installPicker(h));
             const before = h.stats.createdBuffers.length;
             if (fault === 'submit') h.knobs.submitThrows = true;
             else h.knobs.pickFault = fault;
@@ -1302,7 +2468,7 @@ describe('pick path survives the device dying mid-readback (#1901)', () => {
     for (const fault of ['id-copy', 'finish', 'submit', 'mapped-range'] as const) {
         it(`rectangle-pick releases its staging buffer when ${fault} fails (#6881)`, async () => {
             const h = makeHarness();
-            const picker = installPicker(h);
+            const picker = await warm(h, installPicker(h));
             const before = h.stats.createdBuffers.length;
             if (fault === 'submit') h.knobs.submitThrows = true;
             else h.knobs.pickFault = fault;
@@ -1340,7 +2506,7 @@ describe('pick path survives the device dying mid-readback (#1901)', () => {
         // device. Promise.all rejects the moment ONE map fails, so the other
         // buffer can be mapped and live at that point — both must be freed.
         const h = makeHarness();
-        installPicker(h);
+        await warm(h, installPicker(h));
         const before = h.stats.createdBuffers.length;
         const { inflight } = await park(h, () => h.renderer.pick(10, 10));
         h.settlePendingMaps(new DOMException('Buffer is already mapped', 'OperationError'));
@@ -1442,26 +2608,53 @@ function texturedTriangle(expressId: number, origin?: [number, number, number]):
     };
 }
 
-/** The model-matrix translation column of the uniform written for `tm`. */
-function translationFor(h: Harness, uniformBuffer: unknown): number[] | null {
-    for (let i = h.stats.writes.length - 1; i >= 0; i--) {
-        const w = h.stats.writes[i];
-        if (w.buffer === uniformBuffer && w.floats.length > 30) {
-            return [w.floats[28], w.floats[29], w.floats[30]];
-        }
+function isArenaSlot(target: unknown): target is MeshUniformSlot {
+    return typeof target === 'object' && target !== null && 'release' in target && 'offset' in target;
+}
+
+/**
+ * The uniform blocks `target` received, oldest first. A colour batch's arena
+ * slot reports what the frame's flush queued for it on the GPU, not its CPU
+ * mirror, so a stale flush fails here (mesh-uniform-arena.ts); a standalone
+ * uniform buffer reports each write.
+ */
+function uniformBlocks(h: Harness, target: unknown): Float32Array[] {
+    if (isArenaSlot(target)) {
+        const held = h.stats.gpuBytes.get(target.buffer);
+        if (!held || held.length < target.offset + target.size) return [];
+        return [new Float32Array(held.slice(target.offset, target.offset + target.size).buffer)];
     }
-    return null;
+    return h.stats.writes.filter((w) => w.buffer === target).map((w) => w.floats);
+}
+
+/** The last uniform block `target` received with at least `minFloats` floats. */
+function lastBlock(h: Harness, target: unknown, minFloats: number): Float32Array | null {
+    return uniformBlocks(h, target).filter((b) => b.length >= minFloats).at(-1) ?? null;
+}
+
+/** Whether `batch`'s last uniform asked its fragments for the visibility test (#10264 S2). */
+function visibilityTested(h: Harness, batch: BatchedMesh): boolean {
+    const block = lastBlock(h, batch.uniformSlot, MESH_UNIFORM_OFFSET.flags + 1);
+    assert.ok(block, `batch ${batch.id} has a uniform`);
+    return (new Uint32Array(block.buffer, block.byteOffset, block.length)[MESH_UNIFORM_OFFSET.flags] & MESH_FLAG_ENTITY_VISIBILITY) !== 0;
+}
+
+/** The hide/isolate image last uploaded into the shared GPU visibility table. */
+function tableImage(h: Harness): Uint32Array {
+    const buffer = sectionExclusions(h.renderer['device'].getDevice()).visibility;
+    const write = h.stats.writes.filter((w) => w.buffer === buffer).at(-1);
+    return write ? new Uint32Array(write.floats.buffer, write.floats.byteOffset, write.floats.length) : new Uint32Array(0);
+}
+
+/** The model-matrix translation column of the uniform written for `tm`. */
+function translationFor(h: Harness, target: unknown): number[] | null {
+    const block = lastBlock(h, target, 31);
+    return block ? [block[28], block[29], block[30]] : null;
 }
 
 /** RTE drawable delta lanes appended after the legacy + quantized uniform ABI. */
-function rteDeltaFor(h: Harness, uniformBuffer: unknown): Float32Array | null {
-    for (let i = h.stats.writes.length - 1; i >= 0; i--) {
-        const w = h.stats.writes[i];
-        if (w.buffer === uniformBuffer && w.floats.length >= 84) {
-            return w.floats.slice(76, 84);
-        }
-    }
-    return null;
+function rteDeltaFor(h: Harness, target: unknown): Float32Array | null {
+    return lastBlock(h, target, 84)?.slice(76, 84) ?? null;
 }
 
 describe('textured sub-pass carries the per-element origin (#1973)', () => {
@@ -1545,16 +2738,51 @@ describe('batched RTE draw uniforms (#5049)', () => {
         h.stats.writes.length = 0;
         h.render();
 
-        const packed = rteDeltaFor(h, batch.uniformBuffer);
+        const slot = batch.uniformSlot!;
+        const packed = rteDeltaFor(h, slot);
         assert.ok(packed, 'flat batch must receive the appended RTE lanes');
         assert.equal(rteRelativePositionF32([0, 0, 0], packed)[0], 0.015625);
-        let write: { buffer: unknown; floats: Float32Array } | undefined;
-        for (const candidate of h.stats.writes) {
-            if (candidate.buffer === batch.uniformBuffer) write = candidate;
+        const write = h.stats.writes.find((w) => w.buffer === slot.buffer
+            && w.offset <= slot.offset && slot.offset + slot.size <= w.offset + w.floats.byteLength);
+        assert.ok(write, 'the frame flush must upload the batch uniform block');
+        const block = write.floats.slice((slot.offset - write.offset) / 4, (slot.offset - write.offset + slot.size) / 4);
+        assert.equal(new Uint32Array(block.buffer)[44] & 0x10000, 0x10000);
+        assert.deepStrictEqual(Array.from(block.slice(56, 60)), [1, 2, 3, Math.fround(0.001)]);
+    });
+});
+
+describe('batch uniforms reach the GPU in one write per arena page', () => {
+    /** Queue writes aimed at the arena pages the batches share. */
+    function arenaWrites(h: Harness, batches: BatchedMesh[]): number {
+        const pages = new Set(batches.map((b) => b.uniformSlot!.buffer));
+        return h.stats.writes.filter((w) => pages.has(w.buffer as GPUBuffer)).length;
+    }
+
+    it('a moving camera rewrites every drawn batch with ONE queue write; a still one writes none', () => {
+        const h = makeHarness();
+        const { grey, red } = seedBatches(h);
+        assert.strictEqual(grey.uniformSlot!.buffer, red.uniformSlot!.buffer, 'batches share one arena page');
+        h.render();
+        h.stats.writes.length = 0;
+        h.renderer['camera'].setPosition(3, 4, 12);
+        h.render();
+        assert.strictEqual(arenaWrites(h, [grey, red]), 1, 'two drawn batches, one queue operation');
+        assert.strictEqual(lastBlock(h, grey.uniformSlot, 36)?.[32], Math.fround(GREY[0]));
+        assert.strictEqual(lastBlock(h, red.uniformSlot, 36)?.[32], Math.fround(RED[0]));
+        h.stats.writes.length = 0;
+        h.render();
+        assert.strictEqual(arenaWrites(h, [grey, red]), 0, 'unchanged camera and state: nothing to upload');
+    });
+
+    it('binds each redundant pipeline once across consecutive batches', () => {
+        const h = makeHarness();
+        seedBatches(h);
+        h.stats.commands.length = 0;
+        h.render();
+        const sets = h.stats.commands.filter((c) => c.op === 'setPipeline');
+        for (let i = 1; i < sets.length; i++) {
+            assert.notStrictEqual(sets[i]!.pipeline, sets[i - 1]!.pipeline, `setPipeline #${i} re-binds the bound pipeline`);
         }
-        assert.ok(write, 'batch draw must upload its uniform block');
-        assert.equal(new Uint32Array(write.floats.buffer)[44] & 0x10000, 0x10000);
-        assert.deepStrictEqual(Array.from(write.floats.slice(56, 60)), [1, 2, 3, Math.fround(0.001)]);
     });
 });
 
@@ -1580,15 +2808,11 @@ describe('individual mesh RTE fallback (#5049)', () => {
 
 describe('X-Ray fades the entity, not its colour batch (#4129)', () => {
     /**
-     * The alpha (uniform float 35) of the LAST write aimed at `uniformBuffer`,
+     * The alpha (uniform float 35) of the LAST block `target` received,
      * compared against the f32 the GPU actually receives.
      */
-    function assertAlpha(h: Harness, uniformBuffer: unknown, expected: number, message?: string): void {
-        let actual: number | null = null;
-        for (let i = h.stats.writes.length - 1; i >= 0 && actual === null; i--) {
-            const w = h.stats.writes[i];
-            if (w.buffer === uniformBuffer && w.floats.length > 35) actual = w.floats[35];
-        }
+    function assertAlpha(h: Harness, target: unknown, expected: number, message?: string): void {
+        const actual = lastBlock(h, target, 36)?.[35] ?? null;
         assert.strictEqual(actual, Math.fround(expected), message ?? `expected alpha ${expected}`);
     }
 
@@ -1615,8 +2839,8 @@ describe('X-Ray fades the entity, not its colour batch (#4129)', () => {
         const solid = subBatchFor(h, [2]);
         assert.ok(h.stats.draws.includes(faded.vertexBuffer), 'the X-Rayed entity draws');
         assert.ok(h.stats.draws.includes(solid.vertexBuffer), 'so does the entity nobody asked to fade');
-        assertAlpha(h, faded.uniformBuffer, 0.18);
-        assertAlpha(h, solid.uniformBuffer, 1, 'batchmate keeps the batch colour alpha');
+        assertAlpha(h, faded.uniformSlot, 0.18);
+        assertAlpha(h, solid.uniformSlot, 1, 'batchmate keeps the batch colour alpha');
         assert.ok(h.stats.draws.includes(red.vertexBuffer), 'an untouched batch still draws whole');
     });
 
@@ -1628,7 +2852,7 @@ describe('X-Ray fades the entity, not its colour batch (#4129)', () => {
 
         assert.strictEqual(sceneOf(h)['partialBatchCache'].size, 0, 'no sub-batch worth building');
         assert.ok(h.stats.draws.includes(grey.vertexBuffer));
-        assertAlpha(h, grey.uniformBuffer, 0.18);
+        assertAlpha(h, grey.uniformSlot, 0.18);
     });
 
     it('keeps a ghost-excepted entity solid without co-selecting it', () => {
@@ -1638,8 +2862,8 @@ describe('X-Ray fades the entity, not its colour batch (#4129)', () => {
         h.render({ ghostExceptIds: new Set([2]) });
 
         assert.ok(!h.stats.draws.includes(grey.vertexBuffer));
-        assertAlpha(h, subBatchFor(h, [1]).uniformBuffer, DEFAULT_GHOST_ALPHA);
-        assertAlpha(h, subBatchFor(h, [2]).uniformBuffer, 1);
+        assertAlpha(h, subBatchFor(h, [1]).uniformSlot, DEFAULT_GHOST_ALPHA);
+        assertAlpha(h, subBatchFor(h, [2]).uniformSlot, 1);
     });
 
     it('draws context ghosts with the ghost pipeline, and an X-Ray override with the transparent one', () => {
@@ -1684,8 +2908,8 @@ describe('X-Ray fades the entity, not its colour batch (#4129)', () => {
         // Move the X-Ray to the other entity: both slots re-key by content.
         h.stats.draws.length = 0;
         h.render({ transparencyOverrides: new Map([[2, 0.18]]) });
-        assertAlpha(h, subBatchFor(h, [2]).uniformBuffer, 0.18);
-        assertAlpha(h, subBatchFor(h, [1]).uniformBuffer, 1);
+        assertAlpha(h, subBatchFor(h, [2]).uniformSlot, 0.18);
+        assertAlpha(h, subBatchFor(h, [1]).uniformSlot, 1);
         assert.strictEqual(firstVb.destroyed, 1, 'the superseded clone is freed exactly once');
 
         // X-Ray off: the batch draws whole again and the clones are released.
@@ -1693,7 +2917,7 @@ describe('X-Ray fades the entity, not its colour batch (#4129)', () => {
         h.render({});
         assert.strictEqual(scene['partialBatchCache'].size, 0, 'X-Ray clones leaked past the last X-Ray frame');
         assert.ok(h.stats.draws.includes(grey.vertexBuffer));
-        assertAlpha(h, grey.uniformBuffer, 1);
+        assertAlpha(h, grey.uniformSlot, 1);
         for (const buf of h.stats.createdBuffers) {
             assert.ok(buf.destroyed <= 1, 'a VRAM-tracked buffer was destroyed more than once');
         }
@@ -1709,8 +2933,8 @@ describe('X-Ray fades the entity, not its colour batch (#4129)', () => {
 
         h.render({ hiddenIds: new Set([3]), transparencyOverrides: new Map([[1, 0.18]]) });
 
-        assertAlpha(h, subBatchFor(h, [1]).uniformBuffer, 0.18);
-        assertAlpha(h, subBatchFor(h, [2]).uniformBuffer, 1);
+        assertAlpha(h, subBatchFor(h, [1]).uniformSlot, 0.18);
+        assertAlpha(h, subBatchFor(h, [2]).uniformSlot, 1);
         assert.strictEqual(scene['partialBatchCache'].size, 2, 'the hidden id must not reach either sub-batch');
     });
 
@@ -1759,8 +2983,8 @@ describe('X-Ray fades the entity, not its colour batch (#4129)', () => {
         h.render({ ghostExceptIds: new Set([1]) });
         assert.notStrictEqual(h.renderer['_xrayAlpha'], first, 'a changed X-Ray kept the old resolution');
         assert.ok(!h.stats.draws.includes(grey.vertexBuffer));
-        assertAlpha(h, subBatchFor(h, [2]).uniformBuffer, DEFAULT_GHOST_ALPHA);
-        assertAlpha(h, subBatchFor(h, [1]).uniformBuffer, 1);
+        assertAlpha(h, subBatchFor(h, [2]).uniformSlot, DEFAULT_GHOST_ALPHA);
+        assertAlpha(h, subBatchFor(h, [1]).uniformSlot, 1);
     });
 
     it('holds the X-Ray it resolved when the caller later mutates a set it has replaced', () => {
@@ -1785,8 +3009,8 @@ describe('X-Ray fades the entity, not its colour batch (#4129)', () => {
         for (const b of scene.getBatchedMeshes()) b.bounds = undefined;
         h.render({ ghostExceptIds: new Set([2]), selectedIds: new Set<number>() });
 
-        assertAlpha(h, subBatchFor(h, [1, 3]).uniformBuffer, DEFAULT_GHOST_ALPHA);
-        assertAlpha(h, subBatchFor(h, [2]).uniformBuffer, 1);
+        assertAlpha(h, subBatchFor(h, [1, 3]).uniformSlot, DEFAULT_GHOST_ALPHA);
+        assertAlpha(h, subBatchFor(h, [2]).uniformSlot, 1);
     });
 
     it('re-splits when SELECTION changes, since selection exempts an entity from fading', () => {
@@ -1807,13 +3031,13 @@ describe('X-Ray fades the entity, not its colour batch (#4129)', () => {
 
         // Entity 1 selected → exempt → it belongs to the SOLID group.
         h.render({ transparencyOverrides: overrides(), selectedIds: new Set([1]) });
-        assertAlpha(h, subBatchFor(h, [2]).uniformBuffer, 0.18);
-        assertAlpha(h, subBatchFor(h, [1, 3]).uniformBuffer, 1);
+        assertAlpha(h, subBatchFor(h, [2]).uniformSlot, 0.18);
+        assertAlpha(h, subBatchFor(h, [1, 3]).uniformSlot, 1);
 
         // Deselect: entity 1 is X-Rayed again and must rejoin the faded group.
         h.render({ transparencyOverrides: overrides() });
-        assertAlpha(h, subBatchFor(h, [1, 2]).uniformBuffer, 0.18);
-        assertAlpha(h, subBatchFor(h, [3]).uniformBuffer, 1);
+        assertAlpha(h, subBatchFor(h, [1, 2]).uniformSlot, 0.18);
+        assertAlpha(h, subBatchFor(h, [3]).uniformSlot, 1);
     });
 
     it('frees the sub-batch slots of a batch that stops splitting while X-Ray stays on', () => {
@@ -1849,7 +3073,7 @@ describe('X-Ray fades the entity, not its colour batch (#4129)', () => {
         // drop all of them). A bucket rebuild did not, and a rebuilt batch gets a
         // NEW id — which is baked into its slot keys — so the old slots became
         // unreachable with their GPU buffers still alive. Reachable whenever more
-        // geometry lands in a bucket while hide/isolate is on: a federated model
+        // geometry lands in a bucket while X-Ray splits it: a federated model
         // add, or a late chunk of the same one.
         const h = makeHarness();
         const scene = sceneOf(h);
@@ -1858,8 +3082,8 @@ describe('X-Ray fades the entity, not its colour batch (#4129)', () => {
         scene.appendToBatches([triangle(1, GREY), triangle(2, GREY)], device, pipeline, false);
         for (const b of scene.getBatchedMeshes()) b.bounds = undefined;
 
-        h.render({ hiddenIds: new Set([2]) });
-        assert.strictEqual(scene['partialBatchCache'].size, 1, 'setup: a clone exists for the visible subset');
+        h.render({ transparencyOverrides: new Map([[2, 0.18]]) });
+        assert.strictEqual(scene['partialBatchCache'].size, 2, 'setup: an X-Ray clone per alpha');
         const clone = [...scene['partialBatchCache'].values()][0] as BatchedMesh;
         const cloneVb = clone.vertexBuffer as unknown as FakeBuffer;
 
@@ -1893,7 +3117,7 @@ describe('X-Ray fades the entity, not its colour batch (#4129)', () => {
 
         assert.strictEqual(scene['partialBatchCache'].size, 0);
         assert.ok(h.stats.draws.includes(batch.vertexBuffer), 'geometry must not go missing');
-        assertAlpha(h, batch.uniformBuffer, 0.18, 'batch-wide minimum, as documented');
+        assertAlpha(h, batch.uniformSlot, 0.18, 'batch-wide minimum, as documented');
     });
 });
 
@@ -2076,15 +3300,10 @@ describe('the textured draw path passes authored alpha and material to packMeshM
     }
 
     /** The material row (metallic, roughness, transmission flag) of the uniform written for `tm`. */
-    function materialRowFor(h: Harness, uniformBuffer: unknown): number[] | null {
+    function materialRowFor(h: Harness, target: unknown): number[] | null {
         const at = MESH_UNIFORM_OFFSET.metallicRoughness;
-        for (let i = h.stats.writes.length - 1; i >= 0; i--) {
-            const w = h.stats.writes[i];
-            if (w.buffer === uniformBuffer && w.floats.length > at + 3) {
-                return [w.floats[at], w.floats[at + 1], w.floats[at + 2]];
-            }
-        }
-        return null;
+        const block = lastBlock(h, target, at + 4);
+        return block ? [block[at], block[at + 1], block[at + 2]] : null;
     }
 
     it('gives an opaque textured mesh the default dielectric', () => {
@@ -2142,10 +3361,10 @@ describe('colour overrides shade from the entity colour table, not overlay copie
     const GREEN: [number, number, number, number] = [0.125, 0.875, 0.25, 1];
 
     /** overrideParams (x = anchor, y = mode bits) of the LAST uniform write into `buffer`. */
-    function overrideLanes(h: Harness, buffer: GPUBuffer | undefined): number[] | null {
-        const write = h.stats.writes.filter((w) => w.buffer === buffer).at(-1);
-        if (!write) return null;
-        return [...new Uint32Array(write.floats.buffer, MESH_UNIFORM_OFFSET.overrideParams * 4, 4)];
+    function overrideLanes(h: Harness, target: unknown): number[] | null {
+        const block = uniformBlocks(h, target).at(-1);
+        if (!block) return null;
+        return [...new Uint32Array(block.buffer, block.byteOffset + MESH_UNIFORM_OFFSET.overrideParams * 4, 4)];
     }
 
     /** The pipeline bound when the draw that used `vertexBuffer` fired. */
@@ -2186,11 +3405,11 @@ describe('colour overrides shade from the entity colour table, not overlay copie
         const table = sceneOf(h).getEntityColorTable().getBuffer();
         assert.equal(created[0], table, 'the one allocation is the colour table');
         assert.equal(h.stats.boundColorTables.at(-1), table, 'the frame binds the scene table at group(1)');
-        assert.deepEqual(overrideLanes(h, red.uniformBuffer), [3, OVERRIDE_PARAM_PAINT, 0, 0], 'red batch paints from its anchor');
-        assert.deepEqual(overrideLanes(h, grey.uniformBuffer), [1, OVERRIDE_PARAM_PAINT, 0, 0], 'grey batch paints from its anchor');
+        assert.deepEqual(overrideLanes(h, red.uniformSlot), [3, OVERRIDE_PARAM_PAINT, 0, 0], 'red batch paints from its anchor');
+        assert.deepEqual(overrideLanes(h, grey.uniformSlot), [1, OVERRIDE_PARAM_PAINT, 0, 0], 'grey batch paints from its anchor');
 
         h.render({ emphasizeOverrides: true });
-        assert.deepEqual(overrideLanes(h, red.uniformBuffer), [3, OVERRIDE_PARAM_PAINT | OVERRIDE_PARAM_EMPHASIZE, 0, 0], 'emphasizeOverrides reaches the draw');
+        assert.deepEqual(overrideLanes(h, red.uniformSlot), [3, OVERRIDE_PARAM_PAINT | OVERRIDE_PARAM_EMPHASIZE, 0, 0], 'emphasizeOverrides reaches the draw');
     });
 
     it('holds the colour at the entity slot, and clearing empties the table without touching a batch', async () => {
@@ -2214,7 +3433,7 @@ describe('colour overrides shade from the entity colour table, not overlay copie
 
         h.stats.writes.length = 0;
         h.render();
-        assert.deepEqual(overrideLanes(h, grey.uniformBuffer), [1, 0, 0, 0], 'the entity anchor remains, with painting disabled after clearing');
+        assert.deepEqual(overrideLanes(h, grey.uniformSlot), [1, 0, 0, 0], 'the entity anchor remains, with painting disabled after clearing');
     });
 
     it('keeps colour overrides available after CPU geometry is released (#6148 review)', async () => {
@@ -2228,7 +3447,7 @@ describe('colour overrides shade from the entity colour table, not overlay copie
         setOverrides(h, new Map([[2, GREEN]]));
         assert.deepEqual(lookupEntityColor(scene.getEntityColorTable().getImage(), 2), GREEN);
         h.render();
-        assert.deepEqual(overrideLanes(h, grey.uniformBuffer), [1, OVERRIDE_PARAM_PAINT, 0, 0]);
+        assert.deepEqual(overrideLanes(h, grey.uniformSlot), [1, OVERRIDE_PARAM_PAINT, 0, 0]);
     });
 
     it('paints a mesh that streams in AFTER the override without another setColorOverrides call', async () => {
@@ -2250,7 +3469,7 @@ describe('colour overrides shade from the entity colour table, not overlay copie
 
         h.stats.writes.length = 0;
         h.render();
-        assert.deepEqual(overrideLanes(h, late.uniformBuffer), [9, OVERRIDE_PARAM_PAINT, 0, 0]);
+        assert.deepEqual(overrideLanes(h, late.uniformSlot), [9, OVERRIDE_PARAM_PAINT, 0, 0]);
         assert.deepEqual(lookupEntityColor(scene.getEntityColorTable().getImage(), 9), GREEN);
     });
 
@@ -2272,7 +3491,7 @@ describe('colour overrides shade from the entity colour table, not overlay copie
         for (const id of [low, high]) {
             const batch = batches.find((b) => b.expressIds.includes(id));
             assert.ok(batch, `batch for ${id}`);
-            assert.deepEqual(overrideLanes(h, batch.uniformBuffer), [Math.min(...batch.expressIds), OVERRIDE_PARAM_PAINT, 0, 0], `${id} paints`);
+            assert.deepEqual(overrideLanes(h, batch.uniformSlot), [Math.min(...batch.expressIds), OVERRIDE_PARAM_PAINT, 0, 0], `${id} paints`);
             assert.equal(resolveLaneEntityId(Math.min(...batch.expressIds), id & 0xFFFFFF), id, `${id} resolves to itself`);
             assert.deepEqual(lookupEntityColor(scene.getEntityColorTable().getImage(), id), [1, 0, 0, 1]);
             assert.equal(pipelineOfDraw(h, batch.vertexBuffer), OPAQUE_PIPELINE, `${id} is promoted to opaque`);
@@ -2299,7 +3518,7 @@ describe('colour overrides shade from the entity colour table, not overlay copie
             assert.equal(scene.getEntityColorTable().getBuffer(), table, 'finalize does not touch the table');
             h.stats.writes.length = 0;
             h.render();
-            assert.deepEqual(overrideLanes(h, finalBatch.uniformBuffer), [11, OVERRIDE_PARAM_PAINT, 0, 0]);
+            assert.deepEqual(overrideLanes(h, finalBatch.uniformSlot), [11, OVERRIDE_PARAM_PAINT, 0, 0]);
         });
     }
 
@@ -2320,9 +3539,9 @@ describe('colour overrides shade from the entity colour table, not overlay copie
         setOverrides(h, new Map([[4, [1, 0, 0, 0.5]], [5, [1, 0, 0, 0.15]]]));
         h.render();
         assert.equal(pipelineOfDraw(h, promoted.vertexBuffer), OPAQUE_PIPELINE, 'alpha >= 0.2 override promotes to opaque');
-        assert.deepEqual(overrideLanes(h, promoted.uniformBuffer), [4, OVERRIDE_PARAM_PAINT, 0, 0]);
+        assert.deepEqual(overrideLanes(h, promoted.uniformSlot), [4, OVERRIDE_PARAM_PAINT, 0, 0]);
         assert.equal(pipelineOfDraw(h, ghost.vertexBuffer), TRANSPARENT_PIPELINE, 'ghost-tier override stays transparent');
-        assert.deepEqual(overrideLanes(h, ghost.uniformBuffer), [5, 0, 0, 0], 'a transparent draw keeps its entity anchor with painting disabled');
+        assert.deepEqual(overrideLanes(h, ghost.uniformSlot), [5, 0, 0, 0], 'a transparent draw keeps its entity anchor with painting disabled');
     });
 });
 
@@ -2337,10 +3556,10 @@ describe('mesh uniforms leave the freed edge lanes zero (#5746)', () => {
     const FLAGS = MESH_UNIFORM_OFFSET.flags;
 
     /** flags as u32 for every write that landed on one of `buffers`. */
-    function flagsWrittenTo(h: Harness, buffers: Set<unknown>): Uint32Array[] {
-        return h.stats.writes
-            .filter((w) => buffers.has(w.buffer) && w.floats.length >= FLAGS + 4)
-            .map((w) => new Uint32Array(w.floats.buffer, w.floats.byteOffset + FLAGS * 4, 4));
+    function flagsWrittenTo(h: Harness, targets: Set<unknown>): Uint32Array[] {
+        return [...targets].flatMap((t) => uniformBlocks(h, t))
+            .filter((b) => b.length >= FLAGS + 4)
+            .map((b) => new Uint32Array(b.buffer, b.byteOffset + FLAGS * 4, 4));
     }
 
     it('batched, selected-individual and textured draws write 0 to flags.z and flags.w with edgeContrast on', () => {
@@ -2368,7 +3587,7 @@ describe('mesh uniforms leave the freed edge lanes zero (#5746)', () => {
         const selected = scene.getMeshes().filter((m) => m.hydrated && m.expressId === 1);
         assert.strictEqual(selected.length, 1, 'selection hydrates an individual mesh');
         const buffers = new Set<unknown>([
-            grey.uniformBuffer, red.uniformBuffer, textured[0].uniformBuffer, selected[0].uniformBuffer,
+            grey.uniformSlot, red.uniformSlot, textured[0].uniformBuffer, selected[0].uniformBuffer,
         ]);
         const flags = flagsWrittenTo(h, buffers);
         assert.ok(flags.length >= 4, `expected a uniform write per draw, got ${flags.length}`);
@@ -2383,4 +3602,321 @@ describe('mesh uniforms leave the freed edge lanes zero (#5746)', () => {
             assert.strictEqual(f[3], 0, 'flags.w (was edgeIntensityMilli) must stay 0');
         }
     });
+});
+
+/**
+ * Opaque draws pick the discard-free / no-object-id twin only on frames where
+ * it draws the same pixels (opaque-draw-variants.ts): no clipping of any kind,
+ * and the object id only while the edge pass reads it.
+ */
+describe('per-frame opaque draw mode', () => {
+    type Mode = { discardFree: boolean; objectId: boolean };
+    function recordModes(h: Harness): { kind: string; mode: Mode }[] {
+        const modes: { kind: string; mode: Mode }[] = [];
+        const stub = h.renderer['pipeline'] as unknown as Record<string | symbol, unknown>;
+        (h.renderer as unknown as Record<string, unknown>)['pipeline'] = new Proxy(stub, {
+            get(target, prop) {
+                if (prop === 'opaquePipeline') return (kind: string, mode: Mode) => { modes.push({ kind, mode }); return OPAQUE_PIPELINE; };
+                return Reflect.get(target, prop);
+            },
+        });
+        return modes;
+    }
+
+    it('an unclipped perspective frame without edges asks for the discard-free twin without object-id writes', () => {
+        const h = makeHarness();
+        seedBatches(h);
+        const modes = recordModes(h);
+        h.render();
+        assert.ok(modes.length >= 2, 'both colour batches resolve their pipeline');
+        for (const { kind, mode } of modes) {
+            assert.strictEqual(kind, 'flat');
+            assert.deepStrictEqual(mode, { discardFree: true, objectId: false });
+        }
+    });
+
+    it('a section plane, clip box or terrain clip keeps the discards', () => {
+        const box = { enabled: true, min: [0, 0, 0] as [number, number, number], max: [1, 1, 1] as [number, number, number] };
+        for (const clip of [
+            { sectionPlane: { enabled: true, axis: 'down', position: 50 } },
+            { clipBox: box },
+            { terrainClipY: 0 },
+        ] as RenderOptions[]) {
+            const h = makeHarness();
+            seedBatches(h);
+            const modes = recordModes(h);
+            h.render(clip);
+            assert.ok(modes.length > 0);
+            assert.ok(modes.every(({ mode }) => !mode.discardFree), JSON.stringify(clip));
+        }
+    });
+});
+
+describe('the GPU picker allocates on its first pick', () => {
+    it('holds no id/depth targets or 100K mesh slots until a pick, then sizes them to it', async () => {
+        const h = makeHarness();
+        const texturesBefore = h.stats.textures.length;
+        const picker = new Picker(h.renderer['device'], 256, 256);
+        assert.strictEqual(h.stats.textures.length, texturesBefore, 'construction allocates no texture');
+        assert.deepStrictEqual(picker.renderTargets(), [null, null]);
+        assert.ok(!h.stats.createdBuffers.some((b) => b.size >= 1024 * 1024), 'no megabyte-scale slot buffer up front');
+
+        (h.renderer as unknown as Record<string, unknown>)['picker'] = picker;
+        h.renderer['pickingManager'].setPicker(picker);
+        await h.renderer.pick(10, 10);
+        const pickTextures = h.stats.textures.slice(texturesBefore).filter((t) => t.label.startsWith('pick-'));
+        assert.deepStrictEqual(pickTextures.map((t) => [t.label, t.width, t.height]), [['pick-id', 256, 256], ['pick-depth', 256, 256]]);
+        assert.ok(picker.renderTargets().every((t) => t !== null));
+
+        await h.renderer.pick(20, 20);
+        assert.strictEqual(h.stats.textures.filter((t) => t.label.startsWith('pick-')).length, 2, 'a same-size pick reuses them');
+    });
+});
+
+// #8564 option B: the nearest-glass split driven through the REAL renderFrame. The stub
+// pass log shows where transparent IFC draws: held out of the main pass, replayed
+// depth-only for P1 and the layer count, and drawn between the two splat passes.
+describe('#8564 nearest-glass split in the render loop', () => {
+    const GLASS: [number, number, number, number] = [0.2, 0.4, 0.8, 0.5];
+    const glassDescriptor = {
+        layout: {}, vertex: { module: {}, entryPoint: 'vs_main' },
+        fragment: { module: {}, entryPoint: 'fs_main', targets: [{ format: 'bgra8unorm' }, { format: 'rgba8unorm' }] },
+        depthStencil: { format: 'depth24plus-stencil8', depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: 1 },
+    } as unknown as GPURenderPipelineDescriptor;
+
+    async function splitHarness(options: { transparent?: boolean; splats?: boolean; depthInterval?: boolean } = {}) {
+        const h = makeHarness();
+        const fields = h.renderer as unknown as Record<string, unknown>;
+        fields.ready = true;
+        const stub = fields.pipeline as Record<string, unknown>;
+        fields.pipeline = new Proxy(stub, { get: (target, key) => key === 'getDepthFormat' ? () => 'depth24plus-stencil8' : Reflect.get(target, key) });
+        (stub.visibility as OpaqueVisibilityPass).register(TRANSPARENT_PIPELINE as unknown as GPURenderPipeline, glassDescriptor, mainShaderSource);
+        const layer = fields.gaussianLayer as Record<string, unknown>;
+        (layer.slot as Record<string, unknown>).createBackend = async (): Promise<GaussianBackend> => ({
+            upstreamReverseZ: true, upstreamDepthInterval: options.depthInterval ?? true,
+            createScene: () => ({ gpuBytes: 64, async replaceRows(_layout: unknown, fill: (writer: { write(): void; copy(): void }) => Promise<unknown>) { await fill({ write() {}, copy() {} }); }, setFilter() {}, destroy() {},
+                encode: (_target, _camera, interval) => { h.stats.commands.push({ op: `splats:${interval?.compare ?? 'all'}` }); } }),
+        });
+        const passes = h.stats.passes;
+        const push = passes.push.bind(passes);
+        passes.push = (...labels: string[]) => { for (const label of labels) h.stats.commands.push({ op: `pass:${label}` }); return push(...labels); };
+        const scene = sceneOf(h);
+        scene.appendToBatches([triangle(1, GREY), ...(options.transparent === false ? [] : [triangle(2, GLASS)])], h.renderer['device'].getDevice(), h.renderer['pipeline'] as never, false);
+        for (const b of scene.getBatchedMeshes()) b.bounds = undefined;
+        if (options.splats !== false) {
+            const attributes = {
+                count: 1, positions: new Float32Array([0, 0, 0]), scales: new Float32Array([1, 1, 1]),
+                rotations: new Float32Array([1, 0, 0, 0]), colors: new Float32Array([1, 0, 0, 1]),
+                opacities: new Float32Array([1]), sphericalHarmonics: new Float32Array(), sphericalHarmonicsDegree: 0 as const,
+            };
+            await h.renderer.gaussianSplats.add({ attributes, placement: { matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }, modelIndex: 0 }, { qualification: 'internal-unqualified' });
+        }
+        const named = (pipeline: unknown) => (pipeline as { label?: string } | undefined)?.label;
+        const frame = (options: RenderOptions = {}) => { h.stats.commands.length = 0; h.render(options); return h.stats.commands.map((c) => c.op === 'setPipeline'
+            ? (c.pipeline === TRANSPARENT_PIPELINE ? 'glass' : c.pipeline === OPAQUE_PIPELINE ? 'opaque' : ['overlay', 'reference-image'].includes(named(c.pipeline) ?? '') ? named(c.pipeline)! : 'variant')
+            : c.op).filter((op) => op !== 'setBindGroup' && op !== 'end'); };
+        const report = () => h.renderer.gaussianSplats.getStats().compositionReport;
+        const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+        return { h, frame, report, tick };
+    }
+    /** The ops from the main pass's first draw to its end, i.e. before any Gaussian pass. */
+    const mainPass = (ops: string[]) => ops.slice(0, ops.findIndex((op) => op.startsWith('pass:ifc-lite-gaussian') || op.startsWith('splats:')));
+
+    it('splits a splat frame around transparent IFC once the depth-only variants exist', async () => {
+        const { h, frame, report, tick } = await splitHarness();
+        try {
+            const first = frame();
+            assert.ok(mainPass(first).includes('glass'), 'while compiling, transparent IFC draws in the main pass as before');
+            assert.deepEqual(first.filter((op) => op.startsWith('splats:')), ['splats:all']);
+            assert.equal(report()?.composition, 'over-transparent-approximate');
+            assert.equal(report()?.fallback, 'pipelines-compiling');
+            await tick();
+            const ops = frame();
+            assert.ok(!mainPass(ops).includes('glass'), 'transparent IFC is held out of the main pass');
+            const at = (op: string) => ops.indexOf(op);
+            assert.deepEqual(['pass:ifc-lite-gaussian-nearest-transparent', 'pass:ifc-lite-gaussian-transparent-layers', 'splats:less-equal', 'pass:ifc-lite-gaussian-transparent', 'splats:greater'].map(at).every((index, i, all) => index >= 0 && (i === 0 || index > all[i - 1])), true, ops.join(' '));
+            assert.deepEqual(ops.slice(at('pass:ifc-lite-gaussian-nearest-transparent') + 1, at('pass:ifc-lite-gaussian-transparent-layers')), ['variant', 'drawIndexed'], 'P1 replays the glass draw depth-only');
+            assert.deepEqual(ops.slice(at('pass:ifc-lite-gaussian-transparent') + 1, at('splats:greater')), ['glass', 'drawIndexed'], 'the held draw replays between the splat passes');
+            assert.equal(report()?.composition, 'nearest-glass-split');
+            assert.equal(report()?.transparentLayers, 'unknown');
+            await tick();
+            assert.equal(report()?.transparentLayers, 'single', 'the frame\'s own occlusion count read back as zero and was published');
+            assert.equal(h.renderer.getDiagnostics().errors, 0);
+        } finally {
+            h.renderer.destroy();
+            await h.settle();
+        }
+    });
+
+    it('keeps the single splat pass, unchanged, without transparent IFC', async () => {
+        const { h, frame, report, tick } = await splitHarness({ transparent: false });
+        try {
+            frame();
+            await tick();
+            const ops = frame();
+            assert.ok(!ops.some((op) => op.startsWith('pass:ifc-lite-gaussian')));
+            assert.deepEqual(ops.filter((op) => op.startsWith('splats:')), ['splats:all']);
+            assert.equal(report()?.composition, 'no-transparent');
+        } finally {
+            h.renderer.destroy();
+            await h.settle();
+        }
+    });
+
+    /** Spy every pass descriptor, texture and pipeline compile of the stub device. */
+    function spyDevice(h: Harness) {
+        const wdev = h.renderer['device'] as unknown as Record<string, unknown>;
+        const raw = wdev['device'] as Record<string, unknown>;
+        const spy = { passes: [] as GPURenderPassDescriptor[], textures: [] as string[], compiles: 0, querySets: 0 };
+        wdev['device'] = new Proxy(raw, { get: (target, key) => {
+            const member = Reflect.get(target, key) as (...args: unknown[]) => unknown;
+            if (key === 'createCommandEncoder') return () => new Proxy(member() as Record<string, unknown>, { get: (encoder, method) => method === 'beginRenderPass'
+                ? (d: GPURenderPassDescriptor) => { spy.passes.push(d); return (encoder.beginRenderPass as (d: unknown) => unknown)(d); } : Reflect.get(encoder, method) });
+            if (key === 'createTexture') return (d: GPUTextureDescriptor) => { spy.textures.push(d.label ?? ''); return member(d); };
+            if (key === 'createRenderPipelineAsync') return (d: unknown) => { spy.compiles++; return member(d); };
+            if (key === 'createQuerySet') return (d: unknown) => { spy.querySets++; return member(d); };
+            return member;
+        } });
+        return spy;
+    }
+
+    // #8564 review: IFC-only scenes must provably pay nothing for the split.
+    for (const scene of ['no splats', 'hidden splats'] as const) {
+        it(`records no extra pass, attachment, texture, query or pipeline with ${scene}`, async () => {
+            const { h, frame } = await splitHarness({ splats: scene === 'hidden splats' });
+            try {
+                if (scene === 'hidden splats') {
+                    const layer = (h.renderer as unknown as Record<string, unknown>).gaussianLayer as { records: Map<unknown, { handle: unknown }> };
+                    assert.equal(layer.records.size, 1, 'a resident asset exists, only hidden');
+                    for (const record of layer.records.values()) h.renderer.gaussianSplats.setVisible(record.handle as never, false);
+                }
+                const spy = spyDevice(h);
+                for (let i = 0; i < 3; i++) {
+                    const ops = frame();
+                    assert.ok(mainPass(ops).includes('glass') && ops.indexOf('glass') > ops.indexOf('opaque'), 'transparent IFC draws in the main pass');
+                    assert.ok(!ops.some((op) => op.startsWith('pass:ifc-lite-gaussian') || op.startsWith('splats:')));
+                    await new Promise((resolve) => setTimeout(resolve, 0));
+                }
+                assert.deepEqual(spy.passes.filter((d) => d.label?.startsWith('ifc-lite-gaussian')), []);
+                const main = spy.passes.filter((d) => d.colorAttachments.length === 2);
+                assert.equal(main.length, 3, 'one main pass per frame');
+                for (const d of main) {
+                    const [colour, ids] = d.colorAttachments as GPURenderPassColorAttachment[];
+                    assert.equal(colour.loadOp, 'clear');
+                    assert.equal(colour.storeOp, 'store', 'the stub has no MSAA, so the swapchain is stored as before');
+                    assert.equal(ids.loadOp, 'clear');
+                    assert.equal(d.depthStencilAttachment?.stencilStoreOp, 'discard');
+                }
+                assert.deepEqual(spy.textures.filter((label) => label.includes('gaussian')), []);
+                assert.equal(spy.compiles, 0, 'no depth-only variant compiles');
+                assert.equal(spy.querySets, 0);
+                const layer = (h.renderer as unknown as Record<string, unknown>).gaussianLayer as { glass: { split: unknown } };
+                assert.equal(layer.glass.split, null, 'the split never allocated its per-device state');
+            } finally {
+                h.renderer.destroy();
+                await h.settle();
+            }
+        });
+    }
+
+    for (const [why, setup] of [
+        ['single-pass-mode', (h: Harness) => h.renderer.gaussianSplats.setCompositionMode('single-pass')],
+        ['upstream-interval-missing', () => {}],
+    ] as const) {
+        it(`reports ${why} and composites over transparent IFC in one pass`, async () => {
+            const { h, frame, report, tick } = await splitHarness({ depthInterval: why !== 'upstream-interval-missing' });
+            try {
+                setup(h);
+                frame();
+                await tick();
+                const ops = frame();
+                assert.ok(mainPass(ops).includes('glass'));
+                assert.deepEqual(ops.filter((op) => op.startsWith('splats:') || op.startsWith('pass:ifc-lite-gaussian')), ['splats:all']);
+                assert.equal(report()?.composition, 'over-transparent-approximate');
+                assert.equal(report()?.fallback, why);
+            } finally {
+                h.renderer.destroy();
+                await h.settle();
+            }
+        });
+    }
+
+    it('#8564 review F3: split frames draw reference images and overlays after transparent IFC and before the splats in front, as single passes do', async () => {
+        const { h, frame, report, tick } = await splitHarness();
+        const fields = h.renderer as unknown as Record<string, Record<string, unknown>>;
+        const drawsWith = (label: string) => (pass: GPURenderPassEncoder) => { pass.setPipeline({ label } as unknown as GPURenderPipeline); pass.draw(3); };
+        fields.referenceImages.draw = drawsWith('reference-image');
+        fields.overlays.draw = drawsWith('overlay');
+        try {
+            frame();
+            await tick();
+            const ops = frame();
+            const at = (op: string, from = 0) => ops.indexOf(op, from);
+            const glassPass = at('pass:ifc-lite-gaussian-transparent');
+            assert.ok(glassPass > 0 && !mainPass(ops).includes('overlay') && !mainPass(ops).includes('reference-image'), ops.join(' '));
+            assert.deepEqual(ops.slice(glassPass + 1, at('splats:greater')), ['glass', 'drawIndexed', 'reference-image', 'draw', 'overlay', 'draw'],
+                'glass, then reference images and overlays in their established order, then the splats in front');
+            assert.ok(at('splats:less-equal') < glassPass);
+            assert.equal(report()?.composition, 'nearest-glass-split');
+            assert.equal(report()?.laterOverBehindSplats, true, 'drawing them after the splats behind the glass is disclosed');
+            h.renderer.gaussianSplats.setCompositionMode('single-pass');
+            const single = frame();
+            assert.deepEqual(single.filter((op) => ['glass', 'reference-image', 'overlay', 'splats:all'].includes(op)), ['glass', 'reference-image', 'overlay', 'splats:all'],
+                'the single pass has the same relative order');
+        } finally {
+            h.renderer.destroy();
+            await h.settle();
+        }
+    });
+});
+
+// #8564 review (Codex on 372b9ec): established draw order is preserved.
+describe('#8564 review: draw order around transparent IFC', () => {
+    // The landmark used to be the hydration call, which sat between the
+    // transparent draws and the highlight. #9835 moved hydration ahead of the
+    // frame (it frees copies, and a buffer freed after the frame wrote it fails
+    // the submit), so the order is now pinned on the highlight DRAW itself.
+    it('#8564 review F2: IFC-only frames draw transparent partial batches where they always did, before the selection highlight and transparent instances', () => {
+        const h = makeHarness();
+        const HIGHLIGHT_PIPELINE = { label: 'selection' };
+        (h.renderer as unknown as Record<string, unknown>)['pipeline'] = new Proxy(h.renderer['pipeline'] as object, {
+            get: (target, prop, receiver) => (prop === 'getSelectionPipeline' ? () => HIGHLIGHT_PIPELINE : Reflect.get(target, prop, receiver)),
+        });
+        const scene = sceneOf(h);
+        const glassColour: [number, number, number, number] = [0.2, 0.4, 0.8, 0.5];
+        scene.appendToBatches([triangle(1, GREY), triangle(2, GREY), triangle(3, glassColour), triangle(4, glassColour)], h.renderer['device'].getDevice(), h.renderer['pipeline'] as never, false);
+        for (const b of scene.getBatchedMeshes()) b.bounds = undefined;
+        const hydrate = h.renderer.createMeshFromData.bind(h.renderer);
+        h.renderer.createMeshFromData = (piece) => { h.stats.commands.push({ op: 'hydrate' }); return hydrate(piece); };
+        try {
+            h.stats.commands.length = 0;
+            h.render({ hiddenIds: new Set([4]), selectedId: 1 }); // glass {3,4} with 4 hidden: drawn whole, 4 discarded on the GPU
+            const ops = h.stats.commands.map((c) => c.op !== 'setPipeline' ? c.op : c.pipeline === TRANSPARENT_PIPELINE ? 'glass' : c.pipeline === HIGHLIGHT_PIPELINE ? 'highlight' : c.op);
+            const glass = ops.indexOf('glass'), hydration = ops.indexOf('hydrate'), highlight = ops.indexOf('highlight');
+            assert.ok(glass >= 0 && hydration >= 0 && highlight >= 0, ops.join(' '));
+            assert.equal(ops[glass + 1], 'setBindGroup');
+            // #9916: a later mask/instance draw must not stand in for an empty
+            // highlight. Bound both draw assertions to their active pipeline.
+            const commands = h.stats.commands;
+            const pipelineDraws = (start: number) => {
+                const end = commands.findIndex((c, i) => i > start && (c.op === 'setPipeline' || c.op === 'end'));
+                assert.ok(end > start, 'the pipeline segment ends at a switch or pass end');
+                return commands.slice(start + 1, end).filter((c) => c.op === 'drawIndexed');
+            };
+            const glassDraws = pipelineDraws(glass);
+            assert.equal(glassDraws.length, 1, 'the transparent pipeline draws the partly hidden glass batch once');
+            assert.equal(glassDraws[0].indexCount, 6, 'whole: the hidden triangle is dropped per fragment (#10264 S2)');
+            assert.ok(commands.indexOf(glassDraws[0]) < highlight, 'the partly hidden transparent batch draws before the selection highlight');
+            const highlightDraws = pipelineDraws(highlight);
+            assert.equal(highlightDraws.length, 1, 'the highlight pipeline itself draws the selected triangle');
+            assert.equal(highlightDraws[0].indexCount, 3);
+            const selectedMesh = scene.getMeshes().find((mesh) => mesh.hydrated && mesh.expressId === 1);
+            assert.ok(selectedMesh, 'selection hydration created the selected mesh');
+            assert.strictEqual(highlightDraws[0].vertexBuffer, selectedMesh.vertexBuffer);
+            assert.ok(hydration < ops.indexOf('setPipeline'), `the highlight copy is built before the frame draws anything (#9835): ${ops.join(' ')}`);
+        } finally {
+            h.renderer.destroy();
+        }
+    });
+
 });

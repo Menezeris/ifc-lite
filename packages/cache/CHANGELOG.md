@@ -1,5 +1,102 @@
 # @ifc-lite/cache
 
+## 3.8.3
+
+### Patch Changes
+
+- [#12284](https://github.com/LTplus-AG/ifc-lite/pull/12284) [`37b1b19`](https://github.com/LTplus-AG/ifc-lite/commit/37b1b19008d5d8bc7c5d9b960278f685610705f1) Thanks [@louistrue](https://github.com/louistrue)! - `@ifc-lite/data` now exports the one way to yield to the event loop:
+  `yieldForPaint()` (a `setTimeout(0)` timer while the tab is visible or there
+  is no document, `yieldToTask` while hidden), `yieldToEventLoop()`
+  (`scheduler.yield()` where available, else a MessageChannel task or the
+  fallback passed in), `yieldToTask()` (a MessageChannel task
+  that lets queued React renders run first) and `yieldToTimer()` (a plain
+  `setTimeout(0)`, for steps that must run after a queued timer). The local
+  copies and inline `setTimeout(0)` yields across these packages now call them.
+  
+  Yields that used `setTimeout(0)` and now call `yieldForPaint` behave as before
+  in a visible tab, in Node and in workers, but no longer slow to one yield per
+  second in a hidden tab. The clash kernel and the viewer's model-open check keep
+  a plain timer (`yieldToTimer`) because they depend on timer order, so their
+  hidden-tab pace is unchanged. The native geometry stream and
+  `buildSpatialIndexAsync` keep their exact previous yields (the stream still
+  falls back to a timer where `scheduler.yield` is missing, as in WebKit Tauri
+  shells). The native Tauri bridge no longer leaks a MessagePort per yield.
+  `@ifc-lite/rules`' `yieldToEventLoop` export is now a re-export of the shared
+  helper; in Node it uses a MessageChannel instead of `setImmediate`.
+- Updated dependencies [[`1266f4d`](https://github.com/LTplus-AG/ifc-lite/commit/1266f4dbd392ba7a5f374d3ae6d2c82497fe37a6), [`37b1b19`](https://github.com/LTplus-AG/ifc-lite/commit/37b1b19008d5d8bc7c5d9b960278f685610705f1)]:
+  - @ifc-lite/geometry@9.1.0
+  - @ifc-lite/data@7.2.0
+
+## 3.8.2
+
+### Patch Changes
+
+- Updated dependencies [[`8b794d8`](https://github.com/LTplus-AG/ifc-lite/commit/8b794d852d7dafe16eacbd5509c38c145582140d), [`8b794d8`](https://github.com/LTplus-AG/ifc-lite/commit/8b794d852d7dafe16eacbd5509c38c145582140d), [`bfd1425`](https://github.com/LTplus-AG/ifc-lite/commit/bfd142593721305eb6ad2485350c8d6b07321782), [`001b137`](https://github.com/LTplus-AG/ifc-lite/commit/001b137c5ebcef02d7653d3a97df718e392716a9), [`067f438`](https://github.com/LTplus-AG/ifc-lite/commit/067f43899c99d80373a11d5b61ebfa74cba43595), [`4a3cc54`](https://github.com/LTplus-AG/ifc-lite/commit/4a3cc54080f81d1ddd6e291661d4ae503e013f4d), [`5b10823`](https://github.com/LTplus-AG/ifc-lite/commit/5b108238fd16733b401dc080b744fc51e522ca6a), [`3dfc9d0`](https://github.com/LTplus-AG/ifc-lite/commit/3dfc9d0be7fb8c0c4fdd639afdfbd0d1252af092), [`8d1fbf1`](https://github.com/LTplus-AG/ifc-lite/commit/8d1fbf13e6a7b5182113139b401f4df8c937bae0), [`7f1c9e9`](https://github.com/LTplus-AG/ifc-lite/commit/7f1c9e9e528a6eeab0c17014253a1eaea9697b16)]:
+  - @ifc-lite/geometry@9.0.0
+  - @ifc-lite/data@7.1.0
+
+## 3.8.1
+
+### Patch Changes
+
+- [#11300](https://github.com/LTplus-AG/ifc-lite/pull/11300) [`515ba8a`](https://github.com/LTplus-AG/ifc-lite/commit/515ba8a310958d2b934a0eeeaceb93d6e788964d) Thanks [@NikChao](https://github.com/NikChao)! - Point the README at the native `ifc-build-cache` CLI and its guide, for building a cache outside the browser ([#9584](https://github.com/LTplus-AG/ifc-lite/issues/9584)).
+- Updated dependencies [[`2ae4a57`](https://github.com/LTplus-AG/ifc-lite/commit/2ae4a57762b360271a295b6be4bd6ecbfbf59104), [`c1eeb86`](https://github.com/LTplus-AG/ifc-lite/commit/c1eeb86bbda4adbd17ffb6de6758ef5e90085af9), [`690dc7d`](https://github.com/LTplus-AG/ifc-lite/commit/690dc7d0b19bac9104d11402a5ca95f6e2462011), [`21fc7f9`](https://github.com/LTplus-AG/ifc-lite/commit/21fc7f9f521356b7e5ec4fc02aed75a1f4af1ec6), [`0a30e5f`](https://github.com/LTplus-AG/ifc-lite/commit/0a30e5f97446b06068b9f80fbff7bc4484e0d708)]:
+  - @ifc-lite/geometry@8.4.0
+
+## 3.8.0
+
+### Minor Changes
+
+- [#9785](https://github.com/LTplus-AG/ifc-lite/pull/9785) [`c9dba2f`](https://github.com/LTplus-AG/ifc-lite/commit/c9dba2ff4c2dd4bae8fd8651d50c0f56870b3395) Thanks [@louistrue](https://github.com/louistrue)! - New opt-in `sharedArena` option for the geometry chunk decode: `decodeGeometryChunk(stored, info, version, { sharedArena: true })`, `openGeometryChunksV13(buffer, offset, version, { sharedArena: true })` (applies to its `readChunk`) and `BinaryCacheReader.read(buffer, { sharedArena: true })`. New type `ChunkDecodeOptions`; `ArrayArena` is exported.
+  
+  - With the option, mesh positions, normals and indices are copied into shared, aligned ~1 MiB blocks (`ArrayArena`), one allocation per block instead of one ArrayBuffer per array.
+    - Each array is then a view into a block other meshes of the chunk share. Read it through the view.
+    - Never transfer or reinterpret its `.buffer`; copy (`array.slice()`) before handing one mesh's arrays to a worker.
+  - **Without the option nothing changes:** every mesh array owns its buffer, as before.
+  - The viewer opts in on its cache-hit decode paths. Its zone split copies the pieces it transfers.
+
+- [#9782](https://github.com/LTplus-AG/ifc-lite/pull/9782) [`b1a6ba7`](https://github.com/LTplus-AG/ifc-lite/commit/b1a6ba7be976b9eb47e9a5587a1016e931fc170b) Thanks [@louistrue](https://github.com/louistrue)! - A cache hit of the opened model inflates its compressed geometry chunks on a few workers instead of the main thread. A federated add's cache hit (`decodeCachedModel`) still inflates on the main thread, as before. `ChunkInflatePool` (new subpath `@ifc-lite/cache/chunk-inflate-pool`, so a viewer can load it lazily) runs the same `inflateRaw` in the cache's compression worker (new `inflate` request). If a worker fails, stops answering for `stallMs`, or sends a bad reply, the remaining chunks inflate on the calling thread. If a chunk's data does not inflate, the pool rejects it and every remaining chunk with `CorruptChunkError` instead of retrying here. `openGeometryChunksV13` and `decodeGeometryChunk` accept the inflate function to use, and `inflateRaw` is exported. The viewer starts the workers only for an entry with compressed chunks.
+
+- [#9728](https://github.com/LTplus-AG/ifc-lite/pull/9728) [`d0be5a6`](https://github.com/LTplus-AG/ifc-lite/commit/d0be5a6e959e9c8714793ef4e1e5d0c3b6156247) Thanks [@louistrue](https://github.com/louistrue)! - The first reopen of a cached model now draws its stored scene instead of streaming the cache: a cold load keeps its finished scene and writes it beside the cache entry once the load is interactive and the page is idle. `encodeSceneSnapshotInSlices` encodes a scene snapshot with a yield between slices (same bytes as `encodeSceneSnapshot`); `captureNextFinalize` also reports the mesh each piece was queued from and, through an optional second callback (`SceneCaptureDrop`), why an armed capture ended without a snapshot; the capture callback (`SceneCaptureCallback`) also receives a check that the flat scene is still the captured one, a throw in the capture no longer fails the finalize, and a finalize completes only the capture armed before it started; and `reorderSnapshotPieces` moves a snapshot's piece ordinals to another decode order. `CacheWriteOptions.onGeometryOrder` reports the order the entry stores the meshes in.
+
+- [#9530](https://github.com/LTplus-AG/ifc-lite/pull/9530) [`05c5553`](https://github.com/LTplus-AG/ifc-lite/commit/05c55534daaad7d96265e7cfc5fa246f81aa8b73) Thanks [@louistrue](https://github.com/louistrue)! - A georeferenced model whose IfcSite placement repeats the map anchor in map units now gets its height corrected too, not just its horizontal position ([#9480](https://github.com/LTplus-AG/ifc-lite/issues/9480)). The site of a Vectorworks 2026 Update 7 export sits at 14 mm instead of 14 m, which used to leave the model 14 m low in the World view. The WASM pre-pass now publishes the IfcSite's world origin as a new optional `CoordinateInfo.siteOrigin` (IFC Z-up metres, before any RTC shift), and `CoordinateHandler.setWasmMetadata` takes it as an optional fourth argument. When ifc-lite detects the unit slip, the slipped part of the site's Z is added to the height, so the model lands at its authored elevation. The Georeferencing panel says whether the height was corrected. The cache format moves to v27 to carry `siteOrigin`, and older caches are rebuilt on load.
+
+- [#9747](https://github.com/LTplus-AG/ifc-lite/pull/9747) [`3b677d4`](https://github.com/LTplus-AG/ifc-lite/commit/3b677d4613b21c0d5ca2d07c5e5dd96c24a176bb) Thanks [@louistrue](https://github.com/louistrue)! - A cold load's non-load work waits until the scene has settled, so the renderer's post-stream drain and finalize keep the main thread. "Settled" means the store has left its loading state, nothing streams or waits to upload, and the renderer has finished its async finalize. The work that now waits:
+  - The next open's cache entry is encoded after settle. A load that a newer one superseded drops its write.
+  - The placed spatial index (instanced materialisation plus the BVH) is built after settle. It serves SDK and server spatial queries, not picking.
+  
+  The georeference minimap's readiness gate ([#9623](https://github.com/LTplus-AG/ifc-lite/issues/9623)) now uses the same shared signal (`isSceneSettled` / `whenSceneSettled`). `BinaryCacheWriter.write` takes `yieldBetweenSections`, which returns to the event loop after each section, so a write made while the page is interactive runs as short tasks. The written bytes are unchanged.
+
+### Patch Changes
+
+- [#10349](https://github.com/LTplus-AG/ifc-lite/pull/10349) [`dee6005`](https://github.com/LTplus-AG/ifc-lite/commit/dee60058bb0c8d864c06c3a641afba72acced3a6) Thanks [@NikChao](https://github.com/NikChao)! - Ship `SPEC.md`, the `.ifclite` format contract, in the published package so the README link resolves.
+
+- [#8896](https://github.com/LTplus-AG/ifc-lite/pull/8896) [`aca42e7`](https://github.com/LTplus-AG/ifc-lite/commit/aca42e7780691e2b6325e77ada6736233a739b1e) Thanks [@louistrue](https://github.com/louistrue)! - Correct colour metadata documentation: apparent colour uses SurfaceColour and numeric diffuse factors; shadingColor carries a distinct authored RGB DiffuseColour. Runtime processing and cache encoding are unchanged.
+
+- [#9959](https://github.com/LTplus-AG/ifc-lite/pull/9959) [`13ab690`](https://github.com/LTplus-AG/ifc-lite/commit/13ab690f111eeebe7dd2ac28a944feadc98fd5c4) Thanks [@louistrue](https://github.com/louistrue)! - Retain parser relationship coverage in worker and disk-cache stores so current type quantities do not rebuild a model inventory after cache hydration. Cache format v28 refreshes older viewer entries that lack this metadata.
+
+- [#9311](https://github.com/LTplus-AG/ifc-lite/pull/9311) [`32beee3`](https://github.com/LTplus-AG/ifc-lite/commit/32beee3664f839e5a629d0c1428596cffe1f2baa) Thanks [@louistrue](https://github.com/louistrue)! - `FORMAT_VERSION` moves 25 → 26, so a model cached before the relationship reader fix ([#9192](https://github.com/LTplus-AG/ifc-lite/issues/9192)) re-parses once. The bytes are unchanged, but a v25 entry may hold a relationship graph with a misread edge: `IFCRELDEFINESBYTYPE(…,(([#10](https://github.com/LTplus-AG/ifc-lite/issues/10)),[#14](https://github.com/LTplus-AG/ifc-lite/issues/14)),[#40](https://github.com/LTplus-AG/ifc-lite/issues/40))` was stored as "[#14](https://github.com/LTplus-AG/ifc-lite/issues/14) types [#10](https://github.com/LTplus-AG/ifc-lite/issues/10)". The parser now records no edges for such a record, and the type-quantities read no longer checks edges for it, so an old graph would be trusted as it stands. The viewer's cache key carries `FORMAT_VERSION`, so v25 entries miss and are rebuilt.
+- Updated dependencies [[`a6a6331`](https://github.com/LTplus-AG/ifc-lite/commit/a6a63314fa4c5da2696e394c727e57dee461ba66), [`d4b54b4`](https://github.com/LTplus-AG/ifc-lite/commit/d4b54b4a2a71e54a2aaf281db127a5c96507966c), [`4cdd5b7`](https://github.com/LTplus-AG/ifc-lite/commit/4cdd5b731a363bda133530ce40614987614fa07d), [`aca42e7`](https://github.com/LTplus-AG/ifc-lite/commit/aca42e7780691e2b6325e77ada6736233a739b1e), [`6cbd92c`](https://github.com/LTplus-AG/ifc-lite/commit/6cbd92c9cd0dc6669c2429c80c9fed354ecee192), [`e15f582`](https://github.com/LTplus-AG/ifc-lite/commit/e15f5824cb0747471e0f2dc15c16ef47972fcb89), [`13ab690`](https://github.com/LTplus-AG/ifc-lite/commit/13ab690f111eeebe7dd2ac28a944feadc98fd5c4), [`9505c27`](https://github.com/LTplus-AG/ifc-lite/commit/9505c2734a8061b62277f034a1bb87ba822a025f), [`358d4bf`](https://github.com/LTplus-AG/ifc-lite/commit/358d4bf05c9a723b169fb93b250c59f7366f0ea9), [`a3fc186`](https://github.com/LTplus-AG/ifc-lite/commit/a3fc1869c457a2262033cb42f72a5157f173fe49), [`28d08de`](https://github.com/LTplus-AG/ifc-lite/commit/28d08de68add73c94d99f57879cd3e1f0c2827b3), [`c8fb366`](https://github.com/LTplus-AG/ifc-lite/commit/c8fb36659a84574f83240abaa2e61dfe967fdaa3), [`05c5553`](https://github.com/LTplus-AG/ifc-lite/commit/05c55534daaad7d96265e7cfc5fa246f81aa8b73), [`0d85a69`](https://github.com/LTplus-AG/ifc-lite/commit/0d85a693a5245da8f05a7e257fa44de94158f2c5), [`41b84b0`](https://github.com/LTplus-AG/ifc-lite/commit/41b84b0e834b0fe52b5fa9f85ec739e20270f50a), [`6c8cdee`](https://github.com/LTplus-AG/ifc-lite/commit/6c8cdee71b36d120f17bbb2907715695f4952ff8), [`354a85d`](https://github.com/LTplus-AG/ifc-lite/commit/354a85d6cf4182c874bbd302bb6329dbf31f70ca), [`6ec3730`](https://github.com/LTplus-AG/ifc-lite/commit/6ec373081daff0b0455a596e0c3d49c6058bb331), [`dded228`](https://github.com/LTplus-AG/ifc-lite/commit/dded228fd11fa6a7c514be1f6525f9b3906a0a7c), [`cc09e65`](https://github.com/LTplus-AG/ifc-lite/commit/cc09e65d6c747b100bc48239f22ebe14c3327b00), [`cde9160`](https://github.com/LTplus-AG/ifc-lite/commit/cde9160046c5c91437d4865c70a51b64fda5f12b), [`8ec8262`](https://github.com/LTplus-AG/ifc-lite/commit/8ec82628d0563497ee09aba60a0f961c66c241d6), [`281bd10`](https://github.com/LTplus-AG/ifc-lite/commit/281bd10fb6b687f342c2bff3561e81f3b595ed8b), [`019d9b2`](https://github.com/LTplus-AG/ifc-lite/commit/019d9b2e398d0172c44f07a391918ae26708b1cf), [`353d056`](https://github.com/LTplus-AG/ifc-lite/commit/353d0569469242c92b709c7ee21a10d3de342e4b), [`67519f8`](https://github.com/LTplus-AG/ifc-lite/commit/67519f89ef51b53ae6bd1677bec9fd0ef29773f4), [`efbe5f0`](https://github.com/LTplus-AG/ifc-lite/commit/efbe5f0178ff432df384bf045fa561267fc9cfb1), [`53730fd`](https://github.com/LTplus-AG/ifc-lite/commit/53730fdab891c3463e18680f4a84f0c5674a25b0), [`a7552b1`](https://github.com/LTplus-AG/ifc-lite/commit/a7552b1dc1b0f699e69a1464824ee65d9915219e), [`ef74836`](https://github.com/LTplus-AG/ifc-lite/commit/ef748363a34f40ea69805973372e1476f590218b), [`1ba591b`](https://github.com/LTplus-AG/ifc-lite/commit/1ba591b8b8ca2e232a49c000e285dca154749432)]:
+  - @ifc-lite/data@7.0.0
+  - @ifc-lite/geometry@8.2.0
+  - @ifc-lite/load-trace@0.4.0
+
+## 3.7.4
+
+### Patch Changes
+
+- [#8441](https://github.com/LTplus-AG/ifc-lite/pull/8441) [`f7330db`](https://github.com/LTplus-AG/ifc-lite/commit/f7330db71ccf3b3bce6cf690fe17b2660827c650) Thanks [@louistrue](https://github.com/louistrue)! - The viewer keeps one copy of each model's IFC source instead of up to three, and stores it compressed once the load has finished ([#2183](https://github.com/LTplus-AG/ifc-lite/issues/2183)).
+  
+  - **Compressed source after load.** When a model has finished loading (fresh parse, federated add or cache hit), the viewer deflates its source into 64 KiB blocks in a short-lived worker and swaps the model's `IfcDataStore.source` to block storage in place (`compressSourceInPlace`). On a 343 MB model the resident source drops to about 67 MB. Property, attribute, search and export reads work as before through the source accessor. Whole-file operations (IFC export, remesh, clash, overlay parses) now inflate the source first, which adds a few milliseconds per MB to each run.
+  - **`COMPRESSION_MIN_BYTES` is now 32 MiB (was 150 MiB)**, so `shouldCompressSource` accepts typical federation members, not only very large single models.
+  - **No second copy for files streamed into a SharedArrayBuffer.** The loader no longer copies a file of 256 MB or more into an ArrayBuffer for the zip check and format detection. Only an `.ifczip`, IFCX or GLB source, which needs an `ArrayBuffer`, is copied. When a smaller file is copied into a SharedArrayBuffer for the parser worker, the original ArrayBuffer is no longer kept for the session.
+  - **The geometry cache no longer stores the raw source.** On a cache hit, a source stored in IndexedDB (up to 150 MB) used to be read back in addition to the freshly read file. New entries hydrate from the fresh file and are validated by the file's mtime and full-content hash, as entries for 150-400 MB files already were. Entries written by earlier versions still load.
+  - **Recent files store the `File` itself** in IndexedDB instead of reading up to five files of 150 MB or less into ArrayBuffers on the main thread. Records written by earlier versions still load.
+  
+  `BinaryCacheWriter.write` now also accepts a `Uint8Array` for `sourceBuffer`, which it reads only when `omitSourceHash` is not set.
+- Updated dependencies [[`58442c2`](https://github.com/LTplus-AG/ifc-lite/commit/58442c2da84df10227f79d7b2d2c08a7327bebd2), [`de4c89b`](https://github.com/LTplus-AG/ifc-lite/commit/de4c89b83d8c1b5aa0b6e1c589368e80a3de7c31), [`377aad0`](https://github.com/LTplus-AG/ifc-lite/commit/377aad056d5bcaeec5f760d07d9b1afbc2574ca0)]:
+  - @ifc-lite/geometry@8.1.0
+
 ## 3.7.3
 
 ### Patch Changes

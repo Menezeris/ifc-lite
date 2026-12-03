@@ -159,7 +159,7 @@ impl WorldFrame {
     /// The RTC offset still to be subtracted from `mesh`: zero when it is
     /// already RTC-relative (`rtc_applied`) or the model has no offset.
     #[inline]
-    fn pending_rtc_offset(&self, mesh: &Mesh) -> (f64, f64, f64) {
+    pub(crate) fn pending_rtc_offset(&self, mesh: &Mesh) -> (f64, f64, f64) {
         if self.has_rtc_offset() && !mesh.rtc_applied {
             self.rtc_offset
         } else {
@@ -265,7 +265,7 @@ impl WorldFrame {
                         max[axis] = max[axis].max(value);
                     }
                 }
-                let enclosing = super::super::processing::enclosing_f32;
+                let enclosing = super::super::processing::raw_rebase::enclosing_f32;
                 Some([
                     enclosing(min[0], true),
                     enclosing(min[1], true),

@@ -6,7 +6,7 @@ import '@/test/setup-dom.js';
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { render, click, type, press, cleanup } from '@/test/render';
+import { render, click, type, press, cleanup, settle, waitFor } from '@/test/render';
 import { useViewerStore } from '@/store';
 import { AssistantSourceContext, AssistantAction } from './AssistantAction';
 import { renderPanelBody } from '@/lib/panels/renderPanelBody';
@@ -20,6 +20,8 @@ import { setGenerationLanguagePreference, useGenerationLanguagePreference } from
 import { setAssistantDraft } from '@/lib/assistant/composer-draft';
 import { useAssistantPlacement } from '@/lib/assistant/placement';
 import { summarizeClashes, type Clash } from '@ifc-lite/clash';
+import { findPanelAction, runPanelAction } from '@/test/panel-header.js';
+import { formFactorState } from '@/test/form-factor-state';
 
 const initial = useViewerStore.getState();
 const initialGenerationLanguage = useGenerationLanguagePreference.getState().language;
@@ -32,7 +34,7 @@ afterEach(() => {
 });
 
 // #6813: real button wiring and rendered composer state, not source-string assertions.
-test('context action opens the registered assistant with frozen evidence and refresh clears the old conversation', () => {
+test('context action opens the registered assistant with frozen evidence and refresh clears the old conversation', async () => {
   useAssistantPlacement.setState({ placement: 'split' });
   useViewerStore.setState({ sidebarActivePanel: 'clash' });
   const source = render(<AssistantSourceContext panel="clash"><AssistantAction /></AssistantSourceContext>);
@@ -46,6 +48,7 @@ test('context action opens the registered assistant with frozen evidence and ref
   const send = [...ui.querySelectorAll('button')].find(button => button.textContent === 'Send')!;
   assert.equal(send.disabled, false);
   act(() => useViewerStore.setState({ mutationVersion: initial.mutationVersion + 1 }));
+  await settle();
   assert.equal(textarea.disabled, true);
   assert.match(ui.textContent ?? '', /source or model has changed/);
   act(() => useAssistant.setState({ messages: [{ role: 'assistant', content: 'Old result' }] }));
@@ -55,18 +58,22 @@ test('context action opens the registered assistant with frozen evidence and ref
 });
 
 // The registered host must supply source context to native panel headers.
-test('registered Clash and Data validation headers expose the actual contextual action', () => {
+test('registered Clash and Data validation headers expose the actual contextual action', async () => {
   useViewerStore.setState(fixtureModels(fixtureModel('m')));
   const clash = render(renderPanelBody('clash', () => undefined));
-  const discuss = clash.querySelector('button[aria-label="Discuss with AI"]');
-  assert.ok(discuss, 'Clash native header includes Discuss with AI');
-  click(discuss);
+  // #8520: the registered panel mounts through React.lazy.
+  await waitFor(() => !!clash.querySelector('[data-panel-header]'), 'Clash panel mounted');
+  // The shared header (#8802) holds it inline or in its More actions menu.
+  assert.ok(await findPanelAction(clash, 'Discuss with AI'), 'Clash native header includes Discuss with AI');
+  await runPanelAction(clash, 'Discuss with AI');
   assert.equal(useAssistant.getState().snapshot?.source, 'clash');
   cleanup();
   setValidationSourceChoice('ids');
   const validation = render(renderPanelBody('validation', () => undefined));
+  // #9634: prove the real panel mounted before asserting an action is absent.
+  await waitFor(() => validation.querySelector('[data-validation-panel]') !== null, 'Data validation feature mounted');
   // No report is attached yet, so the source mismatch hides discussion.
-  assert.equal(validation.querySelector('button[aria-label="Discuss with AI"]'), null);
+  assert.equal(await findPanelAction(validation, 'Discuss with AI'), undefined);
   // #6833: the manual side discusses the manual checklist (human verdicts), not the IDS report.
   act(() => setValidationSourceChoice('manual'));
   const manual = validation.querySelector('button[aria-label="Discuss with AI"]');
@@ -138,7 +145,7 @@ test('opening the Assistant without evidence offers every source with its live s
   assert.equal(useAssistant.getState().snapshot?.source, 'loadReport', 'cancelling keeps the attached source');
 });
 
-test('citations open the captured row and clash rows offer the native model focus', () => {
+test('citations open the captured row and clash rows offer the native model focus', async () => {
   const clash: Clash = { id: 'c1', rule: 'coordination', status: 'hard', severity: 'major', distance: -0.02, distanceKind: 'estimate',
     a: { model: 'a', key: 'wall', ref: 1, tag: 'IfcWall' }, b: { model: 'a', key: 'pipe', ref: 2, tag: 'IfcPipeSegment' },
     point: [0, 0, 0], bounds: { min: [0, 0, 0], max: [1, 1, 1] } };
@@ -154,6 +161,7 @@ test('citations open the captured row and clash rows offer the native model focu
   assert.match(peek.textContent ?? '', /a\.tag\s*IfcWall/);
   assert.ok([...peek.querySelectorAll('button')].some(b => b.textContent === 'Show this clash in the model'), 'live clash rows can be focused');
   act(() => useViewerStore.setState({ mutationVersion: useViewerStore.getState().mutationVersion + 1 }));
+  await settle();
   assert.equal([...ui.querySelectorAll('button')].some(b => b.textContent === 'Show this clash in the model'), false, 'stale evidence never drives the scene');
 });
 
@@ -206,7 +214,7 @@ test('#7053 language extensions survive portable conversation decoding and malfo
 
 test('#7053 a floating Assistant keeps Back to Clash when the native sidebar is collapsed', () => {
   useViewerStore.setState({ sidebarActivePanel: 'clash', sidebarMode: 'expanded', rightPanelCollapsed: false,
-    isMobile: false, floatingPanels: [], poppedOutIds: [] });
+    ...formFactorState(false), floatingPanels: [], poppedOutIds: [] });
   useAssistantPlacement.setState({ placement: 'floating', returnTarget: 'clash' });
   replaceEvidence(captureEvidence('clash'));
   const ui = render(<AssistantPanel />);

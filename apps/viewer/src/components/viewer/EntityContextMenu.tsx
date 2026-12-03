@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useMemo, useState } from 'react';
-import { useViewerStore, resolveEntityRef, resolveGlobalId, toGlobalIdFromModels } from '@/store';
+import { useViewerStore, resolveEntityRef, toGlobalIdFromModels } from '@/store';
 import type { DuplicateDirection } from '@/store/slices/mutationSlice';
 import { useContextMutationAccess } from './useContextMutationAccess';
 import { effectiveTreeEntityName } from './hierarchy/effectiveTypeEntities';
@@ -22,6 +22,7 @@ import {
 import { useIfc } from '@/hooks/useIfc';
 import { toast } from '@/components/ui/toast';
 import { useTranslation } from '@/i18n';
+import { useCopyGlobalId } from './properties/useCopyValue';
 import {
   ContextMenu, ContextMenuContent, ContextMenuSeparator, ContextMenuTrigger,
 } from '@/components/ui/context-menu';
@@ -32,11 +33,12 @@ import { runBoxCut } from '@/aim/runBoxCut';
 import type { MutablePropertyView } from '@ifc-lite/mutations';
 import { effectiveContextType, sameEffectiveTypeIds } from './EntityContextMenu.effective-selection';
 import { sameEffectiveStoreyIds } from './EntityContextMenu.effective-storey';
-import { surfaceCommand, type SurfaceCommandId } from './surface-commands';
+import { surfaceCommand, type SurfaceCommandId } from './surface-command-registry';
 import { runSurfaceCommand } from './surface-command-run';
 
 export function EntityContextMenu() {
   const { t } = useTranslation();
+  const copyGlobalId = useCopyGlobalId();
   const contextMenu = useViewerStore((s) => s.contextMenu);
   const closeContextMenu = useViewerStore((s) => s.closeContextMenu);
   const hideEntity = useViewerStore((s) => s.hideEntity);
@@ -88,6 +90,8 @@ export function EntityContextMenu() {
   // right-clicked entity. Dispatch that same pointer position through Radix's
   // Trigger so its virtual anchor, focus management, and collision handling
   // remain authoritative. Root stays mounted for its close/focus lifecycle.
+  // The store can publish a close and same-point reopen together during an
+  // edit hold. Each new menu request must still rearm the Radix trigger.
   useLayoutEffect(() => {
     if (!contextMenu.isOpen) {
       wasOpenRef.current = false;
@@ -104,18 +108,24 @@ export function EntityContextMenu() {
       clientX: contextMenu.screenX,
       clientY: contextMenu.screenY,
     }));
-  }, [contextMenu.isOpen, contextMenu.screenX, contextMenu.screenY]);
+  }, [contextMenu]);
 
   // The pointer/keyboard outside dismissal belongs to Radix. Keep the scene
-  // movement guards: a wheel or viewport resize invalidates the anchor.
+  // movement guards: a wheel or viewport resize invalidates the anchor. A
+  // wheel over the menu itself (or its submenu) scrolls a menu capped to a
+  // short window, so it must not close it.
   useEffect(() => {
     if (!contextMenu.isOpen) return;
     const handleDismiss = () => closeContextMenu();
+    const handleWheel = (event: WheelEvent) => {
+      if (event.target instanceof Element && event.target.closest('[role="menu"]')) return;
+      closeContextMenu();
+    };
     window.addEventListener('resize', handleDismiss);
-    window.addEventListener('wheel', handleDismiss, { passive: true });
+    window.addEventListener('wheel', handleWheel, { passive: true });
     return () => {
       window.removeEventListener('resize', handleDismiss);
-      window.removeEventListener('wheel', handleDismiss);
+      window.removeEventListener('wheel', handleWheel);
     };
   }, [contextMenu.isOpen, closeContextMenu]);
 
@@ -221,11 +231,10 @@ export function EntityContextMenu() {
 
   const handleCopyId = useCallback(() => {
     if (contextMenu.entityId !== null) {
-      const globalId = resolveGlobalId(contextMenu.entityId);
-      if (globalId) void navigator.clipboard.writeText(globalId);
+      copyGlobalId(contextMenu.entityId);
     }
     closeContextMenu();
-  }, [contextMenu.entityId, closeContextMenu]);
+  }, [contextMenu.entityId, closeContextMenu, copyGlobalId]);
 
   // Right-clicked entity's name and class for the header and toasts, read
   // through the session's mutation view so an element authored this session

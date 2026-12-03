@@ -2,7 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import { sectionExclusions, withSectionExclusions } from './section-exclusions.js';
+import { emptyBindGroup, sectionExclusions, withSectionExclusions } from './section-exclusions.js';
+import { MaskTableGroup, maskTableLayout } from './mask-color-table.js';
 /**
  * Selection/hover mask pass (#5390): draws the selected and hovered
  * meshes into two resolved targets the edge
@@ -34,29 +35,29 @@ import {
   createGeometricMaskPipelines,
   InstancedSelectionMask,
   isInstancedMaskEmpty,
+  maskVertexStage,
   MASK_ALL_FORMAT,
   MASK_VISIBLE_FORMAT,
   type InstancedMaskFrame,
   type MaskKind,
   type MaskPipelines,
+  type MaskVertexLayout,
 } from './selection-mask-pipelines.js';
 import { OPAQUE_VISIBILITY_GROUP } from './shaders/opaque-visibility.wgsl.js';
-
-/** The regular (non-instanced) mesh vertex layout `vs_main` reads. */
-const MESH_VERTEX_BUFFERS: GPUVertexBufferLayout[] = [{
-  arrayStride: 28,
-  attributes: [
-    { shaderLocation: 0, offset: 0, format: 'float32x3' },
-    { shaderLocation: 1, offset: 12, format: 'float32x3' },
-    { shaderLocation: 2, offset: 24, format: 'uint32' },
-  ],
-}];
 
 export interface SelectableMesh {
   vertexBuffer: GPUBuffer;
   indexBuffer: GPUBuffer;
   indexCount: number;
+  indexFormat?: GPUIndexFormat;
   bindGroup: GPUBindGroup;
+  vertexStride?: 36;
+  /** A quantized colour batch drawn for the highlight (#10264 S3); its uniform names the entities kept. */
+  quantized?: true;
+}
+
+function vertexLayoutOf(mesh: Pick<SelectableMesh, 'vertexStride' | 'quantized'>): MaskVertexLayout {
+  return mesh.quantized ? 'quantized' : mesh.vertexStride === 36 ? 'textured' : 'flat';
 }
 
 /**
@@ -82,6 +83,8 @@ export interface SelectionMaskFrame {
   /** GPU-instanced occurrences to outline (#5745); absent or null when none are selected or hovered. */
   instanced?: InstancedMaskFrame | null;
   geometricVisibility?: GPUBindGroup;
+  /** The scene's entity colour table: masks nudge painted entities' depth as the colour pass did. */
+  entityColorTable?: GPUBuffer | null;
 }
 
 export interface SelectionMaskViews {
@@ -106,14 +109,19 @@ export class SelectionMaskPass {
   private readonly device: GPUDevice;
   private readonly meshBindGroupLayout: GPUBindGroupLayout;
   private readonly sampleCount: number;
-  private readonly pipelines: MaskPipelines;
-  private geometricPipelines: MaskPipelines | null = null;
+  private readonly layout: GPUPipelineLayout;
+  private readonly vertexModule: GPUShaderModule;
+  private readonly fragmentModule: GPUShaderModule;
+  /** Per vertex layout; flat and textured built up front, quantized on its first draw. */
+  private readonly pipelines = new Map<MaskVertexLayout, MaskPipelines>();
+  private readonly geometricPipelines = new Map<MaskVertexLayout, MaskPipelines>();
   /** Built on the first frame with an instanced selection or hover. */
   private instanced: InstancedSelectionMask | null = null;
   private targets: MaskTargets | null = null;
   /** One owned uniform buffer + bind group per hovered piece, grown on demand. */
   private hoverUniforms: { buffer: GPUBuffer; bindGroup: GPUBindGroup }[] = [];
   private destroyed = false;
+  private tableGroup: MaskTableGroup;
 
   constructor(device: WebGPUDevice, meshBindGroupLayout: GPUBindGroupLayout, sampleCount: number) {
     this.device = device.getDevice();
@@ -121,15 +129,34 @@ export class SelectionMaskPass {
     this.meshBindGroupLayout = meshBindGroupLayout;
 
     this.sampleCount = sampleCount;
-    const layout = this.device.createPipelineLayout({ bindGroupLayouts: withSectionExclusions(this.device, [this.meshBindGroupLayout]) });
-
-    const vertexModule = this.device.createShaderModule({ label: 'selection-mask-vs', code: mainShaderSource });
-    const fragmentModule = this.device.createShaderModule({
+    this.layout = this.device.createPipelineLayout({ bindGroupLayouts: withSectionExclusions(this.device, [this.meshBindGroupLayout, maskTableLayout(this.device, false)]) });
+    this.tableGroup = new MaskTableGroup(this.device);
+    this.vertexModule = this.device.createShaderModule({ label: 'selection-mask-vs', code: mainShaderSource });
+    this.fragmentModule = this.device.createShaderModule({
       label: 'selection-mask-fs',
       code: selectionMaskFragmentSource(),
     });
-    const vertex: GPUVertexState = { module: vertexModule, entryPoint: 'vs_main', buffers: MESH_VERTEX_BUFFERS };
-    this.pipelines = createMaskPipelines(this.device, 'selection-mask', layout, vertex, fragmentModule, sampleCount);
+    this.plain('flat');
+    this.plain('textured');
+  }
+
+  private plain(layout: MaskVertexLayout): MaskPipelines {
+    let pipelines = this.pipelines.get(layout);
+    if (!pipelines) {
+      const label = layout === 'flat' ? 'selection-mask' : `selection-mask-${layout}`;
+      pipelines = createMaskPipelines(this.device, label, this.layout, maskVertexStage(this.vertexModule, layout), this.fragmentModule, this.sampleCount);
+      this.pipelines.set(layout, pipelines);
+    }
+    return pipelines;
+  }
+
+  private geometric(layout: MaskVertexLayout): MaskPipelines {
+    let pipelines = this.geometricPipelines.get(layout);
+    if (!pipelines) {
+      pipelines = createGeometricMaskPipelines(this.device, this.meshBindGroupLayout, this.sampleCount, undefined, layout);
+      this.geometricPipelines.set(layout, pipelines);
+    }
+    return pipelines;
   }
 
   /** Nothing to draw this frame: caller skips the pass and the outline composite entirely. */
@@ -161,19 +188,23 @@ export class SelectionMaskPass {
         }],
         ...(visible ? { depthStencilAttachment: { view: frame.depthView, depthReadOnly: true, stencilReadOnly: true } } : {}),
       });
-      if (visible && frame.geometricVisibility) {
-        this.geometricPipelines ??= createGeometricMaskPipelines(this.device, this.meshBindGroupLayout, this.sampleCount);
-        pass.setPipeline(this.geometricPipelines[kind]); pass.setBindGroup(OPAQUE_VISIBILITY_GROUP, frame.geometricVisibility);
-      } else pass.setPipeline(this.pipelines[kind]);
+      // Group 1 is the colour table (painted depth nudge); group 2 is padding unless geometric (#9060).
+      pass.setBindGroup(1, this.tableGroup.get(frame.entityColorTable));
+      const geometric = visible ? frame.geometricVisibility : undefined;
+      if (geometric) {
+        pass.setPipeline(this.geometric('flat')[kind]); pass.setBindGroup(OPAQUE_VISIBILITY_GROUP, geometric);
+      } else { pass.setPipeline(this.plain('flat')[kind]); pass.setBindGroup(OPAQUE_VISIBILITY_GROUP, emptyBindGroup(this.device)); }
       for (const mesh of meshes) {
+        const layout = vertexLayoutOf(mesh);
+        pass.setPipeline((geometric ? this.geometric(layout) : this.plain(layout))[kind]);
         pass.setBindGroup(3, sectionExclusions(this.device).bindGroup);
         pass.setBindGroup(0, mesh.bindGroup);
         pass.setVertexBuffer(0, mesh.vertexBuffer);
-        pass.setIndexBuffer(mesh.indexBuffer, 'uint32');
+        pass.setIndexBuffer(mesh.indexBuffer, mesh.indexFormat ?? 'uint32');
         pass.drawIndexed(mesh.indexCount, 1, 0, 0, 0);
       }
       if (instanced && instancedFrame) {
-        instanced.draw(pass, kind, kind === 'hoverVisible' ? instancedFrame.hovered : instancedFrame.selected, frame.geometricVisibility);
+        instanced.draw(pass, kind, kind === 'hoverVisible' ? instancedFrame.hovered : instancedFrame.selected, frame.geometricVisibility, frame.entityColorTable);
       }
       pass.end();
     };
@@ -181,7 +212,7 @@ export class SelectionMaskPass {
     draw(targets.visibleView, 'selectedVisible', frame.selected);
     if (frame.hovered.length > 0 || (instancedFrame?.hovered.length ?? 0) > 0) {
       draw(targets.visibleView, 'hoverVisible', frame.hovered.map((h, i) => ({
-        vertexBuffer: h.vertexBuffer, indexBuffer: h.indexBuffer, indexCount: h.indexCount, bindGroup: this.hoverGroup(h, i),
+        vertexBuffer: h.vertexBuffer, indexBuffer: h.indexBuffer, indexCount: h.indexCount, ...(h.indexFormat ? { indexFormat: h.indexFormat } : {}), bindGroup: this.hoverGroup(h, i), vertexStride: h.vertexStride, quantized: h.quantized,
       })));
     }
     draw(targets.allView, 'selectedAll', frame.selected);
@@ -236,7 +267,18 @@ export class SelectionMaskPass {
     return this.targets;
   }
 
-  private releaseTargets(): void {
+  /** The mask targets while allocated, for render-target telemetry. */
+  renderTargets(): (GPUTexture | null)[] {
+    const t = this.targets;
+    return [t?.visible ?? null, t?.all ?? null, t?.multisampledVisible ?? null];
+  }
+
+  /**
+   * Free the screen-sized mask targets (the next `encode` reallocates them).
+   * The post-pass chain calls this once nothing has been selected or hovered
+   * for a while, so an outline used once does not pin them for the session.
+   */
+  releaseTargets(): void {
     this.targets?.visible.destroy();
     this.targets?.all.destroy();
     this.targets?.multisampledVisible?.destroy();
@@ -252,6 +294,7 @@ export class SelectionMaskPass {
     this.hoverUniforms = [];
     this.instanced?.destroy();
     this.instanced = null;
+    this.tableGroup.destroy();
     sectionExclusions(this.device).release();
   }
 }

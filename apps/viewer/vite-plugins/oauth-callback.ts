@@ -3,6 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { loadEnv, type Plugin } from 'vite';
+import { HANDOFF_CALLBACK, HANDOFF_PATH, normalizeRoutePath } from '../src/route-path.ts';
 
 /**
  * OAuth redirect paths are extension-less (`/oauth/dropbox/callback`,
@@ -19,6 +20,7 @@ import { loadEnv, type Plugin } from 'vite';
  */
 const CALLBACK_PAGES: Record<string, string> = {
   '/oauth/autodesk/callback': '/oauth/autodesk/callback.html',
+  '/oauth/registry/callback': '/oauth/registry/callback.html',
   // @ifc-lite/source-dropbox, REDIRECT_PATH in its src/auth.ts.
   '/oauth/dropbox/callback': '/oauth/dropbox/callback.html',
   // @ifc-lite/source-msgraph, REDIRECT_PATH in its src/auth.ts.
@@ -60,8 +62,13 @@ export function oauthCallbackRoutes(): Plugin {
       }
     },
     configureServer(server) {
-      server.middlewares.use((req, _res, next) => {
+      server.middlewares.use((req, res, next) => {
         const [path, query] = (req.url ?? '').split('?');
+        const normalizedPath = normalizeRoutePath(path);
+        if (normalizedPath === HANDOFF_PATH || normalizedPath === HANDOFF_CALLBACK) {
+          res.setHeader('Cache-Control', 'no-store');
+          res.setHeader('Referrer-Policy', 'no-referrer');
+        }
         const page = pages[path];
         // Rewrite rather than serve: Vite's own static handling then serves
         // the file from `public/`, which keeps the dev server's COOP/COEP

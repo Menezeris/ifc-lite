@@ -40,6 +40,7 @@ const COLLAB_REL = 'apps/viewer/src/store/slices/collabSlice.ts';
 const MUTATION_REL = 'apps/viewer/src/store/slices/mutationSlice.ts';
 const WALL_RESIZE_REL = 'apps/viewer/src/store/slices/mutation-wall-resize.ts';
 const REMESH_REL = 'apps/viewer/src/lib/remesh/remesh-service.ts';
+const ROTATE_REL = 'apps/viewer/src/store/slices/mutation-rotate-entity.ts';
 // The recipient's reconstruct region moved here with #4444 (one model per slot).
 const RECONSTRUCT_REL = 'apps/viewer/src/lib/collab/room-reconstruct.ts';
 
@@ -47,6 +48,7 @@ const realCollab = readFileSync(join(ROOT, COLLAB_REL), 'utf8');
 const realMutation = readFileSync(join(ROOT, MUTATION_REL), 'utf8');
 const realWallResize = readFileSync(join(ROOT, WALL_RESIZE_REL), 'utf8');
 const realRemesh = readFileSync(join(ROOT, REMESH_REL), 'utf8');
+const realRotate = readFileSync(join(ROOT, ROTATE_REL), 'utf8');
 const realReconstruct = readFileSync(join(ROOT, RECONSTRUCT_REL), 'utf8');
 
 /**
@@ -54,10 +56,10 @@ const realReconstruct = readFileSync(join(ROOT, RECONSTRUCT_REL), 'utf8');
  * checker on it via `--root`. The checker only ever reads these files by
  * their fixed relative path, so nothing else needs to exist in the tree.
  */
-function runOn({ collab = realCollab, mutation = realMutation, wallResize = realWallResize, remesh = realRemesh, reconstruct = realReconstruct }) {
+function runOn({ collab = realCollab, mutation = realMutation, wallResize = realWallResize, remesh = realRemesh, rotate = realRotate, reconstruct = realReconstruct }) {
   const dir = mkdtempSync(join(tmpdir(), 'collab-room-model-target-'));
   try {
-    for (const [rel, content] of [[COLLAB_REL, collab], [MUTATION_REL, mutation], [WALL_RESIZE_REL, wallResize], [REMESH_REL, remesh], [RECONSTRUCT_REL, reconstruct]]) {
+    for (const [rel, content] of [[COLLAB_REL, collab], [MUTATION_REL, mutation], [WALL_RESIZE_REL, wallResize], [REMESH_REL, remesh], [ROTATE_REL, rotate], [RECONSTRUCT_REL, reconstruct]]) {
       const abs = join(dir, rel);
       mkdirSync(dirname(abs), { recursive: true });
       writeFileSync(abs, content);
@@ -103,6 +105,35 @@ test('removing the re-mesh geometry mirror call fails the call-site floor (#6233
   assert.match(out, /mirrorEntityGeometry` is called 0×.*expected at least 1/);
 });
 
+test('a move published to the room must target the edited model (#10810)', () => {
+  const mutation = replaceOnce(realMutation, 'publishMove(get(), modelId, mutation, expressId, delta)', 'publishMove(get(), get().activeModelId, mutation, expressId, delta)');
+  const { status, out } = runOn({ mutation });
+  assert.equal(status, 1, out);
+  assert.match(out, /mutationSlice\.ts:\d+: `mirrorPlacementEdit` is handed `get\(\)\.activeModelId`/);
+});
+
+test('a move published from a state other than get() must target the edited model too (#10810)', () => {
+  const mutation = replaceOnce(realMutation, 'publishMove(get(), modelId, mutation, expressId, delta)', 'publishMove(s, s.activeModelId, mutation, expressId, delta)');
+  const { status, out } = runOn({ mutation });
+  assert.equal(status, 1, out);
+  assert.match(out, /`mirrorPlacementEdit` is handed `s\.activeModelId`/);
+});
+
+test('removing one published move fails the mirrorPlacementEdit floor (#10810)', () => {
+  const mutation = replaceOnce(realMutation, 'publishMove(get(), modelId, mutation, expressId, delta)', 'void delta');
+  const { status, out } = runOn({ mutation });
+  assert.equal(status, 1, out);
+  assert.match(out, /mirrorPlacementEdit` is called 4×.*expected at least 5/);
+});
+
+test('removing the published moves fails the mirrorPlacementEdit floor (#10810)', () => {
+  const mutation = realMutation.replaceAll('publishMove(get(), modelId,', 'void (modelId,');
+  assert.notEqual(mutation, realMutation);
+  const { status, out } = runOn({ mutation });
+  assert.equal(status, 1, out);
+  assert.match(out, /mirrorPlacementEdit` is called 1×.*expected at least 5/);
+});
+
 test('RED: a template literal spelling the required call, with the real call deleted, must not satisfy the guard', () => {
   // This is exactly the CodeRabbit-found hole: `blankNoise` used to leave
   // template-literal contents unblanked, so a backtick string containing
@@ -116,13 +147,17 @@ test('RED: a template literal spelling the required call, with the real call del
       '    // Room model only — see `mirrorPlacementEdit`.\n' +
       '    const session = get().collabSession;\n' +
       '    const store = roomStoreFor(get(), modelId);\n' +
-      '    if (!session || !store || !docApi) return;',
+      '    const attempt = liveCollabAttempt();\n' +
+      '    const docApi = attempt?.apis?.doc;\n' +
+      '    if (!session || !store || !attempt || !docApi) return;',
     'mirrorEntityRemove: (modelId, entityId) => {\n' +
       '    // Room model only — see `mirrorPlacementEdit`.\n' +
       '    const session = get().collabSession;\n' +
       '    const debugMsg = `would call roomStoreFor(get(), modelId) here`;\n' +
       '    const store = null;\n' +
-      '    if (!session || !store || !docApi) return;',
+      '    const attempt = liveCollabAttempt();\n' +
+      '    const docApi = attempt?.apis?.doc;\n' +
+      '    if (!session || !store || !attempt || !docApi) return;',
   );
   const { status, out } = runOn({ collab });
   assert.equal(status, 1, out);
@@ -141,14 +176,18 @@ test('a `${...}` interpolation inside a template literal is scanned as real code
       '    // Room model only — see `mirrorPlacementEdit`.\n' +
       '    const session = get().collabSession;\n' +
       '    const store = roomStoreFor(get(), modelId);\n' +
-      '    if (!session || !store || !docApi) return;',
+      '    const attempt = liveCollabAttempt();\n' +
+      '    const docApi = attempt?.apis?.doc;\n' +
+      '    if (!session || !store || !attempt || !docApi) return;',
     'mirrorEntityRemove: (modelId, entityId) => {\n' +
       '    // Room model only — see `mirrorPlacementEdit`.\n' +
       '    const session = get().collabSession;\n' +
       // eslint-disable-next-line no-template-curly-in-string -- mutation payload: a real template literal in the SOURCE UNDER TEST
       '    const debugMsg = `active is ${get().activeModelId}`;\n' +
       '    const store = roomStoreFor(get(), modelId);\n' +
-      '    if (!session || !store || !docApi) return;',
+      '    const attempt = liveCollabAttempt();\n' +
+      '    const docApi = attempt?.apis?.doc;\n' +
+      '    if (!session || !store || !attempt || !docApi) return;',
   );
   const { status, out } = runOn({ collab });
   assert.equal(status, 1, out);

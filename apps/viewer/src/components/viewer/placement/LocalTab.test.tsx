@@ -9,16 +9,22 @@ import { Renderer } from '@ifc-lite/renderer';
 import { useModelPlacementSync } from '../useModelPlacementSync';
 import { MutablePropertyView } from '@ifc-lite/mutations';
 import { act } from 'react';
-import { render, cleanup, click, type, press } from '@/test/render';
+import { render, cleanup, click, type, press, settle } from '@/test/render';
+import { appearanceInstanceScene } from '@/test/appearance-instance-scene';
 import { fixtureModel, fixtureModels } from '@/test/store-fixture';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useViewerStore } from '@/store';
+import { setGlobalRendererRef } from '@/lib/renderer-ref';
+import type { GeometryResult } from '@ifc-lite/geometry';
 import { noteDeviationWrite } from '@/lib/model-placement/preview-analysis';
 import { emptyPlacementState, displayedTranslation, placementFor } from '@/lib/model-placement/state';
 import { ToolOverlays } from '../ToolOverlays';
 import { SceneOverlayRoot } from '@/components/viewport-ui/scene';
 import { HomeTab } from '../ribbon/tabs/HomeTab';
 import { LocalTab } from './LocalTab';
+
+// These interactions start with the Reposition runtime already available.
+await import('../ToolOverlays').then(m => m.loadRepositionTool?.());
 
 function WithPlacementSync({ renderer }: { renderer: Renderer }) {
   useModelPlacementSync({ current: renderer }, true, new Map([['ifc', 0], ['scan', 1]]), null);
@@ -173,7 +179,7 @@ describe('model repositioning user interactions (#4226)', () => {
     assert.deepEqual(displayedTranslation(useViewerStore.getState().modelPlacement, 'scan'), [5, 0, 0]);
   });
 
-  it('branches shared redo history when an authoring edit follows an undone move, and vice versa', () => {
+  it('branches shared redo history when an authoring edit follows an undone move, and vice versa', async () => {
     const view = new MutablePropertyView(null, 'ifc');
     act(() => {
       useViewerStore.setState({ undoStacks: new Map(), redoStacks: new Map(), mutationViews: new Map([['ifc', view]]) });
@@ -185,6 +191,7 @@ describe('model repositioning user interactions (#4226)', () => {
     act(() => { useViewerStore.getState().setAttribute('ifc', 1, 'Name', 'Renamed'); });
     assert.equal(useViewerStore.getState().modelPlacement.redo.length, 0, 'new authoring edit discards the abandoned move branch');
     act(() => useViewerStore.getState().undo('ifc'));
+    await settle();
     type(input(ui, 'Delta X'), '7'); click(button(ui, 'Preview values')); click(button(ui, 'Apply'));
     assert.equal(useViewerStore.getState().redoStacks.size, 0, 'new move discards the abandoned authoring branch');
     click(button(ui, 'Undo placement')); click(button(ui, 'Redo placement'));
@@ -255,6 +262,7 @@ describe('model repositioning user interactions (#4226)', () => {
       act(() => {
         const s = useViewerStore.getState();
         useViewerStore.setState({ measurements: [{ id: 'distance', start, end: { ...start, x: 1 }, distance: 1 }],
+          measurePointLast: { ...start, id: 'point' }, // #8828: a placed Point-mode point goes stale with the rest
           polylineMeasurements: [], angleMeasurements: [], radiusMeasurements: [], placementStaleMeasurements: new Set(),
           pointCloudDeviationComputed: true, pointCloudColorMode: 'deviation' });
         s.setClashResult({ clashes: [], summary: { total: 0, byRule: {}, byTypePair: {},
@@ -265,6 +273,7 @@ describe('model repositioning user interactions (#4226)', () => {
       const ui = render(<WithPlacementSync renderer={renderer} />);
       type(input(ui, 'Delta X'), '1'); click(button(ui, 'Preview values'));
       assert.ok(useViewerStore.getState().placementStaleMeasurements.has('distance'));
+      assert.ok(useViewerStore.getState().placementStaleMeasurements.has('point'), 'the placed point is not marked stale');
       assert.equal(useViewerStore.getState().clashResult?.summary.total, 0, 'a moving model retains the old report');
       if (finish === 'overwritten-deviation') act(() => {
         noteDeviationWrite(renderer);
@@ -274,18 +283,21 @@ describe('model repositioning user interactions (#4226)', () => {
       click(button(ui, finish === 'apply' ? 'Apply' : 'Cancel repositioning'));
       const s = useViewerStore.getState();
       assert.equal(s.placementStaleMeasurements.has('distance'), finish === 'apply');
+      assert.equal(s.placementStaleMeasurements.has('point'), finish === 'apply');
+      assert.equal(s.measurePointLast?.id, 'point', 'a model move keeps the placed point readable');
       assert.equal(s.clashResult?.summary.total, 0, 'the report remains visible after either decision');
       assert.equal(s.pointCloudDeviationComputed, finish === 'cancel');
       assert.equal(s.pointCloudColorMode, finish === 'cancel' ? 'deviation' : 'rgb');
     });
   }
 
-  for (const locked of [false, true]) it(`closes a removed moving model and can reposition a survivor (locked=${locked})`, () => {
+  for (const locked of [false, true]) it(`closes a removed moving model and can reposition a survivor (locked=${locked})`, async () => {
     act(() => useViewerStore.getState().openReposition(['scan']));
     const ui = render(<><SceneOverlayRoot><ToolOverlays /></SceneOverlayRoot><LocalTab /></>);
     type(input(ui, 'Delta X'), '5'); click(button(ui, 'Preview values'));
     if (locked) click(button(ui, 'Lock scan'));
     act(() => useViewerStore.getState().removeModel('scan'));
+    await settle();
     assert.equal(ui.querySelector('[aria-label="Reposition models"]'), null);
     act(() => useViewerStore.getState().openReposition(['ifc']));
     type(input(ui, 'Delta X'), '2'); click(button(ui, 'Preview values')); click(button(ui, 'Apply'));
@@ -404,6 +416,83 @@ describe('model repositioning user interactions (#4226)', () => {
     click(button(ui, 'Apply rotation'));
     assert.match(ui.querySelector('[role="alert"]')!.textContent!, /pivot/i);
     assert.equal(placementFor(useViewerStore.getState().modelPlacement, 'ifc').rotation.angle, 0);
+  });
+
+  it('offers a moving model with a visible renderer-only instance and hidden baked geometry (#11419)', () => {
+    const renderer = new Renderer(document.createElement('canvas'));
+    const bounds = { min: { x: 0, y: 0, z: 0 }, max: { x: 1, y: 1, z: 0 } };
+    const geometryResult: GeometryResult = {
+      meshes: [{
+        expressId: 5, positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+        indices: new Uint32Array([0, 1, 2]), normals: new Float32Array(9), color: [1, 1, 1, 1],
+      }],
+      totalTriangles: 1, totalVertices: 3,
+      coordinateInfo: { originShift: bounds.min, originalBounds: bounds, shiftedBounds: bounds, hasLargeCoordinates: false },
+    };
+    const { scene } = appearanceInstanceScene([{ ...geometryResult.meshes[0], modelIndex: 0, expressId: 7 }]);
+    mock.method(renderer, 'getScene', () => scene);
+    assert.deepEqual([...scene.getInstancedEntityIds()], [7]);
+    const moving = fixtureModel('ifc', { entities: [{ expressId: 5, type: 'IfcWall' }, { expressId: 7, type: 'IfcWall' }] });
+    try {
+      setGlobalRendererRef({ current: renderer });
+      act(() => {
+        useViewerStore.setState({
+          ...fixtureModels({ ...moving, geometryResult }),
+          hiddenEntities: new Set([5]), isolatedEntities: null,
+        });
+        useViewerStore.getState().openReposition(['ifc']);
+      });
+      const ui = render(<><SceneOverlayRoot><ToolOverlays /></SceneOverlayRoot><LocalTab /></>);
+      click(button(ui, 'Pick source point'));
+      assert.match(ui.textContent ?? '', /Pick a source point on a moving model \(ifc\)/);
+      act(() => useViewerStore.setState({ isolatedEntities: new Set([5]) }));
+      assert.doesNotMatch(ui.textContent ?? '', /Pick a source point on a moving model/);
+      assert.match(ui.textContent ?? '', /Pick a source point\. Use the other mouse buttons/);
+    } finally {
+      setGlobalRendererRef(null);
+      useViewerStore.setState({ hiddenEntities: new Set(), isolatedEntities: null });
+    }
+  });
+
+  it('finishes an instanced target pick after a scene revision between press and click (#11419)', async () => {
+    const canvas = document.createElement('canvas');
+    const renderer = new Renderer(canvas);
+    const modelOffset = 1_000_000;
+    const targetId = modelOffset + 7;
+    const target = { ...fixtureModel('scan', {
+      idOffset: modelOffset, entities: [{ expressId: 7, type: 'IfcWall' }],
+    }), maxExpressId: 7 };
+    const inventory = mock.method(renderer.getScene(), 'getInstancedEntityIds', function* () { yield targetId; });
+    mock.method(renderer.getScene(), 'getInstancedEntityCount', () => 1);
+    mock.method(renderer, 'raycastSceneMagnetic', (...[, , , options]: Parameters<Renderer['raycastSceneMagnetic']>): ReturnType<Renderer['raycastSceneMagnetic']> => ({
+      snapTarget: null,
+      intersection: options?.isolatedIds?.has(targetId) ? {
+        expressId: targetId, point: { x: 1, y: 2, z: 3 }, normal: { x: 0, y: 1, z: 0 },
+        distance: 1, meshIndex: 0, triangleIndex: 0, barycentricCoord: { u: 1, v: 0, w: 0 },
+      } : null,
+      edgeLock: { edge: null, meshExpressId: null, edgeT: 0, shouldLock: false, shouldRelease: false, isCorner: false, cornerValence: 0 },
+    }));
+    try {
+      setGlobalRendererRef({ current: renderer });
+      act(() => {
+        useViewerStore.setState({ ...fixtureModels(fixtureModel('ifc'), target), hiddenEntities: new Set(), isolatedEntities: null });
+        useViewerStore.getState().openReposition(['ifc']);
+        useViewerStore.getState().setMoveAnchor('source', { modelId: 'ifc', point: [0, 0, 0], kind: 'point' });
+      });
+      const ui = render(<><SceneOverlayRoot><ToolOverlays /></SceneOverlayRoot><LocalTab /></>);
+      click(button(ui, 'Pick target point'));
+      act(() => { canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 0 })); });
+      assert.equal(useViewerStore.getState().modelPlacement.preview?.target?.modelId, 'scan');
+      const revision = renderer.getPickGeometryRevision();
+      const inventories = inventory.mock.callCount();
+      await act(async () => { renderer.setModelTranslation(0, [1, 0, 0]); });
+      assert.ok(renderer.getPickGeometryRevision() > revision);
+      assert.equal(inventory.mock.callCount(), inventories, 'translation does not rescan the instance inventory');
+      act(() => { canvas.dispatchEvent(new MouseEvent('click', { button: 0 })); });
+      assert.match(ui.textContent ?? '', /Preview the move, then Apply\./);
+    } finally {
+      setGlobalRendererRef(null);
+    }
   });
 
   it('offers the rotation control for a model with GPU-instanced geometry (#4890)', () => {

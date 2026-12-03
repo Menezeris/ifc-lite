@@ -7,6 +7,7 @@
 pub mod axis;
 pub mod cache;
 pub mod cache_entry;
+pub mod cache_expiry;
 mod cache_remove;
 pub mod data_model;
 pub mod parquet;
@@ -27,7 +28,9 @@ pub mod parquet_replay_batches;
 pub mod processor;
 pub mod streaming;
 
-pub use data_model::{extract_data_model, DataModelEntities};
+pub use data_model::{
+    extract_data_model_with, DataModelEntities, DataModelExtraction, DataModelOptions,
+};
 /// The baked-vertex frame (#4118) both Parquet routes hand to the collator.
 pub(crate) use parquet_instancing::baked_basis_zup;
 pub use parquet::{serialize_batch_with_layout, ParquetError, StreamingParquetCacheWriter};

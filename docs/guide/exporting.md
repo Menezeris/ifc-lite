@@ -209,6 +209,7 @@ flowchart LR
         JSON["JSON-LD"]
         CSV["CSV"]
         LandXML["LandXML (terrain)"]
+        CityJSON["CityJSON 2.0"]
     end
 
     subgraph Uses["Use Cases"]
@@ -218,6 +219,7 @@ flowchart LR
         Linked["Linked Data"]
         Spreadsheet["Spreadsheets"]
         Civil["Civil / Survey Tools"]
+        GIS["City Models / GIS"]
     end
 
     GLBIn --> Viewer
@@ -227,6 +229,7 @@ flowchart LR
     IFC --> JSON --> Linked
     IFC --> CSV --> Spreadsheet
     IFC --> LandXML --> Civil
+    IFC --> CityJSON --> GIS
 ```
 
 ## glTF / GLB Export
@@ -276,16 +279,18 @@ RTC origins ride a glTF node translation so large-coordinate models stay precise
 | `isolated` | `undefined` = no isolation filter (everything not hidden exports). A `Uint32Array` = an **active** allowlist: only these express-ids export, and an **empty** array exports nothing (`NO_RENDER_GEOMETRY`). Pass `undefined`, not `new Uint32Array()`, when your filter is inactive — `exportObj` follows the same contract (`isolated?`); on the Rust side this is `GltfOptions::isolated` / `ObjOptions::isolated: Option<Vec<u32>>` (`None` vs `Some(ids)`) |
 | hidden-types CSV | IFC class names to drop wholesale, e.g. `IfcSpace,IfcOpeningElement` |
 | `lit` | `true` (default) emits standard PBR materials that shade from normals; `false` emits flat `KHR_materials_unlit` materials |
+| `emissive` | `true` sets each material's `emissiveFactor` to its base colour, for renderers with no ambient light; default `false` |
+| `nameByGlobalId` | `true` makes each element one node under the scene, named by its `GlobalId`, with its mesh parts as children; default `false` (one unnamed root over every part). See below |
 
 ### glTF with Metadata
 
 ```typescript
-const glb = gp.exportGlb(bytes, /* includeMetadata */ true, new Uint32Array(), new Uint32Array(), '');
+const glb = gp.exportGlb(bytes, /* includeMetadata */ true, new Uint32Array(), undefined, '');
 
-// With includeMetadata, each node carries identifying extras:
+// With includeMetadata, each mesh node carries identifying extras:
 // {
 //   "nodes": [{
-//     "name": "Wall-001",
+//     "mesh": 0,
 //     "extras": {
 //       "expressId": 123,
 //       "ifcType": "IfcWall",
@@ -297,6 +302,41 @@ const glb = gp.exportGlb(bytes, /* includeMetadata */ true, new Uint32Array(), n
 
 Property sets are not embedded in the GLB; export them separately (CSV, JSON-LD,
 Parquet) and join on `expressId` / `GlobalId` when you need both.
+
+### Element nodes named by GlobalId
+
+By default every mesh node hangs under one unnamed root, and an element with
+several parts (a window's frame and glass, a layered wall) is several unrelated
+sibling nodes. Tools that identify objects by node name need one named node per
+element instead. Pass `nameByGlobalId` (CLI: `--name-by-global-id`):
+
+```typescript
+const glb = gp.exportGlb(
+  bytes, false, new Uint32Array(), undefined, '',
+  /* lit */ true, /* emissive */ false, /* nameByGlobalId */ true,
+);
+// {
+//   "scenes": [{ "nodes": [2, 3] }],
+//   "nodes": [
+//     { "mesh": 0 }, { "mesh": 1 },
+//     { "name": "2O2Fr$t4X7Zf8NOew3FL9r", "children": [0, 1], "translation": [...] },
+//     ...
+//   ]
+// }
+```
+
+Each element node sits directly under the scene and carries a copy of the root
+translation and site rotation, so every part lands exactly where it does
+without the option; geometry, accessors and materials are unchanged. An element
+without a usable `GlobalId` keeps its own node, unnamed. glTF does not require
+unique names, so a file that gives two elements the same `GlobalId` exports two
+nodes with that name. Mesh-node `extras` work
+as before when `includeMetadata` is on. In Rust the option is
+`GltfOptions::with_name_by_global_id(true)`, and on the raw wasm API it is the
+sibling method `exportGlbNamedByGlobalId`, which takes `exportGlb`'s parameters.
+It applies to the in-memory
+GLB, the bounded large-model GLB and the multi-buffer `.gltf` alike.
+`exportGlbFromMeshes` does not take it: the viewer's meshes carry no `GlobalId`.
 
 ## Parquet Export
 
@@ -410,6 +450,67 @@ wall_areas = (
 )
 print(wall_areas)
 ```
+
+### GeoParquet footprints (native export)
+
+The Rust `.bos` writer (feature `parquet-bos`) adds two columns to
+`Entities.parquet` when called as `export_bos_with_footprints` instead of
+`export_bos`:
+
+- `Footprint`: each element's outline seen from above, as a WKB
+  MultiPolygon (2D, OGC-valid), one part or several. The `geo` metadata
+  lists `MultiPolygon` as the only geometry type, so GDAL writes the
+  column to GeoPackage without `-nlt PROMOTE_TO_MULTI`. Null for openings
+  (they cut, not build), when the entity has no placed geometry (a type
+  without occurrences included), or when its meshes are all unexportable
+  (non-finite values, broken indices), have no plan area (a vertical
+  surface without thickness) or project only to slivers under 0.5 mm.
+  Elements with meshes but no footprint are counted in `Metadata.json`
+  `footprints.warnings`.
+- `FootprintBbox`: its `{xmin, ymin, xmax, ymax}` struct.
+
+The table then carries GeoParquet 1.1 `geo` metadata, so GeoParquet readers
+such as DuckDB and GeoPandas read `Footprint` as a geometry column. Coordinates are map
+coordinates (easting, northing, in the CRS's map unit: metres for a metric
+CRS) when the model has an `IfcMapConversion` to an `IfcProjectedCRS` that
+states an EPSG code ([how it is read](#reading-the-epsg-code)),
+else IFC world metres. The column's `geo.columns.Footprint.crs` is the CRS
+as full PROJJSON, which GDAL, DuckDB spatial and GeoPandas read as that EPSG
+code. The exporter has no CRS database, so it carries definitions only for the
+UTM zones of WGS 84, ETRS89 and NAD83 and 15 further projected CRSs
+(`scripts/generate-geoparquet-projjson.py`). The `crs` is `null` (unknown,
+never omitted, since an omitted `crs` means WGS 84 lon/lat) when the model is
+not georeferenced, when its CRS is compound or not in metres, or when the code
+has no bundled definition; a warning then says which.
+
+`Metadata.json` names the code under `footprints.crs` whenever one was
+resolved, including those last three cases; for a model that is not
+georeferenced it is `null`, since the coordinates are local IFC metres in no
+CRS. Setting that code by hand is only correct when the coordinates are in the
+CRS's own axis unit. For a compound CRS (use its horizontal part) or a code
+without a bundled definition, that means the map unit is a metre: the export
+then wrote metres, and there is no warning that the map unit is not a metre.
+With a non-metre map unit (that warning is present) the coordinates are in
+that map unit, so they match only a CRS whose axes use the same unit:
+
+```sql
+-- DuckDB, after unzipping model.bos, when the crs is null but
+-- footprints.crs is EPSG:3035 and the map unit is a metre
+LOAD spatial;
+SELECT Type, ST_Area(Footprint) AS area,
+       ST_SetCRS(Footprint, 'EPSG:3035') AS geom
+FROM 'Entities.parquet' WHERE Footprint IS NOT NULL;
+```
+
+The column is a plain BYTE_ARRAY, not Parquet's native GEOMETRY logical type
+(GeoParquet 2.0): pyarrow 17 to 19 cannot open a file that uses it.
+
+From the CLI, `ifc-lite export model.ifc --format geoparquet --out footprints.parquet`
+writes the same `Entities` table with these columns as a standalone GeoParquet file
+(no `.bos` around it). The CRS, or the warning saying why there is none, is printed
+on stderr instead of `Metadata.json`; `@ifc-lite/geometry`'s `exportGeoParquet`
+returns it as `crs` and `warnings`. Unlike the `.bos`, which keeps null footprints,
+the CLI refuses a model where no element produced a footprint and writes no file.
 
 ## JSON-LD Export
 
@@ -684,7 +785,10 @@ written in the exported coordinates, then lands on the authored map
 coordinates; a target copied with a translation from the original file does
 not. Such a map nested inside another one is refused, because it would be
 scaled twice, as is one whose mapped nesting leaves no room for both the
-type-level wrapper and an instance. The scaled path carries annotations, but refuses
+type-level wrapper and an instance. A type's `RepresentationMaps` may be a list
+or a single bare reference, as geometry reads it; a typed wrapper such as
+`IFCREPRESENTATIONMAP(#n)` or a non-reference member is refused rather than
+skipped. The scaled path carries annotations, but refuses
 voids/fills, shape aspects, non-Body representations with surface items (for
 example annotation fills or bounding boxes) and other coordinate consumers it
 cannot preserve. Its added wrapper requires fewer
@@ -727,14 +831,17 @@ When `visibleOnly` is enabled, the exporter:
 4. Collects `IfcStyledItem` entities via reverse reference pass (preserves colors/materials)
 5. Propagates visibility to openings via `IfcRelVoidsElement` (hidden slab = hidden openings)
 
-Supports all 202 `IfcProduct` subtypes from IFC4 and IFC4X3 schemas, including infrastructure types (bridges, roads, railways, marine facilities).
+Supports every `IfcProduct` subtype declared in the IFC2X3, IFC4 and IFC4X3 schema tables, including IFC2X3-only products and infrastructure types (bridges, roads, railways, marine facilities). The set is derived from the schema tables, so it follows schema updates.
 
 ### Multi-Model Merged Export
 
 Merge multiple IFC models into a single file. The models are passed to the
 constructor; `export()` (sync) or `exportAsync()` (yields to the event loop for
 progress reporting, and required when any model carries pending mutation-view
-edits to bake) takes the options:
+edits to bake) takes the options. A model's `georefMutations` (the
+`StepExportOptions` shape) are baked the same way, so they too need
+`exportAsync()`; a refused or partial georeference edit is named in
+`stats.warnings`.
 
 ```typescript
 import { MergedExporter } from '@ifc-lite/export';
@@ -750,6 +857,12 @@ const result = await exporter.exportAsync({
 });
 await saveFile('merged.ifc', result.content);
 ```
+
+Use Rust’s `ifc_lite_export::try_export_merged` to handle merge failures with
+`std::io::Result<String>`. If an IFC2X3 downgrade leaves an
+`IfcPropertyBoundedValue` without either bound, the error identifies the record
+and `WR22`. The string-returning `export_merged` logs the refusal to stderr
+and returns an empty string.
 
 #### Mixed length units
 
@@ -939,6 +1052,10 @@ IFC spatial hierarchy as `Xform` prims, with `UsdGeomMesh` geometry, `UsdPreview
 materials, and IFC metadata (`ifc:class`, `ifc:GlobalId`, property/quantity sets) as custom
 attributes. It opens in usdview, Blender, and Omniverse.
 
+USD materials preserve authored metallic and roughness for both baked meshes
+and mapped occurrences. Occurrences can share a geometry prototype while
+binding different materials, even when their colours match.
+
 ```bash
 # whole-model export (entity filters do not apply to USD)
 ifc-lite export model.ifc --format usd --out model.usda
@@ -1000,6 +1117,197 @@ or scale. The mapping table and the full list of refusals are in the
 [LandXML guide](landxml.md#ifc-terrain-landxml). The map conversion is interpreted the same way
 as in [map units](#map-units-for-interoperability) and
 [map rotation and scale](#map-rotation-and-scale-for-interoperability).
+
+## CityJSON Export
+
+A model's buildings can be exported as [CityJSON 2.0](https://www.cityjson.org/specs/2.0.1/),
+the JSON encoding of the OGC CityGML 3.0 data model that city-model tools read (3DBAG serves
+it; cjio and the QGIS CityJSON loader open it). CityJSONSeq (`.city.jsonl`, one `CityJSONFeature` per
+building) is written with `sequence`.
+
+```bash
+ifc-lite export model.ifc --format cityjson --out model.city.json
+ifc-lite export model.ifc --format cityjsonseq --out model.city.jsonl
+# buildings only (LoD0 + LoD1), 1 cm grid
+ifc-lite export model.ifc --format cityjson --blocks-only --scale 0.01 --out blocks.city.json
+```
+
+```typescript
+import { exportCityJson, cityJsonRefusalReason } from '@ifc-lite/geometry';
+
+try {
+  // Loads the separate export wasm (`@ifc-lite/wasm/rhino`) on first use.
+  const city = await exportCityJson(bytes, { scale: 0.001, elementGeometry: true });
+  await saveFile('model.city.json', city.text);
+  console.log(city.referenceSystem ?? 'local coordinates', city.warnings);
+} catch (error) {
+  const reason = cityJsonRefusalReason(error); // null for anything but a refusal
+  if (reason === null) throw error;
+  console.warn(`Not exported: ${reason}`); // e.g. the model has no IfcBuilding
+}
+```
+
+The writer is not part of the default geometry engine that every viewer load downloads: it ships
+in the separate export payload (`@ifc-lite/wasm/rhino`, shared with the Rhino `.3dm` scene builder),
+which `exportCityJson` fetches the first time it runs. In the viewer, the **CityJSON** export command opens a dialog that writes CityJSON or CityJSONSeq for one loaded STEP-based IFC model. This session's georeferencing edits are written in when the model can take them (IFC4 or IFC4X3 with its source bytes still loaded). For an IFC2X3 model, or when the exporter refuses an edit such as a partial position, the export uses the file's own georeferencing and lists a warning. A model without georeferencing is written in its local coordinates, and the dialog says so.
+
+**Size limit.** The whole document is built in memory (every vertex, City Object and the JSON text),
+and CityJSONSeq is assembled the same way before it is returned, not streamed feature by feature. A
+very large model, on the order of 10 million triangles of element geometry, will not export within
+the memory a browser or a default Node heap gives; `--blocks-only` (LoD0/LoD1 only) is far smaller.
+
+### Mapping
+
+| IFC | CityJSON City Object | Geometry |
+|-----|----------------------|----------|
+| `IfcBuilding` | `Building` | LoD0 footprint (`MultiSurface`), LoD1 block (`Solid`) |
+| `IfcBuilding` decomposing another `IfcBuilding` | `BuildingPart` (parent: that building) | LoD0, LoD1 |
+| `IfcBuildingStorey` | `BuildingStorey` (parent: building) | none |
+| `IfcSpace` | `BuildingRoom` (parent: building) | LoD3 IFC body (`MultiSurface`) |
+| `IfcBuildingElement` / `IfcBuiltElement` subtypes (walls, slabs, roofs, beams, columns, doors, windows, stairs, coverings, curtain walls, …), `IfcElementAssembly`, `IfcElementComponent` | `BuildingConstructiveElement` | LoD3 IFC body |
+| `IfcDistributionElement` subtypes, `IfcRailing`, `IfcShadingDevice`, `IfcChimney`, `IfcTransportElement`, `IfcBuildingElementProxy`, other `IfcElement` | `BuildingInstallation` | LoD3 IFC body |
+| `IfcFurnishingElement` subtypes | `BuildingFurniture` | LoD3 IFC body |
+| `IfcOpeningElement` and other `IfcFeatureElement`, `IfcVirtualElement` | not written (they cut or annotate, they are not building parts) | |
+| elements outside every `IfcBuilding` (site elements) | not written; a warning counts them | |
+
+CityJSON 2.0 lets an installation, constructive element, piece of furniture or storey have only a
+`Building`, `BuildingPart` or `BuildingRoom` as parent, so elements hang off their building (or the
+room that contains them), not off their storey, and IFC decomposition below an element (stair
+flights, curtain-wall panels) is flattened to the element's parent. Storey membership is kept as
+the `ifcBuildingStorey` attribute (the storey's City Object id).
+
+City Object ids are the IFC `GlobalId` (`ifc-<express id>` when it is missing or not unique).
+Attributes: `GlobalId`, `Name`, `Description`, `ObjectType`, `LongName`, `PredefinedType` and the
+storey `Elevation` under their EXPRESS names; `ifcClass`; `ifcPropertySets` (every set of a
+building, the `Pset_*Common` set of rooms and elements; two sets of the same name on one object are
+merged, the first value in model order wins a conflicting property and a warning names it); CityGML's `measuredHeight` (the LoD1 block
+height) and `yearOfConstruction` (`Pset_BuildingCommon.YearOfConstruction`). A Swiss federal building
+identifier `EGID` in any property set of the building, and a parcel identifier `EGRID` in the
+building's or its site's, are surfaced as top-level `EGID` / `EGRID` attributes.
+
+**Units.** Every length the exporter writes is in the output unit: the unit of the output CRS (see
+[Georeferencing](#georeferencing)), or metres for local output. That covers the vertices,
+`transform.scale`, `measuredHeight` and the storey `Elevation` alike, which go through the same unit
+conversion, map scale and IFC4X3 `FactorZ`. Values inside `ifcPropertySets` are copied as authored,
+in the IFC project's units (a `Width` of `3000` in a millimetre project stays `3000`); they are not
+converted.
+
+### Levels of detail
+
+- **LoD0**: the footprint, at the lowest point of the building's constructive elements and
+  installations. It is the exact outline of their vertical projection (the union of every element's
+  projected triangles, the same i_overlay path the plan drawings use), so it follows overhangs: the
+  maximal horizontal extent, which CityGML 3.0 allows as LoD0 (footprint or roof-edge
+  representation). No generalisation beyond dropping vertices within half a grid step of a line. An
+  element with more than 50,000 projected triangles is outlined by its convex hull, with a warning.
+  A ring that touches itself at a vertex is split there into valid rings (two lobes meeting at a
+  point become two polygons); a ring that still cannot be written (an island inside a hole) is left
+  out of LoD0 and LoD1 with a warning.
+- **LoD1**: that outline extruded from the lowest to the highest point of the same elements, one
+  flat roof: the CityGML block model. A closed, outward-oriented `Solid` when the outline is one
+  polygon (holes become inner walls), a `MultiSurface` of the same faces when the building has
+  several disjoint parts. Its faces carry `GroundSurface`, `RoofSurface` and `WallSurface` semantics,
+  which the construction makes unambiguous.
+- **LoD3**: rooms and elements carry their IFC body tessellated by the ifc-lite geometry pipeline
+  (openings cut), as triangles. It is design geometry, not generalised, so it claims CityGML 3.0's most
+  detailed LoD. No `Solid` is claimed for it. CityJSON 2.0 does not list
+  `BuildingConstructiveElement` among the City Object types that may carry semantic surfaces, so
+  none are written on it and the element class travels in `ifcClass` instead.
+
+The older `generateLod0` / `generateLod1` helpers are not used: their LOD0 is a per-element
+bounding box (a 0.2 m cube where the element has no `IfcBoundingBox` representation), not a
+footprint.
+
+### Georeferencing
+
+When the model has exactly one `IfcMapConversion` (or `IfcMapConversionScaled`) for its 3D `Model`
+context, to an `IfcProjectedCRS` that states one EPSG code (see [below](#reading-the-epsg-code)), every
+vertex is taken through the full conversion: eastings, northings, orthogonal height, rotation, scale
+and the IFC4X3 per-axis factors, by the same code as the [LandXML terrain export](#landxml-terrain-export)
+and the same rules as [map units](#map-units-for-interoperability). Coordinates are written in metres
+for a metric map unit (in the map unit itself, with a warning, otherwise) and
+`metadata.referenceSystem` is `https://www.opengis.net/def/crs/EPSG/0/<code>`. A compound code
+(`EPSG:2056+5728`, or a compound OGC URN whose first part is EPSG) writes its horizontal code with a warning.
+A compound OGC URN gives its first, horizontal component: `urn:ogc:def:crs,crs:EPSG::2056,crs:EPSG::5728`
+is EPSG:2056. Earlier versions wrote the last, vertical component (EPSG:5728) as the map CRS. A
+compound URN whose horizontal component is not EPSG, such as
+`urn:ogc:def:crs,crs:IGNF::LAMB93,crs:EPSG::5720`, states no code, and the warning says so; earlier
+versions claimed the vertical EPSG:5720.
+
+#### Reading the EPSG code
+
+CityJSON and the GeoParquet footprints read the code with one resolver. Each of these states a
+code:
+
+| Where | Example |
+|---|---|
+| `Name` as an EPSG identifier | `EPSG:2056`, `epsg:2056`, `EPSG 2056`, `EPSG::2056`, `urn:ogc:def:crs:EPSG::2056`, `https://www.opengis.net/def/crs/EPSG/0/2056` |
+| `Name` as a bare number, when `MapProjection` is `EPSG` or `Description` starts with the word `EPSG` | `Name '2056'`, `MapProjection 'EPSG'` |
+| `MapProjection 'EPSG'` with the code in `MapZone` (Bentley OpenRoads) | `Name 'NC83'`, `MapProjection 'EPSG'`, `MapZone '32119'` |
+| `Description` or `MapZone` that is only an EPSG identifier | `Description 'EPSG:2056'` |
+| `MapProjection 'UTM'`, a `MapZone` with its hemisphere (`N`, `north` or `south`; a lone `S` is also a northern latitude band, so it is not read), and a `GeodeticDatum` of WGS 84, ETRS89 or NAD83 | `UTM`, `32N`, `ETRS89` is EPSG:25832 |
+| `Name` that is an EPSG CRS name: `<WGS 84, ETRS89 or NAD83> / UTM zone <n><N or S>`, or one of a short list of others (`CH1903+ / LV95`, `LV95`, `CH1903 / LV03`, `Amersfoort / RD New`, `OSGB36 / British National Grid`, `NAD83 / North Carolina`, `WGS 84 / Pseudo-Mercator`, `NZGD2000 / New Zealand Transverse Mercator 2000`) | `ETRS89 / UTM zone 32N` |
+| The top-level `ID` or `AUTHORITY` of an IFC4X3 `IfcWellKnownText` projected CRS | `PROJCRS[…,ID["EPSG",2056]]` |
+
+The `IfcProjectedCRS` must still have a `Name`, whichever place states the code. An IFC4X3 CRS defined
+only by an `IfcWellKnownText` leaves CityJSON and the GeoParquet footprints in local coordinates.
+
+A code spelled in `Name` (an EPSG identifier, URN or URL) wins: if another place states a
+different one, for example `Name 'EPSG:2056'` with `MapProjection 'EPSG'` and `MapZone '21781'`,
+EPSG:2056 is claimed, and a warning names the other code and where it was read. Without one, every
+place that states a code must state the same one; if two disagree, for example `MapProjection
+'EPSG'` with `MapZone '2056'` and an `IfcWellKnownText` saying 21781, no CRS is claimed and the
+warning names both. A label that is
+none of the above, such as `NC83` on its own, is not looked up, and a UTM zone with no hemisphere,
+a latitude band (`32U`) or another datum (`NAD83(2011)`) states nothing. When the code is not
+spelled out in `Name`, a warning says where it was read. A
+`Description` or `MapZone` counts only when its whole value is an identifier; a remark such as
+`Converted from urn:ogc:def:crs:EPSG::21781` is not a claim.
+
+The [LandXML terrain export](#landxml-terrain-export) does not use this resolver: it writes
+`epsgCode` only when the `Name` is exactly `EPSG:<n>`. Importing LandXML names the IFC CRS
+`EPSG:<epsgCode>`, so a code read from anywhere else would rename a CRS such as `CH1903+ / LV95` on a
+LandXML round trip.
+
+Without a resolvable conversion (none, several, a CRS that states no EPSG code or conflicting ones, a unit that
+cannot be converted exactly) the model is written in local IFC world coordinates in metres, Z up,
+without a reference system, and `warnings` says why. A CRS is never guessed, and neither is a
+missing `Scale`: the most common authoring error, a millimetre project with a metre map unit and no
+`IfcMapConversion.Scale`, stays local, and the warning names both units and the value to set
+(`Scale` 0.001 for that case).
+
+### Vertices
+
+Vertices are integers on the `scale` grid (default `0.001`: millimetres) with
+`transform.translate` at the grid minimum, deduplicated on the grid; vertices left unused by a ring
+that collapses on the grid are dropped. A model with no `IfcBuilding` in its spatial structure is
+refused (`CITYJSON_REFUSED:`) rather than written as an empty city model. Output validates against
+the official CityJSON 2.0.2 schemas (`packages/cli/src/commands/export-cityjson.test.ts`).
+
+## Rhino (.3dm) Export
+
+A model exports as a Rhino `.3dm` file with IFC layers, blocks for repeated
+geometry, materials and IFC attributes/properties as user text. In the viewer
+use the **Rhino (.3dm)** export command; on the CLI use `--format 3dm` (see the
+[Rhino export options](cli.md#rhino-export-options)). From code, build the
+scene in Rust, then write the file with `@ifc-lite/rhino3dm`:
+
+```typescript
+import { exportRhinoScene } from '@ifc-lite/geometry';
+import { writeRhino3dm } from '@ifc-lite/rhino3dm';
+
+// Options default to RHINO_SCENE_DEFAULTS (source units, local coordinates,
+// spatial-class layers, blocks on, all properties, spaces included).
+const scene = await exportRhinoScene(bytes, { units: 'meters', layerScheme: 'class' });
+const { bytes: file3dm, warnings, objectCount } = await writeRhino3dm(scene, { version: 8 });
+if (objectCount > 0) await saveFile('model.3dm', file3dm);
+console.warn(warnings);
+```
+
+`exportRhinoScene` loads the separate export payload (`@ifc-lite/wasm/rhino`)
+on first use and rejects with `NO_RENDER_GEOMETRY` when there is nothing to
+draw. `writeRhino3dm` writes version 8 by default, or 7. The viewer opens the
+result again as described in [Rhino .3dm](rhino-3dm.md).
 
 ## Other Formats via GeometryProcessor
 
@@ -1192,7 +1500,7 @@ const gp = new GeometryProcessor();
 await gp.init();
 
 // There is no single pipeline class — compose the real exporters you need.
-const glb = gp.exportGlb(bytes, true, new Uint32Array(), new Uint32Array(), '');
+const glb = gp.exportGlb(bytes, true, new Uint32Array(), undefined, '');
 const entitiesParquet = await new ParquetExporter(store).exportTable('entities');
 const csv = gp.exportCsv(bytes, 'entities', ',', /* includeProperties */ true);
 

@@ -25,11 +25,11 @@ import type { PropertySet, QuantitySet } from '@ifc-lite/data';
 import { RelationshipType, exactTypeName } from '@ifc-lite/data';
 import { ENTITY_ATTRIBUTES } from '@ifc-lite/lists';
 import type { ListDataProvider, ListClassificationRef, DiscoveredColumns } from '@ifc-lite/lists';
-import { quantitySetsFor, resolveEntityPredefinedType, typePropertySetsFor } from '@ifc-lite/rules';
+import { resolveEntityPredefinedType, typePropertySetsFor } from '@ifc-lite/rules';
 import { buildSpatialAncestryIndex, type SpatialAncestryIndex } from '../../utils/spatialHierarchy.js';
 import { validEntry } from '../zones/index.js';
 import type { MutablePropertyView } from '@ifc-lite/mutations';
-import { effectiveListEntitySets, effectiveListStringAttribute, effectiveListTypeName, effectiveTypeQuantitySets } from './effective-provider-entities.js';
+import { effectiveListEntitySets, effectiveListStringAttribute, effectiveListTypeName, effectiveOccurrenceQuantitySets, effectiveTypeQuantitySets } from './effective-provider-entities.js';
 import type { ZoneListContext } from './zone-list-context.js';
 import { materialNamesOf } from './list-material-names.js'; import { relationNameHooks } from '@/aim/aimRelationNames'; import { hostColumnValue } from '@/aim/aimHostColumns'; // >>> AIM-FORK (#277, D-174) <<< AIM-FORK
 export type { ZoneListContext } from './zone-list-context.js';
@@ -143,7 +143,7 @@ export function createListDataProvider(
   }
 
   function getQuantitySetsFor(entityId: number): QuantitySet[] {
-    if (view) return view.isDeleted(entityId) ? [] : quantitySetsFor(store, entityId, view) as QuantitySet[];
+    if (view) return effectiveOccurrenceQuantitySets(store, entityId, view);
     if (usesOnDemandQtos) return extractQuantitiesOnDemand(store, entityId) as QuantitySet[];
     return store.quantities?.getForEntity(entityId) ?? [];
   }
@@ -279,9 +279,8 @@ export function createListDataProvider(
       return ancestry().projectName;
     },
     ...relationNameHooks(store), getHostValue: (entityId, key) => hostColumnValue(key, store.entities.getGlobalId(entityId)), // >>> AIM-FORK (#277, D-174): spatial levels Referenced / Boundary, `host` column <<< AIM-FORK
-    getModelName(): string {
-      return modelName;
-    },
+    getModelName: () => modelName,
+    getTriangleCount: (id) => zoneContext?.getTriangleCount?.(id) ?? null,
     getWorldPosition: (id) => zoneContext?.getWorldPosition?.(id) ?? null,
 
     discoverAllColumns(): DiscoveredColumns {

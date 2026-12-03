@@ -21,7 +21,8 @@
  *   • ⌘⇧F / Ctrl+⇧F — toggle modal closed (symmetric with open)
  */
 
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazyChunk } from '@/lib/lazy-chunk';
 import { Search, SlidersHorizontal } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -35,7 +36,7 @@ import { collectSearchResults } from '@/lib/search/collect-results';
 import { pushRecentSearch } from '@/lib/search/recent-searches';
 import { SearchModalText } from './SearchModal.text';
 import { SearchModalFilter } from './SearchModal.filter';
-const NativeLibrarySearch = lazy(() => import('./libraries/NativeLibrarySearch').then(module => ({ default: module.NativeLibrarySearch })));
+const NativeLibrarySearch = lazyChunk(() => import('./libraries/NativeLibrarySearch').then(module => ({ default: module.NativeLibrarySearch })));
 
 const DEBOUNCE_MS = 80;
 
@@ -161,7 +162,7 @@ export function SearchModal() {
               <TabsTrigger value="libraries">{t('searchModal.library.title')}</TabsTrigger>
             </TabsList>
             <div className="text-2xs text-muted-foreground">
-              <kbd className="rounded border border-zinc-300 bg-zinc-100 px-1 font-mono text-2xs dark:border-zinc-700 dark:bg-zinc-900">{t('searchModal.shell.escKey')}</kbd>
+              <kbd className="rounded border border-border bg-muted px-1 font-mono text-2xs">{t('searchModal.shell.escKey')}</kbd>
               <span className="ml-1">{t('searchModal.shell.closeHint')}</span>
             </div>
           </div>

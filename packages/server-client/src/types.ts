@@ -5,6 +5,7 @@
 import type { Georeferencing } from './georeferencing.js';
 export type { Georeferencing } from './georeferencing.js';
 import type { MeshCoordinateSpace } from './mesh-coordinate-space.js';
+import type { SharedShape } from './parquet-shared-shapes.js';
 export { MESH_COORDINATE_SPACES, asMeshCoordinateSpace, withNarrowedCoordinateSpace, type MeshCoordinateSpace } from './mesh-coordinate-space.js';
 
 /**
@@ -113,7 +114,7 @@ export interface ModelMetadata {
   schema_version: string;
   /** Total number of entities in the file */
   entity_count: number;
-  /** Number of geometry-bearing entities */
+  /** Geometry jobs scheduled: one per geometry-bearing product and one per type-only representation map (#8341). */
   geometry_entity_count: number;
   /** Coordinate system information */
   coordinate_info: CoordinateInfo;
@@ -246,7 +247,7 @@ export interface ParseResponse {
 export interface MetadataResponse {
   /** Total number of entities */
   entity_count: number;
-  /** Number of geometry-bearing entities */
+  /** Geometry jobs a default parse schedules, equal to that parse's `metadata.geometry_entity_count` (#8341). Counts IfcBuildingStorey, IfcFacility and IfcFacilityPart (and subtypes) only when they carry a Representation, and one job per type-only representation map. */
   geometry_count: number;
   /** IFC schema version */
   schema_version: string;
@@ -386,8 +387,9 @@ export interface ParquetMetadataHeader {
 export interface ParquetParseResponse {
   /** Cache key for this result (SHA256 of file content) */
   cache_key: string;
-  /** All meshes extracted from the IFC file */
+  /** All meshes extracted from the IFC file; without the shared ones when `sharedShapes` was asked for. */
   meshes: MeshData[];
+  shared_shapes?: SharedShape[]; // only with `sharedShapes`: rows sharing one block (`parquet-shared-shapes.ts`)
   /** Declares the coordinate space used by serialized mesh vertices; absent
    *  when the server did not say, or said something outside the three tiers. */
   mesh_coordinate_space?: MeshCoordinateSpace;
@@ -562,12 +564,11 @@ export interface ParquetStreamErrorEvent {
   message: string;
 }
 
-/**
- * Decoded geometry batch from streaming.
- */
+/** Decoded geometry batch from streaming. */
 export interface ParquetBatch {
-  /** Meshes in this batch */
+  /** Meshes in this batch; without the shared ones when `sharedShapes` was asked for. */
   meshes: MeshData[];
+  shared_shapes?: SharedShape[]; // only with `sharedShapes`: this batch's occurrences of shared blocks
   /** Batch sequence number */
   batch_number: number;
   /** Decode time in ms */

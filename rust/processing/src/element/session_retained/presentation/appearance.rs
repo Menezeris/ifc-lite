@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //! M11-A IfcAppearance. A product discharges the obligation only when every
-//! part resolves through exact's own colour resolver and none binds a texture
-//! or indexed palette; those refuse `appearance_unsupported` (proven absent).
-use super::appearance_resolve::{bind, resolve_parts, unsupported, Bound};
+//! part resolves through exact's own colour resolver. A texture or indexed palette
+//! binding is flagged here and answered by the surface slice, or refuses there.
+use crate::element::StyleSource;
+use super::appearance_resolve::{bind, resolve_parts, unsupported, Bound, PartSource};
 use super::{Context, OwnedMeshProductionContext, RetainedProductPlan, Requirement, ShapeOnlyProduct};
 use crate::element::assembly_job::AssemblyJob;
 use crate::element::session_retained::error::RetainedExecutionError as Error;
@@ -23,7 +24,8 @@ pub(super) fn apply(product: &mut ShapeOnlyProduct, context: &Context<'_>) -> Re
         let live_bytes = (std::mem::size_of::<PartAppearance>() + name) as u64;
         product._storage.charge(context.resources, Cost { work: 1, live_bytes, ..Default::default() })?;
     }
-    for (part, appearance) in product.parts.iter_mut().zip(appearances) {
+    for (part, mut appearance) in product.parts.iter_mut().zip(appearances) {
+        if context.layer_class != 0 { appearance.geometry_class = context.layer_class; }
         part.appearance = Some(appearance);
     }
     Ok(vec![Requirement::IfcAppearance])
@@ -39,18 +41,24 @@ fn resolve_plan(
     element_color: [f32; 4],
 ) -> Result<Vec<PartAppearance>, Error> {
     let source = model.source().ok_or(Error::Source(RetainedContextError::Missing))?;
-    let parts: Vec<Bound> = plan.values().map(|value| bind(&value.presentation().collect::<Vec<_>>())).collect::<Result<_, _>>()?;
+    let parts: Vec<Bound> = plan.values().enumerate().map(|(index, value)| {
+        let mut part = bind(&value.presentation().collect::<Vec<_>>())?;
+        if let Some(layers) = plan.layers() { part.source = PartSource::Material(layers.tags[index].material_id); }
+        Ok(part)
+    }).collect::<Result<_, Error>>()?;
     let mut decoder = source.decoder();
     let entity = decoder.decode_by_id(product_id).map_err(Error::Core)?;
     let job = ElementMeshJob { id: product_id, ifc_type: ifc_type.clone(), entity: &entity,
         kind: ElementJobKind::Product, element_color: None, metadata: None };
     let ctx = model.borrowed();
+    // A caller-supplied colour comes as RGBA alone; the composed one carries
+    // its source from the same decision (#10698).
     let element_color = if parts.iter().any(|part| part.fact.type_product.is_some()) {
-        element_color
+        (element_color, StyleSource::Unavailable)
     } else {
         product_element_color(&entity, &ctx, &mut decoder, element_color)
     };
-    resolve_parts(&AssemblyJob::from(&job), &parts, element_color, &ctx, &mut decoder)
+    resolve_parts(&AssemblyJob::from(&job), &parts, element_color, model, &mut decoder)
 }
 
 /// Qualification seam: [`resolve_plan`] over a source and its model maps, with no kernel. A witness walks a real
@@ -76,10 +84,11 @@ fn product_element_color(
     ctx: &MeshProductionContext<'_>,
     decoder: &mut EntityDecoder,
     default: [f32; 4],
-) -> [f32; 4] {
-    crate::processor::resolve_product_element_color(entity.ref_at(slot::IfcProduct::REPRESENTATION), entity.id,
+) -> ([f32; 4], StyleSource) {
+    // The class default comes from no style.
+    crate::processor::resolve_product_element_style(entity.ref_at(slot::IfcProduct::REPRESENTATION), entity.id,
         ctx.geometry_style_index, ctx.element_material_colors, decoder)
-        .unwrap_or(default)
+        .unwrap_or((default, StyleSource::Unstyled))
 }
 
 #[cfg(test)]

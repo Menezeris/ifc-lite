@@ -1,20 +1,21 @@
 {
   "family": "bundle",
-  "description": "Transfer and boot size of what the viewer ships, measured by scripts/perf-ratchet/measure-bundle.mjs from the build job's artifacts: brotli (quality 11, node zlib) of the engine WASM, and raw bytes of the viewer's main entry chunk and of every JS file dist/index.html loads eagerly (eager bytes are the blocking ceiling, #7002). Viewer JS is gated raw because brotli-11 of it jumps by ~0.5% on a same-length timestamp change; its brotli sizes are reported, not gated (#7007). Raising a ceiling is a human PR with a justification (docs/guide/performance.md, 'Perf ratchet ceilings'); lowering is the daily perf-ratchet-lower.yml job.",
+  "description": "Transfer and boot size of what the viewer ships, measured by scripts/perf-ratchet/measure-bundle.mjs from the build job's artifacts: raw bytes of the engine WASM, of the viewer's main entry chunk, of every JS file dist/index.html loads eagerly (eager bytes are the blocking ceiling, #7002) and of the parser worker's own chunk, which every cold load fetches, compiles and evaluates before it can parse. Everything is gated raw because brotli-11 does not track its input smoothly: the viewer JS jumps by ~0.5% on a same-length timestamp change (#7007), and edits that left the engine WASM's raw size unchanged moved its brotli size by more than a PR's typical growth (scripts/perf/README.md). Brotli sizes, the engine WASM's among them, are reported, not gated. Raising a ceiling is a human PR with a justification (docs/guide/performance.md, 'Perf ratchet ceilings'); lowering is the daily perf-ratchet-lower.yml job.",
   "entries": [
     {
-      "id": "engine-wasm-brotli",
-      "metric": "brotli-bytes",
+      "id": "engine-wasm-bytes",
+      "metric": "raw-bytes",
       "unit": "bytes",
-      "description": "packages/wasm/pkg/ifc-lite_bg.wasm, the single-thread engine bundle",
-      "ceiling": 2409444,
+      "description": "raw size of packages/wasm/pkg/ifc-lite_bg.wasm, the single-thread engine bundle; its brotli size is reported, not gated",
+      "ceiling": 11052275,
+      "headroom": 0.01,
       "tolerance": {
         "kind": "relative",
-        "value": 0.005
+        "value": 0.001
       },
       "provenance": {
-        "commit": "ccde497b4d08f8f31991fcaa1d7eccd3b5970793",
-        "measuredAt": "2026-10-27T02:57:52.000Z"
+        "commit": "4e8571fa109f896f582515a35d30430fdaf21ed4",
+        "measuredAt": "2026-12-03T06:35:51.635Z"
       }
     },
     {
@@ -22,14 +23,14 @@
       "metric": "raw-bytes",
       "unit": "bytes",
       "description": "raw size of the single <script type=\"module\" src> chunk of apps/viewer/dist/index.html",
-      "ceiling": 3156601,
+      "ceiling": 2012040,
       "tolerance": {
         "kind": "relative",
         "value": 0.001
       },
       "provenance": {
-        "commit": "8df30e22f1c3f417816d5d3b2194464457b91f97",
-        "measuredAt": "2026-10-22T18:32:38.000Z"
+        "commit": "a50001da9a4fe85cc2a6cefd4215d49f63c3b32f",
+        "measuredAt": "2026-11-20T18:38:09.350Z"
       }
     },
     {
@@ -37,14 +38,29 @@
       "metric": "raw-bytes",
       "unit": "bytes",
       "description": "summed raw size of every JS file dist/index.html loads eagerly: the module <script src> plus <link rel=modulepreload>",
-      "ceiling": 19383207,
+      "ceiling": 13328758,
       "tolerance": {
         "kind": "relative",
         "value": 0.001
       },
       "provenance": {
-        "commit": "91b955c1bae0c0b0a657caff4f9c40d651f338fb",
-        "measuredAt": "2026-11-02T20:12:13.000Z"
+        "commit": "183caa8f26d226d66d4ea4bcb78a5399d9d60457",
+        "measuredAt": "2026-11-29T11:04:25.542Z"
+      }
+    },
+    {
+      "id": "viewer-parser-worker-js-bytes",
+      "metric": "raw-bytes",
+      "unit": "bytes",
+      "description": "raw size of apps/viewer/dist/assets/parser.worker-*.js, the parser worker's own chunk (chunks it imports on demand are not counted)",
+      "ceiling": 1478074,
+      "tolerance": {
+        "kind": "relative",
+        "value": 0.001
+      },
+      "provenance": {
+        "commit": "21c3fffd375e7894856b287818046acb22853f6b",
+        "measuredAt": "2026-12-02T05:54:31.000Z"
       }
     }
   ]

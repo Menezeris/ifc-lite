@@ -74,7 +74,7 @@ ifc-lite semantic query --endpoint https://relay.example.org/semantic --host rel
 
 The wire request is `POST application/json` with `Authorization: Bearer <client token>` and body `{"providerId":"catalogue","kind":"select","query":"SELECT ..."}`. `kind` can be `json`, `select`, or `construct`. The response contains the upstream JSON/SELECT envelope or Turtle graph using its standard content type. The relay validates query kind and uses the shared provider to parse and bound the upstream response. It never forwards the client token upstream.
 
-An exact allowed HTTPS origin receives CORS headers; a different origin is denied. Nonbrowser clients without an Origin header still require the bearer token. Preflight permits only POST with Authorization and Content-Type. Responses use `Cache-Control: no-store`. Unauthorized requests return 401, origin violations 403, unknown providers 404, invalid requests 400/415, upstream failures 502, and timeouts/cancellation 504. Upstream errors and credential values are not returned to the caller.
+An exact allowed HTTPS origin receives CORS headers; a different origin is denied. Nonbrowser clients without an Origin header still require the bearer token. Preflight permits only POST with Authorization and Content-Type. Responses use `Cache-Control: no-store`. Unauthorized requests return 401, origin violations 403, unknown providers 404, methods other than POST and OPTIONS 405, invalid requests 400/415, a request body that times out 408, upstream failures 502, and upstream timeouts/cancellation 504. Upstream errors and credential values are not returned to the caller.
 
 For embedding in an existing Node HTTPS host, `@ifc-lite/semantic/server` exports `createSemanticRelay` (Fetch Request/Response handler) and `createSemanticRelayServer` (Node HTTPS adapter). Provider credentials can be resolved at request time through `bearerToken: () => string | undefined`. Deploy the handler behind HTTPS and configure explicit origins and provider grants; imported workspace files do not authorize new relay destinations.
 
@@ -106,3 +106,11 @@ ifc-lite semantic query --endpoint http://127.0.0.1:7878/sparql --host 127.0.0.1
 Only the literal hosts `localhost`, `127.0.0.1`, and `[::1]` qualify. Suffixes, DNS aliases, alternate IP spellings, and a different port do not share the authorization. Redirects remain denied, and cancellation, timeouts, response limits, and credential checks apply. A portable workspace can retain the endpoint as inert configuration; importing it never authorizes HTTP access.
 
 A relay can use a fixed local HTTP upstream by configuring `loopbackHttpOrigin` alongside its endpoint and exact `grantedHost`. For example, an endpoint `http://127.0.0.1:7878/sparql` requires `loopbackHttpOrigin: "http://127.0.0.1:7878"` and `grantedHost: "127.0.0.1"`. Relay clients continue to use authenticated HTTPS. The client request cannot supply or override the upstream authorization.
+
+
+For batch identity resolution, `ResolverContext.entitiesByGlobalId` optionally
+accepts a `ReadonlyMap<string, readonly LiveEntity[]>` grouping the same entity
+snapshot by exact `GlobalId`. Rebuild this index when that snapshot changes;
+include all model candidates for each GlobalId. The shared resolver still applies
+GlobalId validation, revision association, model scope and ambiguity rules.
+Omit the index for ordinary one-off resolution.

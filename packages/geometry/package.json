@@ -1,6 +1,6 @@
 {
   "name": "@ifc-lite/geometry",
-  "version": "8.0.1",
+  "version": "9.1.0",
   "description": "Geometry processing bridge for IFC-Lite - exact-arithmetic CSG, streamed across workers",
   "type": "module",
   "main": "./dist/index.js",
@@ -11,10 +11,20 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./compact": {
+      "types": "./dist/compact.d.ts",
+      "import": "./dist/compact.js",
+      "default": "./dist/compact.js"
+    },
     "./geometry-class": {
       "types": "./dist/geometry-class.d.ts",
       "import": "./dist/geometry-class.js",
       "default": "./dist/geometry-class.js"
+    },
+    "./rhino-export": {
+      "types": "./dist/rhino-export.d.ts",
+      "import": "./dist/rhino-export.js",
+      "default": "./dist/rhino-export.js"
     },
     "./world-frame": {
       "types": "./dist/world-frame.d.ts",
@@ -55,12 +65,13 @@
     "@ifc-lite/wasm-lifecycle": "workspace:^"
   },
   "optionalDependencies": {
-    "@tauri-apps/api": "^2.12.2"
+    "@tauri-apps/api": "^2.12.4"
   },
   "devDependencies": {
-    "@tauri-apps/api": "^2.12.2",
+    "@mergifyio/vitest": "^2026.11.8",
+    "@tauri-apps/api": "^2.12.4",
     "typescript": "^6.0.3",
-    "vitest": "^5.0.3"
+    "vitest": "^5.1.0"
   },
   "license": "MPL-2.0",
   "author": "Louis True",

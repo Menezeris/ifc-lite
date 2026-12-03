@@ -23,6 +23,7 @@
 import { trackExportCompleted } from '@/lib/analytics';
 import type { GeometryDiagnostics, TessellationQuality } from '@ifc-lite/geometry';
 import type { FederatedModel } from '../store/types';
+import { modelSource } from './model-source-format';
 import { buildExportFilename, downloadFile } from './export/download';
 
 /**
@@ -38,13 +39,17 @@ export interface ModelLoadReportFields {
   /** Format resolved for this load ('ifc' | 'glb' | 'ifcx' | a point-cloud format). */
   loadFormat?: string;
   /** Pipeline that produced this load; mirrors `captureModelLoaded`'s `load_path`. */
-  loadPath?: 'wasm' | 'cache' | 'server' | 'point-cloud' | 'landxml';
+  loadPath?: 'wasm' | 'cache' | 'server' | 'point-cloud' | 'landxml' | 'gaussian' | '3dm' | 'site-context';
   /** Tessellation tier actually used; `undefined` = engine default, or not
    *  applicable (the server path always runs full fidelity). */
   tessellationTier?: TessellationQuality;
   /** Whether small-cut skipping (fast geometry mode) ran; `undefined` where
    *  the setting does not apply, not a claim that it was off. */
   skipSmallCuts?: boolean;
+  /** Type records whose type geometry this load left out because they could
+   *  not be decoded (F2, #8341), from the geometry stream's `complete` event.
+   *  `undefined` = unknown (older wasm, cache/server/GLB/IFCX), never "none". */
+  omittedTypeRecords?: number;
 }
 
 /**
@@ -60,9 +65,11 @@ export function buildModelLoadReportPatch(
   loadDiagnostics: GeometryDiagnostics | null,
   format: string,
   patch?: Pick<ModelLoadReportFields, 'loadPath' | 'tessellationTier' | 'skipSmallCuts'>,
+  omittedTypeRecords?: number,
 ): ModelLoadReportFields {
   return {
     diagnostics: loadDiagnostics,
+    omittedTypeRecords,
     loadFormat: format,
     loadPath: patch?.loadPath,
     tessellationTier: patch?.tessellationTier,
@@ -83,6 +90,10 @@ export interface LoadReportAffectedEntity {
   csgFailures: number;
   openings: number;
   firstFailureLabel?: string;
+  /** Work-budget refusals for this product, each distinct one once (#9268):
+   *  the engine's meter name, its limit, the demand reached, the source id.
+   *  Absent when the product was not refused. */
+  budgetRefusals?: Array<{ budget: string; limit: number; reached: number; sourceId: number }>;
   /**
    * True only when the diagnostic host carried a captured `bbox` — the
    * signal that its mesh is present and can be framed in 3D. `false` means
@@ -95,7 +106,8 @@ export interface LoadReportAffectedEntity {
 export interface LoadReportSummary {
   modelId: string;
   name: string;
-  schemaVersion: string;
+  /** The IFC schema; null for a model read from another format (its `loadFormat` says which) or still loading. */
+  schemaVersion: string | null;
   sourceFileName: string | undefined;
   fileSize: number;
   loadedAt: number;
@@ -107,6 +119,8 @@ export interface LoadReportSummary {
    *  never conflated with a load that captured diagnostics and found nothing. */
   diagnosticsAvailable: boolean;
   diagnostics: GeometryDiagnostics | null;
+  /** See `ModelLoadReportFields.omittedTypeRecords`; the panel words it per locale. */
+  omittedTypeRecords: number | undefined;
   /** Actionable, human-readable lines — each names what happened AND what a
    *  user can do about it. Empty when nothing diagnostic-worthy was found. */
   actions: string[];
@@ -114,6 +128,11 @@ export interface LoadReportSummary {
   /** True only when diagnostics were captured AND report nothing: the
    *  "quiet report" state distinct from "unavailable". */
   isClean: boolean;
+}
+
+/** True when this load is known to have left type geometry out (#8341). */
+export function hasOmittedTypeRecords(report: Pick<LoadReportSummary, 'omittedTypeRecords'>): boolean {
+  return (report.omittedTypeRecords ?? 0) > 0;
 }
 
 function buildActions(model: FederatedModel, d: GeometryDiagnostics | null): string[] {
@@ -139,6 +158,14 @@ function buildActions(model: FederatedModel, d: GeometryDiagnostics | null): str
           'incomplete in the 3D view.',
       );
     }
+    const refusals = d.totalBudgetRefusals ?? d.budgetRefusals?.length ?? 0;
+    if (refusals > 0) {
+      actions.push(
+        `${refusals} work budget refusal(s) stopped representation expansion — ` +
+          'these elements are missing or incomplete in the 3D view; inspect the affected ' +
+          'entities and simplify their mapped representations in the source model.',
+      );
+    }
     if ((d.oversizedRefDrops ?? 0) > 0) {
       actions.push(
         `${d.oversizedRefDrops} content-hash reference(s) were skipped (exceeded the hashing ` +
@@ -162,7 +189,7 @@ function buildActions(model: FederatedModel, d: GeometryDiagnostics | null): str
 
 function buildAffectedEntities(model: FederatedModel, d: GeometryDiagnostics | null): LoadReportAffectedEntity[] {
   if (!d) return [];
-  return d.worstHosts.map((h) => ({
+  const entities: LoadReportAffectedEntity[] = d.worstHosts.map((h) => ({
     productId: h.productId,
     globalId: h.productId + model.idOffset,
     ifcType: h.ifcType,
@@ -171,6 +198,30 @@ function buildAffectedEntities(model: FederatedModel, d: GeometryDiagnostics | n
     firstFailureLabel: h.firstFailureLabel,
     renderable: h.bbox !== undefined,
   }));
+  const byProduct = new Map<number, LoadReportAffectedEntity>(entities.map((entity) => [entity.productId, entity]));
+  for (const refusal of d.budgetRefusals ?? []) {
+    if (refusal.productId == null) continue;
+    // One row per product: a host that also failed CSG keeps both facts.
+    let entity = byProduct.get(refusal.productId);
+    if (!entity) {
+      entity = {
+        productId: refusal.productId,
+        globalId: refusal.productId + model.idOffset,
+        ifcType: refusal.productType ?? 'unknown',
+        csgFailures: 0,
+        openings: 0,
+        renderable: false,
+      };
+      byProduct.set(refusal.productId, entity);
+      entities.push(entity);
+    }
+    const { budget, limit, reached, sourceId } = refusal;
+    const refusals = (entity.budgetRefusals ??= []);
+    if (!refusals.some((r) => r.budget === budget && r.limit === limit && r.reached === reached && r.sourceId === sourceId)) {
+      refusals.push({ budget, limit, reached, sourceId });
+    }
+  }
+  return entities;
 }
 
 /** Build a report for one loaded model. Never throws; a model with no
@@ -181,10 +232,12 @@ export function buildLoadReport(model: FederatedModel): LoadReportSummary {
   const diagnosticsAvailable = d != null;
   const actions = buildActions(model, d);
   const affectedEntities = buildAffectedEntities(model, d);
+  const omittedTypeRecords = model.omittedTypeRecords;
+  const source = modelSource(model);
   return {
     modelId: model.id,
     name: model.name,
-    schemaVersion: model.schemaVersion,
+    schemaVersion: source.kind === 'ifc' ? source.schema : null,
     sourceFileName: model.sourceFile?.name,
     fileSize: model.fileSize,
     loadedAt: model.loadedAt,
@@ -194,9 +247,11 @@ export function buildLoadReport(model: FederatedModel): LoadReportSummary {
     skipSmallCuts: model.skipSmallCuts,
     diagnosticsAvailable,
     diagnostics: d,
+    omittedTypeRecords,
     actions,
     affectedEntities,
-    isClean: diagnosticsAvailable && actions.length === 0 && affectedEntities.length === 0,
+    isClean: diagnosticsAvailable && actions.length === 0 && affectedEntities.length === 0
+      && !hasOmittedTypeRecords({ omittedTypeRecords }),
   };
 }
 
@@ -223,6 +278,7 @@ export function buildLoadReportJSON(reports: readonly LoadReportSummary[]): Reco
       skipSmallCuts: r.skipSmallCuts,
       diagnosticsAvailable: r.diagnosticsAvailable,
       diagnostics: r.diagnostics,
+      omittedTypeRecords: r.omittedTypeRecords,
       actions: r.actions,
       affectedEntities: r.affectedEntities,
       isClean: r.isClean,

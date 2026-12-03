@@ -22,6 +22,9 @@ mod caches;
 pub(crate) mod source_caches;
 #[path = "decoder/execution.rs"]
 mod execution;
+mod record;
+mod representation_context;
+pub use representation_context::RepresentationContextCache;
 #[path = "decoder/fast_buffers.rs"]
 mod fast_buffers;
 #[path = "decoder/leaf_read.rs"]
@@ -34,6 +37,7 @@ pub use precision_certificate::UniformContextPrecision;
 pub(crate) use precision_certificate::UniformContextPrecisionCache;
 #[path = "decoder/schema_layout.rs"]
 mod schema_layout;
+mod model_ids;
 #[path = "decoder/styled_items.rs"]
 mod styled_items;
 pub use schema_layout::GridAxisIndex;
@@ -78,6 +82,9 @@ pub struct EntityDecoder<'a> {
     /// Entity offsets (entity_id -> (start, end)): legacy `FxHashMap` or compact
     /// columnar index. `pub(crate)` for `crate::columnar_index`'s constructors.
     pub(crate) entity_index: Option<EntityIndexStore>,
+    /// Out-of-core decoder only (`sparse_source.rs`): where an id that is looked up and not found is
+    /// reported, so the arena's host can fetch it. `None` for every other decoder.
+    pub(crate) sparse_misses: Option<Arc<crate::SparseIndex>>,
     /// Cache of cartesian point coordinates for FacetedBrep optimization
     /// Only populated when using get_polyloop_coords_cached
     point_cache: FxHashMap<u32, (f64, f64, f64)>,
@@ -118,6 +125,10 @@ pub struct EntityDecoder<'a> {
     /// worker's parts exactly like `point_cache`; see
     /// [`Self::take_placement_transform_cache`].
     placement_transform_cache: FxHashMap<u32, [f64; 16]>,
+    /// Context id -> can carry 3D geometry; cleared when the shared cache is injected.
+    pub(crate) representation_contexts: FxHashMap<u32, bool>,
+    sharing_representation_contexts: bool,
+    pub(crate) check_record_spans: bool,
     styled_item_index: std::sync::OnceLock<StyledItemIndexResult>,
     /// Declared `FILE_SCHEMA`, resolved on first use (see `schema_layout`).
     schema_version_cache: Option<Option<crate::generated::schema_registry::SchemaVersion>>,
@@ -149,6 +160,7 @@ impl<'a> EntityDecoder<'a> {
             cache_revision: 0,
             cache: FxHashMap::default(),
             entity_index: None,
+            sparse_misses: None,
             point_cache: FxHashMap::default(),
             point_cache_hits: 0,
             point_cache_misses: 0,
@@ -158,6 +170,9 @@ impl<'a> EntityDecoder<'a> {
             geometric_precision_cache: None,
             uniform_precision_cache: Default::default(),
             placement_transform_cache: FxHashMap::default(),
+            representation_contexts: FxHashMap::default(),
+            sharing_representation_contexts: false,
+            check_record_spans: false,
             styled_item_index: std::sync::OnceLock::new(),
             schema_version_cache: None,
             grid_axis_index: Arc::default(),
@@ -192,40 +207,6 @@ impl<'a> EntityDecoder<'a> {
             return; // Already built
         }
         self.entity_index = Some(EntityIndexStore::Hash(Arc::new(build_entity_index(self.content))));
-    }
-
-    /// Decode entity at byte offset
-    /// Returns cached entity if already decoded
-    ///
-    /// Validates the `(start, end)` span against `self.content.len()` before
-    /// slicing. Out-of-range or inverted spans return `Error::parse` instead
-    /// of panicking — callers (e.g. `decode_and_cache`, `decode_at_with_id`,
-    /// the streaming pre-pass shard mergers) hand us spans derived from
-    /// untrusted/streamed entity-index data, and a malformed span must not
-    /// take down the whole worker.
-    #[inline]
-    pub fn decode_at(&mut self, start: usize, end: usize) -> Result<DecodedEntity> {
-        let (id, ifc_type, tokens) = self.parse_at(start, end, "decode_at")?;
-        // Direct reads may name an earlier duplicate. They remain readable,
-        // but cannot populate the canonical last-occurrence ID cache.
-        if self.source_bundle.is_some()
-            && self.entity_index.as_ref().and_then(|index| index.lookup(id)) != Some((start, end))
-        {
-            return self.admit(id, ifc_type, &tokens).map(|(entity, _)| entity);
-        }
-
-        // Check cache first - return clone of inner DecodedEntity
-        if let Some(entity_arc) = self.cache.get(&id) {
-            return Ok(entity_arc.as_ref().clone());
-        }
-
-        let (entity, unrepresentable) = self.admit(id, ifc_type, &tokens)?;
-        // A record holding an unrepresentable real is never cached, so a
-        // strict read of the same id still refuses it.
-        if !unrepresentable {
-            self.cache.insert(id, Arc::new(entity.clone()));
-        }
-        Ok(entity)
     }
 
     /// Convert a parsed record's tokens and apply input admission (#7678):
@@ -292,19 +273,23 @@ impl<'a> EntityDecoder<'a> {
         Error::UnrepresentableReal(id)
     }
 
-    /// How many records this decoder has refused under input admission: an
-    /// unrepresentable REAL (#7678) or a malformed point/direction leaf
-    /// (`leaf_read`, F3b, D29). One counter, so a geometry job that sees it
-    /// move refused input.
+    /// Distinct input-admission refusals since the last diagnostic drain:
+    /// unrepresentable REALs or malformed point/direction leaves (#7678, F3b).
     pub fn refused_records(&self) -> u64 {
         self.refused_record_ids().len() as u64
     }
 
-    /// The distinct record ids this decoder has refused (#7678), so callers
-    /// that combine several decoders count each record once.
+    /// Distinct input-admission refusals (#7678).
     pub fn refused_record_ids(&self) -> Vec<u32> {
         let ids = self.refused_records.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         ids.iter().copied().collect()
+    }
+
+    /// Drain diagnostic refusals at an element boundary without changing decoded
+    /// entities. Re-reading a refused record in another job counts that job too.
+    pub fn take_refused_record_ids(&self) -> Vec<u32> {
+        self.refused_records.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+            .drain().collect()
     }
 
     /// Decode the entity in `[start, end)` **without** touching the cache.
@@ -382,33 +367,12 @@ impl<'a> EntityDecoder<'a> {
             .entity_index
             .as_ref()
             .and_then(|idx| idx.lookup(entity_id))
-            .ok_or_else(|| Error::parse(0, format!("Entity #{} not found", entity_id)))?;
+            .ok_or_else(|| {
+                self.note_missing(entity_id);
+                Error::parse(0, format!("Entity #{} not found", entity_id))
+            })?;
 
         self.decode_at(start, end)
-    }
-
-    /// The model's `IFCPROJECT` express id: the first in file order, `None`
-    /// when the file has none. Located once per decoder by the one locator
-    /// ([`crate::find_project_id`], a SIMD keyword search) and cached, so
-    /// both scale resolvers below share it.
-    ///
-    /// The byte search misses a legal `IFCPROJECT (` or `#1 /* c */ =` and
-    /// can accept a record-shaped decoy in a string; the entity scan these
-    /// resolvers used before does neither. So a candidate is kept only when
-    /// the index holds it as an `IFCPROJECT`, else that scan decides
-    /// ([`crate::project_locator::scan_for_project_id`]).
-    pub fn project_id(&mut self) -> Option<u32> {
-        if let Some(cached) = self.project_id_cache {
-            return cached;
-        }
-        let located = crate::project_locator::find_project_id(self.content).filter(|&id| {
-            self.get_raw_bytes(id)
-                .and_then(|raw| crate::parser::EntityScanner::new(raw).next_entity())
-                .is_some_and(|(_, kind, _, _)| crate::parser::keyword_eq(kind, "IFCPROJECT"))
-        });
-        let id = located.or_else(|| crate::project_locator::scan_for_project_id(self.content));
-        self.project_id_cache = Some(id);
-        id
     }
 
     /// Multiplier that converts file plane-angle units to radians.
@@ -547,6 +511,7 @@ impl<'a> EntityDecoder<'a> {
     pub fn inject_shared_cache(&mut self, shared: &FxHashMap<u32, Arc<DecodedEntity>>) {
         self.revoke_cache_authority();
         self.execution_owner.changed();
+        self.clear_derived_state();
         self.cache.reserve(shared.len());
         for (&id, entity) in shared.iter() {
             self.cache.insert(id, Arc::clone(entity));
@@ -570,11 +535,22 @@ impl<'a> EntityDecoder<'a> {
         Ok(self.cache.get(&id).map(Arc::clone).unwrap_or_else(|| Arc::new(entity)))
     }
     /// Get raw bytes for an entity (for direct/fast parsing)
+    /// The miss path of an index lookup: one test, unless this decoder reads a sparse arena.
+    #[inline]
+    pub(crate) fn note_missing(&self, id: u32) {
+        if let Some(sink) = &self.sparse_misses {
+            sink.record_miss(id);
+        }
+    }
+
     /// Returns the full entity line including type and attributes
     #[inline]
     pub fn get_raw_bytes(&mut self, entity_id: u32) -> Option<&'a [u8]> {
         self.build_index();
-        let (start, end) = self.entity_index.as_ref()?.lookup(entity_id)?;
+        let Some((start, end)) = self.entity_index.as_ref()?.lookup(entity_id) else {
+            self.note_missing(entity_id);
+            return None;
+        };
         // An installed index's spans are caller data never checked against
         // these bytes (#4697); a span outside them is absent, not a panic.
         self.content.get(start..end)

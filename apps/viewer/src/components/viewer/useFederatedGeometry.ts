@@ -5,9 +5,7 @@
 import { useMemo, useRef } from 'react';
 import type { MeshData, CoordinateInfo, GeometryResult } from '@ifc-lite/geometry';
 import type { FederatedModel } from '@/store';
-import { perfTally } from '@ifc-lite/load-trace';
-import { geometryWithModelIndex } from '@/lib/model-placement/model-indices';
-import { carryReleasedMesh } from '@/lib/released-mesh-provenance';
+import { geometryWithModelIndex, stampModelIndex } from '@/lib/model-placement/model-indices';
 
 const ZERO_VEC3 = { x: 0, y: 0, z: 0 };
 const DEFAULT_COORDINATE_INFO: CoordinateInfo = {
@@ -40,8 +38,15 @@ function unionBounds(acc: Vec3Bounds | undefined, b: Vec3Bounds | undefined): Ve
 /** Cache only same-array streaming appends; immutable replacement may alter any owner (#4451).
  * A single model renders its own mesh array, stamped in place, so the array
  * keeps its identity across appends and nothing downstream rescans it (#7021).
- * Several models still merge into wrapper copies; `viewer.modelIndexRespread`
- * counts those copies. */
+ * Several models merge their own meshes the same way: each model's array is
+ * stamped in place and its meshes join the merged array as they are.
+ *
+ * They used to join as wrapper copies, each registered with the CPU-release
+ * alias and provenance records (WeakMaps, WeakRefs, a finalization registry).
+ * Once a second model joined, every loaded mesh carried those records, and
+ * every garbage collection had to walk them: a federation's later slots then
+ * loaded several times slower than its first, and the cost grew with each
+ * model already loaded. `viewer.modelIndexStamp` counts the meshes stamped. */
 export function useFederatedGeometry(storeModels: ReadonlyMap<string, FederatedModel>,
   geometryResult: GeometryResult | null, modelIdToIndex: ReadonlyMap<string, number>, geometryContentVersion: number) {
   const mergedContentVersionRef = useRef(geometryContentVersion);
@@ -50,7 +55,7 @@ export function useFederatedGeometry(storeModels: ReadonlyMap<string, FederatedM
   const mergedVisibilityRef = useRef<Map<string, boolean>>(new Map());
 
   const mergedSourcesRef = useRef(new Map<string, MeshData[] | undefined>());
-  const mergedIndicesRef = useRef<ReadonlyMap<string, number> | null>(null);
+  const mergedIndexByModelRef = useRef(new Map<string, number>());
 
   // Multi-model: merge geometries from all visible models
   return useMemo(() => {
@@ -82,14 +87,11 @@ export function useFederatedGeometry(storeModels: ReadonlyMap<string, FederatedM
       let anyLargeCoords = false;
       let shouldRebuild = false;
 
-      if (mergedLengthsRef.current.size !== storeModels.size) {
-        shouldRebuild = true;
-      }
-
-      // A model removed and re-added keeps its mesh array but gets a new index
-      // from the allocator, which shares one map until an assignment changes.
-      if (mergedIndicesRef.current !== modelIdToIndex) {
-        shouldRebuild = true;
+      // A removed model leaves its meshes in the merged array. An ADDED model
+      // only appends below: re-merging every earlier model's meshes on each
+      // add made a federation of N files O(N^2).
+      for (const modelId of mergedLengthsRef.current.keys()) {
+        if (!storeModels.has(modelId)) shouldRebuild = true;
       }
 
       // An external content version bump (e.g. realignFederation re-baked
@@ -114,11 +116,14 @@ export function useFederatedGeometry(storeModels: ReadonlyMap<string, FederatedM
           unionedOriginal = unionBounds(unionedOriginal, ci.originalBounds);
         }
 
-        if (
+        // A model removed and re-added keeps its mesh array but gets a new
+        // index from the allocator, so a merged model's index is compared too.
+        if (mergedLengthsRef.current.has(modelId) && (
           mergedSourcesRef.current.get(modelId) !== modelGeometry?.meshes ||
           mergedVisibilityRef.current.get(modelId) !== model.visible ||
+          mergedIndexByModelRef.current.get(modelId) !== (modelIdToIndex.get(modelId) ?? 0) ||
           (mergedLengthsRef.current.get(modelId) ?? 0) > meshCount
-        ) {
+        )) {
           shouldRebuild = true;
         }
       }
@@ -128,39 +133,32 @@ export function useFederatedGeometry(storeModels: ReadonlyMap<string, FederatedM
         mergedLengthsRef.current = new Map();
         mergedVisibilityRef.current = new Map();
         mergedSourcesRef.current = new Map();
+        mergedIndexByModelRef.current = new Map();
         for (const [modelId, model] of storeModels) {
           const modelGeometry = model.geometryResult;
           mergedVisibilityRef.current.set(modelId, model.visible);
           mergedSourcesRef.current.set(modelId, modelGeometry?.meshes);
           const modelIndex = modelIdToIndex.get(modelId) ?? 0;
+          mergedIndexByModelRef.current.set(modelId, modelIndex);
           if (!model.visible || !modelGeometry?.meshes) {
             mergedLengthsRef.current.set(modelId, 0);
             continue;
           }
-          for (const mesh of modelGeometry.meshes) {
-            rebuilt.push(carryReleasedMesh(mesh, { ...mesh, modelIndex }));
-          }
-          perfTally('viewer.modelIndexRespread', modelGeometry.meshes.length, 'meshes');
+          for (const mesh of stampModelIndex(modelGeometry.meshes, modelIndex)) rebuilt.push(mesh);
           mergedLengthsRef.current.set(modelId, modelGeometry.meshes.length);
         }
         mergedCacheRef.current = rebuilt;
-        mergedIndicesRef.current = modelIdToIndex;
       } else {
         for (const [modelId, model] of storeModels) {
           const modelGeometry = model.geometryResult;
           const modelIndex = modelIdToIndex.get(modelId) ?? 0;
           const previousLength = mergedLengthsRef.current.get(modelId) ?? 0;
-          const nextMeshes = model.visible ? (modelGeometry?.meshes ?? []) : [];
-          for (let i = previousLength; i < nextMeshes.length; i++) {
-            const mesh = nextMeshes[i];
-            mergedCacheRef.current.push(carryReleasedMesh(mesh, { ...mesh, modelIndex }));
-          }
-          if (nextMeshes.length > previousLength) {
-            perfTally('viewer.modelIndexRespread', nextMeshes.length - previousLength, 'meshes');
-          }
+          const nextMeshes = model.visible ? stampModelIndex(modelGeometry?.meshes ?? [], modelIndex) : [];
+          for (let i = previousLength; i < nextMeshes.length; i++) mergedCacheRef.current.push(nextMeshes[i]);
           mergedLengthsRef.current.set(modelId, nextMeshes.length);
           mergedVisibilityRef.current.set(modelId, model.visible);
           mergedSourcesRef.current.set(modelId, modelGeometry?.meshes);
+          mergedIndexByModelRef.current.set(modelId, modelIndex);
         }
       }
 

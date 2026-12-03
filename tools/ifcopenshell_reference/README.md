@@ -29,6 +29,18 @@ signed volume, watertightness), computed from plain vertex/face arrays so
 - `reference/` - committed reference JSON for the hard corpus, generated
   with the recorded engine version. Refreshing committed references is an
   explicit, reviewed change.
+- `reference_validation.py` / `reference_worker.py` - the owned-process
+  reference conversion and log capture described under #7723 below.
+- Cost parity (#4859): `dump_reference_cost.py` (IfcOpenShell side),
+  `dump_ifclite_cost.mjs` (the `@ifc-lite/parser` cost read model),
+  `compare_cost.py`, with committed references in `reference_cost/` and
+  inputs in `cost_fixtures/`.
+- Independent checkers that package tests call through the same IfcOpenShell
+  environment: `validate_export.py` (STEP/IFC export schema conformance),
+  `check_alignment.py`, `check_vertical.py` and `check_referents.py` (LandXML
+  to IFC4X3 alignments), `check_terrain_texture.py`, `structural_axes.py`,
+  `compare_surface.py`, `finite_coverage.py` and the `probe_*.py` scripts.
+- `Dockerfile` - a container with the reference engine.
 
 ## Gating policy (calibrated on real models, see compare.py docstring)
 
@@ -47,7 +59,7 @@ inconsistent winding yields `volume: null` and a `volume-unverifiable` advisory.
 Global winding reversal preserves absolute volume. Open meshes still have no
 volume evidence, and the bbox and 1% usable-volume gates are unchanged.
 
-The [survey-volume evidence](evidence/survey-volume-6533.json) records the actual
+The [survey-volume evidence](https://github.com/LTplus-AG/ifc-lite/blob/f98785c722/tools/ifcopenshell_reference/evidence/survey-volume-6533.json) records the actual
 Revit `rvt01.ifc` host #10191 replay using pinned IfcOpenShell 0.8.5, fixture and
 geometry hashes, four quick-lane fixture checks, and independent negative
 controls. The existing unittest entry point runs all new known-answer tests.
@@ -99,6 +111,29 @@ Regenerating the committed reference (engine update or intentional acceptance):
 .venv/bin/python dump_reference.py <models...> --out-dir reference/
 ```
 
+## IFC geometry spec probes
+
+`spec_probes/` contains minimal IFC4 and IFC4X3 files. The
+`expectations.json` entries join by IFC GlobalId and document the IFC
+definition or analytic derivation behind each expected result. One probe
+passes when all checks for its element pass. Bounds, volume and area use
+world metres, cubic metres and square metres. The volume and outward
+orientation checks require a coherently wound closed mesh. Colour checks
+compare the RGB(A) values actually used by faces, independent of palette order.
+
+```bash
+.venv/bin/python -m unittest test_score_probes
+.venv/bin/python score_probes.py --json /tmp/spec-probes.json
+.venv/bin/python score_probes.py --reference
+```
+
+The geometry-gated quick lane scores the installed native wheel at medium
+tessellation quality. The scorer unsets `IFC_LITE_LOCAL_FRAME` before loading
+the binding and checks the opening fixture's RTC offset. A failed control or
+promoted probe fails CI. An `xfail` probe that passes also fails CI until its
+tag is removed. Each defect class has its own kebab-case tag. IfcOpenShell
+provides an optional advisory comparison with the same expected values.
+
 ## CI
 
 Both lanes live in the `IfcOpenShell parity` workflow
@@ -110,6 +145,9 @@ Both lanes live in the `IfcOpenShell parity` workflow
 - Nightly (`full` job): installs the latest stable engine, runs the
   full committed corpus (fetched fixtures included), regenerates reference
   dumps to detect reference-staleness, and uploads the diff reports.
+- Cost parity: `cost-quick` on PRs and merge-queue batches (in-tree fixture
+  against the committed `reference_cost/`; needs the WASM toolchain) and
+  `cost-full` outside PRs against the latest stable engine.
 
 IfcOpenShell is deliberately unpinned in `requirements.lock` (#7732). CI
 upgrades it on installation, so each run uses the latest stable PyPI release;
@@ -156,4 +194,4 @@ these final retained bytes, with initial observed hashes kept separately.
 The absence of terminal engine diagnostics is necessary, not sufficient, for
 a trustworthy reference. The tool does not prove IFC intent or Boolean success
 from mesh counts, reference/base equality, or silence. The captured failure
-and positive control are documented in [evidence/7723](evidence/7723/README.md).
+and positive control are documented in [fixtures/7723](fixtures/7723/README.md).

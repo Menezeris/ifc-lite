@@ -149,17 +149,24 @@ withhold the total instead of returning a partial result. IFC2X3 cost metadata a
 relationships remain inspectable, with an explicit partial-read diagnostic;
 IFC2X3 evaluation is intentionally unsupported.
 
+## Subpath exports
+
+- `@ifc-lite/parser/browser` exports `WorkerParser`, which runs `parseColumnar()`
+  in a Web Worker on a `SharedArrayBuffer` of the IFC bytes, plus the spare-worker
+  helpers `prepareSpareParser`, `hasSpareParserWorker`, `isSpareParserWorkerWarming`
+  and `releaseSpareParserWorker`. It uses bundler worker imports, so it is browser-only.
+- `@ifc-lite/parser/structural-glyphs` exports `structuralGlyphs(store, extraction)`,
+  which turns the supports and loads of an `extractStructuralOnDemand()` result into a
+  plain-data glyph list. Every glyph carries a kind, position and source entity.
+  Supports, forces and moments carry a direction, displacements may carry one,
+  and forces and moments also carry a magnitude.
+
 ## Performance
 
-| Model size | Parse time |
-|---:|---:|
-| 10 MB | ~100–200 ms |
-| 50 MB | ~600–700 ms |
-| 200 MB | ~2.5–3 s |
-
-- Tokenization: high single-pass throughput on M1/M2 laptops
-- Bundle: ~200 KB gzipped (schema registry included)
-- Memory: TypedArray columnar storage
+Storage is TypedArray-backed and columnar, and properties are extracted on
+demand. Measured load times (stamped from the committed benchmark baseline)
+and the separately measured WASM bundle size live in the
+[Performance guide](https://ifclite.dev/docs/guide/performance/).
 
 ## API
 
@@ -182,3 +189,12 @@ the native configuration walk keeps its depth, path-cycle and work bounds and
 reports dropped slots and truncation. Existing normalized structural DTO casing
 is unchanged. IFC2X3-only divergences remain the native reader's documented
 best-effort boundary.
+
+`extractStructuralOnDemand(store, view?)` also exposes model-local EXPRESS
+references as `analysisModels[].OrientationOf2DPlane` and `SharedPlacement`,
+`activities[].CausedBy` and `VaryingAppliedLoadLocation`, and
+`members[].VaryingThicknessLocation`. IFC2X3 varying actions retain ordered
+load reference ids in `SubsequentAppliedLoads`; varying surface members retain
+numeric stations in `SubsequentThickness`. Attributes absent from the file's
+schema are `undefined`. Resolve these ids within the same model; load-reference
+arrays preserve station order and repeated references.

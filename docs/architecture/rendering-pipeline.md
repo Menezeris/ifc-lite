@@ -133,7 +133,8 @@ flowchart LR
 ### Buffer Layout
 
 ```typescript
-// Vertex buffer layout (packages/renderer/src/pipeline.ts)
+// Flat mesh vertex layout: MESH_VERTEX_BUFFERS in
+// packages/renderer/src/instanced-vertex-layout.ts, used by pipeline.ts
 const vertexBufferLayout: GPUVertexBufferLayout = {
   arrayStride: 28, // 7 * 4 bytes
   attributes: [
@@ -146,6 +147,13 @@ const vertexBufferLayout: GPUVertexBufferLayout = {
 // Interleaved vertex data
 // [px, py, pz, nx, ny, nz, entityId, ...]
 ```
+
+The same file defines the 12-byte lattice-quantized batch layout
+(`QUANTIZED_VERTEX_BUFFERS`: `uint16x4` position plus packed octahedral normal,
+then the `uint32` entity lane) and `TEXTURED_HIGHLIGHT_VERTEX_BUFFERS`, which
+reads only the flat attributes over a textured piece's 36-byte buffer. The
+textured pipeline itself declares its 36-byte layout inline in `pipeline.ts`:
+the flat attributes plus a `float32x2` UV at offset 28 (`shaderLocation: 12`).
 
 The per-vertex `entityId` is the federated global ID (`expressId + model idOffset`). It drives picking, the selection/ghost highlight, and the anti-z-fighting depth nudge; the low 24 bits are the picking ID and the high 8 bits carry a color salt used by multi-layer walls so coincident layer caps of the SAME parent entity still get distinct nudges.
 
@@ -174,14 +182,19 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     var output: VertexOutput;
 
     let worldPos = uniforms.model * vec4(input.position, 1.0);
-    output.position = uniforms.viewProjection * worldPos;
+    // Relative-to-eye drawables use the translation-free matrix on the
+    // camera-relative position (see renderer-relative-to-eye.md).
+    let eyePos = rtePosition(input.position).xyz;
+    let rte = (uniforms.flags.x & RTE_DRAWABLE_FLAG) != 0u;
+    output.position = select(uniforms.viewProj * worldPos,
+                             uniforms.rteViewProj * vec4(eyePos, 1.0), rte);
 
-    // Anti z-fighting: deterministic per-entity depth nudge.
-    // Knuth multiplicative hash spreads IDs across 0-255; low 24 bits
-    // are the picking id, high 8 bits a colour salt for layered walls.
-    let colorSalt = (input.entityId >> 24u) * 2654435761u;
-    let zHash = (((input.entityId & 0x00FFFFFFu) ^ colorSalt) * 2654435761u) & 255u;
-    // ... zHash scales a tiny clip-space depth offset ...
+    // Anti z-fighting: deterministic per-entity depth nudge
+    // (flatNudgeHash, shaders/entity-color-table.wgsl.ts). Knuth
+    // multiplicative hash spreads IDs across 0-255; low 24 bits are the
+    // picking id, high 8 bits a colour salt for layered walls.
+    let zHash = flatNudgeHash(input.entityId);
+    output.position.z = nudgedClipZ(output.position, zHash, uniforms.viewProj);
 
     output.worldPos = worldPos.xyz;
     output.normal = uniforms.normalMatrix * input.normal;
@@ -227,19 +240,6 @@ finishes. Failed variants reach renderer diagnostics, never an unconstrained
 colour-pipeline fallback.
 
 ### Fragment Shader
-
-```wgsl
-struct Material {
-    color: vec4<f32>,
-    metallic: f32,
-    roughness: f32,
-}
-
-struct Light {
-    position: vec3<f32>,
-    color: vec3<f32>,
-    intensity: f32,
-}
 
 The fragment shader (simplified) shades double-sided, applies the section plane / clip box discards, and writes a SECOND render target carrying the entity ID for picking:
 
@@ -431,6 +431,20 @@ function unprojectPickSample(viewProj, pickX, pickY, width, height, depth) {
 
 The decoded ID is a **global ID**; the application resolves it back to `{ modelId, expressId }` via the federation registry (see [Federation](federation.md)). A BVH-based CPU raycaster (`bvh.ts`, `raycast-engine.ts`) complements GPU picking for snapping and measurement.
 
+### Pick routes
+
+`PickingManager` chooses one of three routes per pick (click, hover and rectangle select alike):
+
+| Route | When | What the pick pass draws |
+|---|---|---|
+| Per-piece meshes | the visible pieces missing a pick mesh fit `MAX_PICK_MESH_CREATION` (500) | one GPU mesh per visible piece, hydrated from the CPU copy |
+| Colour batches | over that budget, or CPU geometry released (#10264 S1) | the scene's own batch and textured vertex buffers, whole |
+| CPU raycast | neither GPU route can answer for every drawable | nothing; triangles (or boxes for a marquee) on the CPU |
+
+The batch route (`lane-pick-pass.ts`, `pick-lane-route.ts`) reads the entity from the per-vertex lane the colour pass already uses: the low 24 bits under the batch's anchor, like section exclusions. Flat (28-byte), textured (36-byte) and quantized (12-byte) layouts each have a pipeline variant. Because a batch is drawn whole, hide/isolate is a fragment test against the shared sorted id table (`entity-visibility-table.ts`, see [Batching Strategy](#batching-strategy)); section planes, extra planes, crop boxes and section exclusions discard as in the flat pick pass. Instanced occurrences, point splats and non-hydrated individual meshes share the same pass and depth target. A single click draws only the batches whose bounds the texel-centre line meets, scissored to that texel.
+
+The route never answers partially. It falls back to the CPU raycast when batches are pending a rebuild or being finalized, a batch the ray meets is evicted from the GPU, a batch's ids span more than one 2^24 page or exceed the 30-bit sample, the instanced pick pipeline is missing while instanced occurrences exist, or the backend rejected the batch pipelines. An edit landing while the readback is in flight voids the pick.
+
 ## Section Planes
 
 ### Clipping Implementation
@@ -443,8 +457,8 @@ flowchart LR
     end
 
     subgraph Test["Distance Test"]
-        Dot["dot(normal, position)"]
-        Compare["distance < 0?"]
+        Dot["dot(normal, position) - w"]
+        Compare["distance × side > 0?"]
     end
 
     subgraph Output["Output"]
@@ -459,23 +473,21 @@ flowchart LR
 
 ### Section Shader
 
-The section plane rides in the shared frame uniforms (a `vec4`: xyz = normal, w = distance) with an enable bit in the flags word; a separate axis-aligned **clip box** (crop box) discards fragments outside an AABB. Both cuts apply to every model in the federated scene, and the pick pass applies the same discards.
+The section plane rides in the shared frame uniforms (a `vec4`: xyz = normal, w = distance) with enable and flip bits in the flags word; additional cutting planes in `extraClip` (#7545) cut the same way; a separate axis-aligned **clip box** (crop box) discards fragments outside an AABB. Both cuts apply to every model in the federated scene, and the pick pass applies the same discards.
 
 ```wgsl
-// In Uniforms:
-//   sectionPlane: vec4<f32>,  // xyz = plane normal, w = plane distance
-//   flags: vec4<u32>,         // y = section/clip enable bits
-
-let sectionEnabled = (uniforms.flags.y & 1u) == 1u;
-if (sectionEnabled) {
-    let d = dot(uniforms.sectionPlane.xyz, input.worldPos) - uniforms.sectionPlane.w;
-    if (d < 0.0) {
-        discard;
-    }
+// Simplified from sectionClipped() in shaders/mesh-uniforms.wgsl.ts.
+// flags.y: bit 0 = section enabled, bit 1 = flipped, bit 2 = clip box.
+// p is camera-relative for RTE drawables, world space otherwise.
+if (!excluded && (uniforms.flags.y & 1u) == 1u) {
+    let side = select(1.0, -1.0, (uniforms.flags.y & 2u) == 2u);
+    // Cut away ABOVE the plane (or below, when flipped).
+    if ((dot(p, uniforms.sectionPlane.xyz) - uniforms.sectionPlane.w) * side > 0.0) { discard; }
 }
-
-// Clip box (crop box): discard fragments OUTSIDE the AABB
+// Extra planes (extraClip), then the clip box: discard OUTSIDE the AABB.
 ```
+
+Entities listed in the section exclusions (`excluded`) skip the plane cuts but not the clip box.
 
 Section caps and the 2D section overlay are drawn by dedicated passes (`section-cap-style.ts`, `section-2d-overlay.ts`).
 
@@ -548,12 +560,18 @@ flowchart TB
 
 Meshes sharing a color are merged into one `BatchedMesh` (one vertex/index buffer, one draw call), reducing N per-mesh draws to roughly 100-500 batches. Per-entity state (selection, hide, ghost) still works inside a batch because the entity ID travels per vertex. A color group whose geometry would exceed the GPU's `maxBufferSize` is split into overflow buckets automatically.
 
+Hide and isolate inside a batch (#10264 S2). `batch-visibility.ts` classifies each batch once per visibility change: fully hidden batches are skipped, fully visible ones draw as before, and a partly hidden one draws whole from its own buffers with `MESH_FLAG_ENTITY_VISIBILITY` set in its mesh uniform. The fragment resolves the full entity id from the vertex lane under the batch's anchor and discards it when `entityVisible` says so. The table (`entity-visibility-table.ts`) is one sorted id image per device, bound at group 3 binding 1 beside the section exclusions, so `fs_main` and everything derived from it (ghost, the orthographic visibility replay), the shadow pass's fragment stage and the batch pick pass read the same rule as `isEntityVisible`. The renderer uploads it only when the visibility epoch moves. A partly hidden batch that cannot be tested (the table exceeds the device's storage binding limit, or its ids span two 2^24 pages so no lane anchor exists) is left out and counted as not resident; it is never drawn with its hidden entities. Only colour splits still cut sub-batches from CPU pieces: X-Ray alpha and lens promotion, each restricted to the visible ids, and only while the batch can be partitioned; otherwise the batch draws whole under the test at the lowest alpha of its visible entities. Opaque partly hidden draws use the discard pipeline instead of the discard-free twin.
+
+Selection and hover highlight from the batches (#10264 S3). A colour batch holding a selected entity is drawn again at the end of the colour pass, whole, from its own buffers, through the selection pipeline (no depth write, `greater-equal`); `MESH_FLAG_HIGHLIGHTED_ENTITIES` makes the fragment keep only the entities of a second sorted id table, the visible selection (`entity-highlight-table.ts`, group 3 binding 2). The same draws, with the same uniforms, feed the selection outline masks. The hover outline draws the batches holding the hovered entity into the hover mask with `MESH_FLAG_ONE_ENTITY`, keeping only the entity named in `flags.w`, so following the pointer never rewrites a shared table. The batch's vertices are the ones the colour pass drew, so the highlight is coincident with them; quantized batches use a quantized selection pipeline and their dequantization uniforms. `batch-highlight.ts` draws an entity this way only when every batch holding it can: GPU resident, with a lane anchor, and with a highlight pipeline for its layout, and not when another federated model's entry shares its id in a batch while the selection is scoped to one model. Such entities, an item filter (`selectedItemId`, which the lane cannot carry) while the CPU pieces are in memory, and every entity while the table cannot be held yet keep the per-entity copies built from CPU pieces (`selection-hydration.ts`), so no entity is highlighted in part. Textured pieces keep borrowing their own buffers, and instanced occurrences keep their per-instance selected flag.
+
 ### Instancing
 
 Repeated mapped geometry (`IfcMappedItem`) arrives from the geometry pipeline as instanced shards: one template mesh plus per-occurrence data. Occurrence state (hide/select) is updated by rewriting the flags lane; if the backend rejects the instanced pipeline, the same occurrences fall back to CPU-expanded flat meshes with identical visuals (CPU parity).
 
 ```typescript
-// Instance buffer layout (packages/renderer/src/pipeline.ts)
+// Instance buffer layout: second entry of INSTANCED_VERTEX_BUFFERS
+// (packages/renderer/src/instanced-vertex-layout.ts); stride is
+// INSTANCE_STRIDE_BYTES in instanced-render.ts
 const instanceBufferLayout: GPUVertexBufferLayout = {
   arrayStride: 88, // mat4 (64) + entityId (4) + rgba (16) + flags (4)
   stepMode: 'instance',
@@ -571,6 +589,10 @@ const instanceBufferLayout: GPUVertexBufferLayout = {
 // Draw instanced
 renderPass.drawIndexed(indexCount, instanceCount);
 ```
+
+A third per-instance stream (locations 10 and 11) carries each occurrence's
+relative-to-eye `(drawable - camera)` delta as high/low `float32x4` lanes,
+packed by `instanced-rte.ts` once per template per camera change.
 
 ## Frame Statistics
 

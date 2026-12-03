@@ -143,6 +143,19 @@ describe('resolveMeasureDisplay', () => {
     assert.strictEqual(disp.converted, null);
   });
 
+  // #9958: a declared unit whose scale cannot be read (#4690) must not be taken
+  // for the SI default; the raw value stays unconverted and unlabelled.
+  it('does not convert a value whose declared unit scale is unreadable', () => {
+    const units = new ProjectUnits(new Map([['FORCEUNIT', null]]), null);
+    assert.deepStrictEqual(resolveMeasureDisplay(1000, 'IFCFORCEMEASURE', units, { FORCEUNIT: 'kn' }), { unit: null, converted: null });
+  });
+
+  it('still converts from the SI default when the file declares no unit for the type', () => {
+    const disp = resolveMeasureDisplay(1000, 'IFCFORCEMEASURE', ProjectUnits.empty(), { FORCEUNIT: 'kn' });
+    assert.strictEqual(disp.unit, 'kN');
+    assert.strictEqual(disp.converted, 1);
+  });
+
   it('adds the offset when overriding a temperature measure to Kelvin', () => {
     const disp = resolveMeasureDisplay(0, 'IFCTHERMODYNAMICTEMPERATUREMEASURE', ProjectUnits.empty(), { THERMODYNAMICTEMPERATUREUNIT: 'k' });
     // The file default for THERMODYNAMICTEMPERATUREMEASURE is K, and ProjectUnits.empty()
@@ -203,5 +216,20 @@ describe('formatConverted', () => {
   it('formats with up to 4 fraction digits', () => {
     assert.strictEqual(formatConverted(50), '50');
     assert.strictEqual(formatConverted(1 / 3), '0.3333');
+  });
+});
+
+describe('an edited quantity keeps labelling its own Unit (#11592)', () => {
+  it('shows the explicit unit after an overlay edit of the value', async () => {
+    const { MutablePropertyView } = await import('@ifc-lite/mutations');
+    const view = new MutablePropertyView(null, 'm');
+    view.setQuantityExtractor(() => [{
+      name: 'Qto_SpaceBaseQuantities',
+      quantities: [{ name: 'NetFloorArea', type: QuantityType.Area, value: 250_000, explicitUnit: 'cm²', explicitUnitSiScale: 1e-4 }],
+    }]);
+    view.setQuantity(1, 'Qto_SpaceBaseQuantities', 'NetFloorArea', 300_000, QuantityType.Area);
+    const edited = view.getQuantitiesForEntity(1)[0].quantities[0];
+    const display = resolveQuantityDisplay(edited.value, edited.type, ProjectUnits.empty(), {}, edited);
+    assert.strictEqual(display.unit, 'cm²');
   });
 });

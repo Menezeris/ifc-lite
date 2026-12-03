@@ -188,8 +188,13 @@ test('PID-directed cancellation stops Turbo tasks and returns the interrupt stat
   const pkg = join(root, 'packages/embed-protocol');
   const manifest = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8'));
   json(join(pkg, 'package.json'), { ...manifest, scripts: { ...manifest.scripts, test: 'node wait.mjs' } });
-  write(join(pkg, 'wait.mjs'), `import {writeFileSync} from 'node:fs';
-writeFileSync('worker.pid', String(process.pid));
+  // #11303: publish an empty PID file first, then replace it with the complete PID.
+  write(join(pkg, 'wait.mjs'), `import {renameSync,writeFileSync} from 'node:fs';
+writeFileSync('worker.pid', '');
+setTimeout(() => {
+  writeFileSync('worker.pid.tmp', String(process.pid));
+  renameSync('worker.pid.tmp', 'worker.pid');
+}, 500);
 setInterval(() => {}, 1000);
 `);
   write(join(root, 'launch.mjs'), `import {runTests} from ${JSON.stringify(new URL('./test-cache.mjs', import.meta.url).href)};
@@ -214,11 +219,16 @@ process.exitCode = await runTests(process.cwd(), process.argv.slice(2));
   try {
     const deadline = Date.now() + 10_000;
     while (Date.now() < deadline) {
-      try { pid = Number(readFileSync(join(pkg, 'worker.pid'), 'utf8')); break; }
-      catch (error) { if (error.code !== 'ENOENT') throw error; }
+      try {
+        const candidate = Number(readFileSync(join(pkg, 'worker.pid'), 'utf8'));
+        if (Number.isSafeInteger(candidate) && candidate > 0) {
+          pid = candidate;
+          break;
+        }
+      } catch (error) { if (error.code !== 'ENOENT') throw error; }
       await new Promise(accept => setTimeout(accept, 20));
     }
-    assert.ok(pid, `long-running task never started: ${output}`);
+    assert.notEqual(pid, undefined, `long-running task never started: ${output}`);
     assert.equal(alive(pid), true);
     child.kill('SIGINT');
     const outcome = await Promise.race([exited,
@@ -231,4 +241,33 @@ process.exitCode = await runTests(process.cwd(), process.argv.slice(2));
     if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+// #10279: typecheck creates this gitignored no-emit program. Explicit build
+// globs must not re-include it and invalidate every production dependency.
+test('generated test programs do not invalidate production builds, while real inputs still do (#10279)', () => {
+  const root = fixture();
+  try {
+    write(join(root, '.gitignore'), readFileSync(join(root, '.gitignore'), 'utf8') + 'tsconfig.tests.json\n');
+    const pkg = join(root, 'packages/embed-protocol');
+    const build = () => JSON.parse(command(root, process.execPath,
+      [turbo, 'build', '--filter=@ifc-lite/embed-protocol', '--dry-run=json']))
+      .tasks.find(task => task.task === 'build');
+    const initial = build().hash;
+    const generated = join(pkg, 'tsconfig.tests.json');
+    json(generated, { files: ['test/invariant.test.mjs'], compilerOptions: { noEmit: true } });
+    assert.equal(build().hash, initial, 'generating the test-only program does not rebuild production');
+    json(generated, { files: ['test/another.test.mjs'], compilerOptions: { noEmit: true } });
+    assert.equal(build().hash, initial, 'regenerating it with a different test inventory also preserves the build key');
+    rmSync(generated);
+    assert.equal(build().hash, initial, 'removing a generated program does not rebuild production');
+    for (const input of ['src/input.txt', 'tsconfig.json', 'tsconfig.build.json', 'test/invariant.test.mjs']) {
+      const full = join(pkg, input);
+      let previous;
+      try { previous = readFileSync(full); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      write(full, previous === undefined ? '{}' : previous + '\n');
+      assert.notEqual(build().hash, initial, input + ' still invalidates the production build');
+      if (previous === undefined) rmSync(full); else write(full, previous);
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

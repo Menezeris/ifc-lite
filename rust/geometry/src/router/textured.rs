@@ -41,18 +41,29 @@ impl GeometryRouter {
         decoder: &mut EntityDecoder,
         texture_index: &rustc_hash::FxHashMap<u32, crate::processors::texture::ResolvedTextureMap>,
     ) -> Result<SubMeshCollection> {
-        let textures = if texture_index.is_empty() {
-            None
-        } else {
-            Some(texture_index)
-        };
-        self.process_element_with_submeshes_impl(
-            element,
-            decoder,
-            true,
-            textures,
-            super::processing::SourceHygiene::Watertight,
-        )
+        self.styled_submeshes_textured(element, decoder, texture_index).map(crate::styled_parts::StyledParts::into_collection)
+    }
+
+    /// [`Self::process_element_with_submeshes_textured`] with each sub-mesh's
+    /// `IfcMappedItem` occurrence chain ([`crate::StyledSubMeshes`], #10698):
+    /// the same sub-meshes in the same order.
+    pub fn process_element_with_styled_submeshes_textured(
+        &self,
+        element: &DecodedEntity,
+        decoder: &mut EntityDecoder,
+        texture_index: &rustc_hash::FxHashMap<u32, crate::processors::texture::ResolvedTextureMap>,
+    ) -> Result<crate::StyledSubMeshes> {
+        self.styled_submeshes_textured(element, decoder, texture_index).map(crate::StyledSubMeshes::new)
+    }
+
+    fn styled_submeshes_textured(
+        &self,
+        element: &DecodedEntity,
+        decoder: &mut EntityDecoder,
+        texture_index: &rustc_hash::FxHashMap<u32, crate::processors::texture::ResolvedTextureMap>,
+    ) -> Result<crate::styled_parts::StyledParts> {
+        let textures = if texture_index.is_empty() { None } else { Some(texture_index) };
+        self.process_element_with_submeshes_impl(element, decoder, true, textures, super::processing::SourceHygiene::Watertight)
     }
 
     /// Tessellate an `IfcRepresentationMap`'s `MappedRepresentation` and bake
@@ -105,6 +116,16 @@ impl GeometryRouter {
         crate::program::GeometryProgram::type_map(rep_map, texture_index).drain_type_parts(self, decoder)
     }
 
+    /// Process a type map with its owning IfcTypeProduct for refusal attribution.
+    pub fn process_representation_map_for_product(
+        &self, rep_map: &DecodedEntity, product: &DecodedEntity,
+        decoder: &mut EntityDecoder,
+        texture_index: &rustc_hash::FxHashMap<u32, crate::ResolvedTextureMap>,
+    ) -> Result<Vec<(Mesh, Vec<f32>, Option<TextureAttachment>)>> {
+        crate::program::GeometryProgram::type_map_for_product(rep_map, texture_index, product)
+            .drain_type_parts(self, decoder)
+    }
+
     /// Admit a type's representation map for the type-map walk: its
     /// `MappedRepresentation` and that representation's whole Items list.
     pub(crate) fn admit_type_map(
@@ -124,7 +145,7 @@ impl GeometryRouter {
         let items_attr = mapped_rep
             .get(slot::IfcRepresentation::ITEMS.index())
             .ok_or_else(|| Error::geometry("Representation missing Items".to_string()))?;
-        budget.materialize_items(items_attr.as_list().map_or(0, |items| items.len()))?;
+        budget.materialize_items(mapped_rep.id, items_attr.as_list().unwrap_or(&[]))?;
         let items = decoder.resolve_ref_list(items_attr)?;
         Ok((mapped_rep, items))
     }
@@ -181,6 +202,7 @@ impl GeometryRouter {
             // This is an existence predicate, not accumulated geometry. A
             // repeated map has the same dispatch answer on every path.
             if !visited.insert(id) { continue; }
+            budget.commit();
             let map = decoder.decode_by_id(id).ok()?;
             let (_, items) = self.admit_type_map(&map, decoder, &mut budget).ok()?;
             for item in items {

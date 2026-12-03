@@ -14,6 +14,10 @@ export { ParquetExporter, type ParquetExportOptions } from './parquet-exporter.j
 // JSONLDExporter removed — JSON-LD is now produced in Rust (ifc-lite-export).
 // Use GeometryProcessor.exportJsonld(bytes, …).
 export { StepExporter, exportToStep, type StepExportOptions, type StepExportResult, type StepExportProgress } from './step-exporter.js';
+export { isGeorefRefusal } from './step-coordinate-options.js';
+export { mergeWarningLabel } from './merged-bake.js';
+export { isExpressibleMapUnit } from './step-map-unit.js';
+export { declaresMapConversionScaled } from './step-georeferencing.js';
 // Anonymized isolated export (#2934): pick a seed selection, expand it by
 // relationship context, then export exactly that subset with every
 // project-identifying signal removed. See `docs/guide/exporting.md`.
@@ -26,10 +30,25 @@ export type {
   AnonymizeOptions,
   AnonymizeResult,
 } from './anonymize-types.js';
+// Raw STEP subset extraction: a selection plus its closure and context roots,
+// records copied byte-for-byte (CLI `extract-entities`, MCP `model_extract`).
+export {
+  parseStep,
+  buildSubset,
+  serializeSubset,
+  selectSubsetSeeds,
+  SubsetSelectionError,
+  type ParsedStep,
+  type StepRecord,
+  type Subset,
+  type SubsetSelectors,
+} from './step-subset.js';
 export { MergedExporter, type MergeModelInput, type MergeExportOptions, type MergeExportResult, type MergeBlobExportResult, type ExportProgress } from './merged-exporter.js';
 export { collectReferencedEntityIds, getVisibleEntityIds } from './reference-collector.js';
+export { renumberStepIds, type RenumberStepIdsOptions, type RenumberStepIdsResult } from './renumber-step-ids.js';
 export { collectStyleEntities } from './style-closure.js';
-export { convertEntityType, convertStepLine, needsConversion, describeConversion, type IfcSchemaVersion } from './schema-converter.js';
+export { convertEntityType, convertStepLine, needsConversion, type IfcSchemaVersion } from './schema-converter.js';
+export { describeConversion } from './schema-conversion-description.js';
 export {
   analyzeConversionLoss,
   classifyEntityTypeConversion,
@@ -75,6 +94,7 @@ export { columnsToParquet, isParquet } from './columns-to-parquet.js';
 // are the guard's internals, and the parity suite imports them from the module
 // directly. Callers need the two functions and the options type.
 export { escapeCsvCell, guardSpreadsheetFormula, type CsvCellOptions } from './csv-cell.js';
+export { sanitizeSheetName, clampXlsxCellText } from './xlsx-limits.js';
 // THE CSV table writer: header + rows of row objects through the escaper above.
 export { tableToCsv, csvCellOf, type TableToCsvOptions, type TableColumn } from './csv-table.js';
 
@@ -102,6 +122,10 @@ export { serializeEntityArgs } from './attribute-real-slots.js';
 export { validatePropertyDataType } from './declared-property-type.js';
 
 export { expandAffectedSet, type RemeshCause } from './affected-set.js';
-export { editOwnershipRefusal } from './edit-ownership.js';
+export { editOwnershipRefusal, effectiveReferencers } from './edit-ownership.js';
 
 export { exportSectionedStep, type SectionExportPlane, type SectionExportOptions } from './section-export-entry.js';
+
+export { readGeometryDiagnostics, filterWorstHosts } from './geometry-diagnostics.js';
+export { exportEnergyArtifact } from './energy-artifact.js';
+export { exportRustArtifact } from './rust-artifact.js';

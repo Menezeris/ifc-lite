@@ -94,11 +94,11 @@ fn has(mask: u64, index: usize) -> bool {
 }
 
 pub(crate) fn is_enum_slot(upper: &str, index: usize) -> bool {
-    row(upper).is_some_and(|r| has(r.2, index))
+    row(upper).is_some_and(|r| has(r.2.enums, index))
 }
 
 pub(crate) fn is_string_slot(upper: &str, index: usize) -> bool {
-    row(upper).is_some_and(|r| has(r.3, index))
+    row(upper).is_some_and(|r| has(r.2.strings, index))
 }
 
 /// `getRealTypedSlots(type, version).has(index)`; anything but IFC2X3 and
@@ -109,7 +109,7 @@ pub(crate) fn is_real_slot(upper: &str, index: usize, schema: &str) -> bool {
         "IFC4X3" => 2,
         _ => 1,
     };
-    row(upper).is_some_and(|r| has(r.4[column], index))
+    row(upper).is_some_and(|r| has(r.2.reals[column], index))
 }
 
 /// `serializeStringSlot`.
@@ -241,6 +241,7 @@ pub(crate) fn apply_named(
     upper: &str,
     edits: &[(String, String)],
     schema: &str,
+    is_text: &dyn Fn(&str) -> bool,
 ) -> (String, Vec<(String, String)>) {
     let Some((frame, mut args)) = split_record(text) else { return (text.to_string(), Vec::new()) };
     let lookup_schema = match schema {
@@ -254,7 +255,8 @@ pub(crate) fn apply_named(
         if index >= args.len() {
             continue;
         }
-        match named_attribute(upper, index, value, &args[index], schema) {
+        // An edit the georeferencing writer marked as text is written as a quoted string, whatever the text looks like.
+        match if is_text(name) { Some(quoted(value)) } else { named_attribute(upper, index, value, &args[index], schema) } {
             Some(serialized) => {
                 args[index] = serialized;
                 changed = true;

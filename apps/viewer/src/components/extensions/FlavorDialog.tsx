@@ -16,11 +16,11 @@
  * Spec: docs/architecture/ai-customization/05-flavors-and-sharing.md §6.
  */
 
-import { encodeSavedLens } from '@/lib/lens/migrate-saved-lens';
+import { captureNativeFlavor, createNativeFlavor } from '@/services/extensions/flavor-capture';
 import { trackExportCompleted } from '@/lib/analytics';
 import { useEffect, useRef, useState } from 'react';
 import { Palette } from 'lucide-react';
-import type { Flavor, UnpackedFlavor } from '@ifc-lite/extensions';
+import type { Flavor } from '@ifc-lite/extensions';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useExtensionHost } from '@/sdk/ExtensionHostProvider';
 import { toast } from '@/components/ui/toast';
@@ -29,13 +29,13 @@ import { downloadFile } from '@/lib/export/download';
 import { FlavorMergeDialog } from './FlavorMergeDialog';
 import { FlavorListView } from './FlavorListView';
 import { useFlavorDialogLibrary } from './useFlavorDialogLibrary';
+import { useFlavorImportReview } from './useFlavorImportReview';
 import { FlavorImportPreview } from './FlavorImportPreview';
 import { flavorFailure, flavorSwitchPartial } from './flavor-dialog-feedback';
 import { HelpHint } from './HelpHint';
 import { useViewerStore } from '@/store';
 import { useTranslation } from '@/i18n';
 import { formatLocaleNumber } from '@/i18n/intlFormat';
-import { captureClashConfig } from './flavor-dialog-capture';
 import { localizedFlavorName } from './localized-flavor-metadata';
 
 interface FlavorDialogProps {
@@ -48,24 +48,15 @@ export function FlavorDialog({ open, onClose }: FlavorDialogProps) {
   const { confirmDialog } = useDialogs();
   const host = useExtensionHost();
   const { flavors, activeId, phase, refresh } = useFlavorDialogLibrary(host, open);
-  const [busy, setBusy] = useState(false);
-  const [preview, setPreview] = useState<{ bytes: Uint8Array; unpacked: UnpackedFlavor } | null>(null);
+  const [actionBusy, setBusy] = useState(false);
+  const { preview, clearPreview, handleFiles, busy: previewBusy, startImport } = useFlavorImportReview(host, open);
+  const busy = actionBusy || previewBusy;
   const [mergeTarget, setMergeTarget] = useState<Flavor | null>(null);
   const liveLensCount = useViewerStore((s) => s.savedLenses.length);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const failure = (operation: string, err: unknown) => flavorFailure(t, operation, err);
 
-  // When the dialog closes (or the preview is dismissed), zero the
-  // preview bytes so a sensitive `.iflv` doesn't sit in memory longer
-  // than necessary. Best effort — the GC will reclaim eventually.
-  useEffect(() => {
-    if (open) return;
-    if (preview) {
-      preview.bytes.fill(0);
-      setPreview(null);
-    }
-    if (mergeTarget) setMergeTarget(null);
-  }, [open, preview, mergeTarget]);
+  useEffect(() => { if (!open && mergeTarget) setMergeTarget(null); }, [open, mergeTarget]);
   const handleExport = async (id: string) => {
     setBusy(true);
     try {
@@ -138,29 +129,7 @@ export function FlavorDialog({ open, onClose }: FlavorDialogProps) {
         toast.error(t('extensionsFlavors.flavorDialog.toast.notFound', { id: flavorId }));
         return;
       }
-      const savedLenses = useViewerStore.getState().savedLenses;
-      const lenses = savedLenses.map((lens) => ({
-        id: lens.id,
-        name: lens.name ?? lens.id,
-        definition: encodeSavedLens(lens) as unknown as Parameters<typeof host.flavors.put>[0]['lenses'][number]['definition'],
-      }));
-      const next = {
-        ...target,
-        lenses,
-        settings: { ...target.settings, clash: captureClashConfig() } as typeof target.settings,
-        // Capture the workspace-sidebar layout (#1208) into the reserved opaque
-        // layout slot so it travels with the flavor (order / visible set / mode / width).
-        layout: {
-          // Preserve any other layout fields an imported / future flavor carries;
-          // only the sidebar entry of `state` is being (re)captured here (#1208).
-          ...target.layout,
-          state: {
-            ...target.layout?.state,
-            sidebar: useViewerStore.getState().serializeSidebarLayout() as unknown as (typeof target.layout)['state'][string],
-          },
-        },
-        updatedAt: new Date().toISOString(),
-      };
+      const next = captureNativeFlavor(target); const lenses = next.lenses;
       await host.flavors.put(next, 'capture current state');
       toast.success(t('extensionsFlavors.flavorDialog.toast.captured', { count: lenses.length, countDisplay: formatLocaleNumber(locale, lenses.length), name: localizedFlavorName(target, t) }));
     } catch (err) {
@@ -178,38 +147,7 @@ export function FlavorDialog({ open, onClose }: FlavorDialogProps) {
   const handleCreate = async (opts: { name: string; snapshot: boolean }) => {
     setBusy(true);
     try {
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-      // Slugify the name for a stable id; fall back to a timestamp.
-      const slug = opts.name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
-      const id = `local.${slug || 'flavor'}.${stamp}`;
-      const now = new Date().toISOString();
-      const lenses = opts.snapshot
-        ? useViewerStore.getState().savedLenses.map((lens) => ({
-            id: lens.id,
-            name: lens.name ?? lens.id,
-            definition: encodeSavedLens(lens) as unknown as Parameters<typeof host.flavors.put>[0]['lenses'][number]['definition'],
-          }))
-        : [];
-      const flavor: Flavor = {
-        schemaVersion: 1,
-        id,
-        name: opts.name,
-        description: opts.snapshot
-          ? t('extensionsFlavors.flavorDialog.snapshotDescription')
-          : t('extensionsFlavors.flavorDialog.emptyDescription'),
-        createdAt: now,
-        updatedAt: now,
-        extensions: [],
-        lenses,
-        savedQueries: [],
-        keybindings: [],
-        layout: {
-          state: opts.snapshot
-            ? { sidebar: useViewerStore.getState().serializeSidebarLayout() }
-            : {},
-        } as unknown as Flavor['layout'],
-        settings: (opts.snapshot ? { clash: captureClashConfig() } : {}) as Flavor['settings'],
-      };
+      const flavor = createNativeFlavor(opts.name, t(opts.snapshot ? 'extensionsFlavors.flavorDialog.snapshotDescription' : 'extensionsFlavors.flavorDialog.emptyDescription'), opts.snapshot); const id = flavor.id, lenses = flavor.lenses;
       await host.flavors.put(flavor, opts.snapshot ? 'created from current state' : 'created empty');
       await host.flavors.activate(id);
       toast.success(opts.snapshot
@@ -250,7 +188,7 @@ export function FlavorDialog({ open, onClose }: FlavorDialogProps) {
         toast.error(t('extensionsFlavors.flavorDialog.toast.notFound', { id }));
         return;
       }
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').toLowerCase();
       const newId = `${target.id}.copy.${stamp}`;
       const now = new Date().toISOString();
       const clone: Flavor = {
@@ -282,42 +220,27 @@ export function FlavorDialog({ open, onClose }: FlavorDialogProps) {
     }
   };
 
-  const handleFiles = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const file = files[0];
-    if (!file.name.toLowerCase().endsWith('.iflv')) {
-      toast.error(t('extensionsFlavors.flavorDialog.toast.expectedFile', { filename: file.name }));
-      return;
-    }
-    try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const unpacked = await host.flavors.preview(bytes);
-      setPreview({ bytes, unpacked });
-    } catch (err) {
-      toast.error(failure(t('extensionsFlavors.flavorDialog.operation.preview'), err));
-    }
-  };
-
   const handleConfirmImport = async (strategy: 'replace' | 'save-as-new') => {
     if (!preview) return;
-    setBusy(true);
-    try {
-      const flavor = await host.flavors.importFlavor(preview.unpacked, { strategy });
-      toast.success(t('extensionsFlavors.flavorDialog.toast.imported', { name: localizedFlavorName(flavor, t) }));
-      setPreview(null);
-    } catch (err) {
-      if (err && (err as { name?: string }).name === 'ExtensionStorageQuotaError') {
-        toast.error(t('extensionsFlavors.flavorDialog.toast.storageFull'));
-      } else {
-        toast.error(failure(t('extensionsFlavors.flavorDialog.operation.import'), err));
+    await startImport(async ({ isCurrent }) => {
+      try {
+        const flavor = await host.flavors.importFlavor(preview.unpacked, { strategy });
+        if (!isCurrent()) return;
+        toast.success(t('extensionsFlavors.flavorDialog.toast.imported', { name: localizedFlavorName(flavor, t) }));
+        clearPreview();
+      } catch (err) {
+        if (!isCurrent()) return;
+        if (err && (err as { name?: string }).name === 'ExtensionStorageQuotaError') {
+          toast.error(t('extensionsFlavors.flavorDialog.toast.storageFull'));
+        } else {
+          toast.error(failure(t('extensionsFlavors.flavorDialog.operation.import'), err));
+        }
       }
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -336,10 +259,10 @@ export function FlavorDialog({ open, onClose }: FlavorDialogProps) {
           <FlavorImportPreview
             unpacked={preview.unpacked}
             busy={busy}
-            onCancel={() => setPreview(null)}
+            onCancel={clearPreview}
             onMerge={() => {
               setMergeTarget(preview.unpacked.flavor);
-              setPreview(null);
+              clearPreview();
             }}
             onSaveAsNew={() => void handleConfirmImport('save-as-new')}
             onReplace={() => void handleConfirmImport('replace')}

@@ -34,7 +34,7 @@ The STEP parser degrades safely on malformed input. It rejects a bad record with
 an `Err`, skips unparseable bytes and continues scanning to the next valid
 entity, and never panics, hangs, or overflows the stack on hostile bytes. This
 is covered by malformed-input regression tests and a coverage-guided fuzz target
-(`rust/core/fuzz/`); see the testing guide for how to run the fuzzer.
+(`rust/core/fuzz/`); see the [testing guide](../contributing/testing.md) for how to run the fuzzer.
 
 At the WASM boundary, a hard failure surfaces as a thrown JavaScript error. Wrap
 calls that ingest untrusted files in `try/catch`.
@@ -50,10 +50,19 @@ can only mean the guarded value was left untouched, never half-written. One
 malformed file therefore does not brick a long-lived or multi-tenant `IfcAPI`
 instance.
 
+Prepass and entity-index installation drop the previous file's derived caches
+and style finishes before processing the next file, and drop the previous entity
+index too: a one-shot prepass, a rejected or empty `setEntityIndex`, and a
+streaming callback failure all leave no previous index active. Sharded column-length validation
+still precedes installation; a length refusal leaves the current load intact.
+Source bytes and the pending sharded finish input survive installation because
+callers can supply them beforehand. Cleanup abandons that pending input.
+
 Two practices still apply when reusing an instance across loads:
 
 - Call `clearPrePassCache()` between files. It drops every per-load cache slot
   (including the retained source bytes), and it also recovers poisoned locks.
+  Diagnostics remain readable after cleanup, and user settings persist.
 - Treat a thrown error as failing that call, not the instance. If you want
   belt-and-braces isolation anyway (e.g. per-tenant workers), recreating the
   instance is cheap:

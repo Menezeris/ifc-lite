@@ -22,6 +22,28 @@ records and statuses do not establish that model checks, imports or server
 topic retrieval are complete; the coverage indicator leaves that outcome
 unknown. Loaded IFC models are not automatically claimed as topic source scope.
 
+### Recovering an open project
+
+The viewer autosaves the open BCF project in IndexedDB for this browser profile
+and site. It restores the project at startup, including topics, comments,
+viewpoints, snapshots and component references. Load the related IFC models
+again to use those viewpoints in the viewport.
+
+Autosave runs after a short pause in editing. Check the BCF panel for the
+save status before you leave. Each working copy has a 32 MiB limit including
+encoded images. The panel reports size limits, full browser storage and other
+save failures. The last successful copy is retained when a save fails. Export
+a BCF archive to keep the current edits, or remove snapshot viewpoints to
+bring the project within the limit.
+
+**Close BCF project** in the BCF panel menu clears the recovery copy. If storage refuses the clear, the project stays open so
+you can export it or try closing it again. Closing the panel keeps the project
+open. Importing a `.bcf` or `.bcfzip` replaces the
+working project. **Download library backup** includes the open BCF project
+within the same size limit. A library backup can restore its BCF project when
+the BCF panel has no open project. Export and close your current project before
+restoring a different one.
+
 ### Reading BCF Files
 
 ```typescript
@@ -92,6 +114,8 @@ addTopicToProject(project, topic);
 const bcfBlob = await writeBCF(project);
 ```
 
+`createBCFTopic`, `createBCFComment` and `updateTopicStatus` record the author `ifc-lite` when given a blank one (`''` or whitespace only), because a blank author names nobody. `namesAuthor(author)` is the same check, for callers that want to refuse a blank author or pick their own default. Reading an archive is not affected: a file's own author is kept as written.
+
 ## Viewpoints
 
 Viewpoints capture the camera state and component visibility at the time a topic is created. IFClite provides utilities to convert between viewer camera state and BCF viewpoint format.
@@ -135,12 +159,19 @@ import { extractViewpointState } from '@ifc-lite/bcf';
 // Convert BCF viewpoint back to viewer state
 const state = extractViewpointState(viewpoint);
 // state.camera - { position, target, up, fov, isOrthographic?, orthoScale? }
-// state.sectionPlane - clipping plane to apply (singular)
+// state.sectionPlane - the first clipping plane (for a single-plane viewer)
+// state.sectionPlanes - every clipping plane, in order
 // state.selectedGuids - entities to highlight
 // state.hiddenGuids - entities to hide
-// state.visibleGuids - entities for isolation mode
+// state.visibleGuids - entities for isolation mode (null when isolation is off; [] when isolation is on but matched nothing)
 // state.coloredGuids - entities with color overrides
 ```
+
+In the viewer, opening a viewpoint restores its projection mode, camera up
+vector, and perspective field of view or orthographic view-to-world scale along
+with its position and viewing direction. A viewpoint stores a direction rather
+than a target distance, so the viewer keeps its current orbit distance when it
+rebuilds the target. The camera's aspect ratio still follows the viewport.
 
 A clipping plane comes back as a `position` percentage of the bounds you pass
 along its dominant axis, and it is not clamped: a location outside the bounds
@@ -287,11 +318,12 @@ import {
   fetchProjectAsBCF,
 } from '@ifc-lite/bcf-api';
 
-// Normalizes the address and fetches the server's `/auth` document. Vendors
-// tell users to enter the bare space or instance URL (BIMcollab:
-// https://myspace.bimcollab.com) while serving the API under a path, so a
-// pathless address is also tried at `/bcf`; `baseUrl` is whichever answered.
-const { baseUrl, authInfo } = await discoverBcfService({
+// Normalizes the address, negotiates the BCF API version (3.0, else 2.1) and
+// fetches the server's `/auth` document. Vendors tell users to enter the bare
+// space or instance URL (BIMcollab: https://myspace.bimcollab.com) while
+// serving the API under a path, so a pathless address is also tried at
+// `/bcf`; `baseUrl` is whichever answered.
+const { baseUrl, version, authInfo } = await discoverBcfService({
   baseUrl: 'https://example.com/bcf',
 });
 
@@ -302,7 +334,7 @@ const token = await requestPasswordToken({
   password: 'secret',
 });
 
-const client = new BcfApiClient({ baseUrl, getAccessToken: () => token.access_token });
+const client = new BcfApiClient({ baseUrl, version, getAccessToken: () => token.access_token });
 const projects = await client.getProjects();
 
 // Topics, comments, viewpoints (cameras, selection, coloring, visibility)
@@ -311,7 +343,7 @@ const { project, warnings } = await fetchProjectAsBCF(client, projects[0].projec
 console.log(`Pulled ${project.topics.size} topics (${warnings.length} warnings)`);
 ```
 
-The client implements the BCF API 2.1 routes (projects, extensions, topics with OData paging, comments, viewpoints, component subresources, snapshots). Non-authentication per-item failures — a missing snapshot, an unreadable components resource — degrade to `warnings` entries; authentication failures (401) and an unreachable topics collection reject the whole pull.
+The client speaks BCF API 3.0 and 2.1 (projects, extensions, topics with OData paging, comments, viewpoints, component subresources, snapshots) with the same method signatures on both; on 3.0 `/auth` and `/current-user` come from the Foundation API. See the package README for what differs. Non-authentication per-item failures — a missing snapshot, an unreadable components resource — degrade to `warnings` entries; authentication failures (401) and an unreachable topics collection reject the whole pull.
 
 ### Request controls and write mapping
 
@@ -341,13 +373,15 @@ A BCF create is not idempotent and the write bodies carry no client correlation 
 In the IFClite viewer, BCF is integrated through the BCF panel:
 
 1. **Load BCF** - Open the BCF panel and use its Import button to pick a `.bcf` or `.bcfzip` file (dropping one onto the main viewport is not supported — it names a model file, not a BCF archive). Load the IFC model a BCF's topics were captured from *before* importing it, so their viewpoints and component references resolve; the panel warns when you import with no model loaded.
-2. **Connect to a BCF server** - The cloud button in the panel header connects to a BCF API server — pick a known server (Aconex regions, BIMcollab, BIMData.io, BIM Track/Newforma Konekt, Catenda Hub, Dalux Field, OpenProject, StreamBIM) or enter a custom URL, sign in via the browser OAuth popup (authorization code + PKCE, with dynamic client registration where the server offers it), email & password, a pasted access token, or OAuth client credentials — then list its projects and load topics, viewpoints, and snapshots straight into the panel
+2. **Connect to a BCF server** - The cloud button in the panel header connects to a BCF API server — pick a known server (Aconex regions, BIMcollab, BIMData.io, BIM Track/Newforma Konekt, buildagil, Catenda Hub, Dalux Field, OpenProject, StreamBIM) or enter a custom URL, sign in via the browser OAuth popup (authorization code + PKCE, with dynamic client registration where the server offers it), email & password, a pasted access token, or OAuth client credentials — then list its projects and load topics, viewpoints, and snapshots straight into the panel
    - **Vendor-issued OAuth apps.** Some vendors — BIMcollab in particular — issue OAuth client ids to *application* developers, never to the people who administer a space, and refuse the password and client-credentials grants for such a client. Space users therefore cannot supply a client id themselves. A deployment signs its users in through its own registered client instead:
 
      ```
      VITE_BCF_APP_BIMCOLLAB_CLIENT_ID=<issued client id>
      VITE_BCF_APP_BIMCOLLAB_REDIRECT_URI=<only if the vendor registered something other than https://<this origin>/oauth/bcf/callback>
      ```
+
+     The same pair works for every preset: `VITE_BCF_APP_<PRESET>_CLIENT_ID` and `VITE_BCF_APP_<PRESET>_REDIRECT_URI`, where `<PRESET>` is the preset id upper-cased with `-` as `_` (for example `VITE_BCF_APP_ACONEX_EUROPE_CLIENT_ID`). buildagil instead reuses `VITE_BUILDAGIL_CLIENT_ID`, the client of the [buildagil cloud source](cloud-sources.md).
 
      With the app configured, picking that server shows no client-id field: the user enters their space URL, clicks Connect and signs in with their own account in the popup. Only the public client id and redirect URI may use `VITE_*`; never put a client secret there because Vite exposes those values to browser code. PKCE and the registered redirect URI protect the authorization code. A public client exchanges the code in the browser; a confidential one goes through the token relay below. The redirect URI must be on the deployment's own origin, because the popup hands the result back over an origin-scoped `BroadcastChannel`. Without the app, the form says plainly that the vendor issues client ids to application vendors instead of asking the user to register one. To develop against BIMcollab's playground, whose published client is pinned to `http://localhost:5000/Callback`, set that as the redirect URI and run `vite --port 5000`; the dev server routes the configured path to the callback page.
    - **Confidential vendor clients (BIMcollab).** IFClite's production BIMcollab client (`4e5649c2-6ea1-4736-8abc-8a91bbefcde3`, registered callbacks `https://www.ifclite.com/oauth/bcf/callback` and `http://localhost:5000/oauth/bcf/callback`) is a *confidential* client: the space's token endpoint answers a code exchange or a refresh without the client secret with `invalid_client`. The secret can't be in the browser, so the deployment runs a same-origin token relay at `/api/bcf/oauth/token` (`api/bcf/oauth/token.ts`, handler in `server/bcf/oauth-token-relay.ts`). The popup still does the authorization request with PKCE. The code exchange, and every later refresh of that session, go to the relay, which adds the client id and secret from server-only env and posts to the space's token endpoint. The browser stores no secret. The session records that it was relayed, so refreshes take the same route.

@@ -11,25 +11,24 @@
  * fingerprints (on-demand property extraction per entity) is the expensive
  * part, so the built sides are cached per A/B pair - toggling the
  * data/geometry scope OR the ignored-classes blacklist re-runs only the cheap
- * `diffModels` pass.
+ * `DiffModelHandle.compare` pass.
  *
  * Mirrors `useClash`: the slice holds dumb state, the hook does the work.
  */
 
 import { useCallback, useEffect, useRef } from 'react';
 import { isNativeWorkflowBusy } from '@/lib/flow/run-session';
-import { cancelCompareRun } from './analysisRunCancellation';
-import { stampAnalysisReport } from './useAnalysisStaleness';
+import { cancelCompareRun, invalidateAbortableRun, releaseAbortableRun, startAbortableRun } from './analysisRunCancellation';
 import { useViewerStore } from '@/store';
 import { posthog } from '@/lib/analytics';
-import type { CompareResult } from '@/store/slices/compareSlice';
-import { useInvalidateCompareCacheOnEdit } from './compare/useInvalidateCompareCacheOnEdit';
+import { useComparePairCache } from './compare/useComparePairCache';
 import { contentMatchingRan } from '@/lib/compare/contentMatches';
-import { acceptedForPair } from '@/lib/compare/acceptedIdentity';
 import { compareRunPayload } from '@/lib/compare/runTelemetry';
-import { comparePreparedPair, prepareComparison } from '@/lib/compare/run-comparison';
+import { publishCompareResult, isUncachedCompareResult } from '@/lib/compare/publish-comparison';
+import { prepareComparison } from '@/lib/compare/run-comparison';
 import { buildAtCurrentVersion } from '@/lib/compare/versionedBuild';
 import { isCurrentFor, readGeometryContentVersion, type BuiltPair } from './compare/comparePairCache';
+import { yieldForPaint } from '@ifc-lite/data';
 
 // Re-exported so existing consumers (`useCompare.test.ts`) see no change —
 // the cache key itself moved to `compare/comparePairCache.ts` for the
@@ -48,69 +47,6 @@ function excludedSignature(types: Iterable<string>): string {
   return [...set].sort().join(' ');
 }
 
-/** Federation global ids to hide for the blacklist (#1470): every meshed copy
- *  (A and B) of any entity whose class is excluded in EITHER revision, mirroring
- *  the engine's union exclusion so a cross-version re-class doesn't leave one
- *  copy stranded on screen. Empty set when nothing is excluded. */
-/**
- * Run the (cheap) diff pass for the cached fingerprints, derive the overlay's
- * hidden set, and publish the whole comparison to the store. The single place a
- * `CompareResult` is ever produced - both the Run button and the reconciliation
- * effect below go through here.
- *
- * INVARIANT this function exists to protect (the #1891 P1 fix). The diff options
- * are read HERE, and nothing may `await` between that read and
- * `setCompareResult`:
- *
- * - **Read here, never in a caller.** The scope / blacklist / matching controls
- *   stay live while a comparison is in flight, so a value captured before
- *   `runComparison`'s awaits (the frame yield plus fingerprint extraction) can be
- *   stale by the time the fingerprints land. Publishing such a value made the
- *   panel disagree with its own controls - counts, rows, overlay and exported CSV
- *   all - until the user moved some other option or re-ran. Latent since #924 for
- *   scope + blacklist; the content-matching checkbox is merely the first of the
- *   three a user reaches for mid-run.
- * - **Stay synchronous.** With no `await` between the read and the publish, no
- *   event handler can interleave, so the published result cannot be stale by even
- *   one option change. Adding an `await` in here reintroduces the P1.
- *
- * Together those are what let the reconciliation effect below omit `result` from
- * its deps: a published result always agrees with the store, so there is nothing
- * for a `result`-triggered re-run to catch, and no `setCompareResult` ->
- * re-render -> re-diff cycle.
- *
- * Fingerprint extraction (the expensive part) already happened, so this is cheap
- * enough to re-run on every scope / blacklist / matching change.
- *
- * @returns the published result, plus the matching flag it ran with - telemetry
- *   reports the OPTION, of which `diff.contentMatches` is only a derivation.
- */
-function publishCompareResult(built: BuiltPair): {
-  result: CompareResult;
-  matchByContent: boolean;
-} {
-  const store = useViewerStore.getState();
-  const scope: CompareResult['scope'] = store.compareScope;
-  const excludedTypes = store.compareExcludedTypes;
-  const matchByContent = store.compareMatchByContent;
-  const accepted = acceptedForPair(store.compareAcceptedIdentity, built); // this pair's only
-
-  const result = comparePreparedPair(built, { scope, excludedTypes, matchByContent, acceptedIdentity: accepted });
-  store.setCompareResult(stampAnalysisReport(result, {
-    mutationVersion: built.mutationVersion,
-    geometryContentVersion: built.contentVersion,
-  }));
-  // Completed-comparison signal for baseline consumers (compare tour). An
-  // option change re-diffing the cached fingerprints is a completed comparison
-  // too, so it bumps the same counter.
-  store.bumpCompareRunSeq();
-  // A retired pair's entries are gone, so a selection made under one setting can
-  // dangle under the other - drop it rather than leave a detail panel pointing
-  // at nothing.
-  store.setCompareSelectedKey(null);
-  return { result, matchByContent };
-}
-
 export function useCompare() {
   const baseModelId = useViewerStore((s) => s.compareBaseModelId);
   const headModelId = useViewerStore((s) => s.compareHeadModelId);
@@ -122,10 +58,6 @@ export function useCompare() {
   const result = useViewerStore((s) => s.compareResult);
   const error = useViewerStore((s) => s.compareError);
   const geometryContentVersion = useViewerStore((s) => s.geometryContentVersion);
-
-  // Cache the built fingerprints for the current pair so a scope / blacklist
-  // change is a cheap re-diff rather than a full re-extraction.
-  const builtRef = useRef<BuiltPair | null>(null);
 
   /**
    * Supersession epoch for `runComparison()` itself (#2802 sweep).
@@ -147,18 +79,29 @@ export function useCompare() {
    * earlier, so nothing can supersede between the check and the write.
    */
   const epochRef = useRef(0);
+  /** The in-flight extraction, aborted with every epoch bump (A2). */
+  const abortRef = useRef<AbortController | null>(null);
+  const builtRef = useComparePairCache(epochRef, abortRef);
 
   /** Bump the epoch and clear, so an in-flight run's `then`/`catch` cannot
    *  write the result the user just dismissed back into the store. Routes
    *  through here rather than the raw store action for every caller in this
-   *  file and in `ComparePanel` - a `clearCompare()` invoked directly on the
-   *  store instead of through this wrapper would not be seen. */
+   *  file and in `ComparePanel`; the cache subscription also observes raw
+   *  store clears and workspace teardown. */
   const clearCompare = useCallback(() => {
-    epochRef.current += 1;
+    invalidateAbortableRun(epochRef, abortRef);
+    builtRef.current?.dispose();
+    builtRef.current = null;
     useViewerStore.getState().clearCompare();
-  }, []);
+  }, [builtRef]);
 
-  const cancelComparison = useCallback(() => cancelCompareRun(epochRef), []);
+  const cancelComparison = useCallback(() => {
+    builtRef.current?.dispose();
+    builtRef.current = null;
+    cancelCompareRun(epochRef, abortRef);
+    // Without cached handles, option changes cannot reconcile the old result.
+    useViewerStore.getState().setCompareResult(null);
+  }, [builtRef]);
 
   const runComparison = useCallback(async () => {
     const store = useViewerStore.getState();
@@ -199,7 +142,7 @@ export function useCompare() {
 
     // Supersedes any run already in flight (same pair or not) - see the epoch
     // doc comment above. Captured once; re-checked at every write below.
-    const myEpoch = ++epochRef.current;
+    const { runEpoch: myEpoch, controller } = startAbortableRun(epochRef, abortRef);
 
     /** Is THIS run still the one whose answer the user is waiting on? Both
      *  conjuncts matter and neither alone is enough: the epoch alone misses a
@@ -220,23 +163,33 @@ export function useCompare() {
     store.setCompareRunning(true);
     // Yield a frame so the "Comparing..." state paints before the (sync,
     // potentially heavy) fingerprint extraction blocks the main thread.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await yieldForPaint();
 
     try {
+      if (!stillWanted()) return;
+      const current = (candidate: BuiltPair, version: number) =>
+        isCurrentFor(candidate, baseId, headId, version, keyProperty);
+      if (builtRef.current && !current(builtRef.current, readGeometryContentVersion())) {
+        builtRef.current.dispose();
+        builtRef.current = null;
+      }
       // Reuse-if-current, extract otherwise, and re-check after the awaits.
       // Federation re-alignment re-frames meshes IN PLACE under these very ids,
       // so a run that started before it must not publish what it read across
-      // it - the invalidation effect below would have cleared the panel, and
-      // this run would put the stale answer straight back. Re-extracting rather
+      // it - invalidation retires the cache while keeping the previous result
+      // visible with a stale banner. Re-extracting rather
       // than abandoning is deliberate: the user pressed Run.
-      const built = await buildAtCurrentVersion<BuiltPair>({
+      // Never borrow the cached native handles across an await: store changes
+      // can dispose them synchronously. Only new, locally owned builds await.
+      const built = builtRef.current ?? await buildAtCurrentVersion<BuiltPair>({
         readVersion: readGeometryContentVersion,
-        cached: builtRef.current,
-        isCurrent: (candidate, version) => isCurrentFor(candidate, baseId, headId, version, keyProperty),
+        cached: null,
+        isCurrent: current,
+        discard: (candidate) => candidate.dispose(),
         extract: async (contentVersion) => {
           return prepareComparison({ baseModel, headModel, contentVersion, keyProperty,
             mutationVersion: useViewerStore.getState().mutationVersion,
-            getMutationView: useViewerStore.getState().getMutationView });
+            getMutationView: useViewerStore.getState().getMutationView, signal: controller.signal });
         },
       });
       if (!built) {
@@ -260,7 +213,16 @@ export function useCompare() {
       // since a stale cache entry for a pair that is no longer selected would
       // silently defeat the reconciliation effect's `isCurrentFor` check on
       // the NEXT option change (see that effect's comment).
-      if (!stillWanted()) return;
+      if (!stillWanted()) {
+        built.dispose();
+        return;
+      }
+      if (!current(built, readGeometryContentVersion())) {
+        built.dispose();
+        store.setCompareError('The model geometry kept changing while comparing. Run the comparison again.');
+        return;
+      }
+      if (builtRef.current !== built) builtRef.current?.dispose();
       builtRef.current = built;
 
       // The diff options are read inside `publishCompareResult`, AFTER every
@@ -270,6 +232,9 @@ export function useCompare() {
 
       posthog.capture('model_compare_run', compareRunPayload(payload, ranMatchByContent));
     } catch (err) {
+      // Aborted by an epoch bump: superseded, cleared or torn down, which is
+      // how such a run is meant to end — nothing to report.
+      if (controller.signal.aborted) return;
       console.error('[compare] comparison failed', err);
       // Same guard as above: a superseded run's own failure must set an error
       // state for a run nobody is waiting on, not clobber whatever a newer
@@ -279,6 +244,7 @@ export function useCompare() {
         store.setCompareResult(null);
       }
     } finally {
+      releaseAbortableRun(controller, abortRef);
       // A superseded run's `finally` must not flip `compareRunning` back to
       // false out from under a newer run that owns it now (or that
       // `clearCompare` already set it false for) - whichever run IS still
@@ -287,27 +253,14 @@ export function useCompare() {
         store.setCompareRunning(false);
       }
     }
-  }, []);
+  }, [builtRef]);
 
-  // A geometry re-alignment invalidates cached fingerprints. Keep the result
-  // visible with a stale banner until the user re-runs; the option re-diff
-  // below refuses to reuse the retired cache.
-  //
-  // Declared BEFORE the re-diff effect so a commit that changes both the
-  // version and an option invalidates the cache first. Seeded with the mounted
-  // value so a remount is not mistaken for a bump; a re-align while unmounted
-  // leaves no cache to reuse, and `runComparison` re-extracts.
-  const lastContentVersionRef = useRef(geometryContentVersion);
   // The accepted list a published result was diffed with. `appliedKeyAliases`
   // cannot stand in for it: an accepted pair the engine ignored (key not in
   // the base) leaves no trace there, and the effect would re-publish forever.
   const lastAcceptedRef = useRef(acceptedIdentity);
-  useEffect(() => {
-    if (lastContentVersionRef.current === geometryContentVersion) return;
-    lastContentVersionRef.current = geometryContentVersion;
-    builtRef.current = null;
-  }, [geometryContentVersion]);
-  useInvalidateCompareCacheOnEdit(builtRef);
+  // The options this effect last ran with, to tell a real change from a mount.
+  const lastOptionsRef = useRef({ scope, excludedTypes, matchByContent });
 
   // Scope, blacklist, content-matching OR accepted-identity change with an
   // existing result for the same pair -> re-diff from the cached fingerprints
@@ -328,16 +281,33 @@ export function useCompare() {
   // re-run to catch.
   useEffect(() => {
     const built = builtRef.current;
-    if (!result || !built) return;
-    if (!isCurrentFor(built, result.baseModelId, result.headModelId, geometryContentVersion, result.keyProperty)) return;
+    const previous = lastOptionsRef.current;
+    lastOptionsRef.current = { scope, excludedTypes, matchByContent };
+    // The panel controls the result's counts depend on. Accepting an identity
+    // suggestion is a review decision recorded on its own, not a control change.
+    const optionChanged = previous.scope !== scope || previous.excludedTypes !== excludedTypes
+      || previous.matchByContent !== matchByContent;
+    const previousAccepted = lastAcceptedRef.current;
+    // Advance the accepted-identity baseline on every path, so a decision is compared once,
+    // not again against the next result (which already carries it).
+    lastAcceptedRef.current = acceptedIdentity;
+    if (!result) return;
     const sameScope = result.scope === scope;
     const sameExcluded =
       excludedSignature(result.diff.excludedTypes) === excludedSignature(excludedTypes);
     const sameMatching = contentMatchingRan(result.diff.contentMatches) === matchByContent;
-    const sameAccepted = lastAcceptedRef.current === acceptedIdentity;
+    const sameAccepted = previousAccepted === acceptedIdentity;
     if (sameScope && sameExcluded && sameMatching && sameAccepted) return;
+    if (!built || !isCurrentFor(built, result.baseModelId, result.headModelId, geometryContentVersion, result.keyProperty)) {
+      // An agent compare.run publishes from its own extraction, so no cached
+      // pair can ever re-diff its result. When the user then changes a control,
+      // drop it rather than show counts that disagree with the controls, as
+      // cancelComparison does. Native results (a stale one keeps its Re-run
+      // banner) and in-flight runs are left alone.
+      if ((optionChanged || !sameAccepted) && isUncachedCompareResult(result)) useViewerStore.getState().setCompareResult(null);
+      return;
+    }
 
-    lastAcceptedRef.current = acceptedIdentity;
     publishCompareResult(built);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope, excludedTypes, matchByContent, acceptedIdentity]);

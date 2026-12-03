@@ -9,7 +9,11 @@
  *
  * Resolution, on the session workplane:
  *   1. the cursor: the geometry under it (mapped onto the plane), else the
- *      cursor ray ∩ the plane;
+ *      cursor ray ∩ the plane. A gesture that aims at a region of the plane
+ *      (`aimsAtRegion`) always takes the ray ∩ the plane, and does not snap.
+ *      So does any pointer with snapping suspended (Alt or the toggle), past
+ *      whatever stands in front (#9201), unless the command picks an element
+ *      from the point (`aimsAtElement`); see `pointerAim`;
  *   2. the shared solver (`snap-solve.ts`, also the plan's): the command's anchor, chain and typed
  *      locks, Shift (angle step) / Alt (suspend snapping), and — while
  *      snapping is on — the WP3 sources: the mesh source over the renderer's
@@ -24,31 +28,40 @@ import type { SnapResult, SnapSource, Vec2 } from '@/lib/snap/types';
 import {
   commandDoubleClick,
   commandPointerDown,
+  commandPointerMissed,
   commandPointerMove,
   commandPointerUp,
+  commandPressDrag,
+  commandPressGrabs,
   getCommandRuntime,
   type CommandRuntimeState,
 } from '@/lib/commands/modeling/runtime';
 import type { ModelingCommand, Vec3, Workplane } from '@/lib/commands/modeling/types';
 import { commandGhostId } from '@/lib/commands/modeling/ghost';
 import {
-  NO_MODIFIERS, modelSnapSources, solveCommandSnap, type PointerModifiers,
+  NO_MODIFIERS, modelSnapSources, pointerAim, solveCommandSnap, type PointerModifiers,
 } from '@/lib/commands/modeling/snap-solve';
+import { rememberCommandPointer } from '@/lib/commands/modeling/pointer-replay';
 import { useViewerStore } from '@/store';
 import { toGlobalIdFromModels } from '@/store/globalId';
 import { createMeshSource, type MeshPick } from '@/lib/snap/sources/mesh';
 import type { MouseHandlerContext } from './mouseHandlerTypes.js';
+import { cancelMeasureRaycast } from './measureHandlers.js';
+import { isGeometryHeld } from '@/lib/pick-gating';
+import { alignCornerHighlight, screenCornerSnapConfig } from '@/lib/snap/corner-assist';
 
 /** Ghost ids a command preview may use (`ghost.ts` allocates from `commandGhostId`). */
 const GHOST_PICK_GUARD = 4;
 const latest = new WeakMap<MouseHandlerContext, { x: number; y: number; mods: PointerModifiers; runtime: CommandRuntimeState }>();
 
-/** Discard a coalesced preview before a press, release, cancellation or teardown. */
+/**
+ * Discard a coalesced preview before a press, release, cancellation or teardown.
+ * Only the shared frame cancel: Point mode's trailing hover (`cancelQueuedHover`)
+ * belongs to Measure and is not the command tool's to drop.
+ */
 export function cancelCommandPointer(ctx: MouseHandlerContext): void {
   latest.delete(ctx);
-  if (ctx.measureRaycastFrameRef.current !== null) cancelAnimationFrame(ctx.measureRaycastFrameRef.current);
-  ctx.measureRaycastFrameRef.current = null;
-  ctx.measureRaycastPendingRef.current = false;
+  cancelMeasureRaycast(ctx);
 }
 
 /** The cursor ray in render space, from CSS-pixel canvas coordinates. */
@@ -70,30 +83,71 @@ function onPlane(ctx: MouseHandlerContext, plane: Workplane, x: number, y: numbe
   return ray ? plane.intersectRay(ray)?.local ?? null : null;
 }
 
+// The idle corner grid keys visibility by set identity. Reuse the combined mask
+// while the host visibility and the command's few extra exclusions are unchanged.
+const commandMasks = new WeakMap<MouseHandlerContext, {
+  members: number[]; extra: number[]; hidden: Set<number>;
+}>();
+
 /** Pick options that never hit the command's own ghost preview. */
-function pickOptions(ctx: MouseHandlerContext, command: ModelingCommand) {
+function pickOptions(ctx: MouseHandlerContext, command: ModelingCommand, spaces: readonly number[] = []) {
   const options = ctx.getPickOptions();
   const excluded = command.pickExclusions?.(getCommandRuntime().gesture) ?? [];
-  if (!command.ghost && !excluded.length) return options;
-  const hiddenIds = new Set(options.hiddenIds);
+  if (!command.ghost && !excluded.length && !spaces.length) return options;
   const state = useViewerStore.getState();
-  for (const ref of excluded) hiddenIds.add(toGlobalIdFromModels(state.models, ref.modelId, ref.expressId));
+  const extra = excluded.map(ref => toGlobalIdFromModels(state.models, ref.modelId, ref.expressId));
+  extra.push(...spaces);
   if (command.ghost) {
     const first = commandGhostId(state);
-    for (let i = 0; i < GHOST_PICK_GUARD; i++) hiddenIds.add(first + i);
+    for (let i = 0; i < GHOST_PICK_GUARD; i++) extra.push(first + i);
   }
+  const cached = commandMasks.get(ctx);
+  if (cached && cached.members.length === options.hiddenIds.size
+    && cached.members.every(id => options.hiddenIds.has(id))
+    && cached.extra.length === extra.length && extra.every((id, i) => id === cached.extra[i])) {
+    return { ...options, hiddenIds: cached.hidden };
+  }
+  const hiddenIds = new Set(options.hiddenIds);
+  for (const id of extra) hiddenIds.add(id);
+  commandMasks.set(ctx, { members: [...options.hiddenIds], extra, hidden: hiddenIds });
   return { ...options, hiddenIds };
 }
 
+// Keep recently rejected volumes in the initial mask, so successive moves observe
+// the same grid. Recheck their types: a model replacement or retype can reuse an ID.
+const MAX_SPACE_ATTEMPTS = 16;
+const retrySpaces = new WeakMap<MouseHandlerContext, readonly number[]>();
+function isConstructionSpace(id: number): boolean {
+  const state = useViewerStore.getState();
+  const ref = state.resolveGlobalIdFromModels(id);
+  if (!ref) return false;
+  const view = state.mutationViews.get(ref.modelId);
+  const type = view?.getEntityTypeMutation(ref.expressId)?.newType ?? view?.getNewEntity(ref.expressId)?.type
+    ?? state.models.get(ref.modelId)?.ifcDataStore?.entities.getTypeName(ref.expressId);
+  return type?.toUpperCase() === 'IFCSPACE';
+}
+
 /** The renderer's magnetic pick at the cursor, given the held edge lock. */
-function magneticPick(ctx: MouseHandlerContext, command: ModelingCommand, x: number, y: number): MeshPick {
+function magneticPick(ctx: MouseHandlerContext, command: ModelingCommand, x: number, y: number): MeshPick | null {
   const lock = ctx.edgeLockStateRef.current;
-  return ctx.renderer.raycastSceneMagnetic(x, y, {
-    edge: lock.edge, meshExpressId: lock.meshExpressId, lockStrength: lock.lockStrength,
-  }, {
-    ...pickOptions(ctx, command),
-    snapOptions: { snapToVertices: true, snapToEdges: true, snapToFaces: true, screenSnapRadius: 40 },
-  }) as MeshPick;
+  const construction = command.id.endsWith('.place') && command.aimsAtElement?.(getCommandRuntime().gesture) !== true;
+  const spaces = construction ? (retrySpaces.get(ctx) ?? []).filter(isConstructionSpace) : [];
+  let options = pickOptions(ctx, command, spaces);
+  // Spatial volumes may extend through the next floor. They are not physical
+  // construction references. Bound retries even if a renderer ignores exclusions.
+  for (let attempt = 0; attempt < MAX_SPACE_ATTEMPTS; attempt++) {
+    const pick = ctx.renderer.raycastSceneMagnetic(x, y, {
+      edge: lock.edge, meshExpressId: lock.meshExpressId, lockStrength: lock.lockStrength,
+    }, { ...options, snapOptions: { snapToVertices: true, snapToEdges: true, snapToFaces: true, screenSnapRadius: 40, screenCornerSnap: screenCornerSnapConfig(false) } }) as MeshPick;
+    if (!pick || !construction) return pick;
+    const id = pick.snapTarget?.expressId ?? pick.intersection?.expressId;
+    if (id === undefined || !isConstructionSpace(id)) return pick;
+    if (options.hiddenIds.has(id)) break;
+    spaces.push(id);
+    retrySpaces.set(ctx, spaces.slice(-MAX_SPACE_ATTEMPTS));
+    options = pickOptions(ctx, command, spaces);
+  }
+  return { snapTarget: null, intersection: null, edgeLock: { shouldLock: false, shouldRelease: true, edge: null, meshExpressId: null, edgeT: 0, isCorner: false, cornerValence: 0 } };
 }
 
 function resolveCommandSnap(
@@ -107,20 +161,26 @@ function resolveCommandSnap(
   if (!command || !commandCtx) return null;
   const plane = commandCtx.workplane;
   if (!plane) {
+    ctx.renderer.cornerMarkers?.set(null);
     const hit = ctx.renderer.raycastScene(x, y, pickOptions(ctx, command))?.intersection;
     if (!hit) return null;
     return { local: [hit.point.x, -hit.point.z], render: [hit.point.x, hit.point.y, hit.point.z], winner: null, guides: [], locked: false };
   }
-  const snapping = ctx.snapEnabledRef.current && !mods.altKey;
-  const pick = snapping ? magneticPick(ctx, command, x, y) : null;
-  if (!snapping) ctx.setSnapTarget(null);
-  const hit = pick ? pick.intersection : ctx.renderer.raycastScene(x, y, pickOptions(ctx, command))?.intersection;
+  const aim = pointerAim(command, runtime.gesture, plane, ctx.snapEnabledRef.current, mods.altKey);
+  const pick = aim === 'snap' ? magneticPick(ctx, command, x, y) : null;
+  if (!pick) ctx.renderer.cornerMarkers?.set(null);
+  const section = plane.spec.kind === 'section';
+  const hit = pick ? pick.intersection : aim === 'surface' && !section ? ctx.renderer.raycastScene(x, y, pickOptions(ctx, command))?.intersection : null;
   const toLocal = (p: { x: number; y: number; z: number }) => {
     const l = plane.renderToLocal([p.x, p.y, p.z]);
     return { local: [l[0], l[1]] as Vec2, elevation: l[2] };
   };
-  const cursor = plane.spec.kind === 'section' ? onPlane(ctx, plane, x, y) : hit ? toLocal(hit.point).local : onPlane(ctx, plane, x, y);
-  if (!cursor) return null;
+  const cursor = section || !hit ? onPlane(ctx, plane, x, y) : toLocal(hit.point).local;
+  if (!cursor) {
+    ctx.renderer.cornerMarkers?.set(null);
+    ctx.setSnapTarget(null);
+    return null;
+  }
   const beside = onPlane(ctx, plane, x + 1, y);
   const here = onPlane(ctx, plane, x, y);
   const metresPerPixel = here && beside ? Math.hypot(beside[0] - here[0], beside[1] - here[1]) : 0;
@@ -129,11 +189,34 @@ function resolveCommandSnap(
       pick: () => pick,
       lock: { get: () => ctx.edgeLockStateRef.current, set: ctx.setEdgeLock, clear: ctx.clearEdgeLock },
       toLocal,
+      entityOf: (id) => useViewerStore.getState().resolveGlobalIdFromModels(id),
+      suppressSurfacePoints: command.id.endsWith('.place') && command.aimsAtElement?.(runtime.gesture) !== true,
     }),
-    ...(plane.spec.kind === 'section' ? [] : modelSnapSources(commandCtx.modelId)),
   ] : [];
+  if (aim === 'snap' && plane.spec.kind !== 'section') sources.push(...modelSnapSources(commandCtx.modelId));
   ctx.setSnapTarget(pick?.snapTarget ?? null);
-  return solveCommandSnap(runtime, plane, { cursor, metresPerPixel, sources, mods });
+  const solved = solveCommandSnap(runtime, plane, { cursor, metresPerPixel, sources, mods, aim });
+  alignCornerHighlight(ctx.renderer, solved?.render);
+  return solved;
+}
+
+/** A press or a release lands where it is: a preview still queued for this frame is dropped first. */
+function pressSnap(ctx: MouseHandlerContext, runtime: CommandRuntimeState, x: number, y: number, mods: PointerModifiers): SnapResult | null {
+  cancelCommandPointer(ctx);
+  return resolveCommandSnap(ctx, runtime, x, y, mods);
+}
+
+/**
+ * A touch press at the point it landed (#9092): `drag` presses there when the
+ * press grabs something (`commandPressDrag`), else only asks whether it would
+ * (`commandPressGrabs`). True when it grabs.
+ */
+export function routeCommandPressDrag(ctx: MouseHandlerContext, x: number, y: number, mods: PointerModifiers, drag: boolean): boolean {
+  const runtime = getCommandRuntime();
+  if (!runtime.command?.pressDrags || !runtime.ctx) return false;
+  if (isGeometryHeld(useViewerStore.getState())) return false;
+  const snap = pressSnap(ctx, runtime, x, y, mods);
+  return snap !== null && (drag ? commandPressDrag : commandPressGrabs)(snap);
 }
 
 /** True when a command is running and took the event. */
@@ -146,10 +229,14 @@ export function routeCommandPointer(
 ): boolean {
   const runtime = getCommandRuntime();
   if (!runtime.command || !runtime.ctx) return false;
+  // The click path queues the command's discrete placement after release. Do
+  // not let press/move plumbing raycast partial geometry or report a miss.
+  if (isGeometryHeld(useViewerStore.getState())) return true;
+  rememberCommandPointer((keys) => { routeCommandPointer(ctx, 'move', x, y, keys); }, mods);
   if (kind !== 'move') {
-    cancelCommandPointer(ctx);
-    const snap = resolveCommandSnap(ctx, runtime, x, y, mods);
+    const snap = pressSnap(ctx, runtime, x, y, mods);
     if (snap) (kind === 'up' ? commandPointerUp : (mods.detail ?? 1) >= 2 ? commandDoubleClick : commandPointerDown)(snap);
+    else commandPointerMissed();
     return true;
   }
   latest.set(ctx, { x, y, mods, runtime });
@@ -160,11 +247,12 @@ export function routeCommandPointer(
     ctx.measureRaycastFrameRef.current = null;
     const at = latest.get(ctx);
     latest.delete(ctx);
-    if (!at) return;
+    if (!at || isGeometryHeld(useViewerStore.getState())) return;
     const current = getCommandRuntime();
     if (current.command !== at.runtime.command || current.ctx !== at.runtime.ctx) return;
     const snap = resolveCommandSnap(ctx, current, at.x, at.y, at.mods);
     if (snap) commandPointerMove(snap);
+    else commandPointerMissed();
   });
   return true;
 }

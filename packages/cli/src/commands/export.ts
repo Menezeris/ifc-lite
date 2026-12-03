@@ -13,11 +13,16 @@
 import { writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { escapeCsvCell } from '@ifc-lite/export';
+import { resolveCsvDelimiter } from '../csv-separator.js';
 import { findPropertyInSets, findQuantityInSets } from '@ifc-lite/query';
 import { createHeadlessContext } from '../loader.js';
 import { getFlag, fatal, writeOutput, validateLimit } from '../output.js';
 import { exportKernel, exportRetained } from './export-retained.js';
+import { resolveStoreyIds } from './query-storey.js';
+import { export3dm, validateRhinoArgs } from './export-3dm.js';
 import { exportRustFormat } from './export-rust-formats.js';
+import { exportCityJson } from './export-cityjson.js';
+import { exportGeoParquet, geoParquetOutPath } from './export-geoparquet.js';
 import type { ComparisonOp } from '@ifc-lite/sdk';
 
 /**
@@ -93,6 +98,13 @@ export function resolveColumnValue(entity: any, col: string, bim: any): unknown 
     const qsets = bim.quantities(entity.ref);
     const qty = findQuantityInSets<any>(qsets, setName, valueName);
     if (qty?.value != null) return qty.value;
+    // Opening dimensions are native IFC attributes even when the authoring
+    // tool supplied no Qto set. Preserve an explicit quantity when present.
+    const opening = /^Qto_(Door|Window)BaseQuantities\.(Width|Height)$/.exec(col);
+    if (opening && [`Ifc${opening[1]}`, `Ifc${opening[1]}StandardCase`].includes(entity.type)) {
+      const attrs = bim.attributes(entity.ref) as Array<{ name: string; value: unknown }>;
+      return attrs.find(a => a.name === `Overall${opening[2]}`)?.value ?? null;
+    }
     return null;
   }
 
@@ -134,7 +146,8 @@ function escapeCsv(value: string, sep: string): string {
 /** Flags of `export` that take a value; their values are never the input path. */
 const EXPORT_VALUE_FLAGS = new Set([
   '--format', '--out', '--type', '--columns', '--separator', '--limit', '--where',
-  '--storey', '--name', '--schema', '--kernel', '--retained-engine', '--retained-report',
+  '--units', '--coordinates', '--layers', '--properties', '--3dm-version',
+  '--storey', '--name', '--schema', '--scale', '--kernel', '--retained-engine', '--retained-report',
 ]);
 
 /** The first positional argument, skipping the values of value-taking flags. */
@@ -146,14 +159,23 @@ export function exportFilePath(args: string[]): string | undefined {
   return undefined;
 }
 
-export async function exportCommand(args: string[]): Promise<void> {
+export async function exportCommand(args: string[], internal?: { retainedChild: true }): Promise<void> {
   const filePath = exportFilePath(args);
   const format = getFlag(args, '--format') ?? 'csv';
+  const rhinoArgs = format === '3dm' ? validateRhinoArgs(args) : undefined;
   const retainedEngine = await exportKernel(args, format);
+  if (retainedEngine && !internal?.retainedChild) {
+    const { exportRetainedIsolated } = await import('../retained/process.js');
+    return exportRetainedIsolated(args);
+  }
   const outPath = getFlag(args, '--out');
   let type = getFlag(args, '--type');
   const columnsStr = getFlag(args, '--columns');
-  const separator = getFlag(args, '--separator') ?? ',';
+  // Only the CSV branch reads it, so another format keeps ignoring it.
+  let separator = ',';
+  if (format === 'csv') {
+    try { separator = resolveCsvDelimiter(getFlag(args, '--separator')); } catch (e) { fatal((e as Error).message); }
+  }
   const limit = getFlag(args, '--limit');
   const propFilter = getFlag(args, '--where');
   const storeyFilter = getFlag(args, '--storey');
@@ -163,10 +185,12 @@ export async function exportCommand(args: string[]): Promise<void> {
   // ignored. Skip filter processing entirely (an invalid/zero-match filter must
   // NOT abort an export the filter never applied to) and say so once, below.
   const wholeModelFormat =
-    format === 'ifcx' || format === 'usd' || format === 'hbjson' || format === 'dfjson';
+    format === 'ifcx' || format === 'usd' || format === 'hbjson' || format === 'dfjson' ||
+    format === 'cityjson' || format === 'cityjsonseq' || format === 'geoparquet';
   const filterRequested = !!(type || propFilter || storeyFilter || limit);
 
-  if (!filePath) fatal('Usage: ifc-lite export <file.ifc> --format csv|json|ifc|obj|gltf|glb|jsonld|step|ifcx|usd|hbjson|dfjson [--type IfcWall] [--columns Name,Type,GlobalId] [--where PsetName.Prop=Value] [--storey Name] [--name Model] [--out file]');
+  if (!filePath) fatal('Usage: ifc-lite export <file.ifc> --format csv|json|ifc|obj|gltf|glb|jsonld|step|ifcx|usd|3dm|hbjson|dfjson|cityjson|cityjsonseq|geoparquet [--type IfcWall] [--columns Name,Type,GlobalId] [--where PsetName.Prop=Value] [--storey Name] [--name Model] [--out file]');
+  const geoParquetOut = format === 'geoparquet' ? geoParquetOutPath(args) : undefined;
 
   // B9/F6: Auto-prefix Ifc
   if (type) {
@@ -190,18 +214,7 @@ export async function exportCommand(args: string[]): Promise<void> {
 
   // B4: --storey filter (applied before limit so --limit restricts storey-filtered results)
   if (storeyFilter && !wholeModelFormat) {
-    const storeys = bim.storeys();
-    const matchedStorey = storeys.find((s: any) =>
-      s.name === storeyFilter ||
-      s.name.toLowerCase().includes(storeyFilter.toLowerCase()) ||
-      String(s.ref.expressId) === storeyFilter
-    );
-    if (!matchedStorey) {
-      const names = storeys.map((s: any) => s.name).filter(Boolean).join(', ');
-      fatal(`Storey "${storeyFilter}" not found. Available: ${names || '(none)'}`);
-    }
-    const contained = bim.contains(matchedStorey.ref);
-    const storeyIds = new Set(contained.map((e: any) => e.ref.expressId));
+    const storeyIds = resolveStoreyIds(bim, storeyFilter);
     entities = entities.filter((e: any) => storeyIds.has(e.ref.expressId));
   }
 
@@ -223,7 +236,7 @@ export async function exportCommand(args: string[]): Promise<void> {
 
   const refs = entities.map((e: any) => e.ref);
   if (retainedEngine) {
-    await exportRetained(args, retainedEngine, store, filePath, refs, filterRequested);
+    await exportRetained(args, retainedEngine, store, refs, filterRequested);
     return;
   }
 
@@ -333,9 +346,24 @@ export async function exportCommand(args: string[]): Promise<void> {
     case 'ifcx':
     case 'usd':
     case 'step': {
-      await exportRustFormat(format, args, store, filePath, refs, filterRequested, wholeModelFormat);
+      await exportRustFormat(format, args, store, refs, filterRequested, wholeModelFormat);
       break;
     }
+    case '3dm': {
+      // Runs on the separate Rhino wasm, not the default geometry engine.
+      const isolated = filterRequested ? refs.map((r) => r.expressId) : undefined;
+      if (isolated?.length === 0) fatal('Filter matched 0 entities — nothing to export. Check --type/--storey/--where/--limit.');
+      if (store.source.byteLength === 0) throw new Error('Export: the parsed model kept no source bytes');
+      await export3dm(store.source.materialize(), rhinoArgs! /* validated before the model load for 3dm */, isolated);
+      break;
+    }
+    case 'cityjson':
+    case 'cityjsonseq':
+      await exportCityJson(format, args, store);
+      break;
+    case 'geoparquet':
+      await exportGeoParquet(geoParquetOut! /* validated before the model load */, store);
+      break;
     case 'hbjson': {
       // Honeybee/Ladybug energy-model export via the SDK (the headless backend meshes
       // analytically through the wasm engine; the data-only SDK delegates to it).
@@ -352,6 +380,6 @@ export async function exportCommand(args: string[]): Promise<void> {
       break;
     }
     default:
-      fatal(`Unknown format: ${format}. Supported: csv, json, ifc, obj, gltf, glb, jsonld, step, ifcx, usd, hbjson, dfjson`);
+      fatal(`Unknown format: ${format}. Supported: csv, json, ifc, obj, gltf, glb, jsonld, step, ifcx, usd, 3dm, hbjson, dfjson, cityjson, cityjsonseq, geoparquet`);
   }
 }

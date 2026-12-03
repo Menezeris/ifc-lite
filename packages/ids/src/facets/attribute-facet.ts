@@ -8,7 +8,7 @@
 
 import type { IDSAttributeFacet, IFCDataAccessor } from '../types.js';
 import type { FacetCheckResult } from './index.js';
-import { matchConstraint, formatConstraint, type MatchOptions } from '../constraints/index.js';
+import { matchConstraint, formatConstraint, constraintName, type MatchOptions } from '../constraints/index.js';
 import { literalCastsUnderAnyType } from '../constraints/xsd-cast.js';
 
 /** Attribute name matching is case-insensitive (IFC schema-defined names) */
@@ -58,7 +58,7 @@ export function checkAttributeFacet(
           : `attribute matching ${formatConstraint(attrNameConstraint)} to exist`,
         failure: {
           type: 'ATTRIBUTE_MISSING',
-          field: formatConstraint(attrNameConstraint),
+          field: constraintName(attrNameConstraint),
           expected: formatConstraint(attrNameConstraint),
         },
       };
@@ -165,11 +165,14 @@ function checkSingleAttribute(
     }
   }
 
-  // Check value constraint
-  if (!matchConstraint(facet.value, attrValue)) {
+  // A reference can satisfy an existence check, but its STEP id is just
+  // an address in the file and cannot satisfy an IDS value restriction.
+  const isReference = accessor.isEntityReferenceAttribute?.(expressId, attrName);
+  if (isReference || !matchConstraint(facet.value, attrValue)) {
+    const actual = isReference && typeof attrValue === 'number' ? `#${attrValue}` : String(attrValue);
     return {
       passed: false,
-      actualValue: String(attrValue),
+      actualValue: actual,
       expectedValue: formatConstraint(facet.value),
       failure: {
         type:
@@ -177,7 +180,7 @@ function checkSingleAttribute(
             ? 'ATTRIBUTE_PATTERN_MISMATCH'
             : 'ATTRIBUTE_VALUE_MISMATCH',
         field: attrName,
-        actual: String(attrValue),
+        actual,
         expected: formatConstraint(facet.value),
       },
     };

@@ -80,6 +80,52 @@ Available on every command:
 | `--debug` | Verbose plus stack traces on error |
 | `--log-level <level>` | `error`, `warn`, `info`, or `debug` (explicit level wins over the shorthands) |
 
+`--out` is per command (see each command's usage line). Wherever a command
+takes it, a missing path, a path that is really the next flag (`--out --type
+IfcWall`) and a second `--out` are refused with exit 1 before anything is
+written.
+
+`--out=walls.csv` is the same as `--out walls.csv`.
+
+### Models in OCI registries
+
+Commands that read an IFC model (all but `view` and the IFCX `layer`/`ref`
+store) accept `oci://host[:port]/repository[:tag][@sha256:<hex>]` in place of a
+path, and pull the model layer from the registry:
+
+```bash
+IFC_LITE_OCI_TOKEN=... ifc-lite info --json oci://ghcr.io/acme/tower-model:rev-b
+```
+
+Loopback hosts (`localhost`, `127.0.0.1`, `[::1]`) use plain `http`, all others
+`https`. Credentials come only from `IFC_LITE_OCI_USERNAME` +
+`IFC_LITE_OCI_PASSWORD` or `IFC_LITE_OCI_TOKEN`; the layer is capped at 1 GiB
+(`IFC_LITE_OCI_MAX_BYTES`). A multi-layer artifact must have exactly one layer
+typed `application/x-step` or titled `*.ifc` / `*.ifczip`. The
+[CLI README](https://github.com/LTplus-AG/ifc-lite/tree/main/packages/cli#opening-models-from-oci-registries)
+has the full rules and a GitHub Actions example.
+
+`ifc-lite oci push` publishes a model:
+
+```bash
+IFC_LITE_OCI_TOKEN=... ifc-lite oci push oci://ghcr.io/acme/tower-model:rev-c tower.ifc
+# Pushed oci://ghcr.io/acme/tower-model:rev-c → sha256:… (layer sha256:…, 225635 bytes)
+ifc-lite oci push oci://ghcr.io/acme/tower-model:rev-c tower.ifc --overwrite --json \
+  --annotation org.opencontainers.image.revision=abc123
+```
+
+The artifact has type `application/vnd.ifc-lite.ifc.v1`, the OCI empty config,
+and one `application/x-step` layer titled with the file name; the manifest
+carries `org.opencontainers.image.created` (from `SOURCE_DATE_EPOCH` when set,
+so equal files give equal digests), `org.opencontainers.image.title` (the file
+name without extension), and the provisional `org.buildingsmart.ifc.profile` and
+`org.buildingsmart.ifc.schema` keys (a convention shared with subsoil, not a
+buildingSMART standard). The file must pass the loader's IFC check before
+any request is made, and `.ifczip` is not supported yet. The reference needs a
+tag; an existing tag is refused unless `--overwrite` is given (exit 1). Same
+credentials and http/https rule as above. `--json` prints
+`{ reference, digest, layer: { digest, size, mediaType }, artifactType }`.
+
 ## Installation diagnostics
 
 ```bash
@@ -153,11 +199,28 @@ Supports property filters (`--where`), missing-property checks (`--missing`), he
 | `--palette <name>` | Heatmap palette: `blue-red`, `green-red`, `rainbow` |
 | `--isolate` | Hide non-matching entities |
 | `--flyto` | Fly camera to results |
+| `--name <label>` | Label for the single rule built from the flags (default: type plus check) |
 | `--rules <file>` | Batch rules from JSON |
 | `--json` | Machine-readable output |
 | `--out <file>` | Write match results as JSON to a file instead of stdout |
 
 ---
+
+### `structural` - Read structural analysis
+
+Read structural analysis data without modifying the file:
+
+```bash
+ifc-lite structural model.ifc
+ifc-lite structural model.ifc --json > structural.json
+```
+
+The table counts analysis models, members, connections, loads, load groups and
+cases, reactions, result groups and physical links. JSON includes their read-model
+records, actions' resolved `appliedLoad` values, and a `links` array pairing
+model-local `structuralItemId` and `physicalElementId`. Missing parser values
+are omitted. `loadsTruncated` flags a bounded applied-load walk. See
+[Structural analysis](structural-analysis.md) for coverage and limits.
 
 ### `info` — Model Summary
 
@@ -343,8 +406,22 @@ ifc-lite export model.ifc --format csv --type IfcWall \
 # IFC STEP re-export with schema conversion
 ifc-lite export model.ifc --format ifc --schema IFC4 --out filtered.ifc
 
+# GLB whose element nodes are named by GlobalId (for tools that look objects up by node name)
+ifc-lite export model.ifc --format glb --name-by-global-id --out model.glb
+
+# Rhino (.3dm) — IFC layers, blocks, materials and user text
+ifc-lite export model.ifc --format 3dm --out model.3dm
+
 # OpenUSD (.usda) — a real Z-up USD stage (whole model; opens in usdview/Blender/Omniverse)
 ifc-lite export model.ifc --format usd --out model.usda
+
+# CityJSON 2.0 (.city.json) or CityJSONSeq (.city.jsonl) — buildings for city models / GIS,
+# in the model's EPSG CRS when its IfcMapConversion resolves (whole model)
+ifc-lite export model.ifc --format cityjson --out model.city.json
+
+# GeoParquet 1.1: one row per entity with its plan footprint (WKB), in map coordinates
+# when the model's IfcMapConversion resolves to an EPSG CRS (whole model, requires --out)
+ifc-lite export model.ifc --format geoparquet --out footprints.parquet
 
 # Limit results
 ifc-lite export model.ifc --format csv --type IfcWall --limit 50
@@ -357,21 +434,53 @@ ifc-lite export model.ifc --format csv --out walls.csv
 
 | Flag | Description |
 |------|-------------|
-| `--format <fmt>` | `csv`, `json`, `ifc`, `obj`, `gltf`, `glb`, `jsonld`, `step`, `ifcx`, `usd`, `hbjson`, or `dfjson` |
+| `--format <fmt>` | `csv`, `json`, `ifc`, `obj`, `gltf`, `glb`, `jsonld`, `step`, `ifcx`, `usd`, `3dm`, `hbjson`, `dfjson`, `cityjson`, `cityjsonseq`, or `geoparquet` |
 | `--type <T>` | Filter entities by type |
 | `--where <filter>` | Property filter: `PsetName.PropName=Value` |
 | `--storey <name>` | Filter to elements in a storey |
 | `--columns <cols>` | Comma-separated columns (supports `PsetName.PropName`) |
-| `--separator <sep>` | CSV separator (default: `,`) |
+| `--separator <sep>` | CSV separator: one character (default: `,`); `\t` for tab |
 | `--schema <ver>` | IFC schema for STEP export (`IFC2X3`, `IFC4`, `IFC4X3`) |
 | `--name <str>` | Model name for geometry exports |
 | `--limit <N>` | Limit result count |
 | `--diagnostics` | Print a geometry summary after mesh-based exports |
+| `--profile` | `obj`/`gltf`/`glb`/`jsonld`/`ifcx`/`usd`/`step`: print WASM init and export wall time to stderr |
+| `--scale <step>` | `cityjson`/`cityjsonseq`: vertex grid in output units (default `0.001`, millimetres) |
+| `--blocks-only` | `cityjson`/`cityjsonseq`: buildings as LoD0/LoD1 only; rooms and elements keep their attributes but no geometry |
+| `--name-by-global-id` | `gltf`/`glb`: make each element one node named by its `GlobalId`, with its mesh parts as children |
 | `--out <file>` | Write to file instead of stdout |
+
+The CityJSON mapping, LoD claims and georeferencing rules are in the
+[exporting guide](exporting.md#cityjson-export); the GeoParquet columns and CRS
+handling in [GeoParquet footprints](exporting.md#geoparquet-footprints-native-export).
+The GeoParquet export prints the CRS (or a warning when the model is not
+georeferenced) on stderr and writes it as PROJJSON in the file's
+`geo.columns.Footprint.crs`, or `null` with a warning when it has no definition for it.
+
+#### Rhino export options
+
+For `--format 3dm`, `--out` is required. Entity filters (`--type`, `--storey`,
+`--where`, `--limit`) restrict exported objects; a zero-match filter fails closed.
+
+| Flag | Values / default |
+|---|---|
+| `--units` | `source` (default), `meters`, `millimeters`, `centimeters`, `feet`, `inches` |
+| `--coordinates` | `local` (default), `world` |
+| `--layers` | `spatial-class` (default), `class`, `presentation` |
+| `--properties` | `all` (default), `attributes`, `none` |
+| `--no-instancing` | Bake repeated geometry instead of blocks |
+| `--no-spaces` | Exclude spaces (included on hidden layers by default) |
+| `--no-normals` | Omit vertex normals |
+| `--layer-slicing` | Enable material-layer slicing |
+| `--3dm-version` | `7`, `8` (default) |
+
+Scene warnings print to stderr.
 
 ---
 
 ### `schedule` — Tabular Schedules
+
+Door and window presets (including `IfcDoorStandardCase` and `IfcWindowStandardCase`) include Mark (`Tag`), FireRating, IsExternal, Width and Height. CLI schedules and SDK CSV/JSON exports use base quantities when present and otherwise read `OverallWidth` and `OverallHeight` in the model’s length unit.
 
 Generate an AEC-style schedule (door schedule, window schedule, room schedule, material takeoff, …) for one IFC class: a filtered, columnar table with attribute/property/quantity columns, optional sort/group/subtotal rows, and CSV/JSON/Markdown/HTML output. Column values resolve through the same property/quantity resolver `export` uses and `--where` reuses `query`'s exact filter, so a schedule always agrees with the equivalent `query`/`export` invocation.
 
@@ -443,6 +552,11 @@ ifc-lite extract-entities model.ifc --product '2O2Fr$t4X7Zf8NOew3FLKr' --out sub
 # By type or storey
 ifc-lite extract-entities model.ifc --type IfcWall --out walls.ifc
 ifc-lite extract-entities model.ifc --storey "Level 2" --out level2.ifc
+# --storey takes a GlobalId, #id, or the storey's exact Name (else its LongName).
+# Quote names with leading or trailing spaces to preserve them. A name shaped
+# like #42 still resolves as an ID. Use the intended storey's #id or GlobalId.
+# Repeat --storey or use a comma-separated list such as "L01, L02".
+# A bare number is a Name when no storey has that id; when it is both, use #id.
 
 # Auto-triage: extract the N most unusual meshes
 ifc-lite extract-entities model.ifc --detect --top 10 --out suspects.ifc
@@ -462,7 +576,7 @@ Selectors are unioned. The output carries each selected product's full forward r
 |------|-------------|
 | `--product <id\|GUID>` | Select specific products (repeatable or comma-separated) |
 | `--type <T>` | Select every product of a type |
-| `--storey <GUID\|name\|id>` | Select every product placed under a storey |
+| `--storey <GUID\|name\|id>` | Select the storey and its elements: contained in it or in a space it aggregates (openings and parts follow their host); the placement chain decides only for elements no storey owns |
 | `--detect` | Select the meshes a geometry-triage pass ranks most unusual |
 | `--top <N>` | How many triage hits to keep (default 20, with `--detect`) |
 | `--report` | Print the triage report without extracting (with `--detect`) |
@@ -556,6 +670,9 @@ ifc-lite lod model.ifc --level 1 --out model.glb --meta model.lod1.json
 # Machine-readable summary
 ifc-lite lod model.ifc --level 1 --out model.glb --json
 ```
+
+With `--level 0` and no `--out`, `--json` prints just the LOD0 document on stdout;
+the summary is printed only when `--out` names where the document went.
 
 `LOD0` produces JSON with:
 - world-space bounding boxes
@@ -669,6 +786,16 @@ ifc-lite bcf list topics.bcf
 # Add a comment to a BCF file
 ifc-lite bcf add-comment --file topics.bcf --text "Fixed in revision 3" --out updated.bcf
 ```
+
+| Flag | Description |
+|------|-------------|
+| `--title <t>` | Topic title (`create`, required) |
+| `--description <t>` | Topic description (`create`) |
+| `--author <email>` | Author of the topic or comment (default `cli@ifc-lite.com`) |
+| `--file <file.bcf>` | BCF file to add the comment to (`add-comment`, required) |
+| `--text <t>` | Comment text (`add-comment`, required) |
+| `--topic <guid>` | Topic to comment on (`add-comment`; default: the first topic) |
+| `--out <file.bcf>` | Output BCF file (required for `create` and `add-comment`) |
 
 ---
 
@@ -793,6 +920,8 @@ echo '{"Start":[0,0,0],"End":[10,0,0],"Height":3,"Thickness":0.2}' \
 | `--depth <N>` | Element depth |
 | `--thickness <N>` | Element thickness |
 | `--name <str>` | Element name |
+| `--description`, `--object-type`, `--tag`, `--long-name`, `--predefined-type`, `--operation-type`, `--partitioning-type`, `--proxy-type` | IFC text attributes (`Description`, `ObjectType`, `Tag`, ...), where the element type has them |
+| `--length`, `--radius`, `--diameter`, `--wall-thickness`, `--slope`, `--rise`, `--overhang`, `--direction`, `--xdim`, `--ydim`, profile flags (`--overall-width`, `--overall-depth`, `--web-thickness`, `--flange-thickness`, `--flange-width`, `--fillet-radius`), stair flags (`--number-of-risers`, `--riser-height`, `--tread-length`) | Numeric shape parameters for the types that use them |
 | `--project <str>` | Project name |
 | `--storey <str>` | Storey name |
 | `--elevation <N>` | Storey elevation |
@@ -801,7 +930,10 @@ echo '{"Start":[0,0,0],"End":[10,0,0],"Height":3,"Thickness":0.2}' \
 | `--material <json>` | Add material (JSON) |
 | `--color <r,g,b>` | Set color (0-1 per channel) |
 | `--from-json` | Read parameters from stdin JSON |
-| `--out <file>` | Output IFC file (required) |
+| `--wall-id <expressId>` | Host wall for `wall-door` / `wall-window` (required for those two). Each `create` call builds a new model with one element, so no wall with that ID exists yet and these two types currently fail with `Unknown wallId`. Use the SDK (`addIfcWall`, then `addIfcWallDoor` / `addIfcWallWindow` on the same `IfcCreator`) for hosted doors and windows. |
+| `--is-rectangular` | Rectangular instead of circular section (`pile`) |
+| `--out <file>` | Output IFC file (required unless `--viewer` is given) |
+| `--viewer <port>` | Stream the created geometry to a running viewer (`ifc-lite view`) |
 | `--json` | Output creation stats as JSON |
 
 ---
@@ -835,6 +967,44 @@ ifc-lite mutate model.ifc --type IfcWall --where "Pset_WallCommon.IsExternal=tru
 
 ---
 
+### `derive-structural` - Derive a structural analysis model
+
+Derive an `IfcStructuralAnalysisModel` from the physical model in the same file: beams, columns and members become curve members on their axis, slabs and walls become surface members on their mid-plane, member ends within the tolerance share a node, and footings or piles carry supports. Axes run through section centres, so a beam stops at a column face and a column top stops below the beam axis: a free member end moves along its own axis (never sideways) to meet another member's axis when that is within the joint reach, and a member met in its interior is split there. The report lists every moved end with the distance, and every end left free. When no footing carries a node, supports are guessed and the report flags them (rule below). A file that already has an analysis model is refused unless `--analysis-model-exists add`. Every member and node is linked to its physical element with `IfcRelAssignsToProduct`. Elements that already have a structural counterpart are skipped, so running it again writes nothing. Elements it cannot idealise (tessellated bodies, curved sweeps, non-rectangular walls) are skipped and listed with the reason. Works on IFC2X3, IFC4 and IFC4X3.
+
+Guessed supports:
+
+- They go at the lowest level of the whole load-bearing structure.
+- Flat members at that level join into runs; a lowest-level node with no flat member is a run of its own.
+- A bearing point is a node of a run where:
+  - a load-bearing member drawn down to the level rises;
+  - a load-bearing curve member already linked to a structural item rises from the level at the node, or just past it on the line of a flat member ending there, within the joint reach; or
+  - a load-bearing wall or slab, or a footing, reaches the flat member's underside there from below (one the beam frames into counts).
+- A run with at least two bearing points apart, not all on one line unless the run is, is supported only at them, so its overhangs stay cantilevers. Any other run is supported at every node.
+- A member drawn starting more than the tolerance above the lowest level, such as a post or a column drawn from a deep run's top face, rests on the run and does not by itself make its node a bearing point. Check guessed supports where columns stand on ground beams.
+
+```bash
+ifc-lite derive-structural model.ifc --out analytical.ifc
+ifc-lite derive-structural model.ifc --dry-run --json
+ifc-lite derive-structural model.ifc --tolerance 0.1 --support fixed --out analytical.ifc
+```
+
+**Flags:**
+
+| Flag | Description |
+|------|-------------|
+| `--out <file>` | Output IFC with the analysis model (omit with `--dry-run`) |
+| `--tolerance <m>` | Member ends closer than this share a node, in metres (default 0.05) |
+| `--load-bearing-unknown <p>` | Elements without `LoadBearing`: `include` (default, reported as assumed) or `skip` |
+| `--support <type>` | Support condition: `pinned` (default) or `fixed` |
+| `--joint-reach <m>` | How far a free member end may move along its axis to meet another member, in metres (default: half that member's larger section dimension plus the tolerance; never below the tolerance) |
+| `--analysis-model-exists <p>` | When the file already has an analysis model: `refuse` (default) or `add` the missing members to a new one |
+| `--dry-run` | Plan and report only; write nothing |
+| `--json` | Report as JSON: counts, existing analysis models, skipped elements with reasons, guessed supports, moved ends, free ends, unconnected member ends |
+
+Scripts reach the same steps through `bim.store.planStructuralDerivation(modelId, options)` and `bim.store.deriveStructuralAnalysisModel(modelId, options)`.
+
+---
+
 ### `generate-spaces` - Derive IfcSpace
 
 Derive IfcSpace volumes from the building's walls (room footprints), using storey datums for floor-to-floor height, and write the augmented IFC.
@@ -864,6 +1034,47 @@ ifc-lite generate-spaces model.ifc --list-storeys
 | `--force` | Re-derive even if the model already has generated spaces (may duplicate) |
 | `--list-storeys` | List storeys (ID, name, elevation) and exit |
 | `--json` | Machine-readable output |
+
+---
+
+### `storey` - Author Storeys
+
+List, add, rename, re-level and delete `IfcBuildingStorey` in an IFC file, through the same `bim.store` path as the viewer's storey manager and the MCP `storey_*` tools. Geometry follows storeys. A storey's contents move with it, walls attached to the storey above resize, and stairs that land on a moved storey are refit. Any refusal is reported before anything is written.
+
+```bash
+ifc-lite storey model.ifc list
+ifc-lite storey model.ifc add --from "Level 1" --out with-level-2.ifc
+ifc-lite storey model.ifc add --name "Basement" --elevation -3 --out basement.ifc
+ifc-lite storey model.ifc edit --storey "Level 1" --floor-height 3.5 --out raised.ifc
+ifc-lite storey model.ifc edit --storey "Level 2" --elevation 3.8 --dry-run
+ifc-lite storey model.ifc delete --storey "Level 2" --move-to "Level 1" --out merged.ifc
+ifc-lite storey model.ifc add --name "Mezzanine" --elevation 1.5 --dry-run --json
+ifc-lite storey model.ifc constrain --element 100 --top storeyAbove --out attached.ifc
+ifc-lite storey model.ifc constrain --element 100 --top slab --target 200 --out attached.ifc
+ifc-lite storey model.ifc copy --ids 100,101 --to "Level 2" --to "Level 3" --out copies.ifc
+```
+
+`--elevation` moves only that storey. `--floor-height` sets the gap to the storey above, and every storey above in the same building shifts by the same amount. A storey is named by its exact name (letter case is a fallback), or `#<express id>`; a bare number is read as the express ID unless a storey also has that name, which is refused as ambiguous. Lengths are metres.
+
+**Flags:**
+
+| Flag | Description |
+|------|-------------|
+| `--out <file>` | Output IFC (omit with `--dry-run`) |
+| `--name <n>` / `--elevation <m>` | Name and elevation of a storey to add; `--name` also renames |
+| `--building <id>` | The building a `--name`/`--elevation` storey joins, in a model with several (`--from` uses its storey's building) |
+| `--from <storey>` / `--below` | Add above (or below) a storey with its neighbours' naming and spacing |
+| `--storey <storey>` | The storey to rename, edit or delete |
+| `--floor-height <m>` | New floor-to-floor height of `--storey` |
+| `--move-to <storey>` | Delete, moving the contents to this storey (same identity and position) |
+| `--delete-contents` | Delete the storey and everything it holds |
+| `--element <id>` / `--top <kind>` | Constrain an element top: `fixed`, `storeyAbove`, `storey`, `slab` or `roof` (walls) |
+| `--target <id-or-storey>` | Target storey name/ID for `--top storey`, or slab/roof express ID |
+| `--ids <id,...>` / `--to <storey>` | Copy selected products to each target floor; repeat `--to` for more floors |
+| `--dry-run` | Return the canonical add/edit/delete plan or preview constrain/copy in memory; write no file |
+| `--json` | Machine-readable output |
+
+An add dry-run with `--json` includes `refusal`, `bindings` and `unresized` from `bim.store.planAddStorey`. Copy output includes the selected refs per storey and any unattached-top notices. A top constraint is saved in the IFC and follows later storey edits after reopening.
 
 ---
 
@@ -921,6 +1132,18 @@ Handles entity type mapping automatically (e.g., `IfcWallStandardCase` → `IfcW
 | `--schema <ver>` | Target schema: `IFC2X3`, `IFC4`, `IFC4X3`, `IFC5` (required) |
 | `--out <file>` | Output file (required) |
 | `--json` | Output conversion stats as JSON |
+
+With `--json`, stdout contains `file`, `sourceSchema`, `targetSchema`, `fileSize`,
+and a `lossReport` array. Each entry keeps its summary fields: `type`,
+`targetType`, `kind`, `count`, `expressIds`, and `droppedAttributes`. When records
+of one type have different conversion outcomes, the entry also includes
+`recordGroups`. Each group has `expressIds`, `count`, and `droppedAttributes`, plus
+`targetType` when it overrides the entry target. These match the separate
+groups printed in the text report.
+Use these groups for per-record details; the entry-level fields remain the
+summary for existing consumers. Entries without distinct groups omit
+`recordGroups`.
+
 
 ---
 
@@ -1042,6 +1265,14 @@ Checks:
 - GlobalId uniqueness — across every `IfcRoot` subtype the file holds, read from the inheritance chain of every schema ifc-lite bundles (IFC2X3, IFC4 and IFC4X3). Classes only one schema declares (`IfcScheduleTimeControl`, `IfcSpaceProgram`, `IfcServiceLife` in IFC2X3; `IfcCourse`, `IfcBorehole` in IFC4X3) are checked like any other. Entities that are not `IfcRoot` subtypes — materials, surface styles, classifications — are deliberately left out, because they carry a name where an `IfcRoot` carries a GlobalId and two same-named materials are not a duplicate
 - Named elements
 - Reference integrity (every `#N` attribute reference must point at an entity that exists in the file; each dangling reference is reported with the referencing entity, attribute slot, and missing target — detailed up to the first 50, after which a single rollup issue reports the count of remaining dangling references)
+- Physical vs structural analysis model, as warnings that name each entity by express id and `GlobalId`:
+  - `structural-unlinked-element`: a beam, column, member, slab, wall, footing or pile that is load bearing and has no structural member or connection assigned. Runs only when the file has an analytical model. Detailed up to the first 50, after which a single rollup issue reports the remaining count and the total. `Pset_*Common.LoadBearing` is read from the occurrence, else its type. An element where that value is missing or not a boolean (IfcLogical UNKNOWN) counts as load bearing; `LoadBearing = false` is never reported.
+  - `structural-unlinked-item`: a structural member or connection with no physical element assigned. Members and connections are each checked only when the file links at least one of that kind.
+  - `structural-class-mismatch`: a curve member assigned to a slab or wall, or a surface member assigned to a beam, column or member (`target` names the physical element).
+  - `structural-unconnected-member`: a structural member with no `IfcRelConnectsStructuralMember`. Checked only when the file connects at least one member.
+  - `structural-axis-drift`: a curve member whose end lies more than 0.05 m off the axis of the physical element it is assigned to (`target`, with `distance` in metres).
+  - `structural-stale-item`: a derived curve member whose physical element's line moved more than 1 mm since derivation (`target`, `distance`).
+  - `structural-unchecked-member`: a linked curve member the axis-drift or movement rule did not compare, with the reason per rule: its edge could not be read, its derivation record is absent or unreadable, its element has no readable axis, the axis data cannot produce a usable measurement, the recorded element is no longer linked, or a linked element has no readable GlobalId. One `info` summary issue first (`Movement or axis drift was not checked on N of M linked curve member(s)`), then one issue per member, detailed up to the first 50, after which a single rollup issue reports the remaining count and the total. A member whose only gap is an absent derivation record is `info`; the rest are warnings. Without this, no `structural-axis-drift` or `structural-stale-item` finding does not mean those members were checked.
 
 Returns exit code 0 (valid) or 1 (errors found).
 
@@ -1124,19 +1355,20 @@ ifc-lite ext verify my-tool.iflx --key ~/.config/ifclite/key.public.iflk --json
 | `test <dir>` | Run `manifest.tests` against an in-process sandbox. Exits non-zero on any failure. |
 | `keygen` | Generate an Ed25519 keypair and write `<prefix>.public.iflk` + `<prefix>.private.iflk` (private file is `0600`). |
 | `sign <bundle>` | Sign a directory or unsigned `.iflx`. |
-| `verify <bundle>` | Inspect a `.iflx` — manifest, files, capabilities, signature. With `--key`, verify the embedded signature matches the expected public key fingerprint. |
-| `capabilities` | List every capability in the catalogue. |
+| `verify <bundle>` | Inspect a `.iflx` and verify its embedded signature if signed. Successful text output shows `id@version`, signing status and, for a signed bundle, its fingerprint and signing time. With `--key`, require a signed bundle and the expected public key fingerprint. |
+| `capabilities` | List every capability in the catalogue with its risk tier and description. |
 
 **Common flags:**
 
 | Flag | Description |
 |------|-------------|
-| `--json` | Machine-readable output (validate / test / verify) |
+| `--json` | Machine-readable output (validate / test / verify / capabilities) |
 | `--bail` | Stop on first test failure (`ext test`) |
-| `--out <file>` | Output path (pack / sign / keygen) |
-| `--key <file>` | Key file path (sign / verify) |
+| `--out <file>` | Output path (pack / sign); key-file prefix for keygen |
+| `--key <file>` | Private key for `sign` or `pack`; passing it to `pack` enables signing. Public key for `verify`. |
 | `--id <id>` | Override the manifest id during `ext init` |
 | `--name <name>` | Override the manifest name during `ext init` |
+| `--label <name>` | Label stored in the keypair (`ext keygen`) |
 
 The full design lives in [Authoring Extensions](extension-authoring.md). For the security model — capability grammar, sandbox limits, signing semantics — see [the threat-model RFC](../architecture/ai-customization/02-security.md).
 
@@ -1163,9 +1395,9 @@ ifc-lite layer log main --json
 | `status` | Show the draft and whether its base ref moved |
 | `diff <side>` | Diff composed states; a side is a ref, layer id, or `.ifcx` file. `--against <side>`, `--components`, `--json` |
 | `merge <layer-id>` | Merge a candidate into a ref (fast-forward or three-way plan). `--into <ref>`, `--preview`, `--resolve ours\|theirs`, `--waive <spec> --reason "<text>"`, `--approved-by <principal>`, `--allow-unrelated`, `--json` |
-| `push <ref\|layer-id>` | Upload a ref's stack (or one layer) plus its check evidence to a layer registry. `--registry <url>`, `--token <bearer>`, `--set-ref`, `--json` |
+| `push <ref\|layer-id>` | Upload a ref's stack (or one layer) plus its check evidence to a layer registry. `--registry <url>`, `--token <bearer>` (falls back to `IFC_LITE_REGISTRY_TOKEN`), `--set-ref`, `--json`. A refused ref policy exits 3 |
 | `log <ref>` | Provenance log, newest first. `--json` |
-| `bake <ref> -o <out>` | Materialize a tombstone-free flat document |
+| `bake <ref> -o <out>` | Materialize a tombstone-free flat document (`--out` works as well as `-o`) |
 | `revert <layer-id>` | Publish an inverse layer and append it to a ref. `--in <ref>`, `--resolve ours\|theirs`, `--json` |
 | `rebase <layer-id>` | Re-plan a candidate onto a ref's current stack and publish the rebased layer. `--onto <ref>`, `--json` |
 
@@ -1219,6 +1451,13 @@ ifc-lite eval tests/models/cost/buildingsmart-cost-composition.ifc "bim.cost.eva
 ifc-lite eval model.ifc "bim.query().byType('IfcDoor').toArray().filter(d => d.name.includes('Fire'))"
 ```
 
+| Flag | Description |
+|------|-------------|
+| `--type <T[,T]>` | Evaluate the expression once per entity of these types, with `ref` bound to each (`"bim.quantity(ref, 'GrossSideArea')" --type IfcWall`) |
+| `--limit <N>` | With `--type`, stop after N entities |
+| `--viewer <port>` | Forward `bim.viewer.*` calls to a running viewer (`ifc-lite view`) |
+| `--json` | Machine-readable output |
+
 Cost reads use the loaded IFC source snapshot; pending generic mutation overlays
 are not included until the source is replaced or reloaded.
 
@@ -1252,6 +1491,7 @@ Run JavaScript files with the full `bim` SDK available.
 
 ```bash
 ifc-lite run analysis.js model.ifc
+ifc-lite run analysis.js model.ifc --viewer 3456   # stream bim.viewer.* calls to a running viewer
 ```
 
 **Example script (`analysis.js`):**
@@ -1298,15 +1538,17 @@ Start a Model Context Protocol server bound to one or more IFC files, so MCP-cap
 ifc-lite mcp model.ifc
 ifc-lite mcp model.ifc --read-only
 ifc-lite mcp arch.ifc struct.ifc
-ifc-lite mcp model.ifc --transport http --port 8765 --token abc
+ifc-lite mcp --transport http --port 8765 --token abc
 ifc-lite mcp model.ifc --viewer          # also start the 3D viewer
+ifc-lite mcp install --client claude-desktop ./model.ifc   # add it to a client's config
 ```
 
 !!! note "HTTP transport starts with an empty session"
-    In `--transport http` mode the positional files are **not** preloaded: every
-    HTTP session gets its own empty model registry. Load a model into the session
-    with the `model_load` tool (which needs `mutate` scope, so it is hidden under
-    `--read-only`). The default `stdio` transport does preload the files you pass.
+    In `--transport http` mode every HTTP session gets its own empty model
+    registry, and file arguments load nothing (the server warns and starts). Load a model into
+    the session with the `model_load` tool, which needs only `read` scope, so
+    it works under `--read-only` too. The default `stdio` transport preloads
+    the files you pass.
 
 **Flags:**
 
@@ -1314,15 +1556,20 @@ ifc-lite mcp model.ifc --viewer          # also start the 3D viewer
 |------|-------------|
 | `--transport <t>` | `stdio` (default) or `http` |
 | `--port <N>` | HTTP port (default 8765) |
-| `--host <h>` | HTTP host (default 127.0.0.1; non-loopback requires `--token` or `--insecure`) |
-| `--token <bearer>` | HTTP bearer token for full scope |
+| `--host <h>` | HTTP host (default 127.0.0.1; non-loopback requires `--token`, `--read-only-token` or `--insecure`) |
+| `--token <bearer>` | HTTP bearer token (repeatable). Full scope, or the `--read-only` preset under `--read-only` |
+| `--read-only-token <bearer>` | HTTP bearer token with the `--read-only` preset (repeatable) |
 | `--insecure` | Allow non-loopback bind without a token (development only) |
-| `--read-only` | Hide mutation tools |
+| `--read-only` | Hide mutation tools. Loading and unloading models still works, and export and flow-checkpoint tools still write files under the allowed roots (`--allow`, or the working, temp and model directories without it) |
 | `--bsdd <url>` | Override the bSDD endpoint |
 | `--allow <path>` | Restrict file-system access (repeatable) |
 | `--viewer` | Auto-open the 3D viewer |
 | `--viewer-port <N>` | Preferred viewer port (0 = auto) |
 | `--open` | Auto-open the viewer and open the URL in the browser |
+| `--allow-origin <origin>` | Let a browser origin read HTTP responses (repeatable) |
+| `--bridge`, `--bridge-port`, `--bridge-viewer-url`, `--channel` | Serve the model open in a browser tab; see the [MCP guide](mcp.md#bridge-to-a-browser-tab) |
+
+`ifc-lite mcp` and the standalone `ifc-lite-mcp` binary run the same code and take the same flags. Run `ifc-lite mcp --help` for the full list.
 
 ### `simplify` - Demesher
 
@@ -1376,7 +1623,8 @@ sequence produces byte-identical reward lines.
 instead of loading a file; mid-session `{"type":"reset","seed":8}` swaps to
 a fresh generated episode. Episode generation dynamically imports
 `tools/world-gym/` from a repo checkout; the published npm package prints a
-clear error for `--seed` while `--model` keeps working. See the
+clear error for `--seed` while `--model` keeps working. `--locale en|de|fr`
+sets the language of IDS check messages in the reward lines (default `en`). See the
 [`@ifc-lite/cli` README](https://github.com/LTplus-AG/ifc-lite/tree/main/packages/cli#gym)
 for the full protocol reference.
 
@@ -1616,6 +1864,17 @@ ifc-lite flow review roles.checkpoint.json --approve <digest>
 ifc-lite flow resume roles.flow.json model.ifc --checkpoint roles.checkpoint.json --out roles.ifc
 ```
 
+All CLI/MCP writers sharing a checkpoint directory must be upgraded together:
+checkpoint locks now use owner-tagged directories instead of exclusive files.
+If saving a pause reports a legacy `.lock` file, an older writer left it.
+Stop all writers, upgrade them together, and verify none remains active before
+manually removing only that lock file and retrying. The CLI preserves the lock
+and does not overwrite the checkpoint while ownership is unknown.
+
+An unrecognized lock **directory** gets separate inspection guidance. Preserve
+its entries and check the writer version; an unknown future owner format or an
+unrelated file such as `.DS_Store` is not an ownerless legacy lock file.
+
 A graph with a tracked creation node (`model.addElement`) re-run on its own output updates the
 elements it made — same GlobalIds, changed geometry — and removes the ones whose lanes vanished:
 
@@ -1713,7 +1972,7 @@ Use `ifc-lite` CLI for BIM/IFC file operations:
 - `ifc-lite eval <file> "<expr>"` - evaluate SDK expressions
 - `ifc-lite ask <file> "<question>"` - natural language queries
 - `ifc-lite schema` - discover all SDK methods
-- `ifc-lite mcp <file>` - start an MCP server on the model
+- `ifc-lite mcp [files…]` - start an MCP server (files load over stdio; HTTP sessions start empty)
 
 Always use `--json` for machine-readable output.
 Run `ifc-lite schema` to see the full API before writing eval expressions.
@@ -1731,6 +1990,10 @@ Run `ifc-lite schema` to see the full API before writing eval expressions.
 
 ## Command Reference
 
+The `georef` command reads, writes, checks and fixes georeferencing (`show`, `set`, `update`, `remove`, `check`, `fix`). See [Georeferencing](georeferencing.md) for flags and finding codes.
+
+The `site-context` command builds one GLB of Swiss terrain, parcels and neighbouring buildings around a georeferenced model, a coordinate or an EGRID. See [Site Context](site-context.md) for flags and the required attribution.
+
 The `semantic` command reads JSON/SPARQL providers, generates shared profile artifacts, validates JSON or RDF, and operates an authenticated HTTPS relay. See [Headless semantic records](semantic-headless.md) for flags, result formats, credential references, and reproduction examples.
 
 <!-- BEGIN GENERATED: cli-commands -->
@@ -1739,8 +2002,9 @@ The `semantic` command reads JSON/SPARQL providers, generates shared profile art
 | `doctor` | Check CLI runtime, package versions and WASM binary |
 | `info` | Model summary (schema, entities, storeys) |
 | `query` | Query entities by type/properties/quantities |
+| `structural` | Read analysis models, members, connections, loads, reactions and physical links |
 | `props` | All properties for a single entity |
-| `export` | Export data / geometry / energy model |
+| `export` | Export data / geometry / energy / city model |
 | `schedule` | Tabular schedule of one class (csv/json/md/html) |
 | `diagnose-geometry` | CSG / opening diagnostics (failures, classification) |
 | `extract-entities` | Isolate entities into a small, viewable standalone IFC |
@@ -1761,15 +2025,20 @@ The `semantic` command reads JSON/SPARQL providers, generates shared profile art
 | `stats` | Auto-calculated model KPIs and health check |
 | `mutate` | Modify properties/attributes and save |
 | `generate-spaces` | Derive IfcSpace from walls (slab/roof-aware height) |
+| `derive-structural` | Derive a linked structural analysis model from beams, columns, slabs, walls |
+| `storey` | Author storeys; geometry follows ("storey --help" for actions) |
+| `georef` | Read, write, check and fix georeferencing ("georef --help") |
+| `site-context` | Swiss terrain, parcel + neighbouring buildings around a georeferenced model as one GLB ("site-context --help") |
 | `ask` | Natural language BIM queries |
 | `view` | Interactive 3D viewer in browser (default bind 127.0.0.1) |
 | `analyze` | Query + visualize analysis results |
 | `lod` | Generate lightweight LOD artifacts |
 | `simplify` | Demesher: simplify meshes, write lighter IFC |
-| `mcp` | Start an MCP server bound to one or more IFC files |
-| `ext` | Manage IFClite extensions (Phase 0 — validate, init) |
+| `mcp` | Start an MCP server (files load over stdio) |
+| `ext` | Manage IFClite extensions: validate, init, keygen, pack, sign, verify, test, capabilities ("ext --help") |
 | `layer` | Layered change tracking over a local store (.ifc-lite/) |
 | `ref` | Manage named refs in the layer store |
+| `oci` | Publish an IFC file to an OCI registry (any model argument may also be oci://...) |
 | `gym` | reset/step/reward environment loop (JSONL over stdin/stdout) |
 | `delivery` | Repeatable delivery check (structural + IDS + rule sets) from a saved recipe |
 | `check` | Run a .rules.json information-validation rule set (same engine as the viewer) |
@@ -1803,11 +2072,26 @@ ifc-lite export model.ifc --format obj --kernel retained --retained-engine /path
 The CLI checks every staged asset against `engine-manifest.json` before loading it.
 Use only an engine you trust: these hashes detect changed assets, not build provenance.
 Existing `--type`, `--where`, `--storey`, and `--limit` filters apply.
+The retained export runs in a separate Node process. Its OBJ and optional report
+are staged privately and published only after that process exits successfully.
+A crash reports `RETAINED_PROCESS_FAILED` with its exit code or signal, leaves
+existing destination files unchanged, and publishes no stdout payload. The CLI
+does not retry the export or switch kernels. This contains process crashes; it
+does not make the two final file copies an atomic transaction against disk errors.
+Cancellation before publication leaves destinations unchanged. Once publication
+starts, cancellation is deferred until output and staging cleanup finish.
+The child inherits `NODE_OPTIONS` and selected explicit Node heap-limit and fatal-report
+flags. Parent eval programs, loaders, and debugger ports are not forwarded.
+On Node 24, the retained child disables V8 WASM code garbage collection to avoid
+the wrapper-code reclamation race tracked in [Node #66366](https://github.com/nodejs/node/issues/66366).
+Generated code remains allocated until the export child exits.
 Retained publishes complete products only, with no exact fallback. Orphan type products
 are included once per type, with all unreferenced maps placed at their MappingOrigin.
 One unsupported map refuses the entire type. Instanced type-library shapes and
-types with only curve maps that exact does not mesh are absent. OBJ headers carry
-`PresentationObligationsUnmet`: output is shape-only and does not meet the display contract.
+types with only curve maps that exact does not mesh are absent. OBJ headers state `retained final`
+when every published product has discharged its obligations. If any published product leaves
+obligations, the header lists their union and carries `PresentationObligationsUnmet`.
+The report records each product’s matching `final` or shape-only marker and obligation list.
 The optional `ifc-lite.retained-report/1` JSON contains engine identity, settings, coverage
 (as a fraction), refusal counts, and products sorted by id with GlobalId values,
 refusal code/origin or part metrics, opening cut counts (`cuts`), consumed-part counts (`consumedParts`), and unmet obligations. Volumes use unrounded f64
@@ -1820,22 +2104,49 @@ bakes every occurrence, regardless of its instance group.
 The command succeeds if at least one product was published. Invalid arguments,
 missing/invalid engines, and zero publication fail without writing OBJ or report files.
 
+Retained mapped finals support mirrors and nonuniform scales. Their linear transform is baked into object-local vertices, with outward triangle winding preserved; translation stays in the rigid world frame. Curved finals currently permit contraction or isometry only (largest singular value ≤ 1); larger scales refuse with `incomplete` before any kernel work. Mapped results whose profile has a partial arc (for example an arched door), whose extrusion is oblique, or that are swept disks also refuse with `incomplete`, because the kernel cannot certify an affine copy of those swept surfaces (swept disks use another SDK constructor with no surface-class certificate). Other SDK construction and conversion refusals still apply. The retained comparison harness reports the transform condition number (`affine_kappa`); it does not certify an unchanged facet-angle bound after nonuniform scale.
+
 Retained opening subtraction runs each opening body value separately in relationship order.
 A consumed host part refuses the complete product with `empty_result`; partial or whole-product
 removal is not published. Unsupported opening geometry reports `opening_unsupported`, while
-material-layer hosts report `material_layer_strategy` before opening execution. Successful
-opening cuts and plan-proven unvoided products discharge `OpeningClosure`; their OBJ marker
-lists `MaterialLayers`. Every published product discharges
-`SurfaceNormals`, `PersistentFaces` and `IfcAppearance`; the layer obligation still prevents final publication.
+unsupported layer-axis families report `material_layer_strategy` before opening execution. Successful
+opening cuts and plan-proven unvoided products discharge `OpeningClosure`. Material-layer hosts
+publish planar or curved bands after opening cuts, with internal caps removed and a closed combined skin;
+source-proven layer skips also discharge `MaterialLayers`. Together with `SurfaceNormals`,
+`PersistentFaces` and `IfcAppearance`, this yields final products with an empty obligation list.
 Every part reports persistent source face keys (`#item[>#opening]:role`) with triangle counts
 and areas; unproven faces refuse `face_provenance_unproven`. Every published part also carries its
 resolved appearance (`color`, `materialName`, `geometryItemId`): the IFC source decides, through the same
 colour resolver the exact engine uses, so the retained and exact colours of a part are bitwise equal.
-A product whose binding carries a texture or an indexed colour palette refuses with
-`appearance_unsupported` instead of publishing a plain colour; none exists in the committed
-corpus, and tessellated bodies, the only carriers, refuse upstream. The material-ID
-channel remains reserved for its independently qualified presentation slice.
+A face set's `IfcIndexedColourMap` and `IfcIndexedTriangleTextureMap` publish per source row, also
+through a cut: the JSON report's `parts[].palette` lists one entry per triangle and `parts[].texture`
+six source UV values per triangle, not V-flipped. A new vertex's UV interpolates its row's authored
+triangle; reveals take the part colour and no UV. A map exact had to repair, an unreadable row, or a
+texture on an `IfcPolygonalFaceSet` refuses `appearance_unsupported` instead of publishing a plain
+colour. Retained OBJ carries neither palette nor UVs. An uncut `IfcTriangulatedFaceSet`
+or `IfcPolygonalFaceSet` publishes its authored triangles in full f64 without a kernel call,
+including an open shell, one persistent face key `row(k)` per authored row. A Boolean, opening
+or affine copy stitches the closed solid first; an open shell or a set over 8,192 triangles refuses
+`operation_unsupported` there, and so does a mirrored or non-uniform copy of one. A cut the kernel
+itself refuses is `kernel_failure` for that product and keeps the worker. Band parts carry their own
+material ID, colour and material name through exact’s resolver.
 Retained OBJ emits per-corner `vn` records. Planar kernel faces use one plane normal,
 verified against every face vertex. Other faces use an angle-weighted mean with a 10°
-guard (twice the run’s tessellation angle tolerance) relative to each oriented triangle; caps and sharp bends remain creased. Zero-area and sliver facets contribute no weight and take their vertex/face group normal. Mirrored frames refuse `incomplete` until winding and normals can be flipped together. The native compare summary reports off-plane shortcut fallbacks as `normalPlanarFallbacks`. Positions and triangles are unchanged. Textures and indexed palettes are proven absent from retained-eligible
-products; unsupported tessellated bodies continue to refuse explicitly.
+guard (twice the run’s tessellation angle tolerance) relative to each oriented triangle; caps and sharp bends remain creased. Zero-area and sliver facets contribute no weight and take their vertex/face group normal. Mirrored mapped finals are baked (reflection into positions and winding) before normals are generated, so their normals follow the outward winding; a part still carrying an unbaked negative frame refuses `incomplete`. The native compare summary reports off-plane shortcut fallbacks as `normalPlanarFallbacks`. Positions and triangles are unchanged. Unsupported tessellated bodies continue to refuse explicitly.
+
+Retained material layers on supported straight and circular wall axes publish open
+bands whose combined outer skin is closed. OBJ identifies each band with
+`# layer <index> material #<id>` before its faces. Report parts include optional
+`layer: { index, materialId }` metadata; their `volumeM3` is measured before the
+internal interface caps are removed. The product's `volumeM3` measures the published
+assembled outer skin after seam conformity. The report includes `layeredProducts` and
+`bands` counts. Failed cap matching or seam validation refuses the whole product
+with `layer_caps_unresolved`.
+
+Each surviving material-band triangle keeps the host or opening source face key,
+qualified with `;band(<index>)`. Internal interface caps have no published key.
+Band-phase transport retirements use a separate four-replacement allowance;
+exhaustion refuses later layered products before kernel work while preserving
+non-layer recovery. Known synchronized band kernel refusals keep the live worker.
+
+The comparison `summary.json` contains band/cap timings and maximum seam displacement; the reproducible CLI product report omits these diagnostics. Timings measure their own phases without restarting the product deadline.

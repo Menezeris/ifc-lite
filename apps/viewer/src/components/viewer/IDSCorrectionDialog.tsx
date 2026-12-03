@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+import { getOrCreateMutationView } from '@/sdk/adapters/mutation-view';
 /**
  * IDSCorrectionDialog — correct a failed IDS scalar-property requirement
  * for a chosen subset of failed entities (#3929).
@@ -48,7 +49,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useViewerStore } from '@/store';
 import { useIfc } from '@/hooks/useIfc';
-import { configureMutationView } from '@/utils/configureMutationView';
 import { createDataAccessor } from '@/hooks/ids/idsDataAccessor';
 import {
   inferValueType,
@@ -57,7 +57,6 @@ import {
   CorrectionValueError,
   type CorrectionApplyResult,
 } from '@/hooks/ids/idsCorrection';
-import { MutablePropertyView } from '@ifc-lite/mutations';
 import { scaleCorrectionForWrite } from '@/hooks/ids/idsCorrectionScale';
 import type { IDSSpecificationResult } from '@ifc-lite/ids';
 import { getCorrectableRequirements } from '@/hooks/ids/idsCorrectableRequirements';
@@ -86,7 +85,6 @@ export function IDSCorrectionDialog({
   const models = useIfc().models;
   const legacyIfcDataStore = useViewerStore((s) => s.ifcDataStore);
   const getMutationView = useViewerStore((s) => s.getMutationView);
-  const registerMutationView = useViewerStore((s) => s.registerMutationView);
   const setStoreProperty = useViewerStore((s) => s.setProperty);
   // Recompute from the audit snapshot when overlay deletions change (#5200).
   const mutationVersion = useViewerStore((s) => s.mutationVersion);
@@ -149,14 +147,8 @@ export function IDSCorrectionDialog({
       return;
     }
 
-    // Ensure a mutation view exists for this model — same lazy-init pattern
-    // the Bulk Property Editor and PropertiesPanel use.
-    let mutationView = getMutationView(modelId);
-    if (!mutationView) {
-      mutationView = new MutablePropertyView(dataStore.properties || null, modelId);
-      configureMutationView(mutationView, dataStore);
-      registerMutationView(modelId, mutationView);
-    }
+    const mutationView = getOrCreateMutationView(useViewerStore, modelId);
+    if (!mutationView) return;
 
     setApplying(true);
     try {
@@ -220,10 +212,8 @@ export function IDSCorrectionDialog({
     dataStore,
     failedEntities,
     effectiveSelection,
-    getMutationView,
     modelId,
     rawValue,
-    registerMutationView,
     setStoreProperty,
     onRevalidate,
     t,
@@ -330,8 +320,8 @@ export function IDSCorrectionDialog({
                         </span>
                         {result && (
                           result.applied
-                            ? <Check className="h-3.5 w-3.5 text-green-600 shrink-0" aria-label={t('idsPanel.correction.applied')} />
-                            : <AlertCircle className="h-3.5 w-3.5 text-red-500 shrink-0" aria-label={result.error} />
+                            ? <Check className="h-3.5 w-3.5 text-ok shrink-0" aria-label={t('idsPanel.correction.applied')} />
+                            : <AlertCircle className="h-3.5 w-3.5 text-danger shrink-0" aria-label={result.error} />
                         )}
                       </label>
                     );

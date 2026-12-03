@@ -9,6 +9,7 @@ import path from 'node:path';
 export const viewerAliases = {
       '@': path.resolve(__dirname, './src'),
       '@ifc-lite/parser/browser': path.resolve(__dirname, '../../packages/parser/src/browser.ts'),
+      '@ifc-lite/parser/structural-glyphs': path.resolve(__dirname, '../../packages/parser/src/structural-glyphs.ts'),
       '@ifc-lite/parser': path.resolve(__dirname, '../../packages/parser/src'),
       '@ifc-lite/geometry': path.resolve(__dirname, '../../packages/geometry/src'),
       '@ifc-lite/renderer': path.resolve(__dirname, '../../packages/renderer/src'),
@@ -30,6 +31,7 @@ export const viewerAliases = {
       '@ifc-lite/lens': path.resolve(__dirname, '../../packages/lens/src'),
       '@ifc-lite/mutations': path.resolve(__dirname, '../../packages/mutations/src'),
       '@ifc-lite/bcf': path.resolve(__dirname, '../../packages/bcf/src'),
+      '@ifc-lite/host-protocol': path.resolve(__dirname, '../../packages/host-protocol/src'),
       '@ifc-lite/bcf-api': path.resolve(__dirname, '../../packages/bcf-api/src'),
       '@ifc-lite/oauth-pkce': path.resolve(__dirname, '../../packages/oauth-pkce/src'),
       '@ifc-lite/drawing-2d': path.resolve(__dirname, '../../packages/drawing-2d/src'),

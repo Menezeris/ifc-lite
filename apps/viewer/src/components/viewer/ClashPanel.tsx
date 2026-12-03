@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+import { CLASH_REVIEW_CHOICES, reviewOfChoice, type ClashReviewChoice } from '@/lib/clash/review-choice';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   X,
@@ -9,6 +10,8 @@ import {
   Crosshair,
   Copy,
   Info,
+  Settings2,
+  GitCompare,
   Focus,
   ArrowUpDown,
   ChevronDown,
@@ -19,7 +22,6 @@ import {
   FolderPlus,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { IconButton } from '@/components/ui/icon-button';
 import { cn } from '@/lib/utils';
 import { toast } from '@/components/ui/toast';
 import { tourAnchor, TOUR_ANCHORS } from '@/lib/tours/anchors';
@@ -27,7 +29,7 @@ import { useClash, type ClashFocusMode } from '@/hooks/useClash';
 import type { SaveResult } from '@/lib/clash/persistence';
 import type { ClashExclusionKind } from '@/lib/clash/exclusions';
 import { formatClashSolidVolumeM3 } from '@/lib/clash/clash-solid-volume-format';
-import { useBCF } from '@/hooks/useBCF';
+import { useAsyncRun } from '@/hooks/useAsyncRun';
 import { rerunClashRequest, rerunTooltip, runRequestOf } from '@/lib/clash/run-request';
 import { releaseOwnedClashVisibility } from '@/lib/clash/visibility-ownership';
 import { useViewerStore } from '@/store';
@@ -38,25 +40,25 @@ import { ClashExportActions } from '@/components/viewer/clash/ClashExportActions
 import { AimClashBarLazy } from '@/aim/AimClashBarLazy'; import { useClashCellFilter } from '@/aim/clashCellFilter';
 import { ClashSettingsDialog } from '@/components/viewer/ClashSettingsDialog';
 import { ClashRevisionCompareDialog } from '@/components/viewer/ClashRevisionCompareDialog';
-import { ClashSavedReportsDialog } from '@/components/viewer/ClashSavedReportsDialog';
+import { useClashSavedReportsAction } from '@/components/viewer/ClashSavedReportsDialog';
 import { ClashManualGroupDialog } from '@/components/viewer/ClashManualGroupDialog';
 import { useManualClashGroups } from '@/components/viewer/useManualClashGroups';
 import { ClashGroupingCheckbox, RemoveFromClashGroupButton } from '@/components/viewer/ClashManualGroupControls';
 import { ClashGroupHeaderWithActions } from '@/components/viewer/ClashGroupHeaderWithActions';
+import { ClashQualityGates } from './ClashQualityGates';
 import { ClashResultSummary, type ClashResultView } from '@/components/viewer/ClashResultSummary';
 import { ClashResultState } from '@/components/viewer/clash/ClashResultState';
 import { ResultAction, SelectionSummary } from '@/components/viewer/result/ResultAction';
 import { SelectAllControl } from '@/components/viewer/result/SelectAllControl';
-import { createBCFProject, createBCFTopic } from '@ifc-lite/bcf';
+import {createNativeClashTopic,describeNativeClash as describeClash} from '@/lib/clash/clash-native-topic';
 import { duplicateSetSections } from '@/lib/clash/duplicate-set-sections';
 import { clashDisplayRows, type ClashDisplaySection } from '@/lib/clash/display-rows';
 import {
-  isTouching, penetrationDepth,
+  isTouching,
   sortClashes,
   classifyRuleCoverage,
   describeEmptyRuleSides,
   ruleHadNoMatch,
-  DUPLICATES_RULE,
   CLASH_REVIEW_STATUSES,
   type Clash,
   type ClashElementRef,
@@ -93,9 +95,10 @@ const SIDE_DOT_CLASS = ['bg-clash-a', 'bg-clash-b'] as const;
 
 /** Review-status presentation (#1468). Colours are orthogonal to severity: green
  *  = done, teal = accepted, muted = still open (the attention default). */
-const REVIEW_STATUS: Record<ClashReviewStatus, { labelKey: TranslationKey; color: string }> = {
+const REVIEW_STATUS: Record<ClashReviewChoice, { labelKey: TranslationKey; color: string }> = {
   open: { labelKey: 'clashPanel.reviewStatus.open', color: '#7aa2f7' }, resolved: { labelKey: 'clashPanel.reviewStatus.resolved', color: '#9ece6a' },
   accepted: { labelKey: 'clashPanel.reviewStatus.accepted', color: '#73daca' },
+  ignored: { labelKey: 'clashPanel.reviewStatus.ignored', color: '#a9b1d6' },
 };
 
 /** `typeAny`/`typePair`/`elementPair` exclusion-kind badges (#4918). */
@@ -111,34 +114,6 @@ function formatDistance(distance: number): string {
   return distance < 0 ? `−${Math.abs(distance).toFixed(3)}m` : `${distance.toFixed(3)}m`;
 }
 
-/** A plain-language description of what a clash is and why it was flagged (#1276). */
-function describeClash(c: Clash): string {
-  if (c.rule === DUPLICATES_RULE.id) {
-    return c.severity === 'major'
-      ? 'Exact duplicate — coincident geometry with the same shape'
-      : 'Overlapping — near-coincident objects in the same place';
-  }
-  if (c.status === 'clearance') {
-    return `Clearance violation — ${c.distance.toFixed(3)} m gap, closer than required`;
-  }
-  if (isTouching(c)) {
-    return 'Touching contact (≈0 m) — surfaces meet but barely overlap';
-  }
-  // An ABSENT `distanceKind` (results recorded before the field existed) is
-  // not the same statement as an explicit `'estimate'`: the estimate wording
-  // asserts the depth IS the AABB overlap, which an old record never said —
-  // for those, say only that the provenance is unknown (review: #2536).
-  if (c.distanceKind === undefined) {
-    return `Hard clash — ~${penetrationDepth(c).toFixed(3)} m interpenetration (depth provenance unavailable)`;
-  }
-  // 'estimate' means the depth is a box dimension read off the AABBs, not a
-  // mesh measurement (see Clash.distanceKind) — mark it so this does not
-  // read as a precise interpenetration measurement.
-  return c.distanceKind === 'estimate'
-    ? `Hard clash — ~${penetrationDepth(c).toFixed(3)} m interpenetration (AABB estimate)`
-    : `Hard clash — ${penetrationDepth(c).toFixed(3)} m interpenetration`;
-}
-
 /**
  * Per-clash review controls shown in an expanded row (#1468): a 3-way status
  * toggle plus an optional comment. Module-level (not nested in ClashPanel) so it
@@ -151,9 +126,9 @@ function ClashReviewControls({
   onStatus,
   onComment,
 }: {
-  status: ClashReviewStatus;
+  status: ClashReviewChoice;
   comment: string;
-  onStatus: (s: ClashReviewStatus) => void;
+  onStatus: (s: ClashReviewChoice) => void;
   onComment: (text: string) => void;
 }) {
   const { t } = useTranslation();
@@ -168,7 +143,7 @@ function ClashReviewControls({
       <div className="flex items-center gap-2">
         <span className="shrink-0 text-2xs uppercase tracking-wide text-muted-foreground">{t('clashPanel.review.label')}</span>
         <div className="inline-flex overflow-hidden rounded-md border border-border text-2xs">
-          {CLASH_REVIEW_STATUSES.map((s) => (
+          {CLASH_REVIEW_CHOICES.map((s) => (
             <button
               key={s}
               type="button"
@@ -279,7 +254,7 @@ export function ClashPanel({ onClose }: ClashPanelProps) {
     presets,
     modelCount,
     statusFilter,
-    reviewOf,
+    reviewOf, displayReviewOf,
     reviewCommentOf,
     setReview,
     toggleStatusFilter,
@@ -315,12 +290,6 @@ export function ClashPanel({ onClose }: ClashPanelProps) {
   const shapeOnlyReason = shapeOnly ? t(RETAINED_SHAPE_ONLY_REASON) : undefined;
 
   // In-app BCF: create a topic from a clash without leaving the tool (#1279).
-  const { createViewpointFromState, headerFilesForViewpoints } = useBCF();
-  const bcfProject = useViewerStore((s) => s.bcfProject);
-  const bcfAuthor = useViewerStore((s) => s.bcfAuthor);
-  const setBcfProject = useViewerStore((s) => s.setBcfProject);
-  const addTopic = useViewerStore((s) => s.addTopic);
-  const addViewpoint = useViewerStore((s) => s.addViewpoint);
   const setBcfPanelVisible = useViewerStore((s) => s.setBcfPanelVisible);
 
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -346,7 +315,15 @@ export function ClashPanel({ onClose }: ClashPanelProps) {
   const clashSolidThicknessM = useViewerStore((s) => s.clashSolidThicknessM);
   const clashSolidRequiredM = useViewerStore((s) => s.clashSolidRequiredM);
   const [showHelp, setShowHelp] = useState(false);
-  const [creatingTopic, setCreatingTopic] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const savedReports = useClashSavedReportsAction();
+  // One BCF topic capture at a time across the clash and group actions (C-2):
+  // a same-tick double press is refused, and a capture that settles after the
+  // panel closed creates nothing.
+  const topicFlight = useAsyncRun();
+  const creatingTopic = topicFlight.busy;
+  const runTopic = topicFlight.start;
   // The whole detection-controls block is collapsible so the result list gets
   // vertical room: auto-open before the first run (discoverability), auto-collapse
   // once a result is on screen, with a manual override once the user toggles it.
@@ -518,7 +495,7 @@ export function ClashPanel({ onClose }: ClashPanelProps) {
     submitDialog: submitGroupDialog, removeGroup: removeManualGroup, dialogProps,
     removeMember: removeManualGroupMember, createBcfTopic: createBcfTopicForGroup,
   } = useManualClashGroups({
-    clashes: result?.clashes, visibleClashes, sortBy, focusMode, focusClashes, creatingTopic, setCreatingTopic,
+    clashes: result?.clashes, visibleClashes, sortBy, focusMode, focusClashes, runTopic,
     showGroups: showManualGroups,
   });
   const activeSections = effectiveResultView === 'issues'
@@ -583,42 +560,15 @@ export function ClashPanel({ onClose }: ClashPanelProps) {
    * clash is framed + selected first so the captured viewpoint shows it.
    */
   const createBcfTopic = useCallback(async (): Promise<void> => {
-    if (!result || creatingTopic) return;
-    const clash = selectedId ? result.clashes.find((c) => c.id === selectedId) ?? null : null;
-    setCreatingTopic(true);
-    try {
-      if (clash) {
-        focusClash(clash, focusMode);
-        // Wait for the camera move + a render before grabbing the snapshot.
-        // FRAME-WAIT-ALLOW(#2385): must NOT be raced against a timer — timing out
-        // would attach a pre-camera-move frame to the BCF topic. A hidden tab
-        // cannot present the moved camera at all, so bounding this buys nothing.
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      }
-      if (!bcfProject) setBcfProject(createBCFProject({ name: 'Clash report' }));
-      const title = clash
-        ? `Clash: ${clash.a.tag} × ${clash.b.tag}`
-        : `Clash report — ${total} ${total === 1 ? 'clash' : 'clashes'}`;
-      const description = clash
-        ? `${describeClash(clash)}\n${clash.a.name ?? clash.a.key} ↔ ${clash.b.name ?? clash.b.key}`
-        : `${total} ${total === 1 ? 'clash' : 'clashes'} detected across the loaded model(s).`;
-      const topic = createBCFTopic({ title, description, author: bcfAuthor, topicType: 'Clash', topicStatus: 'Open' });
-      // `focusClash` above paints the pair through the clash colour channel,
-      // not the selection (#1277/#1339); `createViewpointFromState` turns that
-      // into the viewpoint's found objects and colouring (#4806).
-      const vp = await createViewpointFromState({ includeSnapshot: true, includeSelection: true, includeHidden: true });
-      // Record the source model(s) the clash spans, as the BCF panel does (#1591).
-      const header = headerFilesForViewpoints(vp ? [vp] : [], topic.creationDate);
-      if (header.length > 0) topic.header = header;
-      addTopic(topic);
-      if (vp) addViewpoint(topic.guid, vp);
-      toast.success(t('clashTools.bcfTopic.created'), { label: t('clashTools.bcfTopic.open'), onClick: () => setBcfPanelVisible(true) });
-    } catch (err) {
-      console.error('[clash] BCF topic creation failed', err);
-    } finally {
-      setCreatingTopic(false);
-    }
-  }, [result, creatingTopic, selectedId, focusClash, focusMode, bcfProject, setBcfProject, total, bcfAuthor, addTopic, createViewpointFromState, headerFilesForViewpoints, addViewpoint, setBcfPanelVisible, t]);
+    if (!result) return;
+    const clash = selectedId ? result.clashes.find(c => c.id === selectedId) : undefined;
+    await runTopic(async ({isCurrent}) => {
+      try {
+        const created = await createNativeClashTopic({clashes:clash?[clash]:[],total,mode:focusMode,focusClash,focusClashes,isCurrent});
+        if(created) toast.success(t('clashTools.bcfTopic.created'), {label:t('clashTools.bcfTopic.open'),onClick:()=>setBcfPanelVisible(true)});
+      } catch(error) { console.error('[clash] BCF topic creation failed',error); if(isCurrent()) toast.error(error instanceof Error?error.message:'Could not create a BCF topic for this clash.'); }
+    });
+  },[result,selectedId,runTopic,total,focusMode,focusClash,focusClashes,t,setBcfPanelVisible]);
 
   /** Switch the focus mode and immediately re-apply it to the selected clash so
    *  the change is visible without re-clicking the row (#1275). */
@@ -634,7 +584,7 @@ export function ClashPanel({ onClose }: ClashPanelProps) {
   /** Set a review and surface a quota/serialize failure instead of dropping it
    *  (the edit still shows in-session; the toast says it was not saved). (#1468) */
   const applyReview = useCallback(
-    (clash: Clash, patch: { status?: ClashReviewStatus; comment?: string }): void => {
+    (clash: Clash, patch: { status?: ClashReviewStatus; comment?: string; disposition?: 'ignored' | null }): void => {
       const res = setReview(clash, patch);
       if (!res.ok) toast.error(res.message);
     },
@@ -716,18 +666,17 @@ export function ClashPanel({ onClose }: ClashPanelProps) {
         cancelLabel: t('clashPanel.cancel'),
       }}
       onClearResults={clearAll}
-      actions={(
+      actions={[
+        { id: 'clash-settings', label: t('clashTools.settings.title'), icon: <Settings2 className="h-4 w-4" />, onSelect: () => setSettingsOpen(true) },
+        savedReports.action,
+        { id: 'clash-revision-compare', label: t('clashTools.revisionCompare.triggerTooltip'), icon: <GitCompare className="h-4 w-4" />, onSelect: () => setCompareOpen(true) },
+        { id: 'clash-help', label: t('clashPanel.helpTooltip'), icon: <Info className="h-4 w-4" />, pressed: showHelp, onSelect: () => setShowHelp((v) => !v) },
+      ]}
+      dialogs={(
         <>
-          <IconButton
-            label={t('clashPanel.helpTooltip')}
-            className={cn('h-7 w-7', showHelp && 'text-primary')}
-            onClick={() => setShowHelp((v) => !v)}
-          >
-            <Info className="h-4 w-4" />
-          </IconButton>
-          <ClashSettingsDialog />
-          <ClashRevisionCompareDialog />
-          <ClashSavedReportsDialog />
+          <ClashSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+          <ClashRevisionCompareDialog open={compareOpen} onOpenChange={setCompareOpen} />
+          {savedReports.dialog}
         </>
       )}
       error={error}
@@ -766,16 +715,12 @@ export function ClashPanel({ onClose }: ClashPanelProps) {
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex rounded-md border border-border overflow-hidden text-xs shrink-0">
                 {(['hard', 'clearance'] as const).map((m) => (
-                  <button
-                    key={m}
-                    onClick={() => setMode(m)}
-                    className={cn(
-                      'px-2.5 py-1 capitalize transition-colors',
-                      mode === m ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
-                    )}
-                  >
+                  // The selected mode is the shared pressed state (#8802 R4), so
+                  // the panel's one solid primary stays "Detect all clashes".
+                  <Button key={m} type="button" variant="toggle" aria-pressed={mode === m} onClick={() => setMode(m)}
+                    className="h-auto rounded-none px-2.5 py-1 text-xs font-normal capitalize">
                     {m}
-                  </button>
+                  </Button>
                 ))}
               </div>
               <label className="flex items-center gap-1 text-xs text-muted-foreground" title={t('clashPanel.tolLabelTooltip')}>
@@ -866,6 +811,8 @@ export function ClashPanel({ onClose }: ClashPanelProps) {
       })()}
 
       <ClashModelTagNotice />
+
+      <ClashQualityGates />
 
       {/* Summary */}
       {result && (
@@ -981,17 +928,10 @@ export function ClashPanel({ onClose }: ClashPanelProps) {
                   ['isolate', 'clashPanel.focusMode.isolateLabel', 'clashPanel.focusMode.isolateTooltip'],
                   ['ghost', 'clashPanel.focusMode.ghostLabel', 'clashPanel.focusMode.ghostTooltip'],
                 ] as [ClashFocusMode, TranslationKey, TranslationKey][]).map(([m, labelKey, tipKey]) => (
-                  <button
-                    key={m}
-                    title={t(tipKey)}
-                    onClick={() => changeFocusMode(m)}
-                    className={cn(
-                      'px-1.5 py-0.5 transition-colors',
-                      focusMode === m ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
-                    )}
-                  >
+                  <Button key={m} type="button" variant="toggle" aria-pressed={focusMode === m} title={t(tipKey)}
+                    onClick={() => changeFocusMode(m)} className="h-auto rounded-none px-1.5 py-0.5 text-xs font-normal">
                     {t(labelKey)}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -1117,9 +1057,9 @@ export function ClashPanel({ onClose }: ClashPanelProps) {
                 onExcludeElementPair={() => applyExclusion(() => excludeElementPair(row.clash))}
               />
               <ClashReviewControls
-                status={reviewOf(row.clash)}
+                status={displayReviewOf(row.clash)}
                 comment={reviewCommentOf(row.clash)}
-                onStatus={(s) => applyReview(row.clash, { status: s })}
+                onStatus={(s) => applyReview(row.clash, reviewOfChoice(s))}
                 onComment={(text) => applyReview(row.clash, { comment: text })}
               />
             </div>
@@ -1159,7 +1099,7 @@ export function ClashPanel({ onClose }: ClashPanelProps) {
                   </div>
                 </div>
                 {(() => {
-                  const rs = reviewOf(row.clash);
+                  const rs = displayReviewOf(row.clash); // the badge shows Ignored, like the controls
                   const hasComment = reviewCommentOf(row.clash).length > 0;
                   return (
                     <>
@@ -1195,11 +1135,10 @@ export function ClashPanel({ onClose }: ClashPanelProps) {
         >
           {!result && !running && (
             <AnalysisEmptyState
-              className="h-full"
-              icon={<Crosshair className="size-8" />}
+              align="start"
+              icon={<Crosshair />}
               title={t('clashPanel.empty.title')}
               description={modelCount <= 1 ? t('clashPanel.empty.singleModelHint') : t('clashPanel.empty.multiModelHint')}
-              hint={t('clashPanel.empty.hint')}
               loadDemo={loadDemoClashModel}
             />
           )}

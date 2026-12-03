@@ -6,14 +6,30 @@ import type { BatchedMesh } from './types.js';
 import type { RenderPipeline } from './pipeline.js';
 import { mergeGeometry } from './scene-geometry.js';
 import { BATCH_CONSTANTS } from './constants.js';
-import { quantizeInterleaved } from './quantize.js';
+import { latticeCollapsesGeometry, quantizeInterleaved, type LatticeFrame } from './quantize.js';
 import { createStaticGpuBuffer } from './gpu-static-upload.js';
+import type { MergedBatchBytes } from './scene-snapshot-batches.js';
+import { meshUniformArena, type MeshUniformSlot } from './mesh-uniform-arena.js';
 import type { BatchQuantization } from './scene-derived-batches.js';
+import { laneIdsOf } from './batch-entities.js';
 import {
   simplifyIndicesByClustering,
   lodCellSizeForBounds,
   LOD_MIN_TRIANGLES,
 } from './lod-simplify.js';
+
+/**
+ * Batches built while the scene drew no quantized vertices (`'off'`), e.g. before the quantized
+ * pipeline probe resolved. `requantizeEarlyBatches` (quantized-lifecycle.ts) rebuilds the bucket
+ * batches among them once the pipelines exist.
+ */
+export const builtUnquantized = new WeakSet<BatchedMesh>();
+
+/** Record `batch` in `builtUnquantized` when it was built with quantization off; returns it. */
+export function noteQuantization(quantized: BatchQuantization, batch: BatchedMesh): BatchedMesh {
+  if (quantized === 'off') builtUnquantized.add(batch);
+  return batch;
+}
 
 /** Stage a complete GPU batch. No Scene state changes until this succeeds. */
 export function createSceneBatch(
@@ -29,11 +45,19 @@ export function createSceneBatch(
     /** See `BatchQuantization`; derived batches pass their source's decision (#4832). */
     quantized: BatchQuantization;
     lod: boolean;
+    /** Handed the exact arrays this batch uploads (scene-snapshot-batches.ts). */
+    onMerged?: (bytes: MergedBatchBytes) => void;
+    /** Encode against this shared lattice origin when it fits (a streamed bucket's fragments). */
+    lattice?: LatticeFrame;
+    /** The vertex buffer can be copied from (a fragment a finalize may assemble from). */
+    copySource?: boolean;
+    /** Vertex and index buffers can be copied from (draw-stream arenas, `Scene.setDrawStreamArena`). */
+    arenaCopySource?: boolean;
   },
   bucketKey?: string,
 ): BatchedMesh {
-  // Use ONE shared scene origin for every batch (set from the first batch's
-  // world bbox centre). A per-batch origin would make abutting elements in
+  // Use ONE shared scene origin for every batch (the model's frame, else the
+  // first batch's world bbox centre: `Scene.sharedFrame`). A per-batch origin would make abutting elements in
   // different colour batches diverge by a few f32 ULP at building-scale world
   // coords → seam/end-cap z-fighting. A shared origin makes every coincident
   // world point relativize identically → no seam z-fight, and the model
@@ -64,6 +88,7 @@ export function createSceneBatch(
   // `DeviationPipeline.uploadBvh` (see paired-buffer-leak.test.ts), generalised
   // to a run of N instead of a pair.
   const allocated: GPUBuffer[] = [];
+  let uniformSlot: MeshUniformSlot | undefined;
   const track = (buffer: GPUBuffer): GPUBuffer => {
     allocated.push(buffer);
     return buffer;
@@ -71,10 +96,14 @@ export function createSceneBatch(
   try {
     let quantized: { min: [number, number, number]; step: number } | undefined;
     let vertexBuffer: GPUBuffer;
-    const quantizedData = options.quantized !== 'off'
+    // `auto` also stays f32 when the ~1 mm lattice would collapse or crumple an
+    // entity's shape (#9068, #11444); `required` keeps its source batch's decision (#4832).
+    const quantizedData = options.quantized === 'required' || (options.quantized === 'auto'
+      && !latticeCollapsesGeometry(merged.vertexData, BATCH_CONSTANTS.BYTES_PER_VERTEX / 4, merged.indices, meshDataArray))
       ? quantizeInterleaved(
           merged.vertexData,
           BATCH_CONSTANTS.BYTES_PER_VERTEX / 4,
+          options.lattice,
         )
       : null;
     if (!quantizedData && options.quantized === 'required') {
@@ -87,41 +116,31 @@ export function createSceneBatch(
         'its partial-batch depth will not match the base geometry (#4832).',
       );
     }
+    const arenaUsage = options.arenaCopySource ? GPUBufferUsage.COPY_SRC : 0;
+    const vertexUsage = GPUBufferUsage.VERTEX | (options.copySource ? GPUBufferUsage.COPY_SRC : 0) | arenaUsage;
     if (quantizedData) {
-      vertexBuffer = track(createStaticGpuBuffer(device, quantizedData.vertexData, GPUBufferUsage.VERTEX));
+      vertexBuffer = track(createStaticGpuBuffer(device, quantizedData.vertexData, vertexUsage));
       quantized = { min: quantizedData.quantMin, step: quantizedData.step };
     } else {
-      vertexBuffer = track(createStaticGpuBuffer(device, merged.vertexData, GPUBufferUsage.VERTEX));
+      vertexBuffer = track(createStaticGpuBuffer(device, merged.vertexData, vertexUsage));
     }
 
     // Create index buffer
-    const indexBuffer = track(createStaticGpuBuffer(device, merged.indices, GPUBufferUsage.INDEX));
+    const indexBuffer = track(createStaticGpuBuffer(device, merged.indices, GPUBufferUsage.INDEX | arenaUsage));
 
-    // Create uniform buffer for this batch
-    const uniformBuffer = track(device.createBuffer({
-      size: pipeline.getUniformBufferSize(),
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-    }));
-
-    // Create bind group
-    const bindGroup = device.createBindGroup({
-      layout: pipeline.getBindGroupLayout(),
-      entries: [
-        {
-          binding: 0,
-          resource: { buffer: uniformBuffer },
-        },
-      ],
-    });
+    const uniform = createBatchUniform(device, pipeline);
+    uniformSlot = uniform.uniformSlot;
+    const bindGroup = uniform.bindGroup;
 
     // LOD1 (issue #1682 phase 5): simplified second index range over the SAME
     // vertex buffer. Bucket-owned batches only (`bucketKey` present) — the
     // transient streaming fragments and partial/overlay sub-batches never pay
     // the build. Positions in `merged.vertexData` are relative to the batch
-    // origin, which is fine: clustering is translation-invariant as long as
-    // the cell size comes from the same-space bounds extent.
+    // origin; `frameOrigin` anchors the cells in world space, so the result
+    // does not depend on which batch set the shared frame (lod-simplify.ts).
     let lod1IndexBuffer: GPUBuffer | undefined;
     let lod1IndexCount: number | undefined;
+    let lodIndices: Uint32Array | null | undefined;
     if (
       options.lod &&
       bucketKey !== undefined &&
@@ -132,19 +151,21 @@ export function createSceneBatch(
         merged.bounds.min,
         merged.bounds.max,
       );
-      const lodIndices = simplifyIndicesByClustering(
+      lodIndices = simplifyIndicesByClustering(
         merged.vertexData,
         BATCH_CONSTANTS.BYTES_PER_VERTEX / 4,
         merged.indices,
         cellSize,
+        { frameOrigin: options.origin },
       );
       if (lodIndices) {
-        lod1IndexBuffer = track(createStaticGpuBuffer(device, lodIndices, GPUBufferUsage.INDEX));
+        lod1IndexBuffer = track(createStaticGpuBuffer(device, lodIndices, GPUBufferUsage.INDEX | arenaUsage));
         lod1IndexCount = lodIndices.length;
       }
     }
+    options.onMerged?.({ vertexData: quantizedData?.vertexData ?? merged.vertexData, indices: merged.indices, ...(lodIndices ? { lod1Indices: lodIndices } : {}) });
 
-    return {
+    return noteQuantization(options.quantized, {
       id: options.id,
       colorKey: options.colorKey,
       vertexBuffer,
@@ -156,16 +177,18 @@ export function createSceneBatch(
       ...(meshDataArray[0]?.material ? { finish: meshDataArray[0].material } : {}),
       expressIds,
       bindGroup,
-      uniformBuffer,
+      uniformSlot,
       bounds: merged.bounds,
       modelIndices,
+      ...laneIdsOf(meshDataArray),
       // Per-batch local frame: positions are stored relative to this; the draw
       // loop applies model = translate(origin) so they land in world space.
       origin: merged.origin,
       ...(lod1IndexBuffer ? { lod1IndexBuffer, lod1IndexCount } : {}),
       ...(quantized ? { quantized } : {}),
-    };
+    });
   } catch (error) {
+    uniformSlot?.release();
     for (const buffer of allocated) {
       try {
         buffer.destroy();
@@ -173,6 +196,25 @@ export function createSceneBatch(
         console.warn('[Scene] batch rollback disposal failed', disposeError);
       }
     }
+    throw error;
+  }
+}
+
+/**
+ * A batch's uniform block: a slice of the shared per-device arena, so the frame
+ * uploads every drawn batch in one write (mesh-uniform-arena.ts). The caller
+ * owns the slot, and releases it if the rest of the batch fails.
+ */
+export function createBatchUniform(device: GPUDevice, pipeline: RenderPipeline): { uniformSlot: MeshUniformSlot; bindGroup: GPUBindGroup } {
+  const uniformSlot = meshUniformArena(device, pipeline.getUniformBufferSize()).allocate();
+  try {
+    const bindGroup = device.createBindGroup({
+      layout: pipeline.getBindGroupLayout(),
+      entries: [{ binding: 0, resource: { buffer: uniformSlot.buffer, offset: uniformSlot.offset, size: uniformSlot.size } }],
+    });
+    return { uniformSlot, bindGroup };
+  } catch (error) {
+    uniformSlot.release();
     throw error;
   }
 }
@@ -195,6 +237,7 @@ export function createSceneBatchShell(
     ...(meshDataArray[0]?.material ? { finish: meshDataArray[0].material } : {}), // #5582
     expressIds: meshDataArray.map((mesh) => mesh.expressId),
     modelIndices: meshDataArray.map((mesh) => mesh.modelIndex),
+    ...laneIdsOf(meshDataArray),
     bounds: merged.bounds,
     origin: merged.origin,
     gpuResident: false,

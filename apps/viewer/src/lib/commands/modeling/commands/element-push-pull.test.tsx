@@ -18,8 +18,11 @@ import { act } from 'react';
 import type { Mutation } from '@ifc-lite/mutations';
 import { useViewerStore } from '@/store';
 import { toGlobalIdFromModels } from '@/store/globalId';
-import { cleanup, press, render } from '@/test/render.js';
-import { MODEL_ID, STOREY, seedModelingSession } from '@/test/modeling-session-fixture';
+import { cleanup, press, render, settle } from '@/test/render.js';
+import { MODEL_ID, STOREY, UPPER_STOREY, seedModelingSession } from '@/test/modeling-session-fixture';
+import { readStoreyInventory, readTopAttachment } from '@ifc-lite/create';
+import { PropertyValueType } from '@ifc-lite/data';
+import { modelEditTarget } from '@/store/slices/mutation-modelling-records';
 import { PushPullHandles } from '@/components/viewer/tools/command/PushPullHandles';
 import { setElementDimensions } from '@/components/viewer/model-inspector/inspector-edits';
 import { PUSH_PULL_COMMAND_ID } from '@/lib/push-pull/push-pull-drag';
@@ -105,6 +108,23 @@ describe('element.pushPull writes what the inspector writes (#6232 C4)', () => {
     });
   }
 
+  it('a wall pulled to a new height is fixed at it: a later storey re-level keeps it (#9037 review)', async () => {
+    const wall = created(s().addWall(MODEL_ID, STOREY, { Start: [0, 0, 0], End: [4, 0, 0], Thickness: 0.2, Height: 3 }));
+    const target = modelEditTarget(s(), MODEL_ID)!;
+    const upper = readStoreyInventory(target.dataStore, target.view).storeys.find((x) => x.expressId === UPPER_STOREY)!;
+    target.view.setProperty(wall, 'IfcLite_StoreyAttachment', 'TopConstraint', upper.GlobalId, PropertyValueType.Label);
+    const before = undoStack().length;
+    const outcome = pull(wall, 'wall.top', 2.4);
+    assert.ok(outcome.ok, outcome.ok ? '' : outcome.reason);
+    assert.equal(readTopAttachment(readStoreyInventory(target.dataStore, target.view), wall), null, 'no longer attached');
+    assert.equal(new Set(undoStack().slice(before).map((m) => s().mutationBatchTags.get(m.id))).size, 1, 'one undo step');
+    assert.equal(height(wall), 2.4);
+    // A later floor-to-floor re-level leaves the pushed height alone.
+    const { commitStoreyOp } = await import('@/store/slices/mutation-storey');
+    assert.ok(commitStoreyOp(useViewerStore, MODEL_ID, { kind: 'level', edit: { kind: 'floorHeight', storeyId: STOREY, Height: 3.5 } }).ok);
+    assert.equal(height(wall), 2.4, 'still the pushed height after the re-level');
+  });
+
   it('a size the wall\'s openings cannot follow is refused, writing nothing', () => {
     const wall = created(s().addWall(MODEL_ID, STOREY, { Start: [0, 0, 0], End: [6, 0, 0], Thickness: 0.2, Height: 3 }));
     const placed = s().addHostedFill(MODEL_ID, wall, { kind: 'door', params: { Offset: 2, Width: 0.9, Height: 2.1 } });
@@ -123,10 +143,11 @@ describe('element.pushPull writes what the inspector writes (#6232 C4)', () => {
 
 describe('the handles (#6232 C4)', () => {
   let wall = 0;
-  beforeEach(() => {
+  beforeEach(async () => {
     wall = created(s().addWall(MODEL_ID, STOREY, { Start: [0, 0, 0], End: [4, 0, 0], Thickness: 0.2, Height: 2 }));
     act(() => { s().enterModelWorkspace(); s().setActiveTool('select'); });
     select(wall);
+    await settle();
   });
 
   const handle = (ui: HTMLElement, id: string) => ui.querySelector(`[data-push-pull-face="${id}"]`)!;

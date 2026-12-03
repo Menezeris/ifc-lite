@@ -58,7 +58,8 @@ import {
   type Drawing2D,
   type DrawingSheet,
 } from '@ifc-lite/drawing-2d';
-import useDrawingExport from './useDrawingExport.js';
+import useDrawingExport, { type UseDrawingExportResult } from './useDrawingExport.js';
+import { toast } from '@/components/ui/toast';
 import type { DxfUnderlayRenderData } from './useDxfUnderlay';
 import { sheetTransformCacheKeyOf, type CachedSheetTransform } from '@/lib/drawing/sheet-geometry-key.js';
 
@@ -66,7 +67,7 @@ import { sheetTransformCacheKeyOf, type CachedSheetTransform } from '@/lib/drawi
 type CacheRef = { current: CachedSheetTransform | null };
 
 process.on('unhandledRejection', (reason) => {
-  // eslint-disable-next-line no-console -- test-only diagnostic
+  // test-only diagnostic
   console.error('[unhandledRejection]', reason);
 });
 
@@ -200,16 +201,18 @@ function buildPlanDrawing(): Drawing2D {
 
 interface HarnessProps {
   dxfUnderlays?: readonly DxfUnderlayRenderData[];
+  activePresetId?: string | null;
+  entityColorMap?: Map<number, [number, number, number, number]>;
   activeSheet: DrawingSheet;
   drawing: Drawing2D;
   axis: 'down' | 'front' | 'side';
   isPinned: boolean;
   cachedSheetTransformRef: CacheRef;
-  onReady: (fn: (scaleFactor?: number) => void) => void;
+  onReady: (exporter: UseDrawingExportResult) => void;
 }
 
-function Harness({ activeSheet, drawing, axis, isPinned, cachedSheetTransformRef, onReady, dxfUnderlays = [] }: HarnessProps): null {
-  const { handleExportPDF } = useDrawingExport({
+function Harness({ activeSheet, drawing, axis, isPinned, cachedSheetTransformRef, onReady, dxfUnderlays = [], activePresetId = null, entityColorMap = new Map() }: HarnessProps): null {
+  const exporter = useDrawingExport({
     drawing,
     displayOptions: {
       showHiddenLines: true,
@@ -219,8 +222,8 @@ function Harness({ activeSheet, drawing, axis, isPinned, cachedSheetTransformRef
       scanSectionIncludeInExport: false,
     },
     sectionPlane: { axis, position: 50, flipped: false },
-    activePresetId: null,
-    entityColorMap: new Map(),
+    activePresetId,
+    entityColorMap,
     overridesEnabled: false,
     overrideEngine: new GraphicOverrideEngine(),
     measure2DResults: [],
@@ -236,7 +239,7 @@ function Harness({ activeSheet, drawing, axis, isPinned, cachedSheetTransformRef
     isPinned,
     cachedSheetTransformRef,
   });
-  onReady(handleExportPDF);
+  onReady(exporter);
   return null;
 }
 
@@ -299,6 +302,8 @@ function stubRasterization(): {
 
 interface ExportOptions {
   dxfUnderlays?: readonly DxfUnderlayRenderData[];
+  activePresetId?: string | null;
+  entityColorMap?: Map<number, [number, number, number, number]>;
   /** Section axis the hook is mounted with. Defaults to 'down' — the axis
    *  every pre-existing case in this file used. */
   axis?: 'down' | 'front' | 'side';
@@ -312,6 +317,7 @@ async function exportPdfForSheet(
   sheet: DrawingSheet,
   drawing: Drawing2D = buildDrawing(),
   options: ExportOptions = {},
+  exportDrawing: (exporter: UseDrawingExportResult) => void | Promise<void> = (exporter) => exporter.handleExportPDF(),
 ): Promise<{
   addImageArgs: unknown[];
   svg: string;
@@ -324,7 +330,7 @@ async function exportPdfForSheet(
   const container = document.createElement('div');
   document.body.appendChild(container);
   let root: Root | null = null;
-  let exportFn: ((scaleFactor?: number) => void) | null = null;
+  let exporter: UseDrawingExportResult | null = null;
 
   // jsPDF's plugin methods (addImage included) are copied onto each
   // instance as an OWN property at construction time from `jsPDF.API`
@@ -353,19 +359,21 @@ async function exportPdfForSheet(
         <Harness
           activeSheet={sheet}
           dxfUnderlays={options.dxfUnderlays}
+          activePresetId={options.activePresetId}
+          entityColorMap={options.entityColorMap}
           drawing={drawing}
           axis={axis}
           isPinned={isPinned}
           cachedSheetTransformRef={cachedSheetTransformRef}
-          onReady={(fn) => {
-            exportFn = fn;
+          onReady={(handlers) => {
+            exporter = handlers;
           }}
         />,
       );
     });
 
     await act(async () => {
-      exportFn!();
+      await exportDrawing(exporter!);
       await addImageCalled;
     });
 
@@ -381,6 +389,43 @@ async function exportPdfForSheet(
     container.remove();
   }
 }
+
+it('reports a cut polygon left out of a sheet PDF and its printout (#11489)', async () => {
+  const drawing = buildDrawing();
+  const outer = [{ x: 1, y: 3 }, { x: 2, y: 3 }, { x: 2, y: 4 }];
+  drawing.cutPolygons = [
+    { polygon: { outer, holes: [] }, entityId: 1, modelIndex: 0, ifcType: 'IfcWall', isCut: true },
+    { polygon: { outer: [...outer.slice(0, 2), { x: NaN, y: 4 }], holes: [] }, entityId: 2, modelIndex: 0, ifcType: 'IfcWall', isCut: true },
+  ];
+  const notices: string[] = [];
+  const warning = '1 cut polygon with invalid coordinates was left out of the drawing.';
+  const originalInfo = toast.info;
+  const originalOpen = window.open;
+  let printHtml = '';
+  toast.info = (message: string) => { notices.push(message); };
+  window.open = (() => ({
+    document: { write: (html: string) => { printHtml = html; }, close: () => {} },
+  })) as unknown as typeof window.open;
+
+  try {
+    const { svg } = await exportPdfForSheet(buildSheet('A3_LANDSCAPE', 100, '1:100'), drawing, {}, async (exporter) => {
+      const artifact = await exporter.createPdfArtifact();
+      assert.deepEqual(artifact.warnings, [warning]);
+      assert.deepEqual(notices, [warning], 'PDF reports the omission once');
+      notices.length = 0;
+
+      exporter.handlePrint();
+      assert.deepEqual(notices, [warning], 'print reports the omission once');
+    });
+    for (const markup of [svg, printHtml]) {
+      assert.match(markup, /data-entity-id="1"/);
+      assert.doesNotMatch(markup, /data-entity-id="2"/);
+    }
+  } finally {
+    toast.info = originalInfo;
+    window.open = originalOpen;
+  }
+});
 
 /** Parse the first `<line x1="..." y1="..." x2="..." y2="...">` inside the
  *  `drawing-lines` group and return the mm distance between its endpoints —
@@ -416,6 +461,20 @@ describe('handleExportPDF — Drawing Sheet mode (#2941/#2942)', () => {
     const { svg } = await exportPdfForSheet(sheet);
     assert.match(svg, /id="drawing-frame"/, 'exported PDF must be built from the sheet svg (frame missing = #2941)');
     assert.match(svg, /id="title-block-scale-bar"/, 'exported PDF must be built from the sheet svg (scale bar missing = #2941)');
+  });
+
+  it('fills a layered cut with its per-layer colour in the sheet SVG, as the canvas does (#8464)', async () => {
+    const wall = {
+      polygon: { outer: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 0.3 }, { x: 0, y: 0.3 }], holes: [] },
+      ifcType: 'IfcWall', entityId: 1, modelIndex: 0, isCut: true, color: [0, 0, 1, 1] as [number, number, number, number],
+    };
+    const drawing = { ...buildDrawing(), cutPolygons: [wall], bounds: { min: { x: 0, y: 0 }, max: { x: 4, y: 0.3 } } };
+    const { svg } = await exportPdfForSheet(buildSheet('A3_LANDSCAPE', 50, '1:50'), drawing, {
+      activePresetId: 'preset-3d-colors',
+      entityColorMap: new Map([[1, [1, 0, 0, 1]]]),
+    });
+    assert.match(svg, /<path [^>]*fill="#0000ff"[^>]*data-entity-id="1"/, 'per-layer blue fills the cut');
+    assert.doesNotMatch(svg, /fill="#ff0000"/, 'the entity red is not used');
   });
 
   it('is laid out at the SHEET scale, not displayOptions.scale, and changes with it (#2942)', async () => {
@@ -754,6 +813,15 @@ describe('generateSheetSVG — title block "Scale" field vs. a fit-clamped drawi
   it('control: prints the requested scale unchanged when the drawing fits without clamping', async () => {
     const sheet = withPopulatedScaleField(buildSheet('A3_LANDSCAPE', 50, '1:50'));
     const { svg } = await exportPdfForSheet(sheet); // buildDrawing()'s default 4m span fits comfortably
+    assert.equal(parseTitleBlockScaleFieldText(svg), '1:50');
+  });
+
+  it('prints the placed scale when the stored field text is stale and nothing was clamped (#11458)', async () => {
+    // A restored sheet, saved template or agent replaceSheet can carry a field that
+    // disagrees with scale.factor: buildSheet's default field still reads '1:100'.
+    const sheet = buildSheet('A3_LANDSCAPE', 50, '1:50');
+    assert.equal(sheet.titleBlock.fields.find((f) => f.id === 'scale')?.value, '1:100', 'fixture carries the stale copy');
+    const { svg } = await exportPdfForSheet(sheet);
     assert.equal(parseTitleBlockScaleFieldText(svg), '1:50');
   });
 });

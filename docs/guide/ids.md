@@ -2,6 +2,24 @@
 
 IFClite supports **IDS (Information Delivery Specification)**, the buildingSMART standard for defining and validating information requirements in BIM models. The `@ifc-lite/ids` package implements IDS 1.0 with full facet and constraint support.
 
+
+## IDS Studio drafts
+
+IDS Studio autosaves the working document after a short pause. The draft includes
+the rules, stable node IDs and Studio metadata. Undo history and uncommitted field
+text belong to the current editor session. Each draft can hold up to 4 MiB of
+document data. If saving fails, Studio displays a message and you can export the
+open document to keep a separate copy.
+
+When you reopen the viewer and enter IDS Studio, it loads the most recent readable
+draft if you have not opened another IDS. Use **IDS drafts** to switch
+documents or to **Discard draft** after closing it. Closing a document or
+exporting it as `.ids` or `.idsz` keeps its saved draft.
+
+Drafts live in this browser's user-content library and are included when you export
+a library backup. Import that backup to recover drafts in another browser or
+profile. Clearing site data can remove local drafts.
+
 ## What is IDS?
 
 IDS allows you to define **specifications** that describe what information an IFC model should contain. Each specification has:
@@ -62,7 +80,7 @@ console.log(`${report.summary.totalEntitiesFailed} failed`);
 
 The bridge mirrors IfcOpenShell `ifctester` semantics (classification sub-reference walking, length unit conversion, predefined property-set unwrapping, schema-driven attribute types). It also exports `narrowSchemaVersion` for mapping a parsed schema string to an IDS `IFCVersion`.
 
-Other options in `ValidatorOptions`: `translator` (see below), `includePassingEntities` (default `true`), and `yieldEveryMs` to keep the thread responsive on large models.
+Other options in `ValidatorOptions`: `translator` (see below), `includePassingEntities` (default `true`), `maxEntities` to validate only a sample, `yieldEveryMs` (default 40) to keep the thread responsive on large models, and `preview` for the [IDS 1.1 preview](#ids-11-preview-unstable).
 
 ### Reusing viewer checks
 
@@ -89,7 +107,7 @@ Both percentages use IFC Lite's shared rounding policy: partial results stay bet
 
 ### Custom Data Sources
 
-If your IFC data does not come from `@ifc-lite/parser`, implement the `IFCDataAccessor` interface yourself. It requires `getAllEntityIds`, `getEntitiesByType`, `getEntityType`, `getEntityName`, `getGlobalId`, `getDescription`, `getObjectType`, `getPropertyValue`, `getPropertySets`, `getClassifications`, `getMaterials`, `getParent`, and `getAttribute`, plus optional methods (`getAncestors`, `getAttributeNames`, `getAttributeXsdTypes`, `getPredefinedTypeRaw`) that improve spec fidelity when provided.
+If your IFC data does not come from `@ifc-lite/parser`, implement the `IFCDataAccessor` interface yourself. It requires `getAllEntityIds`, `getEntitiesByType`, `getEntityType`, `getEntityName`, `getGlobalId`, `getDescription`, `getObjectType`, `getPropertyValue`, `getPropertySets`, `getClassifications`, `getMaterials`, `getParent`, and `getAttribute`, plus optional methods (`getAncestors`, `getAttributeNames`, `getAttributeXsdTypes`, `getPredefinedTypeRaw`, `getSchemaVersion`, `getTypeEntityType`) that improve spec fidelity when provided.
 
 ## Facet Types
 
@@ -103,6 +121,11 @@ IDS supports six facet types for defining applicability and requirements:
 | **Classification** | Match by classification system | `Uniclass 2015: Ss_25_10` |
 | **Material** | Match by material name | `Concrete C30/37` |
 | **PartOf** | Match by spatial containment | `IfcBuildingStorey "Level 1"` |
+
+An attribute facet can check whether an entity reference such as
+`ObjectPlacement` is present. A value restriction on that reference fails.
+The accessors supplied by IFC Lite distinguish entity references using the
+attribute's declared IFC type.
 
 Material lists whose `IfcMaterial.Name` is explicitly unset (`$` in STEP) retain the known material as `Material #<expressId>`. This is distinct from an unreadable or invalid referenced material: IDS keeps those results uncertain instead of treating them as a definite name mismatch.
 
@@ -125,7 +148,7 @@ Validation reports can be generated in multiple languages:
 import { createTranslationService } from '@ifc-lite/ids';
 
 const t = createTranslationService('de'); // German
-// Or: 'en' (English, default), 'fr' (French), 'it' (Italian)
+// Or: 'en' (English, default), 'fr' (French), 'it' (Italian), 'ru' (Russian)
 
 // Pass it to validateIDS to translate the report:
 const report = await validateIDS(idsDocument, accessor, modelInfo, { translator: t });
@@ -309,7 +332,9 @@ Bounds on `xs:decimal` and the integer bases are written without an exponent.
 What has no valid IDS 1.0 form is refused with an error naming it, never
 written as a weaker check: unparseable bounds, two patterns or two
 enumerations in one conjunction (XSD would OR them), conjunctive facets with
-different bases, and a bounds restriction without any facet. Line breaks and
+different bases, and a bounds restriction without any facet. The writer also
+refuses a classification without a system, an optional `partOf` requirement,
+and an entity requirement marked optional or prohibited. Line breaks and
 tabs in attributes such as `instructions` are written as character
 references, so they read back unchanged; a control character XML cannot carry
 is refused with the element or attribute it is in. Every pass/fail case of the
@@ -400,11 +425,15 @@ and the nested attribute facet is a condition on that storey:
 </partOf>
 ```
 
-Where upstream is undecided the preview takes the most conservative reading:
-for example the extra `partOf` relation of #247 (`IfcRelSpaceBoundary`) and
-the inverse partOf of #200 are not modelled, and translations of names and
-descriptions (#154) have no XML form until upstream gives them one. The
-decisions are recorded in the IDS Studio P-12 work log.
+Only the candidates in the table are modelled (`IDS11_PREVIEW_FEATURES`
+lists them with their upstream sources); any other 1.1 proposal, for example
+another `partOf` relation or an inverse `partOf`, is not modelled as a
+preview feature. Where upstream is still undecided on a modelled candidate, the
+preview takes the most conservative reading, described in the source
+comments: `packages/ids/src/preview/partof-nested.ts` for nested `partOf`
+facets (presence plus value, no cardinality) and
+`packages/ids/src/preview/tolerance.ts` for the #418 tolerance (fixed, not
+configurable, equality only).
 
 ## Viewer Integration
 
@@ -442,7 +471,7 @@ Validation runs in a Web Worker so the UI stays responsive during large runs, wi
 | Highlight failed | On | Red highlight on failed entities in 3D |
 | Highlight passed | Off | Green highlight on passed entities in 3D |
 | Filter mode | All | Show all, failed only, or passed only |
-| Locale | Auto | Language for validation messages (EN/DE/FR) |
+| Locale | Viewer language | Language for validation messages: follows the viewer language for EN, DE, FR, IT and RU; any other language uses EN |
 
 ## Key Types
 
@@ -465,3 +494,17 @@ a job targeting several models produces adjacent model reports rather than a
 merged fictitious IFC model or an averaged pass rate. Information rule sets
 evaluate their targeted federation as one job. Validation uses current effective
 property/entity edits, preserving the same native evaluator semantics.
+
+### Validate a filtered population
+
+Enable **Filter objects before validation** in the IDS panel to choose objects
+with the same Rules filters used by Search. Filters narrow the selected model
+before the IDS applicability rules run; they do not modify the IDS file. For
+example, combine the wall class with a project property that identifies new
+construction to exclude existing walls from this run.
+
+The controls apply to the next run. A completed report keeps its original scope.
+Filtered results carry a candidate-count note in the panel, JSON and HTML
+exports, BCF description, and saved document/PDF reports. A passing filtered
+result does not establish compliance for the whole model. Disable the filter to
+validate the entire selected model again.

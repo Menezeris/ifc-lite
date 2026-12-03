@@ -11,22 +11,21 @@ import {
   type SpatialHierarchy,
 } from '@ifc-lite/data';
 import type { IfcDataStore } from '@ifc-lite/parser';
+import type { GeometryResult } from '@ifc-lite/geometry';
 import type { EntityRef } from './types.js';
 import { entityRefToString, stringToEntityRef } from './types.js';
-import { useViewerStore } from './index.js';
+import type { ViewerState } from './index.js';
+import { getViewerState } from './viewerStoreHandle.js';
 import { toGlobalIdFromModels } from './globalId.js';
-import { isTypeVisible } from './typeVisibilityFilter.js';
+import { resolveViewHiddenEntities, retypedClasses } from '../lib/visibility/structural-view';
+import { isMeshTypeVisible, isTypeVisible } from './typeVisibilityFilter.js';
+import { instancedPassDrawn } from '../lib/visibility/visible-bounds';
+import { getGlobalRenderer, readInstancedSceneRevision } from '../lib/renderer-ref.js';
 import { collectAggregatedDescendants, type AggregationRelationships } from '../utils/aggregation.js';
 import { effectiveSpatialMembers } from '../lib/effective-spatial-members.js';
+import { objectIdentity } from '../utils/objectIdentity.js';
 
-type ViewerStateSnapshot = ReturnType<typeof useViewerStore.getState>;
-
-type VisibleCandidate = {
-  globalId: number;
-  modelId: string;
-  expressId: number;
-  ifcType?: string;
-};
+type ViewerStateSnapshot = ViewerState;
 
 type BasketVisibleStats = {
   visibleCount: number;
@@ -40,27 +39,28 @@ export type BasketInputSource = 'selection' | 'hierarchy' | 'visible' | 'empty';
 type CacheEntry = { key: string; refs: EntityRef[] };
 let _visibleCache: CacheEntry | null = null;
 
+/** Murmur3 finalizer: a plain sum and xor of ids repeats across different sets (#10247). */
+const mixId = (n: number): number => {
+  let h = Math.imul(n ^ (n >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+};
+
 function digestNumberSet(values: Iterable<number>): string {
-  let count = 0;
-  let xor = 0;
-  let sum = 0;
+  let count = 0, xor = 0, sum = 0;
   for (const v of values) {
-    const n = Number.isFinite(v) ? (v | 0) : 0;
-    count++;
-    xor ^= n;
-    sum = (sum + (n >>> 0)) >>> 0;
+    const mixed = mixId(Number.isFinite(v) ? (v | 0) : 0);
+    count++; xor ^= mixed; sum = (sum + mixed) >>> 0;
   }
   return `${count}:${xor >>> 0}:${sum >>> 0}`;
 }
 
 export function visibilityFingerprint(state: ViewerStateSnapshot): string {
-  const tv = state.typeVisibility;
-
-  // Include per-model visible flag and geometry mesh count so the cache
-  // invalidates when model visibility is toggled or geometry finishes loading.
+  // Per model: visible flag, mesh count (streaming growth), and geometry and
+  // store identity (both are replaced, e.g. by a collab reconstruct).
   const modelParts: string[] = [];
   for (const [modelId, model] of state.models) {
-    modelParts.push(`${modelId}:${model.visible ? 1 : 0}:${model.geometryResult?.meshes?.length ?? 0}`);
+    modelParts.push(`${modelId}:${model.visible ? 1 : 0}:${model.geometryResult?.meshes?.length ?? 0}:${objectIdentity(model.geometryResult)}:${objectIdentity(model.ifcDataStore)}`);
   }
   modelParts.sort();
 
@@ -70,12 +70,13 @@ export function visibilityFingerprint(state: ViewerStateSnapshot): string {
     state.classFilter ? digestNumberSet(state.classFilter.ids) : 'none',
     digestNumberSet(state.lensHiddenIds),
     digestNumberSet(state.selectedStoreys),
-    tv.spaces ? 1 : 0,
-    tv.spatialZones ? 1 : 0,
-    tv.openings ? 1 : 0,
-    tv.virtualElements ? 1 : 0,
-    tv.site ? 1 : 0,
-    tv.ifcAnnotations ? 1 : 0,
+    JSON.stringify(state.typeVisibility), state.structuralViewMode, instancedPassDrawn(state) ? readInstancedSceneRevision() : '',
+    state.mutationVersion,
+    // The structural mask, storey isolation and candidates read these objects
+    // themselves; a collab reconstruct replaces them without a version bump.
+    // The top-level store and geometry are read only in single-model mode.
+    objectIdentity(state.mutationViews),
+    state.models.size === 0 ? `${objectIdentity(state.ifcDataStore)}.${objectIdentity(state.geometryResult)}` : '-',
     state.models.size,
     modelParts.join(';'),
     state.geometryResult?.meshes?.length ?? 0,
@@ -97,13 +98,6 @@ function dedupeRefs(refs: EntityRef[]): EntityRef[] {
     out.push(ref);
   }
   return out;
-}
-
-function matchesTypeVisibility(ifcType: string | undefined, typeVisibility: ViewerStateSnapshot['typeVisibility']): boolean {
-  // Shared mapping (`typeVisibilityFilter.ts`) so the basket's visible set,
-  // the viewport mesh filter and the GLB export never drift. `site` also hides
-  // `IfcGeographicElement` terrain (issue #1480).
-  return isTypeVisible(ifcType, typeVisibility);
 }
 
 function getDataStoreForModel(state: ViewerStateSnapshot, modelId: string): IfcDataStore | null {
@@ -205,7 +199,7 @@ function getSelectedStoreyElementRefs(state: ViewerStateSnapshot): EntityRef[] {
     }
   } else if (state.ifcDataStore?.spatialHierarchy) {
     for (const storeyId of state.selectedStoreys) {
-      const storeyElementIds = effectiveSpatialMembers(state.ifcDataStore, state.mutationViews.get('legacy'), storeyId);
+      const storeyElementIds = effectiveSpatialMembers(state.ifcDataStore, state.getMutationView('legacy') ?? undefined, storeyId);
       for (const id of storeyElementIds) {
         refs.push({ modelId: 'legacy', expressId: id });
       }
@@ -348,42 +342,6 @@ function computeStoreyIsolation(state: ViewerStateSnapshot): Set<number> | null 
   return ids.size > 0 ? ids : null;
 }
 
-function collectVisibleCandidates(state: ViewerStateSnapshot): VisibleCandidate[] {
-  const candidates: VisibleCandidate[] = [];
-
-  if (state.models.size > 0) {
-    for (const [modelId, model] of state.models) {
-      if (!model.visible) continue;
-      // Native-metadata models have no parsed geometry result. Skip them
-      // — they can't contribute mesh-level visible candidates.
-      if (!model.geometryResult) continue;
-      const offset = model.idOffset ?? 0;
-      for (const mesh of model.geometryResult.meshes) {
-        if (!matchesTypeVisibility(mesh.ifcType, state.typeVisibility)) continue;
-        const globalId = mesh.expressId;
-        candidates.push({
-          globalId,
-          modelId,
-          expressId: globalId - offset,
-          ifcType: mesh.ifcType,
-        });
-      }
-    }
-  } else if (state.geometryResult) {
-    for (const mesh of state.geometryResult.meshes) {
-      if (!matchesTypeVisibility(mesh.ifcType, state.typeVisibility)) continue;
-      candidates.push({
-        globalId: mesh.expressId,
-        modelId: 'legacy',
-        expressId: mesh.expressId,
-        ifcType: mesh.ifcType,
-      });
-    }
-  }
-
-  return candidates;
-}
-
 /**
  * The isolation ALLOWLIST currently in force, in global-id space: storey
  * selection ∩ class filter ∩ manual isolation, or `null` when no isolation
@@ -421,28 +379,55 @@ export function computeIsolationFilterSet(state: ViewerStateSnapshot): Set<numbe
 }
 
 function getVisibleGlobalIds(state: ViewerStateSnapshot): Set<number> {
-  const candidates = collectVisibleCandidates(state);
-
-  const globalHidden = new Set<number>(state.hiddenEntities);
+  const globalHidden = new Set<number>(resolveViewHiddenEntities(state));
   for (const id of state.lensHiddenIds) {
     globalHidden.add(id);
   }
 
   const globalIsolation = computeIsolationFilterSet(state);
-
+  const retyped = retypedClasses(state);
   const visible = new Set<number>();
-  for (const candidate of candidates) {
-    if (globalIsolation !== null && !globalIsolation.has(candidate.globalId)) continue;
-    if (globalHidden.has(candidate.globalId)) continue;
-
-    visible.add(candidate.globalId);
+  const addVisible = (id: number) => {
+    if (!globalHidden.has(id) && (globalIsolation === null || globalIsolation.has(id))) visible.add(id);
+  };
+  const collect = (geometry: GeometryResult | null | undefined) => {
+    if (!geometry) return;
+    for (const mesh of geometry.meshes) {
+      if (isMeshTypeVisible(mesh, state.typeVisibility, state.structuralViewMode, retyped)) addVisible(mesh.expressId);
+    }
+  };
+  if (state.models.size === 0) {
+    collect(state.geometryResult);
+  } else {
+    for (const model of state.models.values()) {
+      if (model.visible) collect(model.geometryResult);
+    }
+  }
+  if (instancedPassDrawn(state)) {
+    // Fully instanced occurrences have no flat mesh. Use the renderer's global
+    // ids, which include occurrences loaded from cache.
+    const scene = getGlobalRenderer()?.getScene?.();
+    for (const id of scene?.getInstancedEntityIds?.() ?? []) {
+      let dataStore = state.ifcDataStore;
+      let expressId = id;
+      if (state.models.size > 0) {
+        const owner = state.resolveGlobalIdFromModels(id);
+        if (!owner) continue;
+        const model = state.models.get(owner.modelId);
+        if (!model?.visible) continue;
+        dataStore = model.ifcDataStore;
+        expressId = owner.expressId;
+      }
+      const ifcType = retyped.get(id) ?? dataStore?.entities?.getTypeName(expressId);
+      if (isTypeVisible(ifcType, state.typeVisibility, state.structuralViewMode)) addVisible(id);
+    }
   }
 
   return visible;
 }
 
 /** `ignoreIsolatedEntities`: as if `isolatedEntities` were unset, so a panel's own isolation does not filter its own rows (#6368). */
-export function getVisibleBasketEntityRefsFromStore(ignoreIsolatedEntities = false, live = useViewerStore.getState()): EntityRef[] {
+export function getVisibleBasketEntityRefsFromStore(ignoreIsolatedEntities = false, live = getViewerState()): EntityRef[] {
   const state = ignoreIsolatedEntities && live.isolatedEntities !== null ? { ...live, isolatedEntities: null } : live;
   const key = visibilityFingerprint(state);
   if (_visibleCache?.key === key) return _visibleCache.refs;
@@ -466,7 +451,7 @@ export function getVisibleBasketEntityRefsFromStore(ignoreIsolatedEntities = fal
  * Resolve active entity selection into basket refs.
  * Explicit selected entities are preferred; if empty, selected storeys are expanded.
  */
-export function getBasketSelectionRefsFromStore(state = useViewerStore.getState()): EntityRef[] {
+export function getBasketSelectionRefsFromStore(state = getViewerState()): EntityRef[] {
 
   const expandedSelection = getExpandedSelectionRefs(state);
   if (expandedSelection.length > 0) {
@@ -481,7 +466,7 @@ export function getBasketSelectionRefsFromStore(state = useViewerStore.getState(
  * Priority: explicit hierarchy source snapshot -> selected storeys -> selected hierarchy container/entity.
  */
 export function getHierarchyBasketEntityRefsFromStore(): EntityRef[] {
-  const state = useViewerStore.getState();
+  const state = getViewerState();
 
   if (state.hierarchyBasketSelection.size > 0) {
     const hierarchyRefs = Array.from(state.hierarchyBasketSelection).map((key) => stringToEntityRef(key));
@@ -532,7 +517,7 @@ export function getSmartBasketInputFromStore(): { refs: EntityRef[]; source: Bas
 /** "Is the basket shown?" — every basket element is isolated. A subset test, not equality: a basket that
  *  WIDENED a foreign isolation (#4527) is shown too, and "Show active basket" would evict the foreign ids. */
 export function isBasketIsolationActiveFromStore(): boolean {
-  const state = useViewerStore.getState();
+  const state = getViewerState();
   if (state.pinboardEntities.size === 0 || state.isolatedEntities === null) return false;
   for (const id of basketToGlobalIds(state)) {
     if (!state.isolatedEntities.has(id)) return false;
@@ -541,7 +526,7 @@ export function isBasketIsolationActiveFromStore(): boolean {
 }
 
 export function getVisibleBasketStatsFromStore(): BasketVisibleStats {
-  const state = useViewerStore.getState();
+  const state = getViewerState();
   const visibleRefs = getVisibleBasketEntityRefsFromStore();
   const visibleKeys = new Set<string>(visibleRefs.map(entityRefToString));
   let removeCount = 0;

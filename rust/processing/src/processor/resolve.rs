@@ -8,7 +8,8 @@
 //! installed, the shared pre-pass resolution (styles, voids, materials), the
 //! lookup phase, the opening and id filters, both unit scales, the quick
 //! bootstrap, the auxiliary router, the site and building placements and the
-//! mesh frame. It raises `on_bootstrap` and `on_frame` on the sink. The pass
+//! mesh frame. It raises `on_omitted_type_records`, `on_bootstrap` and `on_frame`
+//! on the sink. The pass
 //! after it ([`super::pass`]) only meshes.
 
 use super::diagnostics;
@@ -53,8 +54,9 @@ pub(super) struct Facts {
     pub(super) georeferencing_candidates: Vec<(u32, IfcType)>,
     pub(super) times: Times,
     /// Kept alive to the end of the pass, like the router: freeing them is not
-    /// part of any timed phase.
-    pub(super) _prepass_spans: crate::prepass::PrepassSpans,
+    /// part of any timed phase. The pass reads the styled-item spans for
+    /// `Features::finishes`.
+    pub(super) prepass_spans: crate::prepass::PrepassSpans,
     pub(super) _prepass_rest: ResolvedPrepass,
     pub(super) _rel_defines_spans: Vec<(usize, usize)>,
     pub(super) router: GeometryRouter,
@@ -96,6 +98,7 @@ struct Scanned<'c> {
     building_pos: Option<(usize, usize)>,
     defer_style_updates: bool,
     prepass: ResolvedPrepass,
+    omitted_type_records: Vec<u32>,
 }
 
 pub(super) fn resolve<'c>(
@@ -118,6 +121,12 @@ pub(super) fn resolve<'c>(
     scan_span.record("geometry_entities", scanned.jobs.len() as u64);
     scan_span.record("phase_ms", entity_scan_time.as_millis() as u64);
     drop(scan_guard);
+    if !scanned.omitted_type_records.is_empty() {
+        tracing::warn!(target: "ifc_lite_processing::processor",
+            omitted_type_records = scanned.omitted_type_records.len(),
+            "type records the full decoder rejects: their type geometry is omitted (#8341)");
+        sink.on_omitted_type_records(&scanned.omitted_type_records);
+    }
 
     let lookup_time = lookup_phase(req, &mut scanned);
 
@@ -155,6 +164,12 @@ pub(super) fn resolve<'c>(
     let refused_unit_jobs = diagnostics::refuse_jobs_for_unit(&unit_scales, &mut scanned.jobs);
     let (router, site_transform, building_transform, frame) =
         placement_phase(content, req, sink, &mut scanned, &unit_scales);
+    if req.features.model_structure {
+        let s = &mut scanned;
+        let materials = &s.spans.rel_associates_material;
+        let structure = super::model_structure::collect(content, &s.entity_index, materials, &mut s.decoder, &router, &unit_scales);
+        sink.on_model_structure(structure);
+    }
     let preprocess_time = mark(Mark::PreprocessEnd, preprocess_start.elapsed());
     preprocess_span.record("phase_ms", preprocess_time.as_millis() as u64);
     drop(preprocess_span);
@@ -204,7 +219,7 @@ pub(super) fn resolve<'c>(
                 preprocess: preprocess_time,
                 parse: parse_time,
             },
-            _prepass_spans: spans,
+            prepass_spans: spans,
             _prepass_rest: prepass,
             _rel_defines_spans: rel_defines_spans,
             router,
@@ -227,21 +242,15 @@ pub(super) fn resolve<'c>(
 /// fills and the #845 aggregate void propagation: the code the browser
 /// pre-passes run too.
 fn scan_phase<'c>(content: &'c [u8], req: &ProcessingRequest) -> Scanned<'c> {
-    // The entity index (expressId -> byte span) is built INLINE in the scan
-    // loop rather than in a separate `build_entity_index` pass, so the file is
-    // walked once. A caller that injected an index reuses it and skips the
-    // inline build. `decode_at` during the scan needs no index (it parses local
-    // bytes), so the scan-phase decoder starts index-less; the completed index
-    // is installed before the first ref-resolving call (`resolve_prepass`).
-    let provided_index = req.entity_index.clone();
-    let building_index = provided_index.is_none();
-    let mut inline_index = IndexBuilder::new(content.len(), building_index);
-    let mut decoder = match &provided_index {
-        // geometry pre-pass: strict reals (#7678)
-        Some(idx) => EntityDecoder::with_arc_index(content, idx.clone()).with_strict_reals(),
-        None => EntityDecoder::new(content).with_strict_reals(),
-    };
-    tracing::debug!(target: "ifc_lite_processing::processor", "Entity index will be built inline during the scan");
+    // Reuse an injected index, or build and install one during the scan.
+    let provided_index = req.entity_index.clone().map(ProcessingIndex::hash);
+    let inline_index = provided_index.is_none().then(|| IndexBuilder::new(content.len()));
+    // Geometry pre-pass: strict reals (#7678).
+    let mut decoder = provided_index.as_ref()
+        .map_or_else(|| EntityDecoder::new(content), |index| index.decoder(content))
+        .with_strict_reals();
+    let (scanned, built_index) = scan::scan_entities(content, req, &mut decoder, inline_index);
+    let entity_index = provided_index.or(built_index).expect("scan has an entity index");
 
     let scan::ScanOutput {
         entity_jobs,
@@ -255,25 +264,12 @@ fn scan_phase<'c>(content: &'c [u8], req: &ProcessingRequest) -> Scanned<'c> {
         total_entities,
         site_entity_pos,
         building_entity_pos,
-    } = scan::scan_entities(
-        content,
-        req,
-        &mut decoder,
-        &mut inline_index,
-        building_index,
-    );
+        omitted_type_records,
+    } = scanned;
 
     let defer_style_updates = req.batching.fast_first
         && req.opening_filter == OpeningFilterMode::Default
         && !req.features.presentation_layers;
-
-    // The inline index is now complete, identical to `build_entity_index` over
-    // the same scanner.
-    let entity_index = match provided_index {
-        Some(idx) => ProcessingIndex::hash(idx),
-        None => inline_index.finish(),
-    };
-    entity_index.install(&mut decoder);
 
     let prepass = crate::prepass::resolve_prepass(
         &prepass_spans,
@@ -299,6 +295,7 @@ fn scan_phase<'c>(content: &'c [u8], req: &ProcessingRequest) -> Scanned<'c> {
         building_pos: building_entity_pos,
         defer_style_updates,
         prepass,
+        omitted_type_records,
     }
 }
 
@@ -332,7 +329,7 @@ fn filter_phase(
         &mut s.prepass.geometry_style_index,
         &s.prepass.indexed_colour_index,
     );
-    let (skipped_entity_ids, filtered_void_index) = apply_opening_filter(
+    let (skipped_entity_ids, mut filtered_void_index) = apply_opening_filter(
         &s.jobs,
         &s.prepass.void_index,
         &s.prepass.filling_by_opening,
@@ -349,6 +346,9 @@ fn filter_phase(
     // `Some(empty)` is part of the public filtering contract.
     if let Some(ids) = req.entity_ids.as_deref() {
         s.jobs.retain(|job| ids.contains(&job.id));
+    }
+    if req.skip_voids {
+        filtered_void_index.clear();
     }
     (skipped_entity_ids, filtered_void_index)
 }

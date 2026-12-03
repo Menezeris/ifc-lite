@@ -16,7 +16,7 @@
 
 use crate::api::IfcAPI;
 use crate::zero_copy::MeshDataJs;
-use ifc_lite_core::EntityDecoder;
+use ifc_lite_processing::element::StyleSource;
 use ifc_lite_processing::style::{MeshFinishJoin, SpecularMaterial};
 use ifc_lite_processing::MeshData;
 use rustc_hash::FxHashMap;
@@ -57,10 +57,11 @@ pub(super) fn style_finishes_from_wire(ids: &[u32], finishes: &[f32]) -> StyleFi
 }
 
 /// The batch's finish join (#5984): `ifc_lite_processing::style::MeshFinishJoin`
-/// over this batch's colour index and decoder, so a mesh's finish comes from
-/// the style its colour came from. That reaches past the mesh's own item: an
-/// occurrence styled on its `IfcMappedItem`, and #957 type geometry, whose
-/// meshes carry no item id at all. `None` inside when no finishes are
+/// by the [`StyleSource`] production paired with each mesh and occurrence when
+/// it chose the colour (#10698), so a mesh's finish comes from the style its
+/// colour came from and no colour is compared. That reaches past the mesh's own
+/// item: an occurrence styled on its `IfcMappedItem`, and #957 type geometry,
+/// whose meshes carry no item id at all. `None` inside when no finishes are
 /// installed for this style wire, and then every join is free.
 pub(super) struct BatchFinishes<'a> {
     join: Option<MeshFinishJoin<'a>>,
@@ -74,28 +75,23 @@ impl<'a> BatchFinishes<'a> {
         Self { join }
     }
 
-    /// One finish per mesh, index-parallel; empty when nothing is installed.
-    pub(super) fn for_meshes(&mut self, meshes: &[MeshData], decoder: &mut EntityDecoder) -> Vec<Option<SpecularMaterial>> {
-        match self.join.as_mut() {
-            Some(join) => meshes.iter().map(|m| join.finish_for_mesh(m, decoder)).collect(),
+    /// One finish per source, index-parallel with the meshes the sources were
+    /// produced with; empty when nothing is installed.
+    pub(super) fn for_sources(&self, sources: &[StyleSource]) -> Vec<Option<SpecularMaterial>> {
+        match self.join.as_ref() {
+            Some(join) => sources.iter().map(|&source| join.finish_for_source(source)).collect(),
             None => Vec::new(),
         }
     }
 
-    /// The finish of a pose-only (don't-bake) shard occurrence, which has no
-    /// `MeshData` of its own.
-    pub(super) fn for_occurrence(
-        &mut self,
-        express_id: u32,
-        geometry_item_id: Option<u32>,
-        color: [f32; 4],
-        decoder: &mut EntityDecoder,
-    ) -> Option<SpecularMaterial> {
-        self.join.as_mut()?.finish(express_id, geometry_item_id, color, decoder)
+    /// The finish of one mesh or pose-only (don't-bake) shard occurrence whose
+    /// colour came from `source`.
+    pub(super) fn for_source(&self, source: StyleSource) -> Option<SpecularMaterial> {
+        self.join.as_ref()?.finish_for_source(source)
     }
 }
 
-/// Entry `i` of a [`BatchFinishes::for_meshes`] result (empty means none).
+/// Entry `i` of a [`BatchFinishes::for_sources`] result (empty means none).
 pub(super) fn finish_at(finishes: &[Option<SpecularMaterial>], i: usize) -> Option<SpecularMaterial> {
     finishes.get(i).copied().flatten()
 }
@@ -129,7 +125,7 @@ impl IfcAPI {
     #[wasm_bindgen(js_name = setStyleFinishes)]
     pub fn set_style_finishes(&self, style_ids: &[u32], style_finishes: &[f32]) {
         let finishes = style_finishes_from_wire(style_ids, style_finishes);
-        *self.style_finishes.lock().unwrap_or_else(PoisonError::into_inner) =
+        *self.content.style_finishes.lock().unwrap_or_else(PoisonError::into_inner) =
             (!finishes.is_empty()).then(|| (style_wire_signature(style_ids), Arc::new(finishes)));
     }
 
@@ -141,8 +137,7 @@ impl IfcAPI {
     /// finalize emits NaN finishes, as it always emitted colours only.
     #[wasm_bindgen(js_name = setPrepassGeometryFinishes)]
     pub fn set_prepass_geometry_finishes(&self, geom_ids: &[u32], geom_finishes: &[f32]) {
-        *self
-            .pending_geometry_finishes
+        *self.content.pending_geometry_finishes
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some(style_finishes_from_wire(geom_ids, geom_finishes));
     }
@@ -151,7 +146,7 @@ impl IfcAPI {
 impl IfcAPI {
     /// The installed finishes, when they were set for this exact style wire.
     pub(super) fn style_finishes_for(&self, style_ids: &[u32]) -> Option<Arc<StyleFinishes>> {
-        let slot = self.style_finishes.lock().unwrap_or_else(PoisonError::into_inner);
+        let slot = self.content.style_finishes.lock().unwrap_or_else(PoisonError::into_inner);
         match slot.as_ref() {
             Some((sig, finishes)) if *sig == style_wire_signature(style_ids) => Some(Arc::clone(finishes)),
             _ => None,
@@ -160,7 +155,7 @@ impl IfcAPI {
 
     /// Take the sharded stash (empty when none was set).
     pub(super) fn take_pending_geometry_finishes(&self) -> StyleFinishes {
-        self.pending_geometry_finishes
+        self.content.pending_geometry_finishes
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take()
@@ -169,8 +164,8 @@ impl IfcAPI {
 
     /// Drop both finish stores (end of load, `clearPrePassCache`).
     pub(crate) fn clear_style_finishes(&self) {
-        self.style_finishes.lock().unwrap_or_else(PoisonError::into_inner).take();
-        self.pending_geometry_finishes
+        self.content.style_finishes.lock().unwrap_or_else(PoisonError::into_inner).take();
+        self.content.pending_geometry_finishes
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take();

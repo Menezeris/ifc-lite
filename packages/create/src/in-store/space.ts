@@ -21,6 +21,7 @@ import { getSchemaRegistryForVersion } from '@ifc-lite/parser';
 import type { StoreEditor } from '@ifc-lite/mutations';
 import { assertFinitePoint3 } from '../ifc-creator-math.js';
 import { toNativeLength, type SpatialAnchor } from './anchor.js';
+import { polygonArea } from './polygon-2d.js';
 import { assertPositiveFinite, emitBodyRepresentation, emitExtrudedSolid, emitLocalPlacement, emitPolygonProfile, emitRectangleProfile, ownerHistoryRef, productGuid } from './_emit-helpers.js';
 
 export type SpaceInStoreParams = SpaceRectangleParams | SpacePolygonParams;
@@ -61,6 +62,9 @@ export interface SpaceRectangleParams {
   /** Gross (centreline) floor area in m² for the GrossFloorArea quantity +
    *  GrossVolume; defaults to the OuterCurve area when omitted. */
   grossFloorArea?: number;
+  /** Perimeters of the gross and net footprints in metres, when different from OuterCurve. */
+  grossPerimeter?: number;
+  netPerimeter?: number;
 }
 
 export interface SpacePolygonParams {
@@ -87,6 +91,9 @@ export interface SpacePolygonParams {
   /** Gross (centreline) floor area in m² for GrossFloorArea + GrossVolume;
    *  defaults to the OuterCurve area when omitted. */
   grossFloorArea?: number;
+  /** Perimeters of the gross and net footprints in metres, when different from OuterCurve. */
+  grossPerimeter?: number;
+  netPerimeter?: number;
 }
 
 export interface SpaceBuildResult {
@@ -99,17 +106,6 @@ export interface SpaceBuildResult {
   relAggregatesId: number;
   /** One IfcRelSpaceBoundary per bounding element (empty if none supplied). */
   spaceBoundaryIds: number[];
-}
-
-/** Absolute polygon area (shoelace), m². */
-function polygonArea(pts: ReadonlyArray<readonly [number, number]>): number {
-  let acc = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const p = pts[i];
-    const q = pts[(i + 1) % pts.length];
-    acc += p[0] * q[1] - q[0] * p[1];
-  }
-  return Math.abs(acc) / 2;
 }
 
 /** Polygon perimeter, m. */
@@ -227,7 +223,8 @@ export function addSpaceToStore(
   editor.addQuantitySet(spaceId, 'Qto_SpaceBaseQuantities', [
     { name: 'GrossFloorArea', value: grossArea, quantityType: 'AREA' },
     { name: 'NetFloorArea', value: params.netFloorArea ?? area, quantityType: 'AREA' },
-    { name: 'GrossPerimeter', value: n(perimeter), quantityType: 'LENGTH' },
+    { name: 'GrossPerimeter', value: n(params.grossPerimeter ?? perimeter), quantityType: 'LENGTH' },
+    { name: 'NetPerimeter', value: n(params.netPerimeter ?? perimeter), quantityType: 'LENGTH' },
     { name: 'Height', value: n(params.Height), quantityType: 'LENGTH' },
     { name: 'GrossVolume', value: grossArea * params.Height, quantityType: 'VOLUME' },
   ]);

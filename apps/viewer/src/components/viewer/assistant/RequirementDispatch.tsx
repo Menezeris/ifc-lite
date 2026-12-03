@@ -24,6 +24,8 @@ import type { Passage } from '@/lib/semantic/assist/spans';
 import { IdsDraftReview } from '../check-authoring/IdsDraftReview';
 import { RulesDraftReview } from '../check-authoring/RulesDraftReview';
 import { DocumentOutlineReview } from '../check-authoring/DocumentOutlineReview';
+import { modelSource } from '@/lib/model-source-format';
+import type { FederatedModel } from '@/store/types';
 
 const UNRESOLVED: Record<Exclude<UnresolvedReason, 'native'>, TranslationKey> = {
   span: 'semanticAssist.unresolvedSpan', 'source-missing': 'semanticAssist.unresolvedSourceMissing',
@@ -43,7 +45,7 @@ const NONE_EXCLUDED: ReadonlySet<string> = new Set();
 function TargetLabel({ row, excluded }: { row: ClassifiedRequirement; excluded: boolean }) {
   const { t } = useTranslation();
   if (row.target !== 'unresolved') return <span className="rounded bg-primary/10 px-1 py-0.5 font-medium">{t(TARGET[row.target])}</span>;
-  return <span className="text-amber-700 dark:text-amber-400">
+  return <span className="text-warn">
     {row.reason === 'native' ? t('semanticAssist.unresolvedNative', { detail: row.detail ?? '' }) : t(UNRESOLVED[row.reason ?? 'span'])}
     {/* An excluded requirement reaches no draft, the document included. */}
     {!excluded && <>{' '}{t('semanticAssist.unresolvedListed')}</>}</span>;
@@ -63,21 +65,27 @@ function citedSources(proposal: SemanticRequirementProposal, included: readonly 
 }
 
 /**
- * IDS versions of the loaded IFC models; IFC4 when none is loaded, none when only IFC5 models are (IDS has no IFC5 version).
+ * IDS versions of the loaded IFC models; IFC4 when none is loaded (or only ones still loading), none when only IFC5 models are (IDS has no IFC5 version).
  * `unchecked` counts the loaded models an IDS draft cannot target (IFC5, or no known version), so a mixed load says so.
  */
-function loadedIfcVersions(models: ReadonlyMap<string, { schemaVersion?: string; ifcDataStore?: { schemaVersion?: string } | null }>):
+function loadedIfcVersions(models: ReadonlyMap<string, Pick<FederatedModel, 'schemaVersion' | 'sourceSchema' | 'loadFormat' | 'loadState'> & { ifcDataStore?: { schemaVersion?: string } | null }>):
   { versions: IFCVersion[]; unchecked: number } {
-  if (models.size === 0) return { versions: ['IFC4'], unchecked: 0 };
   const versions = new Set<IFCVersion>();
-  let unchecked = 0;
+  let unchecked = 0, known = 0;
   for (const model of models.values()) {
-    const schemaVersion = model.schemaVersion ?? model.ifcDataStore?.schemaVersion;
+    // A GLB, .3dm or point cloud carries the placeholder schema IFC4: no IDS version can target it.
+    // A model whose format is not known yet (still loading) is neither a target nor unchecked.
+    const kind = modelSource(model).kind;
+    if (kind === 'unknown') continue;
+    known += 1;
+    const schemaVersion: string | undefined = kind === 'ifc' ? model.schemaVersion ?? model.ifcDataStore?.schemaVersion : undefined;
     if (schemaVersion === 'IFC2X3' || schemaVersion === 'IFC4') versions.add(schemaVersion);
     // A model record says IFC4X3; the IDS spelling is accepted too, so no IFC4X3 model is ever left untargeted.
     else if (schemaVersion === 'IFC4X3' || schemaVersion === 'IFC4X3_ADD2') versions.add('IFC4X3_ADD2');
     else unchecked += 1;
   }
+  // Nothing loaded yet (or only models still loading): the IFC4 default.
+  if (known === 0) return { versions: ['IFC4'], unchecked: 0 };
   // Sorted, so the same set of versions in another load order is the same target.
   return { versions: [...versions].sort(), unchecked };
 }
@@ -150,7 +158,7 @@ export function RequirementDispatch({ proposal, review, passages, loadSchema = l
         <label htmlFor={`dispatch-${id}`} className="break-words"><span className="font-mono font-semibold">{id}</span> <TargetLabel row={row} excluded={excluded.has(id)} /></label>
       </li>;
     })}</ul>
-    {withdrawn && <p role="alert" className="rounded border border-amber-500/40 bg-amber-500/10 p-2">{t('semanticAssist.draftsWithdrawn')}</p>}
+    {withdrawn && <p role="alert" className="rounded border border-warn-border bg-warn-surface p-2">{t('semanticAssist.draftsWithdrawn')}</p>}
     {!active && <Button size="sm" variant="outline" className="h-7" disabled={included === 0 && !proposal.unsupported.length}
       onClick={prepare}>{t('semanticAssist.prepareDrafts')}</Button>}
     {active && <>
@@ -158,7 +166,7 @@ export function RequirementDispatch({ proposal, review, passages, loadSchema = l
       {active.drafts.refused.map(({ target, detail }) => <p key={target} role="alert" className="rounded border border-destructive/40 bg-destructive/10 p-2 text-destructive break-words">
         {t(REFUSED[target], { detail })}</p>)}
       {/* A mixed load: the IDS draft checks the models of the versions it targets and says which it cannot. */}
-      {active.drafts.ids && loaded.unchecked > 0 && <p role="alert" className="rounded border border-amber-500/40 bg-amber-500/10 p-2">
+      {active.drafts.ids && loaded.unchecked > 0 && <p role="alert" className="rounded border border-warn-border bg-warn-surface p-2">
         {t('semanticAssist.idsSkipsModels', { count: loaded.unchecked })}</p>}
       {active.drafts.ids && <IdsDraftReview initial={active.drafts.ids} />}
       {active.drafts.rules && <RulesDraftReview initial={active.drafts.rules} />}

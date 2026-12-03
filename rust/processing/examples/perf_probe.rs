@@ -34,8 +34,18 @@
 //! it already reports best-of-N to shave scheduler/GC noise, but treat single
 //! runs as noisy and compare medians across runs.
 //!
+//! `--precise-phases --json` (build with `--features probe-phase-timings`)
+//! reports fractional phase milliseconds for the live pipeline.
+//!
 //! `--fingerprint` checks ordered mesh payloads after timing (excludes text,
 //! material definitions, UVs, textures and instancing); see `perf_probe/fingerprint.rs`.
+//!
+//! `--result-cache DIR [--result-cache-mode rw|ro] [--expect-cache hit|miss]`
+//! (requires `--cold`) runs the pass through the native result cache and
+//! reports this process's hash/read/validate/decode (hit) or live/encode/write
+//! (miss) work; run it twice in fresh processes to time a warm hit.
+//! `--result-fingerprint` prints the complete-result fingerprint (every field,
+//! timings included) so two processes' results can be compared exactly.
 //!
 //! `--single-thread` pins the rayon global pool to one worker, so the run is
 //! deterministic enough to count instructions. Built with
@@ -49,6 +59,12 @@ mod fingerprint;
 #[path = "perf_probe/measurement.rs"]
 mod measurement;
 
+#[path = "perf_probe/phase_timings.rs"]
+mod phase_timings;
+
+#[path = "perf_probe/result_cache.rs"]
+mod result_cache;
+
 use ifc_lite_geometry::csg::take_csg_census;
 use ifc_lite_processing::ProcessingStats;
 
@@ -59,13 +75,17 @@ struct Probe {
     entities: usize,
     index_build_ms: Option<f64>,
     cold_timing: Option<measurement::ColdTiming>,
-    // Best-of-N run (selected by minimum total_time_ms).
+    // Best-of-N run (selected by minimum total phase duration).
     stats: ProcessingStats,
-    all_totals_ms: Vec<u64>,
+    all_totals_ms: Vec<f64>,
+    phase_timings: Option<phase_timings::Timings>,
     /// Full process_geometry call, including metadata after ProcessingStats closes.
     all_wall_ms: Vec<f64>,
     fingerprints: Option<Vec<String>>,
     census: Option<CensusSummary>,
+    cache_report: Option<ifc_lite_processing::result_cache::CacheReport>,
+    /// Complete-result fingerprint of the last run (`--result-fingerprint`).
+    result_fingerprint: Option<String>,
 }
 
 /// Aggregate of the always-on CSG op census for one run.
@@ -135,6 +155,12 @@ fn print_human(p: &Probe) {
     );
     if let Some(hashes) = &p.fingerprints {
         eprintln!("  ordered mesh FNV-1a64 (per run): {hashes:?}");
+    }
+    if let Some(fp) = &p.result_fingerprint {
+        eprintln!("  complete result fingerprint (sha256, timings included): {fp}");
+    }
+    if let Some(report) = &p.cache_report {
+        result_cache::print_human(report);
     }
     eprintln!("  phase                    ms        % total");
     eprintln!("  full pipeline wall: {:?} ms (includes final metadata)", p.all_wall_ms);
@@ -223,6 +249,9 @@ fn print_json(probes: &[Probe]) {
             .unwrap_or_default();
         let hashes = p.fingerprints.as_ref()
             .map(|h| format!(r#","meshFingerprintsFnv1a64":{h:?}"#)).unwrap_or_default();
+        let cache = p.cache_report.as_ref().map(result_cache::json).unwrap_or_default();
+        let result_fp = p.result_fingerprint.as_ref()
+            .map(|fp| format!(r#","resultFingerprint":"{fp}""#)).unwrap_or_default();
         let cold = p.cold_timing.as_ref().map(|t| format!(
             r#","fileReadMs":{:.3},"fullLoadWallMs":{:.3},"cold":true"#,
             t.file_read_ms, t.full_load_wall_ms,
@@ -234,7 +263,7 @@ fn print_json(probes: &[Probe]) {
                 r#""indexBuildMs":{},"parseMs":{},"entityScanMs":{},"lookupMs":{},"preprocessMs":{},"#,
                 r#""geometryMs":{},"facetedBrepMs":{},"totalMs":{},"allTotalsMs":{:?},"#,
                 r#""allWallMs":{:?},"#,
-                r#""pointCacheHits":{},"pointCacheMisses":{},"csgFailures":{},"degenerateDropped":{}{}{}{}}}"#,
+                r#""pointCacheHits":{},"pointCacheMisses":{},"csgFailures":{},"degenerateDropped":{}{}{}{}{}{}}}"#,
             ),
             serde_json::to_string(&p.path).expect("serialize fixture path"),
             p.file_mb,
@@ -243,13 +272,13 @@ fn print_json(probes: &[Probe]) {
             s.total_vertices,
             s.total_triangles,
             p.index_build_ms.map(|ms| format!("{ms:.2}")).unwrap_or_else(|| "null".into()),
-            s.parse_time_ms,
-            s.entity_scan_time_ms,
-            s.lookup_time_ms,
-            s.preprocess_time_ms,
-            s.geometry_time_ms,
+            p.phase_timings.map_or(s.parse_time_ms as f64, |t| phase_timings::ms(t.parse_ns)),
+            p.phase_timings.map_or(s.entity_scan_time_ms as f64, |t| phase_timings::ms(t.scan_ns)),
+            p.phase_timings.map_or(s.lookup_time_ms as f64, |t| phase_timings::ms(t.lookup_ns)),
+            p.phase_timings.map_or(s.preprocess_time_ms as f64, |t| phase_timings::ms(t.preprocess_ns)),
+            p.phase_timings.map_or(s.geometry_time_ms as f64, |t| phase_timings::ms(t.geometry_ns)),
             s.faceted_brep_time_ms,
-            s.total_time_ms,
+            p.phase_timings.map_or(s.total_time_ms as f64, |t| phase_timings::ms(t.total_ns)),
             p.all_totals_ms,
             p.all_wall_ms,
             s.point_cache_hits,
@@ -259,6 +288,8 @@ fn print_json(probes: &[Probe]) {
             census,
             hashes,
             cold,
+            cache,
+            result_fp,
         ));
         out.push_str(if i + 1 < probes.len() { ",\n" } else { "\n" });
     }
@@ -287,7 +318,12 @@ fn main() {
     let mut fingerprint = false;
     let mut suite = false;
     let mut cold = false;
+    let mut precise_phases = false;
     let mut single_thread = false;
+    let mut result_fingerprint = false;
+    let mut cache_dir: Option<String> = None;
+    let mut cache_mode: Option<ifc_lite_processing::result_cache::CacheMode> = None;
+    let mut expect_cache: Option<String> = None;
     let mut fixtures: Vec<String> = Vec::new();
 
     let mut args = std::env::args().skip(1);
@@ -304,14 +340,21 @@ fn main() {
                     });
             }
             "--json" => json = true,
+            "--precise-phases" => precise_phases = true,
             "--census" => census = true,
             "--fingerprint" => fingerprint = true,
             "--suite" => suite = true,
             "--cold" => cold = true,
             "--single-thread" => single_thread = true,
+            "--result-fingerprint" => result_fingerprint = true,
+            "--result-cache" => cache_dir = Some(result_cache::flag_value("--result-cache", args.next())),
+            "--result-cache-mode" => {
+                cache_mode = Some(result_cache::parse_mode(Some(result_cache::flag_value("--result-cache-mode", args.next()))));
+            }
+            "--expect-cache" => expect_cache = Some(result_cache::flag_value("--expect-cache", args.next())),
             other if other.starts_with("--") => {
                 eprintln!("unknown flag: {other}");
-                eprintln!("usage: perf_probe [<file.ifc>...] [--suite] [--iters N] [--cold] [--single-thread] [--census] [--fingerprint] [--json]");
+                eprintln!("usage: perf_probe [<file.ifc>...] [--suite] [--iters N] [--cold] [--single-thread] [--census] [--fingerprint] [--result-fingerprint] [--result-cache DIR [--result-cache-mode rw|ro|off] [--expect-cache hit|miss]] [--json] [--precise-phases]");
                 std::process::exit(2);
             }
             other => fixtures.push(other.to_string()),
@@ -323,7 +366,7 @@ fn main() {
         }
     }
     if fixtures.is_empty() {
-        eprintln!("usage: perf_probe [<file.ifc>...] [--suite] [--iters N] [--cold] [--single-thread] [--census] [--fingerprint] [--json]");
+        eprintln!("usage: perf_probe [<file.ifc>...] [--suite] [--iters N] [--cold] [--single-thread] [--census] [--fingerprint] [--result-fingerprint] [--result-cache DIR [--result-cache-mode rw|ro|off] [--expect-cache hit|miss]] [--json] [--precise-phases]");
         eprintln!("  no fixtures given; try --suite (uses catalogued models on disk)");
         std::process::exit(2);
     }
@@ -332,6 +375,24 @@ fn main() {
         eprintln!("{message}");
         std::process::exit(2);
     }
+
+    if precise_phases && (!cfg!(feature = "probe-phase-timings") || !json || cache_dir.is_some()) {
+        eprintln!("--precise-phases requires --features probe-phase-timings, --json and a live pipeline");
+        std::process::exit(2);
+    }
+    if cache_dir.is_some() && !cold {
+        eprintln!("--result-cache requires --cold (one fixture, one iteration, a fresh process per measurement)");
+        std::process::exit(2);
+    }
+    if let Err(message) = result_cache::validate(cache_dir.is_some(), cache_mode.is_some(), expect_cache.is_some()) {
+        eprintln!("{message}");
+        std::process::exit(2);
+    }
+    let cache = cache_dir.map(|dir| result_cache::CacheArgs {
+        dir,
+        mode: cache_mode.unwrap_or(ifc_lite_processing::result_cache::CacheMode::ReadWrite),
+        expect: expect_cache,
+    });
 
     if single_thread {
         if let Err(error) = rayon::ThreadPoolBuilder::new().num_threads(1).use_current_thread().build_global() {
@@ -348,11 +409,14 @@ fn main() {
         if single_thread { ", single-thread" } else { "" }
     );
 
+    let mode = measurement::TimingMode { cold, precise_phases };
     let mut probes = Vec::new();
     for f in &fixtures {
-        if let Some(p) = measurement::run(f, iters, census, fingerprint, cold) {
+        if let Some(p) = measurement::run(f, iters, census, fingerprint, result_fingerprint, mode, cache.as_ref()) {
             print_human(&p);
             probes.push(p);
+        } else if precise_phases {
+            std::process::exit(1);
         }
     }
 

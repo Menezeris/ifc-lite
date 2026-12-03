@@ -11,7 +11,8 @@
  * say so; ephemeral jobs cut off by a reload show as interrupted.
  */
 
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { lazyChunk } from '@/lib/lazy-chunk';
 import { Activity } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -23,7 +24,7 @@ import { useActivityJournal } from '@/lib/activity/activity-journal';
 import { useBcfOutbox } from '@/lib/bcf-publication/outbox-store';
 import { JOB_STATUS } from './activity-status';
 
-const ActivityTrayList = lazy(() => import('./ActivityTrayList').then(module => ({ default: module.ActivityTrayList })));
+const ActivityTrayList = lazyChunk(() => import('./ActivityTrayList').then(module => ({ default: module.ActivityTrayList })));
 
 /**
  * Announces a session job that finishes while the viewer is open ("Export
@@ -93,12 +94,16 @@ export function ActivityTrayButton() {
 }
 
 /** Phones have no status bar: the overflow menu opens the same list in a dialog. */
-export function ActivityTrayDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ActivityTrayDialog({ open, onOpenChange, announce = true }: {
+  open: boolean; onOpenChange: (open: boolean) => void;
+  /** Extra entry points reuse the shell's existing completion announcer. */
+  announce?: boolean;
+}) {
   const { t } = useTranslation();
   return (
     <>
       {/* Mounted with the overflow-menu entry, not the dialog, so it speaks while the tray is closed. */}
-      <ActivityAnnouncer />
+      {announce && <ActivityAnnouncer />}
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent aria-describedby={undefined} className="max-w-sm gap-0 p-0">
           {open && <Suspense fallback={null}><ActivityTrayList

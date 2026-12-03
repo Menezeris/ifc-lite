@@ -10,7 +10,11 @@
  * dispatches to this component for `model-header` nodes.
  */
 
-import { Move3D, ChevronRight, Eye, EyeOff, FileBox, X } from 'lucide-react';
+import { Suspense } from 'react';
+import { lazyChunk } from '@/lib/lazy-chunk';
+import { isFeatureEnabled } from '@/lib/features';
+import { PositionedDownload } from '../PositionedDownload';
+import { Move3D, ChevronRight, Eye, EyeOff, FileBox, RefreshCw, X } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { openRepositionModels } from '@/lib/model-placement/commands';
 import { cn } from '@/lib/utils';
@@ -19,7 +23,16 @@ import { formatLocaleNumber } from '@/i18n/intlFormat';
 import type { TreeNode } from './types';
 import type { HierarchyNodeAriaProps } from './HierarchyNode';
 import { ModelRowTags } from './ModelRowTags';
-import { SourceSyncIcon, useModelSyncProgress } from '@/components/sources/SourceDownloadStatus';
+import { FederationSlotRetry } from './FederationSlotRetry';
+
+const SourceWriteBackAction = lazyChunk(() =>
+  import('@/components/sources/SourceWriteBackAction').then(module => ({ default: module.SourceWriteBackAction })),
+);
+
+const ModelSourceSyncIcon = lazyChunk(() =>
+  import('@/components/sources/SourceDownloadStatus').then(module => ({ default: module.ModelSourceSyncIcon })),
+);
+const SOURCE_SYNC_ICON_COLOR = 'text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100';
 // >>> AIM-FORK: AIM model revision pill (D-089)
 import { AimModelRevision } from '@/aim/AimModelRevision';
 // <<< AIM-FORK
@@ -57,7 +70,6 @@ export function ModelHeaderRow({
 }: ModelHeaderRowProps) {
   const { t, locale } = useTranslation();
   const modelId = node.modelIds[0];
-  const syncState = useModelSyncProgress(modelId);
 
   return (
     <div
@@ -118,12 +130,15 @@ export function ModelHeaderRow({
             {formatLocaleNumber(locale, node.elementCount)}
           </span>
         )}
+        <FederationSlotRetry modelId={modelId} name={node.name} />
+        <PositionedDownload modelId={modelId} />
+        {sourceBacked && <Suspense fallback={null}><SourceWriteBackAction modelId={modelId} /></Suspense>}
         <ModelRowTags modelId={modelId} modelName={node.name} />
         {/* >>> AIM-FORK: AIM model revision (D-089) */}
         <AimModelRevision modelName={node.name} />
         {/* <<< AIM-FORK */}
 
-        <button
+        {isFeatureEnabled('edit.placement') && <button
           // 14px icon, `p-[5px]` a side: 14 + 2*5 = 24, the WCAG 2.2 2.5.8
           // minimum with no headroom to spare — these buttons sit `gap-1`
           // (4px) apart, so a bigger hit area (via padding or slop) would
@@ -134,7 +149,7 @@ export function ModelHeaderRow({
           onClick={(event) => { event.stopPropagation(); openRepositionModels([modelId]); }}
         >
           <Move3D className="h-3.5 w-3.5" />
-        </button>
+        </button>}
         <Tooltip>
           <TooltipTrigger asChild>
             <button
@@ -176,12 +191,16 @@ export function ModelHeaderRow({
                 )}
                 disabled={sourceSyncing}
               >
-                <SourceSyncIcon
-                  name={node.name}
-                  syncing={sourceSyncing}
-                  state={syncState}
-                  className="text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
-                />
+                <Suspense fallback={
+                  <RefreshCw aria-hidden className={cn('h-3.5 w-3.5', SOURCE_SYNC_ICON_COLOR, sourceSyncing && 'animate-spin')} />
+                }>
+                  <ModelSourceSyncIcon
+                    modelId={modelId}
+                    name={node.name}
+                    syncing={sourceSyncing}
+                    className={SOURCE_SYNC_ICON_COLOR}
+                  />
+                </Suspense>
               </button>
             </TooltipTrigger>
             <TooltipContent>

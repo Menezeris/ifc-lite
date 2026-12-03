@@ -1,5 +1,21 @@
 # @ifc-lite/plugin-api
 
+## 0.7.0
+
+### Minor Changes
+
+- [#11651](https://github.com/LTplus-AG/ifc-lite/pull/11651) [`5d2a1c4`](https://github.com/LTplus-AG/ifc-lite/commit/5d2a1c4e95b45f8b782d7d8411ab05a51be3e25c) Thanks [@louistrue](https://github.com/louistrue)! - Update the write-back contract. `SourceContainer.acceptsUploads` lets a provider say a container cannot take an upload, so a host does not offer it as a destination. `UploadConflict` gains `destination-refused` with a user-facing `reason`, for a destination the provider refuses before writing anything. The Dalux provider lists file areas with `acceptsUploads: false` and answers `new-file` and `new-location` uploads into a file area's root with `destination-refused`, because sending the area id as the root's folder id is unverified against the live Dalux API.
+  
+  Providers can implement `canCreateFileIn(containerId)` so the host can also hide the same-folder option for an already loaded file in an unsupported container.
+  
+  Breaking: On a successful `UploadResult`, `UploadResult.revision` is now `SourceRevision | null`. A null revision means the upload committed but its revision could not be identified. Check that `revision` is non-null before reading `revision.id` or relinking the loaded model.
+
+## 0.6.0
+
+### Minor Changes
+
+- [#9526](https://github.com/LTplus-AG/ifc-lite/pull/9526) [`dbb660f`](https://github.com/LTplus-AG/ifc-lite/commit/dbb660fecb80156fa194656005d5c4cfb2eed3ae) Thanks [@bruadam](https://github.com/bruadam)! - The source provider contract can now describe writing back to a source. A provider may declare `capabilities.writeBack` with any of `new-version`, `new-file` and `new-location`, and implement the optional `uploadFile(ctx, target, bytes, options)`. It returns the created file and revision, or `{ ok: false, conflict }` with `stale-base` (the file changed since the edit's base revision) or `name-exists`. `uploadFile` never overwrites. Existing providers are unaffected: without `writeBack` a provider is read-only. `@ifc-lite/source-fixture` implements the contract (`capabilities.writeBack`, an `uploadFile` failure-injection key), and the conformance kit checks that `uploadFile` is present exactly when `writeBack` lists a mode. Part of [#9522](https://github.com/LTplus-AG/ifc-lite/issues/9522).
+
 ## 0.5.0
 
 ### Minor Changes

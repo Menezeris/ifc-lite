@@ -7,7 +7,9 @@
  *
  * Critical: these are surfaced as `structuredContent.code` on tool results
  * with `isError: true` — NEVER as JSON-RPC errors. That lets the LLM read
- * and react to the failure inline rather than aborting the chain.
+ * and react to the failure inline rather than aborting the chain. For a tool
+ * that declares an `outputSchema`, the server moves the envelope into the
+ * text block instead (see `fitOutputSchema` in tool-catalog.ts).
  */
 
 import type { CallToolResult } from './protocol/index.js';
@@ -25,6 +27,10 @@ export const ToolErrorCode = {
   PARSE_FAILED: 'PARSE_FAILED',
   EXTERNAL_SERVICE_FAILED: 'EXTERNAL_SERVICE_FAILED',
   RATE_LIMITED: 'RATE_LIMITED',
+  /** `--bridge`: no browser tab is paired, or the paired tab went away mid-call. */
+  VIEWER_NOT_CONNECTED: 'VIEWER_NOT_CONNECTED',
+  /** `--bridge`: the paired tab did not answer in time; or a script_run script exceeded timeout_ms. */
+  TIMEOUT: 'TIMEOUT',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
 } as const;
 
@@ -37,9 +43,23 @@ export interface ToolErrorOptions {
   hint?: string;
 }
 
+/**
+ * The message of a thrown value, whatever was thrown: `throw null` (e.g. from a
+ * `toJSON`) or a non-Error object must not turn a catch block into a second throw.
+ */
+export function describeThrown(err: unknown): string {
+  const message = err instanceof Error ? err.message
+    : typeof err === 'string' ? err
+      // A cross-realm error or a plain `{ message }` rejection still has a cause worth keeping.
+      : typeof err === 'object' && err !== null && typeof (err as { message?: unknown }).message === 'string' ? (err as { message: string }).message
+        : `a thrown ${err === null ? 'null' : typeof err}`;
+  return message.length > 500 ? `${message.slice(0, 500)}…` : message;
+}
+
 export function toolError(opts: ToolErrorOptions): CallToolResult {
   return {
-    content: [{ type: 'text', text: opts.message }],
+    // The hint goes in the text too: clients without structured output never see structuredContent.
+    content: [{ type: 'text', text: opts.hint ? `${opts.message}\nHint: ${opts.hint}` : opts.message }],
     structuredContent: {
       code: opts.code,
       message: opts.message,

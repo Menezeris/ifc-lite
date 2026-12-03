@@ -9,10 +9,30 @@
  * a clicked one.
  */
 
-import type { SnapTarget } from '@ifc-lite/renderer';
+import type { SnapOptions, SnapTarget } from '@ifc-lite/renderer';
 import type { MeasurePoint, SnapVisualization } from '@/store';
 import type { MouseHandlerContext } from './mouseHandlerTypes.js';
 import { projectToCssScreen } from '../../utils/projectScreen.js';
+import { useViewerStore } from '@/store';
+import { isGeometryHeld } from '@/lib/pick-gating';
+import { screenCornerSnapConfig } from '@/lib/snap/corner-assist';
+
+/**
+ * The snap options of every Measure point raycast. With Snap off nothing
+ * snaps, Shift included (#8995): the axis constrains the point, an edge or
+ * vertex never pulls it, so the raycast can set no edge lock or glyph. On the
+ * Shift axis an edge or vertex may pull it before it is projected (no faces);
+ * `reduced` drops vertex snap after a slow frame. Ordinary hover and click share the 60px pull.
+ */
+export function measureSnapOptions(
+  ctx: Pick<MouseHandlerContext, 'snapEnabledRef'>,
+  { axis = false, reduced = false }: { axis?: boolean; reduced?: boolean } = {},
+): Partial<SnapOptions> {
+  if (!ctx.snapEnabledRef.current) return { snapToVertices: false, snapToEdges: false, snapToFaces: false, screenSnapRadius: 0 };
+  const corner = screenCornerSnapConfig(useViewerStore.getState().snapXray);
+  if (axis) return { snapToVertices: true, snapToEdges: true, snapToFaces: false, screenSnapRadius: 40, screenCornerSnap: corner };
+  return { snapToVertices: !reduced, snapToEdges: true, snapToFaces: true, screenSnapRadius: reduced ? 40 : 60, ...(reduced ? {} : { screenCornerSnap: corner }) };
+}
 
 /**
  * Compute snap visualization (edge highlights, sliding dot, corner rings, plane indicators).
@@ -82,6 +102,7 @@ export function updateSnapViz(
  * visualisation. Returns null when nothing is hit.
  */
 export function pickMeasurePoint(ctx: MouseHandlerContext, x: number, y: number): MeasurePoint | null {
+  if (isGeometryHeld(useViewerStore.getState())) return null;
   const { canvas, renderer, camera } = ctx;
   // Use magnetic snap for better edge locking
   const currentLock = ctx.edgeLockStateRef.current;
@@ -92,17 +113,7 @@ export function pickMeasurePoint(ctx: MouseHandlerContext, x: number, y: number)
   }, {
     hiddenIds: ctx.hiddenEntitiesRef.current,
     isolatedIds: ctx.isolatedEntitiesRef.current,
-    snapOptions: ctx.snapEnabledRef.current ? {
-      snapToVertices: true,
-      snapToEdges: true,
-      snapToFaces: true,
-      screenSnapRadius: 60,
-    } : {
-      snapToVertices: false,
-      snapToEdges: false,
-      snapToFaces: false,
-      screenSnapRadius: 0,
-    },
+    snapOptions: measureSnapOptions(ctx),
   });
 
   const snapPoint = result.snapTarget || result.intersection;
@@ -130,5 +141,21 @@ export function pickMeasurePoint(ctx: MouseHandlerContext, x: number, y: number)
 
   // Project snapped 3D position to screen - measurement starts from indicator, not cursor
   const screenPos = projectToCssScreen(camera, canvas, pos);
+  return { x: pos.x, y: pos.y, z: pos.z, screenX: screenPos?.x ?? x, screenY: screenPos?.y ?? y };
+}
+
+/**
+ * The exact visible-surface hit at canvas CSS coordinates, with no snapping.
+ * A Distance end that snapping would pull back onto its start falls back to
+ * this, so a deliberate second tap or click is never dropped (#8788).
+ */
+export function pickSurfacePoint(ctx: MouseHandlerContext, x: number, y: number): MeasurePoint | null {
+  const hit = ctx.renderer.raycastScene(x, y, {
+    hiddenIds: ctx.hiddenEntitiesRef.current,
+    isolatedIds: ctx.isolatedEntitiesRef.current,
+  });
+  const pos = hit?.intersection?.point;
+  if (!pos) return null;
+  const screenPos = projectToCssScreen(ctx.camera, ctx.canvas, pos);
   return { x: pos.x, y: pos.y, z: pos.z, screenX: screenPos?.x ?? x, screenY: screenPos?.y ?? y };
 }

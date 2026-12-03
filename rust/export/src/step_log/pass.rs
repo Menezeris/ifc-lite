@@ -25,7 +25,15 @@ pub(crate) struct Pass<'s, 'a> {
     /// Named attribute edits per entity, in the overlay's order.
     pub(crate) modified_attributes: Vec<(u32, Vec<(String, String)>)>,
     attribute_slot: HashMap<u32, usize>,
+    /// (entity, attribute) pairs whose edit is TEXT by the writer's own decision, out of band of the value.
+    pub(crate) text_edits: HashSet<(u32, String)>,
     pub(crate) skip: HashSet<u32>,
+    /// Source records the schema upgrade leaves out (an IFC2X3 IfcRelSpaceBoundary naming no element, #11457):
+    /// omitted like a deleted record, so a relationship naming one is scrubbed of it.
+    pub(crate) left_out: HashSet<u32>,
+    pub(super) omitted_type_assignments: HashSet<u32>,
+    pub(crate) withheld_created: Vec<u32>,
+    pub(super) assignment_retype_delivered: HashMap<u32, bool>,
     /// Shared relation -> elements copied on write off its `RelatedObjects`
     /// (`pass.detachedRelatedObjects`, #5794).
     pub(crate) detached: HashMap<u32, HashSet<u32>>,
@@ -46,9 +54,9 @@ pub(crate) struct Pass<'s, 'a> {
     pub(crate) created_lines: Vec<(u32, String)>,
     pub(crate) new_entity_count: usize,
     /// Source lines the log rewrites, with what each carries.
-    pub(crate) mutated_lines: HashMap<u32, (Option<String>, Delivery)>,
+    pub(crate) mutated_lines: HashMap<u32, (Result<String, String>, Delivery)>,
     pub(crate) warnings: Vec<String>,
-    ids: crate::step_ids::IdAllocator,
+    pub(super) ids: crate::step_ids::IdAllocator,
     owner_history_of: HashMap<u32, Option<u32>>,
     owner_history_fallback: Option<Option<u32>>,
 }
@@ -64,7 +72,12 @@ impl<'s, 'a> Pass<'s, 'a> {
             nominees: Nominees::default(),
             modified_attributes: Vec::new(),
             attribute_slot: HashMap::new(),
+            text_edits: HashSet::new(),
             skip: HashSet::new(),
+            left_out: HashSet::new(),
+            omitted_type_assignments: HashSet::new(),
+            withheld_created: Vec::new(),
+            assignment_retype_delivered: HashMap::new(),
             detached: HashMap::new(),
             rewritten: HashSet::new(),
             rewritten_lines: Vec::new(),
@@ -140,7 +153,7 @@ impl<'s, 'a> Pass<'s, 'a> {
     /// `isOmittedFromOutput`: a record the effective index knows (or deleted)
     /// that this export does not write.
     pub(crate) fn is_omitted(&self, id: u32) -> bool {
-        (self.has(id) || self.is_deleted(id)) && !self.will_be_emitted(id)
+        (self.has(id) || self.is_deleted(id)) && (!self.will_be_emitted(id) || self.left_out.contains(&id))
     }
 
     /// `effective.byType.get(type)`: source ids of a tracked type without the
@@ -267,7 +280,7 @@ impl<'s, 'a> Pass<'s, 'a> {
             working = new_type.to_uppercase();
         }
         if let Some(edits) = edits.as_ref().filter(|e| !e.is_empty()) {
-            let (named, rejected) = super::attrs::apply_named(&out, &working, edits, self.schema);
+            let (named, rejected) = super::attrs::apply_named(&out, &working, edits, self.schema, &|name| self.text_edits.contains(&(id, name.to_string())));
             for (attr, value) in rejected {
                 self.warnings.push(format!(
                     "entity #{id}: attribute {attr} not written - {} is not a number and the slot is REAL-typed",

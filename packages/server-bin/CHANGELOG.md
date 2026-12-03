@@ -1,5 +1,66 @@
 # @ifc-lite/server-bin
 
+## 4.2.0
+
+### Minor Changes
+
+- [#12196](https://github.com/LTplus-AG/ifc-lite/pull/12196) [`224fdb2`](https://github.com/LTplus-AG/ifc-lite/commit/224fdb2d41b4795c4654c2479d98a0b987adf2f6) Thanks [@louistrue](https://github.com/louistrue)! - Every parse route now refuses an upload that is not IFC-SPF with a `400 BAD_REQUEST`. ifcXML (plain or gzipped), an empty file and arbitrary bytes used to return `200` with an empty model (0 entities, 0 meshes).
+  
+  Uploads must now start with the ISO 10303-21 signature, as the standard requires and as the CLI and viewer already enforce: after an optional UTF-8 BOM, whitespace and `/* */` comments, the identifier `ISO-10303-21`, `ISO 10303-21` or `ISO10303-21` (any letter case), then optional whitespace or comments and `;`. Files without it, including headerless `DATA` fragments, get `400` where the parser used to read them.
+
+### Patch Changes
+
+- [#12193](https://github.com/LTplus-AG/ifc-lite/pull/12193) [`676696a`](https://github.com/LTplus-AG/ifc-lite/commit/676696a3a42d52a1eb12b2c46602764622d27e56) Thanks [@louistrue](https://github.com/louistrue)! - The parse routes now refuse an `.ifcZIP` whose model entry is ifcXML with a `400` saying ifcXML is not supported. The server reads IFC-SPF only, so such an upload used to return `200` with an empty model (0 entities, 0 meshes).
+
+## 4.1.0
+
+### Minor Changes
+
+- [#12087](https://github.com/LTplus-AG/ifc-lite/pull/12087) [`7ed3cef`](https://github.com/LTplus-AG/ifc-lite/commit/7ed3cef12e318236109543c00a69cd791cc4684e) Thanks [@louistrue](https://github.com/louistrue)! - Structural analysis members mesh from their own attributes. An
+  `IfcStructuralCurveMember` is a 10 cm square tube along its edge (0.1 m at any
+  length unit, was 0.2 file units wide and flat), its sides facing the member's
+  local y and z with z from `Axis`. IFC2X3 members, which have no `Axis`, take
+  their placement's Z (its X when vertical). An `IfcStructuralSurfaceMember` with a
+  `Thickness` is a closed slab of that thickness centred on its face; without one
+  it stays the bare face. Direct callers of the Rust `IfcEdgeProcessor` now get
+  the capped tube instead of the flat ribbon.
+
+## 4.0.1
+
+### Patch Changes
+
+- [#12015](https://github.com/LTplus-AG/ifc-lite/pull/12015) [`48e1e1c`](https://github.com/LTplus-AG/ifc-lite/commit/48e1e1c0332ea391127ef2690bdf16a6a0eaf5d9) Thanks [@louistrue](https://github.com/louistrue)! - A model processed by the one-shot route is cached as one Parquet row group, and a by-hash streamed replay used to send it as one batch: hundreds of MB of base64 in a single event, decoded in one block before the viewer could upload anything. The server now replays it to a cross-batch client (`stream_shapes=cross-batch`, what the viewer requests) in runs of 16,384 mesh rows, with the vertex and index slices each run needs, so the first batch decodes and draws early. A blob smaller than one run, and replays to batch-local clients, are unchanged. `parseParquetStream` also reads the event stream in time linear in a line's length: it used to re-split everything received so far on every read, which grows with the square of a long `Batch` line.
+
+## 4.0.0
+
+### Major Changes
+
+- [#11933](https://github.com/LTplus-AG/ifc-lite/pull/11933) [`82ec67a`](https://github.com/LTplus-AG/ifc-lite/commit/82ec67a330192ed20395dedfbf3496a7e4d00fab) Thanks [@louistrue](https://github.com/louistrue)! - **Breaking:**
+  
+  - `ifc-lite-server` now exits with code 2 on an unknown flag, a stray positional argument, a flag with no value, or an unknown command. These used to be ignored and the server started anyway, so a start script that passes such arguments now fails. Remove the argument, or replace it with a flag the server reads (see below).
+  - Cache expiry is now on by default. `CACHE_MAX_AGE_DAYS` defaults to 7, and that default is now applied: on upgrade, entries written more than 7 days ago become misses and are deleted by the first sweep at startup. Set `CACHE_MAX_AGE_DAYS=0` to keep the old keep-forever behaviour. Expiry needs a server binary from 4.0.0 or later: the older fallback binary used when a version has no release binaries ignores `CACHE_MAX_AGE_DAYS` and never expires entries.
+  
+  `CACHE_MAX_AGE_DAYS` now does what it says. The server used to parse it and never apply it, so its disk cache grew without bound. A cache entry written more than that many days ago (default 7) is now a miss on every read path, so the parse that needs it writes a fresh entry, and a sweep at startup and then hourly deletes expired entries and reclaims their content, keeping any blob a younger entry still shares. `CACHE_MAX_AGE_DAYS=0` keeps entries until they are deleted.
+  
+  `ifc-lite-server start` now honours its flags. The server binary reads only environment variables, so flags such as `--port 3001` used to be passed to it and silently ignored. Each server variable is now accepted as a flag named after it in kebab case (`--port` sets `PORT`, `--cache-max-age-days` sets `CACHE_MAX_AGE_DAYS`, `--ifc-mem-budget-mb` sets `IFC_MEM_BUDGET_MB`); a flag overrides the same variable in the environment. An unknown flag or stray argument is now an error (exit code 2) instead of being dropped, and the bearer token stays environment-only. `runBinary(args, { env })` takes the server's environment; `args` still go to the binary verbatim. The `create-ifc-lite` native-server template documents both forms.
+
+## 3.0.1
+
+### Patch Changes
+
+- [#8357](https://github.com/LTplus-AG/ifc-lite/pull/8357) [`70c91e8`](https://github.com/LTplus-AG/ifc-lite/commit/70c91e8e617402ea2ca8949117fa2acbe61d97b7) Thanks [@louistrue](https://github.com/louistrue)! - The native pass can now report each mesh's IFC-authored finish itself ([#8341](https://github.com/LTplus-AG/ifc-lite/issues/8341)). `ifc-lite-processing` adds `Features::finishes` (off by default) and `ProcessingSink::on_finishes`, which has a no-op default. With the feature on, `on_finishes` fires immediately before every `on_batch` with one entry per mesh, joined by the same rule `ModelFinishes` uses, from the pass's own scan and index. With the feature off, sinks and output are unchanged.
+  
+  The server's JSON, Parquet, optimized-Parquet and streaming routes use the event, so they no longer scan each upload a second time to find finishes. Response bodies are unchanged.
+
+- [#8348](https://github.com/LTplus-AG/ifc-lite/pull/8348) [`3457dc5`](https://github.com/LTplus-AG/ifc-lite/commit/3457dc595fd3404086d7b22b9eca24fdeb46f840) Thanks [@louistrue](https://github.com/louistrue)! - `POST /api/v1/parse/metadata` now reports `geometry_count` as the number of geometry jobs a default parse of the same file schedules, equal to that parse's `metadata.geometry_entity_count` ([#8341](https://github.com/LTplus-AG/ifc-lite/issues/8341)). It used to count every record whose class name can carry geometry, so on some files the value goes up:
+  
+  - A spatial container that is otherwise not geometric (`IfcBuildingStorey`, `IfcFacility`, `IfcFacilityPart` and their subtypes) now counts when it carries a Representation ([#1910](https://github.com/LTplus-AG/ifc-lite/issues/1910)). Without one it still does not count.
+  - A type (`IfcWallType`, `IfcDoorType`, …) with no occurrence now counts once per `IfcRepresentationMap` that no `IfcMappedItem` draws ([#957](https://github.com/LTplus-AG/ifc-lite/issues/957)). A type with an occurrence, or a map an `IfcMappedItem` draws, does not count.
+  
+  Ordinary products, including `IfcSite`, `IfcBuilding`, `IfcSpace` and `IfcOpeningElement`, count as before. On a file with neither case the value is unchanged. `entity_count`, `oversized_id_count` and `malformed_record_found` are unchanged. `@ifc-lite/server-client` updates the `MetadataResponse.geometry_count` documentation to match.
+
+- [#8358](https://github.com/LTplus-AG/ifc-lite/pull/8358) [`f140f2f`](https://github.com/LTplus-AG/ifc-lite/commit/f140f2f0d3bd969d2433abc09312ac04c59ea399) Thanks [@louistrue](https://github.com/louistrue)! - `ifc-lite-processing` adds `ParseResponse::from_result`, the single mapping from a `ProcessingResult` to the serialised parse response ([#8341](https://github.com/LTplus-AG/ifc-lite/issues/8341)). The FFI DLL and the server's `POST /api/v1/parse` now both build on it. The server still adds Y-up meshes, IFC-authored finishes and symbolic data with provenance on top. The FFI buffer is unchanged byte for byte: it still carries no finishes, and a pinned test now checks that.
+
 ## 3.0.0
 
 ### Major Changes

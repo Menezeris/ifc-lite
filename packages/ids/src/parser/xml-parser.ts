@@ -9,7 +9,6 @@
 
 import type {
   IDSDocument,
-  IDSInfo,
   IDSSpecification,
   IDSApplicability,
   IDSRequirement,
@@ -27,14 +26,16 @@ import type {
   PartOfRelation,
 } from '../types.js';
 
+import { schemaFromIdentifier } from '@ifc-lite/parser';
 import {
   getChildElement,
   getChildElements,
   getChildElementNS,
-  getChildText,
   uriOf,
 } from './dom.js';
 import { parseRestriction } from './parse-restriction.js';
+import { markNameAuthored } from './authored-values.js';
+import { parseInfo } from './parse-info.js';
 import { applyIds11Preview } from '../preview/parse-ids11.js';
 import type { IDSPreviewFlags } from '../preview/types.js';
 
@@ -51,32 +52,41 @@ export class IDSParseError extends Error {
   }
 }
 
-// `DOMParser` exists in browsers and in test envs (happy-dom/jsdom). In plain
-// Node it's undefined, so fall back to @xmldom/xmldom. The dynamic import is
-// hidden behind a runtime-computed specifier so browser bundlers don't pull
-// xmldom into the client bundle.
+// Browsers and test envs have `DOMParser`. Plain Node loads @xmldom/xmldom on
+// the first parse that needs it, through `process.getBuiltinModule`, so workerd
+// can import this module and no bundler sees the Node-only package.
 type DOMParserCtor = new () => { parseFromString(input: string, mime: string): Document };
 
-// Only Node needs the xmldom fallback. A browser WORKER has no DOMParser
-// either, but it also never parses IDS (the main thread does, where
-// DOMParser exists) — and attempting `import('@xmldom/xmldom')` there
-// throws "bare specifier was not remapped" because the Node-only package
-// isn't in the browser bundle. Gate the fallback to the Node runtime so
-// merely importing this module (e.g. for `validateIDS` inside a worker)
-// never triggers it. Workers have no `process.versions.node`.
-const nodeProcess = (globalThis as {
-  process?: { versions?: { node?: string } };
-}).process;
-const isNodeRuntime = !!nodeProcess?.versions?.node;
+type NodeProcess = {
+  versions?: { node?: string };
+  getBuiltinModule?: (id: 'node:module') => { createRequire(path: string): (id: string) => unknown } | undefined;
+};
 
-let DOMParserImpl: DOMParserCtor | null =
-  typeof globalThis !== 'undefined' && typeof (globalThis as { DOMParser?: DOMParserCtor }).DOMParser === 'function'
-    ? ((globalThis as { DOMParser?: DOMParserCtor }).DOMParser as DOMParserCtor)
-    : null;
-if (!DOMParserImpl && isNodeRuntime) {
-  const moduleName = '@xmldom/xmldom';
-  const xmldom = (await import(/* @vite-ignore */ moduleName)) as { DOMParser: DOMParserCtor };
-  DOMParserImpl = xmldom.DOMParser;
+function hasDOMParser(value: unknown): value is { DOMParser: DOMParserCtor } {
+  return typeof value === 'object' && value !== null && typeof Reflect.get(value, 'DOMParser') === 'function';
+}
+
+let nodeFallback: { parser: DOMParserCtor | null; failure?: string } | undefined;
+
+function loadNodeFallback(): { parser: DOMParserCtor | null; failure?: string } {
+  const nodeProcess = (globalThis as { process?: NodeProcess }).process;
+  if (!nodeProcess?.versions?.node || typeof nodeProcess.getBuiltinModule !== 'function') {
+    return { parser: null, failure: 'this runtime has no globalThis.DOMParser and is not Node.' };
+  }
+  try {
+    const nodeModule = nodeProcess.getBuiltinModule('node:module');
+    const xmldom = nodeModule?.createRequire(import.meta.url)('@xmldom/xmldom');
+    if (hasDOMParser(xmldom)) return { parser: xmldom.DOMParser };
+    return { parser: null, failure: '@xmldom/xmldom did not export a DOMParser.' };
+  } catch (err) {
+    return { parser: null, failure: `@xmldom/xmldom could not be loaded: ${err instanceof Error ? err.message : String(err)}` };
+  }
+}
+
+function resolveDOMParser(): { parser: DOMParserCtor | null; failure?: string } {
+  if (hasDOMParser(globalThis)) return { parser: globalThis.DOMParser };
+  nodeFallback ??= loadNodeFallback();
+  return nodeFallback;
 }
 
 /** Options for `parseIDS`. `preview.ids11` also reads IDS 1.1 PREVIEW candidates (unstable). */
@@ -95,13 +105,14 @@ export function parseIDS(xmlContent: string | ArrayBuffer, options?: ParseIDSOpt
     xmlString = xmlString.slice(1);
   }
 
-  if (!DOMParserImpl) {
+  const resolved = resolveDOMParser();
+  if (!resolved.parser) {
     throw new IDSParseError(
       'No DOMParser implementation available',
-      'Neither globalThis.DOMParser nor @xmldom/xmldom could be loaded.',
+      `Neither globalThis.DOMParser nor @xmldom/xmldom is available: ${resolved.failure ?? 'unknown reason'}`,
     );
   }
-  const parser = new DOMParserImpl();
+  const parser = new resolved.parser();
 
   // Browser DOMParser → returns a Document with a <parsererror> element on
   // malformed input. xmldom v0.9 → throws on fatalError (and may also leave
@@ -158,25 +169,6 @@ export function parseIDS(xmlContent: string | ArrayBuffer, options?: ParseIDSOpt
   return document;
 }
 
-/** Parse the <info> section */
-function parseInfo(root: Element): IDSInfo {
-  const info = getChildElement(root, 'info');
-  if (!info) {
-    return { title: 'Untitled IDS' };
-  }
-
-  return {
-    title: getChildText(info, 'title') || 'Untitled IDS',
-    copyright: getChildText(info, 'copyright'),
-    version: getChildText(info, 'version'),
-    author: getChildText(info, 'author'),
-    date: getChildText(info, 'date'),
-    purpose: getChildText(info, 'purpose'),
-    milestone: getChildText(info, 'milestone'),
-    description: getChildText(info, 'description'),
-  };
-}
-
 /** Parse the <specifications> section */
 function parseSpecifications(root: Element): IDSSpecification[] {
   const specsContainer = getChildElement(root, 'specifications');
@@ -192,7 +184,8 @@ function parseSpecifications(root: Element): IDSSpecification[] {
  * Parse a single <specification>
  */
 function parseSpecification(el: Element, index: number): IDSSpecification {
-  const name = el.getAttribute('name') || `Specification ${index + 1}`;
+  const nameAttr = el.getAttribute('name');
+  const name = nameAttr || `Specification ${index + 1}`;
   const ifcVersionAttr = el.getAttribute('ifcVersion') || 'IFC4';
 
   // Parse IFC versions (can be space-separated)
@@ -256,7 +249,7 @@ function parseSpecification(el: Element, index: number): IDSSpecification {
     ? parseRequirements(requirementsEl)
     : [];
 
-  return {
+  const spec: IDSSpecification = {
     id: el.getAttribute('identifier') || `spec-${index}`,
     name,
     description: el.getAttribute('description') || undefined,
@@ -269,28 +262,20 @@ function parseSpecification(el: Element, index: number): IDSSpecification {
     minOccurs,
     maxOccurs,
   };
+  // An authored "Specification <n>" is a name, not the fill-in (#10542).
+  if (nameAttr) markNameAuthored(spec);
+  return spec;
 }
 
 /**
- * Normalize IFC version string
+ * Normalize an IFC version string by the parser's FILE_SCHEMA family rule, so
+ * `IFC4X3_ADD2` and an IFC 4.4 draft (`IFC4X4_DEV_*`) are IFC4X3 here as they
+ * are for a model. IDS has no IFC5 version.
  */
 function normalizeIfcVersion(version: string): IFCVersion | null {
-  const upper = version.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  switch (upper) {
-    case 'IFC2X3':
-      return 'IFC2X3';
-    case 'IFC4':
-      return 'IFC4';
-    case 'IFC4X3':
-    case 'IFC4X3ADD2':
-      return 'IFC4X3';
-    default:
-      // Try to match common patterns
-      if (upper.startsWith('IFC4X3')) return 'IFC4X3';
-      if (upper.startsWith('IFC4')) return 'IFC4';
-      if (upper.startsWith('IFC2X3')) return 'IFC2X3';
-      return null;
-  }
+  // No `toUpperCase()`: `schemaFromIdentifier` folds ASCII only, as the model parser does.
+  const family = schemaFromIdentifier(version.replace(/[^A-Za-z0-9]/g, ''));
+  return family === undefined || family === 'IFC5' ? null : family;
 }
 
 /**

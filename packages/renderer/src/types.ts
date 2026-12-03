@@ -7,6 +7,9 @@
  */
 
 import type { ClipBox } from './clip-types.js';
+import type { MeshUniformSlot } from './mesh-uniform-arena.js';
+import type { LodPart } from './lod-parts.js';
+import type { SectionCapStyleOptions } from './section-cap-types.js';
 export type { ClipBox, ExtraClipPlane } from './clip-types.js';
 
 export interface Vec3 {
@@ -68,6 +71,8 @@ export interface Mesh {
    *  report the representation item it hit. See {@link PickResult.geometryItemId}
    *  for when it is absent. */
   geometryItemId?: number;
+  /** A highlight merging many pieces (#9192), and what it covers. */
+  mergedSelection?: import('./selection-hydration.js').MergedSelectionCoverage;
 }
 
 /**
@@ -85,20 +90,25 @@ export interface BatchedMesh {
   vertexBuffer: GPUBuffer;
   indexBuffer: GPUBuffer;
   indexCount: number;
+  /** Index width of `indexBuffer`; absent = 'uint32'. Compact pages (compact-store.ts) draw with u16. */
+  indexFormat?: GPUIndexFormat;
   color: [number, number, number, number];
   /** Finish shared by every piece: `colorKey` folds it in at 1/1000, so a batch never mixes finishes (#5582). */
   finish?: MeshFinish;
   expressIds: number[];  // For picking - all expressIds in this batch
+  /** Bumped on every change of `expressIds`, on batches whose ids can leave (compact pages, `batchEntryStamp`). */
+  entryRevision?: number;
   /** Per-entry modelIndex, parallel to `expressIds` (same index = same source
    *  piece): batches group by colour (see Scene.bucketBaseKey), NOT by model,
    *  so two federated models sharing an expressId AND colour can land in the
    *  SAME batch as distinct entries. Picking must scope each entry by its own
    *  modelIndex here rather than treating the batch as single-model. Absent
-   *  entries (or `undefined` values) mean "unscoped" for that entry — legacy
-   *  batches built before this field existed, or single-model scenes. */
+   *  entries (or `undefined` values) mean "unscoped": legacy or single-model. */
   modelIndices?: (number | undefined)[];
+  laneIds?: number[]; // sorted vertex-lane ids pieces carry besides their own primary; see batch-entities.ts (#10653)
   bindGroup?: GPUBindGroup;
-  uniformBuffer?: GPUBuffer;
+  /** This batch's mesh uniform block in the shared arena (mesh-uniform-arena.ts). */
+  uniformSlot?: MeshUniformSlot;
   // Bounding box for frustum culling (optional) — WORLD space.
   bounds?: { min: [number, number, number]; max: [number, number, number] };
   /** Per-batch local-frame origin: stored vertex positions are RELATIVE to it,
@@ -111,6 +121,14 @@ export interface BatchedMesh {
    *  the configured screen size. Absent = no LOD (draw full detail always). */
   lod1IndexBuffer?: GPUBuffer;
   lod1IndexCount?: number;
+  /** Runs of the index buffers that each decide culling and LOD on their own box (compact pages,
+   *  lod-parts.ts); absent = the batch decides as a whole. `lod1IndexBuffer` then holds their LOD1 ranges. */
+  lodParts?: readonly LodPart[];
+  /** Records the parts' LOD1 ranges index instead of `vertexBuffer` (compact pages: representatives with their own normals). */
+  lod1VertexBuffer?: GPUBuffer;
+  /** Compact pages whose records carry orientation modes (`CompactPayload.normalModes`): full-detail draws
+   *  pass first instance 1 so `vs_main_quantized` lets each triangle's leading vertex orient it (lod-parts.ts). */
+  normalModes?: true;
   /** 12-byte lattice-quantized vertex buffer (issue #1682 phase 6): when
    *  present, `vertexBuffer` holds uint16x4+u32 records and the batch must
    *  draw through the quantized pipeline variants with these dequantization
@@ -128,32 +146,7 @@ export interface BatchedMesh {
 // Semantic axis names: down (Y), front (Z), side (X) for intuitive user experience
 export type SectionPlaneAxis = 'down' | 'front' | 'side';
 
-export type SectionCapHatchId =
-  | 'solid'
-  | 'diagonal'
-  | 'crossHatch'
-  | 'horizontal'
-  | 'vertical'
-  | 'concrete'
-  | 'brick'
-  | 'insulation';
-
-export interface SectionCapStyleOptions {
-  /** Fill colour behind the hatch. RGBA 0-1. */
-  fillColor?: [number, number, number, number];
-  /** Hatch stroke colour. RGBA 0-1. */
-  strokeColor?: [number, number, number, number];
-  /** Hatch pattern id. */
-  pattern?: SectionCapHatchId;
-  /** Spacing between hatch lines, in screen pixels. */
-  spacingPx?: number;
-  /** Primary angle in radians. */
-  angleRad?: number;
-  /** Line width in pixels. */
-  widthPx?: number;
-  /** Secondary angle (cross-hatch). */
-  secondaryAngleRad?: number;
-}
+export type { SectionCapHatchId, SectionCapStyleOptions } from './section-cap-types.js';
 
 export interface SectionPlane {
   /** Keys this plane's cap among the cutting planes beyond the first (#7545); unused on the primary plane. */
@@ -255,7 +248,7 @@ export interface RenderOptions {
    */
   isolatedIds?: Set<number> | null;
   selectedId?: number | null;     // Currently selected mesh (for highlighting)
-  selectedIds?: Set<number>;      // Multi-selection support
+  selectedIds?: Set<number>;      // Multi-selection. Re-read in full on every frame at rest; while `isInteracting`, a same-size in-place edit of a Set past 32,768 ids is seen within a few frames (#9835)
   selectedItemId?: number;        // #4382: narrows selectedId's highlight to one representation item (geometryItemId); no effect on selectedIds
   /** `capHighlightKey(modelIndex, id)` → RGBA (0–1) painted over that element's section-cap polygons (selection / hover); compared by content each frame. */
   capHighlight?: ReadonlyMap<string, readonly [number, number, number, number]> | null;

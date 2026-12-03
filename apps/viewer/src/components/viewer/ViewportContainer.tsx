@@ -5,8 +5,10 @@
 import { usePlacementCoordinateInfo } from '@/hooks/usePlacementCoordinateInfo';
 import { useFederatedGeometry } from './useFederatedGeometry';
 import { useFilteredGeometry } from './useFilteredGeometry';
+import { withTypeHidden } from './type-hidden-index.js';
 import { modelIndices } from '@/lib/model-placement/model-indices';
-import { lazy, Suspense, useMemo, useRef, useState, useCallback, useEffect, useSyncExternalStore } from 'react';
+import { Suspense, useMemo, useRef, useState, useCallback, useEffect, useSyncExternalStore } from 'react';
+import { lazyChunk } from '@/lib/lazy-chunk';
 import { createPortal } from 'react-dom';
 import { useLevelDisplayEffect } from '@/hooks/useLevelDisplayEffect';
 import { useAuthoredGridOverlay } from './useAuthoredGridOverlay';
@@ -15,10 +17,9 @@ import { Viewport } from './Viewport';
 import { useWindowFileDrop } from './useWindowFileDrop';
 import { ViewportOverlays } from './ViewportOverlays';
 import { WebGpuTroubleshootingDetails, webGpuBannerBlurb } from './WebGpuTroubleshooting';
-import { ViewportWelcomeCard } from './ViewportWelcomeCard';
+import { ViewportWelcome } from './welcome/ViewportWelcome';
 import { useReloadResume } from '@/hooks/useReloadResume';
 import { ViewportLoadErrorCard } from './ViewportLoadErrorCard';
-import { WelcomeFooterChips } from './WelcomeFooterChips';
 import { useTranslation } from '@/i18n';
 import { MergeLayersBanner } from './MergeLayersBanner';
 import { GeometryModeBanner } from './GeometryModeBanner';
@@ -34,6 +35,7 @@ const CapturePinLayer = lazy(() => import('../../aim/CapturePinLayer').then((m) 
 import { CollabPresenceLayer } from './CollabPresenceLayer';
 import { MeasurementSceneLayer } from './scene/MeasurementSceneLayer';
 import { BasepointOverlay } from './BasepointOverlay';
+import { StructuralGlyphLayer } from './structural/StructuralGlyphLayer';
 import { SceneOverlayRoot } from '@/components/viewport-ui/scene';
 import { DrawingRuntimeHost } from './drawing/DrawingRuntimeHost';
 // AIM-FORK (D-072): next 3 lines, drawing-underlay overlays; lazy, nothing draws until an underlay is calibrated or placed
@@ -45,15 +47,16 @@ import { CesiumOverlay } from './CesiumOverlay';
 import { CesiumPlacementGizmo } from './placement/CesiumPlacementGizmo';
 import { useSolarEnvironment } from '@/hooks/useSolarEnvironment';
 import { useSolarSweep } from '@/hooks/useSolarSweep';
-import { getViewerStoreApi, useViewerStore } from '@/store';
-import { isTypeVisible } from '@/store/typeVisibilityFilter';
+import { getViewerStoreApi, useViewerStore, LiveViewerScope } from '@/store';
+import { isMeshTypeVisible } from '@/store/typeVisibilityFilter';
+import { useRetypedClasses } from '@/hooks/useViewerSelectors';
 import { hasInstancedShards } from '@/store/instancedShardModels';
 import { isVisibleResultEmpty } from '@/lib/visibility/effective-empty';
 import { useVisibilityIsolation } from '@/hooks/useVisibilityIsolation';
 import { EmptyVisibilityNotice } from './EmptyVisibilityNotice';
 import { useIfc } from '@/hooks/useIfc';
 import { useWebGpuOpenGuard } from '@/hooks/useWebGpuOpenGuard';
-import type { RecentFileEntry } from '@/lib/recent-files';
+import { getRecentFiles, type RecentFileEntry } from '@/lib/recent-files';
 import {
   supportsFileSystemAccess,
   openIfcFilesWithHandles,
@@ -68,31 +71,39 @@ import {
 } from '@/services/sources/source-host';
 import { useOptionalSourceHost } from '@/services/sources/SourceHostProvider';
 import { recordDownloadedSourceFile } from '@/lib/sources/persistence';
-import { sanitizeFilename } from '@/lib/export/download';
+import { sanitizeModelFilename } from '@/lib/export/download';
 import { enqueueSourceLoad } from '@/lib/sources/loadQueue';
 import { toast, Toaster } from '@/components/ui/toast';
+import { refuseWhileWorkflowBusy } from '@/lib/flow/workflow-busy-refusal';
+import { reloadActiveModelInPlace } from './reloadActiveModel';
 import { reportFileOpenRejected } from '@/hooks/ingest/fileOpenRejected';
 import { Upload, AlertTriangle, ChevronDown, ExternalLink, Plus } from 'lucide-react';
-import { createBlankIfcFile } from '@/utils/createBlankIfc';
-import { launchModelCommand } from '@/lib/commands/modeling/keys-workspace';
+import { startBlankModel } from '@/hooks/startBlankModel';
 import type { PointCloudAsset } from '@ifc-lite/geometry';
 import { type IfcDataStore } from '@ifc-lite/parser';
 import { getEffectiveGeoreference, hasDeclaredCrs, offersCesium } from '@/lib/geo/effective-georef';
 import { usePlacementProjectionKind } from '@/lib/geo/use-placement-projection-kind';
+import { markLoadIntent } from '@/lib/load-intent';
+import { isFeatureEnabled } from '@/lib/features';
 
 /**
  * The primary container for the 3D viewport, managing IFC model loading,
  * geometry streaming, scene overlays, and interaction tools.
  */
 // Lazy: the scan-to-BIM overlay (#6894) and its mesh builder stay out of the entry chunk.
-const ScanDetectionOverlay = lazy(() => import('./useScanDetectionOverlay')
+const ScanDetectionOverlay = lazyChunk(() => import('./useScanDetectionOverlay')
   .then((m) => ({ default: m.ScanDetectionOverlay }))
   .catch((error: unknown) => {
     console.warn('[scan-to-bim] the detection overlay could not load', error);
     return { default: () => null };
   }));
 
+/** The viewport takes an edit's geometry in the edit's own task, so it reads live state (#10535). */
 export function ViewportContainer() {
+  return <LiveViewerScope><ViewportContainerLive /></LiveViewerScope>;
+}
+
+function ViewportContainerLive() {
   // Drive Stacked / Solo / Exploded level display from the slice.
   // Mount-once hook — it self-gates on mode + gap + model changes.
   useLevelDisplayEffect();
@@ -107,6 +118,8 @@ export function ViewportContainer() {
   const sourceHost = useOptionalSourceHost();
   const releaseGeometryMemory = useViewerStore((s) => s.releaseGeometryMemory);
   const typeVisibility = useViewerStore((s) => s.typeVisibility);
+  const structuralViewMode = useViewerStore((s) => s.structuralViewMode);
+  const retypedClasses = useRetypedClasses();
   const typeViewMode = useViewerStore((s) => s.typeViewMode);
   const setHasTypeGeometry = useViewerStore((s) => s.setHasTypeGeometry);
   const hiddenEntities = useViewerStore((s) => s.hiddenEntities);
@@ -123,7 +136,7 @@ export function ViewportContainer() {
   const mutationVersion = useViewerStore((s) => s.mutationVersion);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showTroubleshooting, setShowTroubleshooting] = useState(false);
-  const [recentFiles, setRecentFiles] = useState<RecentFileEntry[]>([]);
+  const [recentFiles, setRecentFiles] = useState<RecentFileEntry[]>(getRecentFiles); // seeded: a fresh visit lists past opens
   const { webgpu, guard: guardWebGpu } = useWebGpuOpenGuard();
   // `webGpuBannerBlurb` is a plain function, not a component — pass this
   // component's own `t` so the banner headline re-renders on a live locale
@@ -156,9 +169,12 @@ export function ViewportContainer() {
   /**
    * Aggregate point clouds across visible models.
    *
-   * Phase 0: identity-stamping with modelIndex. Returns the same array
-   * reference when nothing has changed so the consumer effect skips work.
+   * Phase 0: identity-stamping with modelIndex. A type toggle over models
+   * without point clouds keeps the previous empty array, so it does not
+   * re-sync them: that recomputes the renderer's model bounds and refits the
+   * sun shadows although nothing changed (#10264).
    */
+  const pointCloudSourceRef = useRef<{ sources: readonly unknown[]; list: PointCloudAsset[] } | null>(null);
   const mergedPointClouds = useMemo(() => {
     const collected: PointCloudAsset[] = [];
     if (storeModels.size > 0) {
@@ -171,18 +187,22 @@ export function ViewportContainer() {
           // Scan-based terrain is stamped `IfcGeographicElement`; honour the
           // same type-visibility gate as the mesh path so the Site toggle hides
           // it too (issue #1480).
-          if (!isTypeVisible(asset.ifcType, typeVisibility)) continue;
+          if (!isMeshTypeVisible(asset, typeVisibility, structuralViewMode, retypedClasses)) continue;
           collected.push(asset.modelIndex === modelIndex ? asset : { ...asset, modelIndex });
         }
       }
     } else if (geometryResult?.pointClouds) {
       for (const asset of geometryResult.pointClouds) {
-        if (!isTypeVisible(asset.ifcType, typeVisibility)) continue;
+        if (!isMeshTypeVisible(asset, typeVisibility, structuralViewMode, retypedClasses)) continue;
         collected.push(asset);
       }
     }
+    const sources = [storeModels, geometryResult, modelIdToIndex];
+    const previous = pointCloudSourceRef.current;
+    if (collected.length === 0 && previous?.list.length === 0 && previous.sources.every((source, i) => source === sources[i])) return previous.list;
+    pointCloudSourceRef.current = { sources, list: collected };
     return collected;
-  }, [storeModels, geometryResult, modelIdToIndex, typeVisibility]);
+  }, [storeModels, geometryResult, modelIdToIndex, typeVisibility, structuralViewMode, retypedClasses]);
 
   // Keep the placement panel context available regardless of map/solar toggles.
   // The Cesium overlay and solar study also consume this effective georeference.
@@ -327,6 +347,8 @@ export function ViewportContainer() {
     // Read the loaded state now, not at render: bundle preparation awaits
     // before routing, and a model that arrived meanwhile must be added to,
     // not replaced (#4476 review).
+    // Every branch's load is refused under a workflow lease; say so before any clear.
+    if (refuseWhileWorkflowBusy(t)) return;
     const current = viewerStoreApi.getState();
     const hasModelsLoaded = current.models.size > 0 || (current.geometryResult?.meshes?.length ?? 0) > 0;
     if (hasModelsLoaded) {
@@ -341,9 +363,13 @@ export function ViewportContainer() {
       clearAllModels();
       void loadFilesSequentially(files, handles);
     }
-  }, [loadFile, loadFilesSequentially, resetViewerState, clearAllModels, viewerStoreApi]);
+  }, [loadFile, loadFilesSequentially, resetViewerState, clearAllModels, viewerStoreApi, t]);
 
   const prepareAndRoute = usePreparedModelFileRoute(routeLoad, setRecentFiles);
+  // The welcome card's recent files and demo load straight through loadFile.
+  const loadWelcomeFile = useCallback(async (file: File) => {
+    if (!refuseWhileWorkflowBusy(t)) await loadFile(file);
+  }, [loadFile, t]);
 
   // Cloud source providers (Dalux Build, etc.) download bytes outside the
   // viewer and hand them off via this event rather than calling addModel()
@@ -362,6 +388,7 @@ export function ViewportContainer() {
     const handleSourceDownload = (event: Event) => {
       const detail = (event as SourceDownloadEvent).detail;
       if (detail.items.length === 0) return;
+      markLoadIntent();
       // Take ownership of the items and drop the event's own reference so
       // consumed buffers become collectable as the queue works through them.
       const batch: Array<SourceDownloadItem | null> = [...detail.items];
@@ -373,6 +400,8 @@ export function ViewportContainer() {
         // that their batch died rather than watching nothing happen.
         try {
           const store = useViewerStore.getState();
+          // Refuse on every branch: with models loaded each add would be refused one by one.
+          if (refuseWhileWorkflowBusy(t)) return;
           const anyLoaded =
             store.models.size > 0 || (store.geometryResult?.meshes?.length ?? 0) > 0;
           if (!anyLoaded) {
@@ -383,20 +412,14 @@ export function ViewportContainer() {
           for (let i = 0; i < batch.length; i++) {
             const item = batch[i];
             if (!item) continue;
+            if (refuseWhileWorkflowBusy(t)) break; // a workflow took the lease between items
             batch[i] = null; // release the buffer once this iteration owns it
             // `item.name` comes from a remote provider's file listing — it is
             // untrusted input reaching a filename position (the File
             // constructor, the model name, and every toast below). Sanitize
             // once and use the sanitized value everywhere downstream.
-            const safeName = sanitizeFilename(item.name, { fallback: 'model.ifc' });
+            const safeName = sanitizeModelFilename(item.name);
             const file = new File([item.buffer], safeName);
-            // Pass an explicit id and treat "registered in the store" as
-            // success: addModel returns null when a concurrent load
-            // (drag-drop, viewport picker) bumps the shared load session,
-            // even though this model finished registering — same recovery
-            // syncSourceModel uses. Without it the toast would falsely report
-            // a failure and the model would get no source tag (no sync
-            // button, no badge, no downloaded-file record).
             const providerTitle =
               sourceHost?.get(item.tag.provider)?.manifest.title ?? item.tag.provider;
             // Isolate each item: a single corrupt or unparseable file must not
@@ -404,10 +427,8 @@ export function ViewportContainer() {
             // ten throws to the outer catch and the other nine silently never
             // load — with one generic toast for the whole batch.
             try {
-              const modelId = crypto.randomUUID();
-              const added = await addModel(file, { name: safeName, modelId });
-              const registered = added !== null || useViewerStore.getState().models.has(modelId);
-              if (registered) {
+              const modelId = await addModel(file, { name: safeName });
+              if (modelId) {
                 useViewerStore.getState().setSourceTag(modelId, item.tag);
                 recordDownloadedSourceFile(item.tag, item.sourceFile);
                 toast.success(`Loaded ${safeName} from ${providerTitle}`);
@@ -433,17 +454,18 @@ export function ViewportContainer() {
     window.addEventListener(SOURCE_DOWNLOAD_EVENT, handleSourceDownload);
     return () =>
       window.removeEventListener(SOURCE_DOWNLOAD_EVENT, handleSourceDownload);
-  }, [addModel, resetViewerState, clearAllModels, sourceHost]);
+  }, [addModel, resetViewerState, clearAllModels, sourceHost, t]);
 
   // Window drops on any viewer chrome route through the same guarded loader.
   // Unsupported WebGPU reports through the shared load-error card (#5851).
   const handleDrop = useCallback((dataTransfer: DataTransfer) => {
+    markLoadIntent(); // before any await: start-screen idle work stands down (load-intent.ts)
     // Capture live handles synchronously — the DataTransferItemList is neutered
     // once the drop event returns, so this must run before any await.
     const handlesPromise = handlesFromDataTransfer(dataTransfer);
     const droppedFiles = Array.from(dataTransfer.files);
     const attempt = () => {
-      if (!guardWebGpu(attempt)) return;
+      if (!guardWebGpu(attempt, { replay: 'free' })) return;
       const { dxfFiles, modelFiles: allDropped } = splitDxfFiles(droppedFiles);
       if (dxfFiles.length > 0) void ingestDxfFiles(dxfFiles);
       if (allDropped.length === 0) return;
@@ -477,10 +499,11 @@ export function ViewportContainer() {
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     if (files.length === 0) return;
+    markLoadIntent();
     // Reset while the event still owns this input; Retry uses the captured Files.
     e.target.value = '';
     const attempt = () => {
-      if (!guardWebGpu(attempt)) return;
+      if (!guardWebGpu(attempt, { replay: 'free' })) return;
 
       // DXF reference underlays split off before model routing (issue #1782).
       const { dxfFiles, modelFiles } = splitDxfFiles(files);
@@ -500,6 +523,7 @@ export function ViewportContainer() {
   // live handle per file so the model can be refreshed from disk. Falls back to
   // the hidden <input type="file"> on browsers without the API.
   const handleOpenClick = useCallback(async () => {
+    markLoadIntent(); // the picker may stay open for seconds
     if (!guardWebGpu(() => { void handleOpenClick(); })) return;
     if (!supportsFileSystemAccess()) {
       fileInputRef.current?.click();
@@ -524,83 +548,30 @@ export function ViewportContainer() {
   useReloadResume(webgpu.supported && !webgpu.checking, routeLoad, () => { void handleOpenClick(); });
 
   const handleStartBlank = useCallback(async () => {
-    if (!guardWebGpu(() => { void handleStartBlank(); })) return;
-    const file = createBlankIfcFile();
-    const modelId = crypto.randomUUID();
-    // Must await: loadFile() calls resetViewerState() internally, which
-    // closes any Model workspace session; entering before that races.
-    await loadFile(file, { kind: 'primary', modelId });
-    const state = useViewerStore.getState();
-    if (state.activeModelId !== modelId || state.models.get(modelId)?.loadState !== 'complete') return;
-    if (state.enterModelWorkspace({ modelId })) launchModelCommand('wall.place'); // #6232
+    markLoadIntent();
+    if (!guardWebGpu(() => { void handleStartBlank(); }, { replay: 'on-retry' })) return;
+    try { await startBlankModel(loadFile); }
+    catch (error) {
+      console.error('[ViewportContainer] Start blank failed', error);
+      toast.error(error instanceof Error ? error.message : String(error));
+    }
   }, [guardWebGpu, loadFile]);
 
-  // Issue #540 "Merge Multilayer Walls" reload. The setting changes the produced
-  // geometry, so it only takes on a re-load. Re-load the active model IN PLACE
-  // from the File the store ALREADY retains on the model record
-  // (`getActiveModel().sourceFile`, set by upsertModel at load time) — loadFile
-  // re-snapshots `mergeLayers` from the store, so the toggle re-tessellates.
-  // The earlier recent-files-blob-cache source was unreliable (its 150 MB cap
-  // skips real models + a fire-and-forget write races the reload), so it fell to
-  // window.location.reload() which DROPPED the model — the "nothing loads" blank.
-  const handleMergeLayersReload = useCallback(async () => {
-    const st = useViewerStore.getState();
-    const file = st.getActiveModel()?.sourceFile;
-    console.log(
-      '[merge-reload] start: mergeLayers=',
-      st.mergeLayers,
-      'activeModel.sourceFile=',
-      file ? `${file.name} (${file.size}B)` : 'NONE',
-    );
-    st.clearMergeLayersPendingReload();
-    if (file) {
-      try {
-        console.log('[merge-reload] re-loading active model in place…');
-        await loadFile(file);
-        const after = useViewerStore.getState();
-        console.log(
-          '[merge-reload] loadFile resolved: meshes=',
-          after.geometryResult?.meshes?.length ?? 0,
-          'models=',
-          after.models?.size ?? 0,
-        );
-      } catch (err) {
-        console.error('[merge-reload] loadFile threw:', err);
-      }
-    } else if (typeof window !== 'undefined') {
-      // No retained File (e.g. blank/new model) — fall back to a full reload
-      // (the toggle is persisted, so the user re-opens the file).
-      console.warn('[merge-reload] no active sourceFile — falling back to window.location.reload()');
-      window.location.reload();
-    }
-  }, [loadFile]);
-
-  // Reload-to-apply for the Fast/Exact geometry mode, mirroring the merge-layers
-  // reload: re-load the active model in place so loadFile re-snapshots the mode
-  // and re-tessellates. Clears BOTH pending flags since one reload applies every
-  // load-time geometry setting.
-  const handleGeometryModeReload = useCallback(async () => {
-    const st = useViewerStore.getState();
-    const file = st.getActiveModel()?.sourceFile;
-    st.clearGeometryModePendingReload();
-    st.clearMergeLayersPendingReload();
-    if (file) {
-      try {
-        await loadFile(file);
-      } catch (err) {
-        console.error('[geom-mode-reload] loadFile threw:', err);
-      }
-    } else if (typeof window !== 'undefined') {
-      // No retained File — fall back to a full reload (the mode is persisted).
-      console.warn('[geom-mode-reload] no active sourceFile — falling back to window.location.reload()');
-      window.location.reload();
-    }
-  }, [loadFile]);
+  // Issue #540 "Merge Multilayer Walls" and the Fast/Exact mode take effect on a re-load of the
+  // active model in place; one reload applies every load-time geometry setting. The earlier
+  // recent-files-blob-cache source was unreliable (its 150 MB cap skips real models + a
+  // fire-and-forget write races the reload), so it fell to window.location.reload() which
+  // DROPPED the model — the "nothing loads" blank.
+  const serverProcessedNotice = useCallback(() => toast.info(t('mergeLayersBanner.serverProcessed')), [t]);
+  const handleGeometrySettingsReload = useCallback(
+    () => reloadActiveModelInPlace(loadFile, serverProcessedNotice),
+    [loadFile, serverProcessedNotice],
+  );
   // Check if any models are loaded (even if hidden) - used to show empty 3D vs starting UI
   const hasLoadedModels = storeModels.size > 0 || (geometryResult?.meshes && geometryResult.meshes.length > 0);
 
-  const { hasTypeGeometry, filteredGeometry, geometryVersion, geometryReplacementVersion } = useFilteredGeometry(
-    mergedGeometryResult, geometryContentVersion, typeVisibility, typeViewMode);
+  const { hasTypeGeometry, sceneGeometry, geometryVersion, geometryReplacementVersion, typeHidden } = useFilteredGeometry(
+    mergedGeometryResult, geometryContentVersion, typeVisibility, typeViewMode, structuralViewMode, retypedClasses);
 
   // Publish to the store so the toolbar can hide the Model/Types switch when
   // there is no type geometry to reveal.
@@ -608,81 +579,54 @@ export function ViewportContainer() {
     setHasTypeGeometry(hasTypeGeometry);
   }, [hasTypeGeometry, setHasTypeGeometry]);
 
-  // 3D-context (Cesium) geometry must honour the SAME type-visibility filter as
-  // the WebGPU viewport, or openings/spaces hidden in 2D/3D reappear in the
-  // world view. The Cesium GLB builder reads `geometryResult.meshes`, so wrap the
-  // result with the already-filtered mesh list (`filteredGeometry`) rather than
-  // the raw `mergedGeometryResult` (issue #1337: a 900 m-tall IfcOpeningElement
-  // roof-cutter rendered as a giant salmon column over the building because the
-  // Cesium path skipped the opening filter that the viewport applies). Memoised
-  // on geometryVersion so the GLB rebuilds when the visible set changes.
+  // 3D-context (Cesium) geometry must honour the SAME type visibility as the
+  // WebGPU viewport, or openings/spaces hidden in 2D/3D reappear in the world
+  // view (issue #1337: a 900 m-tall IfcOpeningElement roof-cutter rendered as
+  // a giant salmon column). The viewport hides them by id on the GPU; the
+  // Cesium GLB builder reads `geometryResult.meshes`, so it gets the list
+  // without them. A list of references, built only while the world view is on.
   const cesiumGeometryResult = useMemo(() => {
-    if (!mergedGeometryResult || !filteredGeometry) return null;
-    return { ...mergedGeometryResult, meshes: filteredGeometry };
+    if (!cesiumEnabled || !mergedGeometryResult || !sceneGeometry) return null;
+    const hidden = typeHidden.ids;
+    return { ...mergedGeometryResult, meshes: hidden.size ? sceneGeometry.filter((mesh) => !hidden.has(mesh.expressId)) : sceneGeometry };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mergedGeometryResult, filteredGeometry, geometryVersion]);
+  }, [cesiumEnabled, mergedGeometryResult, sceneGeometry, geometryVersion, typeHidden]);
 
-  // Shared pure intersection for the renderer and the empty-result notice.
   const computedIsolatedIds = useVisibilityIsolation();
 
   const visibleResultEmpty = useMemo(() => isVisibleResultEmpty({
-    models: storeModels, geometryResult, hiddenEntities,
+    ...useViewerStore.getState(), models: storeModels, geometryResult, hiddenEntities: withTypeHidden(hiddenEntities, typeHidden),
   }, {
-    meshes: filteredGeometry,
+    meshes: sceneGeometry,
     pointClouds: mergedPointClouds,
     isolatedIds: computedIsolatedIds,
     hasUnenumeratedInstances: [...storeModels].some(([id, model]) => model.visible
       && hasInstancedShards(id) && !model.geometryResult?.instancedGeometryHashes?.size),
-  }), [storeModels, geometryResult, filteredGeometry, geometryVersion, mergedPointClouds,
-    computedIsolatedIds, hiddenEntities]);
-
-  // Grid Pattern
-  const GridPattern = () => (
-    <>
-      {/* Light mode grid - subtle gray */}
-      <div 
-        className="absolute inset-0 z-0 pointer-events-none opacity-[0.06] dark:hidden"
-        style={{
-          backgroundImage: `linear-gradient(#3b4261 1px, transparent 1px), linear-gradient(90deg, #3b4261 1px, transparent 1px)`,
-          backgroundSize: '32px 32px',
-          backgroundPosition: '-1px -1px'
-        }}
-      />
-      {/* Dark mode grid - subtle blue/cyan tint */}
-      <div 
-        className="absolute inset-0 z-0 pointer-events-none opacity-[0.12] hidden dark:block"
-        style={{
-          backgroundImage: `linear-gradient(#3b4261 1px, transparent 1px), linear-gradient(90deg, #3b4261 1px, transparent 1px)`,
-          backgroundSize: '32px 32px',
-          backgroundPosition: '-1px -1px'
-        }}
-      />
-    </>
-  );
+  }), [storeModels, geometryResult, sceneGeometry, geometryVersion, mergedPointClouds,
+    computedIsolatedIds, hiddenEntities, typeHidden, structuralViewMode, mutationVersion]);
 
   // Empty state when no file is loaded at all (show starting UI)
   // But NOT when models are loaded but just hidden - in that case show empty 3D canvas
   if (!hasLoadedModels && !loading) {
     return (
       <div
-        className="relative h-full w-full bg-white dark:bg-black text-zinc-900 dark:text-zinc-50 overflow-hidden"
+        className="relative h-full w-full bg-zinc-50 dark:bg-[#111219] text-zinc-900 dark:text-zinc-50 overflow-hidden"
         data-viewport
       >
-        <GridPattern />
 
-        <input
+        {isFeatureEnabled('files.local') && <input
           ref={fileInputRef}
           type="file"
           accept={FILE_ACCEPT}
           multiple
           onChange={handleFileSelect}
           className="hidden"
-        />
+        />}
 
         {/* Drop overlay — full window, since the whole window is the drop target (#5845) */}
         {isDragging && createPortal(
           <div className="pointer-events-none fixed inset-0 z-50 bg-primary/10 backdrop-blur-[2px] flex items-center justify-center p-8">
-            <div className="border-4 border-dashed border-primary bg-white/90 dark:bg-black/90 p-12 max-w-2xl w-full text-center shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] dark:shadow-[8px_8px_0px_0px_rgba(255,255,255,1)] transition-all">
+            <div className="border-4 border-dashed border-primary bg-popover/90 p-12 max-w-2xl w-full text-center shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] dark:shadow-[8px_8px_0px_0px_rgba(255,255,255,1)] transition-all">
               <Upload className="h-20 w-20 mx-auto text-primary mb-6" />
               <p className="text-3xl font-black uppercase tracking-tight text-primary">{t('viewportLighting.container.emptyState.dropOverlay.title')}</p>
             </div>
@@ -763,24 +707,18 @@ export function ViewportContainer() {
             beyond scroll reach (the logo used to vanish under the toolbar
             on short viewports). Instead an inner min-h-full column centers
             when there is room and grows scrollably from the top when not. */}
-        <div className="absolute inset-0 z-10 overflow-auto p-4 md:p-8">
+        <div className={`absolute inset-0 z-10 overflow-auto p-4 md:p-8 ${!webgpu.checking && !webgpu.supported ? 'pt-[min(40vh,14rem)] md:pt-[min(40vh,14rem)]' : ''}`}>
           <div className="min-h-full w-full flex flex-col items-center justify-center">
 
-          {/* Main Card — extracted to its own module (#5119) so the privacy
-              footnote had somewhere to land without growing this file. */}
-          <ViewportWelcomeCard
+          {/* The start screen — its own modules (#5119) so this file's
+              frozen size budget never has to grow for it. */}
+          <ViewportWelcome
             webgpu={webgpu}
             onOpenClick={() => { void handleOpenClick(); }}
             onStartBlank={() => { void handleStartBlank(); }}
             recentFiles={recentFiles}
-            loadFile={loadFile}
+            loadFile={loadWelcomeFile}
           />
-
-          {/* The old Select / Filter / Analyze feature-card grid was
-              dropped: it repeated toolbar affordances without offering an
-              action, and its height pushed the welcome card off-screen. */}
-
-          <WelcomeFooterChips />
 
           </div>
         </div>
@@ -791,7 +729,7 @@ export function ViewportContainer() {
 
   return (
     <div
-      className="relative h-full w-full bg-zinc-50 dark:bg-black overflow-hidden"
+      className="relative h-full w-full bg-zinc-50 overflow-hidden"
       data-viewport
     >
       {scanRunActive && <Suspense fallback={null}><ScanDetectionOverlay /></Suspense>}
@@ -836,7 +774,8 @@ export function ViewportContainer() {
         />
       )}
       <Viewport
-        geometry={filteredGeometry}
+        geometry={sceneGeometry}
+        typeHidden={typeHidden}
         geometryVersion={geometryVersion}
         geometryReplacementVersion={geometryReplacementVersion}
         geometryContentVersion={geometryContentVersion}
@@ -860,6 +799,7 @@ export function ViewportContainer() {
         <CollabPresenceLayer />
         {bcfOverlayVisible && <BCFOverlay />}
         <BasepointOverlay />
+        <StructuralGlyphLayer isolatedIds={computedIsolatedIds} />
         <ZoneOverlay />
         <MeasurementSceneLayer />
         <ToolOverlays />
@@ -869,8 +809,8 @@ export function ViewportContainer() {
           top of the canvas. Only renders when the user has flipped the
           merge-layers toggle while a model is in scope. `onReload` re-loads the
           model in place (full page reload would drop it — no boot auto-restore). */}
-      <MergeLayersBanner onReload={handleMergeLayersReload} />
-      <GeometryModeBanner onReload={handleGeometryModeReload} />
+      <MergeLayersBanner onReload={handleGeometrySettingsReload} />
+      <GeometryModeBanner onReload={handleGeometrySettingsReload} />
       {/* #7955 M2: the retained chip + panel; `null` (nothing) in a default build. */}
       {retainedKernel && <retainedKernel.Chip reload={loadFile} />}
       {/* #5175: offers a retry with a user-chosen linear unit when a LandXML

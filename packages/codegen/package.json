@@ -1,7 +1,7 @@
 {
   "name": "@ifc-lite/codegen",
-  "version": "1.19.1",
-  "description": "TypeScript code generator from IFC EXPRESS schemas",
+  "version": "1.21.2",
+  "description": "TypeScript, Rust and validator code generator from IFC EXPRESS schemas",
   "type": "module",
   "repository": {
     "type": "git",
@@ -57,12 +57,14 @@
   "license": "MPL-2.0",
   "dependencies": {
     "@ifc-lite/data": "workspace:^",
-    "commander": "^15.0.0"
+    "commander": "^15.1.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.4",
+    "@mergifyio/vitest": "^2026.11.8",
+    "@types/node": "^26.6.6",
     "typescript": "^6.0.3",
-    "vitest": "^5.0.3"
+    "vitest": "^5.1.0",
+    "zod": "^4.6.6"
   },
   "publishConfig": {
     "access": "public"

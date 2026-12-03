@@ -30,6 +30,7 @@ import { hostsOtherEntities } from '@ifc-lite/renderer';
 import type { MeshData } from '@ifc-lite/geometry';
 import { RemeshClient, filterStyleWire, type RemeshConfig, type RemeshRequest, type RemeshResult, type StyleWire } from '@ifc-lite/geometry/remesh';
 import type { ViewerState } from '@/store';
+import { holdSettledState } from '@/store/settled-store';
 import type { FederatedModel } from '@/store/types';
 import { isIfcxDataStore } from '@/store/types';
 import { toGlobalIdFromModels } from '@/store/globalId';
@@ -38,6 +39,7 @@ import { toast } from '@/components/ui/toast';
 import { resolve } from '@/i18n/registry';
 import type { TranslationKey } from '@/i18n';
 import { expandAffectedSet, type RemeshCause } from './affected-set';
+import { withAuthoredStyles } from './authored-style-wire';
 import { loadRtcFrame, toRenderFrame } from './render-frame';
 
 export type { RemeshCause } from './affected-set';
@@ -271,7 +273,19 @@ export function requestRemesh(
   return request;
 }
 
+/** Panels wait for the edit's geometry, up to the settle cap (#10535). */
 async function remesh(
+  get: Get, modelId: string, expressIds: Iterable<number>, cause: RemeshCause,
+): Promise<RemeshOutcome> {
+  const release = holdSettledState();
+  try {
+    return await remeshHeld(get, modelId, expressIds, cause);
+  } finally {
+    release();
+  }
+}
+
+async function remeshHeld(
   get: Get, modelId: string, expressIds: Iterable<number>, cause: RemeshCause,
 ): Promise<RemeshOutcome> {
   const start = performance.now();
@@ -279,7 +293,7 @@ async function remesh(
   const model = state.models.get(modelId);
   const store = model?.ifcDataStore;
   if (!model || !store) return { status: 'stale' };
-  if (!store.source || store.source.byteLength === 0 || isIfcxDataStore(store)) return refuse(modelId, 'noSource');
+  if (!store.source || store.source.byteLength === 0 || isIfcxDataStore(store) || store.sourceKind === 'tabular') return refuse(modelId, 'noSource');
   const frame = loadRtcFrame(model);
   if (!frame) return refuse(modelId, 'noFrame');
   const view = state.mutationViews.get(modelId) ?? null;
@@ -314,7 +328,7 @@ async function remesh(
       buffer: sub.bytes,
       targets: Uint32Array.from(targets),
       frame,
-      ...filterStyleWire(wire.styleIds, wire.styleColors, sub.ids),
+      ...withAuthoredStyles(filterStyleWire(wire.styleIds, wire.styleColors, sub.ids), view, sub.ids),
       materialElementIds: wire.materialElementIds,
       materialColorCounts: wire.materialColorCounts,
       materialColors: wire.materialColors,

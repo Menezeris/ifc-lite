@@ -56,13 +56,13 @@ import type { IfcDataStore } from '@ifc-lite/parser';
 import { filterHiddenRefsFromRelationshipLine } from './reference-collector.js';
 import { narrowNonRelPositionalRefLists } from './nonrel-positional-ref-narrowing.js';
 import { STYLE_RESCUE_TYPES } from './style-closure.js';
-import { NONREL_REF_LIST_TYPES } from './nonrel-ref-list-types.js';
+import { getNonRelRefListTypes } from './nonrel-ref-list-types.js';
 import { styleEntityWithheldWarning } from './step-export-types.js';
 import { applySourceLineMutationsReported } from './step-attribute-mutations.js';
 import type { IfcSchemaVersion } from './schema-converter.js';
 import { convertStepLineFlattening } from './schema-style-flatten.js';
 import { nominateDeliveredInPlaceEdits } from './in-place-nomination.js';
-import { decodeRange } from './source-ref-bounds.js';
+import { decodeTypedPropertyRecord } from './schema-converter-typed-properties.js';
 import type { PropertySetContext } from './step-property-set-readers.js';
 import { retainSharedAtoms } from './step-shared-atom-retention.js';
 import { detachRelatedObjects } from './step-pset-copy-on-write.js';
@@ -139,6 +139,8 @@ export function writeSourceEntityLines(
   // Export original entities from source buffer, SKIPPING modified property sets
   if (!options.deltaOnly && ctx.dataStore.source) {
     const source = ctx.dataStore.source;
+    // Structural conversion adds records: load configurations, 'Causes' relationships, property sets.
+    if (pass.converting) pass.enums.structural.ids = ctx.propertySetContext().allocateExpressId;
 
     // Extract existing entities from source. The effective index has already
     // dropped everything the overlay tombstoned, so there is no separate
@@ -182,15 +184,7 @@ export function writeSourceEntityLines(
         continue;
       }
 
-      // Get original entity text — decodeRange handles SAB-backed
-      // sources (Firefox/Chrome reject `TextDecoder.decode()` on a
-      // SharedArrayBuffer-backed view; the parser deliberately keeps
-      // `source` zero-copy SAB-backed for worker sharing).
-      const entityText = decodeRange(
-        source,
-        entityRef.byteOffset,
-        entityRef.byteOffset + entityRef.byteLength
-      );
+      const entityText = decodeTypedPropertyRecord(source, entityRef, pass.sourceSchema, pass.schema);
       // Retype, named attribute edits and positional edits, in that order.
       // Shared verbatim with the type-object `HasPropertySets` rewrite in
       // `step-property-sets.ts`, which writes the line this pass would
@@ -257,6 +251,7 @@ export function writeSourceEntityLines(
       if (mayNameOmittedRefs && effectiveRelType.startsWith('IFCREL')) {
         const filtered = filterHiddenRefsFromRelationshipLine(nextEntityText, isOmittedFromOutput);
         if (filtered === null) {
+          pass.enums.boundaries.noteWithheldReferrer(expressId);
           pass.warnings.push(ctx.relationshipWithheldWarning(expressId, displayRelType));
           continue;
         }
@@ -280,11 +275,12 @@ export function writeSourceEntityLines(
         // replaced (#5262).
         const filtered = filterHiddenRefsFromRelationshipLine(nextEntityText, isOmittedFromOutput, pass.sourceSchema);
         if (filtered === null) {
+          pass.enums.boundaries.noteWithheldReferrer(expressId);
           pass.warnings.push(styleEntityWithheldWarning(expressId, displayRelType));
           continue;
         }
         nextEntityText = filtered;
-      } else if (mayNameOmittedRefs && NONREL_REF_LIST_TYPES.has(effectiveRelType)) {
+      } else if (mayNameOmittedRefs && getNonRelRefListTypes().has(effectiveRelType)) {
         // `IfcCostItem.CostValues`, `IfcPropertySet.HasProperties`,
         // `IfcElementQuantity.Quantities`, … (`nonrel-ref-list-types.ts`,
         // derived from the schema registries — #5181): direct LIST/SET
@@ -317,6 +313,15 @@ export function writeSourceEntityLines(
         );
       }
 
+      if (pass.filterRetypedAssignment && effectiveRelType === 'IFCRELDEFINESBYTYPE') {
+        const filtered = pass.filterRetypedAssignment(nextEntityText, expressId, pass.warnings);
+        if (filtered === null) {
+          pass.omittedTypeAssignments.add(expressId);
+          continue;
+        }
+        nextEntityText = filtered;
+      }
+
       // Past every branch that can withhold this line, so the pipeline's own
       // reports are now true statements about a record this pass is writing.
       pass.warnings.push(...mutationWarnings);
@@ -345,6 +350,8 @@ export function writeSourceEntityLines(
         pass.entities.push(nextEntityText);
       }
     }
+    // IFC2X3 requires an OwnerHistory on the rooted records added there.
+    pass.entities.push(...pass.enums.structural.added().map((line) => (pass.schema === 'IFC2X3' ? pass.slotFill.apply(line) : line)));
   }
 }
 

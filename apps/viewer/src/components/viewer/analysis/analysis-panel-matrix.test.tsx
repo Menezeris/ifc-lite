@@ -27,7 +27,7 @@ import { createBCFProject, createBCFTopic } from '@ifc-lite/bcf';
 import type { Clash, ClashResult } from '@ifc-lite/clash';
 import type { IDSDocument, IDSValidationReport } from '@ifc-lite/ids';
 import type { ModelDiff } from '@ifc-lite/diff';
-import { cleanup, click, render } from '@/test/render.js';
+import { cleanup, click, render, settle as settleEdit } from '@/test/render.js';
 import { installLayout } from '@/test/dom-layout.js';
 import { fixtureModel, fixtureModels } from '@/test/store-fixture.js';
 import { seedCoincidentWalls } from '@/test/clash-run-fixture.js';
@@ -41,6 +41,7 @@ import { IDSPanel } from '../IDSPanel.js';
 import { ClashPanel } from '../ClashPanel.js';
 import { ComparePanel } from '../ComparePanel.js';
 import { BCFPanel } from '../BCFPanel.js';
+import { findPanelAction, runPanelAction } from '@/test/panel-header.js';
 
 installLayout();
 const initial = useViewerStore.getState();
@@ -185,7 +186,7 @@ function mountedRows(root: ParentNode): number {
   return root.querySelectorAll('[data-index]').length;
 }
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   clearDownloads();
   useViewerStore.setState({
@@ -197,6 +198,7 @@ afterEach(() => {
     bcfProject: null, activeTopicId: null, bcfError: null, bcfLoading: false,
     isolatedEntities: null, selectedEntityIds: new Set(), selectedEntityId: null,
   });
+  await settleEdit();
 });
 
 // ── the matrix ──────────────────────────────────────────────────────────────
@@ -334,25 +336,28 @@ describe('analysis-panel consistency matrix (#5834)', () => {
       assert.match(ui.querySelector('output')?.textContent ?? '', /model changed/i);
       assert.ok(ui.querySelector('.opacity-60'), 'the old result is dimmed');
     };
-    for (const n of counts('IDS')) it(`IDS, ${n} model(s)`, () => {
+    for (const n of counts('IDS')) it(`IDS, ${n} model(s)`, async () => {
       seedIdsModels(n);
       useViewerStore.setState({ idsDocument, idsValidationReport: stampAnalysisReport(idsReport(), captureAnalysisStamp()) });
       const ui = render(<IDSPanel />);
       act(() => useViewerStore.setState({ mutationVersion: useViewerStore.getState().mutationVersion + 1 }));
+      await settleEdit();
       expectStale(ui);
       mark('stale', 'IDS');
     });
     for (const n of counts('Clash')) it(`Clash, ${n} model(s)`, async () => {
       const ui = await clashWithResult(n);
       act(() => useViewerStore.setState({ mutationVersion: useViewerStore.getState().mutationVersion + 1 }));
+      await settleEdit();
       expectStale(ui);
       mark('stale', 'Clash');
     });
-    for (const n of counts('Compare')) it(`Compare, ${n} models`, () => {
+    for (const n of counts('Compare')) it(`Compare, ${n} models`, async () => {
       seedCompareModels(n);
       useViewerStore.setState({ compareResult: stampAnalysisReport(compareResult(), captureAnalysisStamp()) });
       const ui = render(<ComparePanel />);
       act(() => useViewerStore.setState({ mutationVersion: useViewerStore.getState().mutationVersion + 1 }));
+      await settleEdit();
       expectStale(ui);
       mark('stale', 'Compare');
     });
@@ -637,12 +642,13 @@ describe('analysis-panel consistency matrix (#5834)', () => {
   });
 
   describe('13. Clear results drops the result and keeps the inputs', () => {
-    const clear = () => click(byLabel(resolve('analysisPanel.clearResults'))!);
-    for (const n of counts('IDS')) it(`IDS keeps the document, ${n} model(s)`, () => {
+    // A header action, inline or in the shared header's More actions (#8802).
+    const clear = () => runPanelAction(document.body, resolve('analysisPanel.clearResults'));
+    for (const n of counts('IDS')) it(`IDS keeps the document, ${n} model(s)`, async () => {
       seedIdsModels(n);
       useViewerStore.setState({ idsDocument, idsValidationReport: idsReport() });
       render(<IDSPanel />);
-      clear();
+      await clear();
       assert.equal(useViewerStore.getState().idsValidationReport, null);
       assert.equal(useViewerStore.getState().idsDocument, idsDocument);
       mark('clear results', 'IDS');
@@ -650,25 +656,25 @@ describe('analysis-panel consistency matrix (#5834)', () => {
     for (const n of counts('Clash')) it(`Clash keeps the detection settings, ${n} model(s)`, async () => {
       await clashWithResult(n);
       const mode = useViewerStore.getState().clashMode;
-      clear();
+      await clear();
       assert.equal(useViewerStore.getState().clashResult, null);
       assert.equal(useViewerStore.getState().clashMode, mode);
       mark('clear results', 'Clash');
     });
-    for (const n of counts('Compare')) it(`Compare keeps the A/B pair, ${n} models`, () => {
+    for (const n of counts('Compare')) it(`Compare keeps the A/B pair, ${n} models`, async () => {
       seedCompareModels(n);
       useViewerStore.setState({ compareResult: compareResult() });
       render(<ComparePanel />);
-      clear();
+      await clear();
       const s = useViewerStore.getState();
       assert.equal(s.compareResult, null);
       assert.deepEqual([s.compareBaseModelId, s.compareHeadModelId], ['A', 'B']);
       mark('clear results', 'Compare');
     });
-    it('BCF: n/a, topics are the user\'s work, not a computed result', () => {
+    it('BCF: n/a, topics are the user\'s work, not a computed result', async () => {
       seedBcf(1);
       render(<BCFPanel onClose={() => {}} />);
-      assert.equal(byLabel(resolve('analysisPanel.clearResults')), undefined);
+      assert.equal(await findPanelAction(document.body, resolve('analysisPanel.clearResults')), undefined);
       mark('clear results', 'BCF', 'n/a');
     });
   });
