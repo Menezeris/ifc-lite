@@ -50,11 +50,9 @@ export interface AimPanelData {
   /** GUID history entries (bitemporal validity; `active` = current GUID). */
   history?: { guid: string; validFrom: string; validUntil?: string; active: boolean }[];
   lastChange?: { model: string; revision: string; title: string; date: string }; // AIM D-129: last recipe change (vNNN, BCF topic)
-  /** D-089: derived relations of the element (Relationship records); see derivations-protocol.ts. */
-  derivedRelations?: DerivedRelationWire[];
+  derivedRelations?: DerivedRelationWire[]; // D-089: derived relations (Relationship records), derivations-protocol.ts
   derivedTotal?: number;
-  /** AIM D-247: pset values not from the IFC file (owner = entered by a person, live = computed now); see aimValueRows.ts. */
-  aimValues?: import('./aimValueRows.js').AimValueWire[];
+  aimValues?: import('./aimValueRows.js').AimValueWire[]; // AIM D-247: pset values not from the IFC file (aimValueRows.ts)
 }
 
 /**
