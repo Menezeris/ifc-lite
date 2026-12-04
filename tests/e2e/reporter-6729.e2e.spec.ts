@@ -199,6 +199,17 @@ test('authentic reduced reporter model imports and yields matched software WebGP
               const probe: typeof Probe = await import(url);
               return probe.captureProbeFrame();
             }, moduleUrl);
+          } catch (diagError) {
+            // DIAGNOSTIC (temporary, AIM sync #239): renderer state and the page console at the failed capture.
+            const diag = await page.evaluate(() => {
+              const h = globalThis as unknown as Record<string, unknown>;
+              const canvases = [...document.querySelectorAll('canvas')].map(c => ({ w: c.width, h: c.height, cw: c.clientWidth, ch: c.clientHeight, visible: c.checkVisibility?.() }));
+              const stats = typeof h.__ifc_lite_render_stats__ === 'function' ? (h.__ifc_lite_render_stats__ as () => unknown)() : null;
+              return { canvases, visibility: document.visibilityState, stats };
+            }).catch(e => String(e));
+            console.log('DIAG-RENDERER ' + JSON.stringify(diag).slice(0, 6000));
+            console.log('DIAG-CONSOLE ' + JSON.stringify(consoleRows.slice(-120).map(r => `${r.type}: ${r.text.slice(0, 400)}`)));
+            throw diagError;
           } finally {
             await sample(`${name}-after-capture-attempt`);
           }
