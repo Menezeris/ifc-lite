@@ -27,8 +27,10 @@
 
 import { isCancelledError, isNetworkUnavailableError } from './cancelled-and-network-errors.js';
 import { isFileNotFoundMessage } from './file-not-found-errors.js';
+import { isInvalidInputError } from './invalid-input-errors.js';
 import { isInvalidArchiveError } from './invalid-archive-errors.js';
 import { isWebglUnavailable } from './webgl-unavailable.js';
+import { isWasmSimdUnsupportedMessage } from './wasm-simd-support.js';
 import { isWorkerScriptSkewMessage } from '@ifc-lite/geometry';
 
 /** Stable, analytics-friendly classification of a load failure. */
@@ -41,6 +43,7 @@ export type LoadErrorKind =
    * A reload fixes it; a lower tessellation tier cannot.
    */
   | 'wasm_engine_load'
+  | 'wasm_simd_unsupported' // no WebAssembly SIMD, the binary cannot compile (#10784)
   /** Out-of-memory / WASM heap exhaustion during processing. */
   | 'out_of_memory'
   /**
@@ -97,6 +100,8 @@ export type LoadErrorKind =
    * Only the anchored parser refusals in ./invalid-archive-errors.ts qualify.
    */
   | 'invalid_archive'
+  /** Recognised content/header refusals; unreadable files keep their own kind. */
+  | 'invalid_input'
   /**
    * The WebAssembly geometry engine trapped at runtime on THIS thread — a Rust
    * panic, a failed `assert!` or an allocator abort, all of which reach JS
@@ -278,11 +283,17 @@ function isWasmRuntimeCrashError(err: unknown, message: string): boolean {
  * wording its kind. It can never change any other answer.
  */
 export function classifyLoadError(err: unknown, context?: unknown): LoadErrorKind {
+  // #7955: the retained host names its failure; the message is only the engine's raw trap text.
+  const retained = errorNameOf(err) === 'RetainedHostError' ? (err as { code?: unknown }).code : undefined;
+  if (retained === 'out_of_memory') return 'out_of_memory';
+  if (retained === 'worker_crash') return 'geometry_worker_crash';
+  if (errorNameOf(err) === 'RetainedStallError') return 'geometry_stream_stalled';
   const message = messageOf(err);
   // Before broad memory/engine/file matchers: entry names are user-controlled
   // and may contain their keywords. Only complete parser refusals claim this
   // warning-level kind; actual OOMs while decompressing keep their own kind.
   if (isInvalidArchiveError(message)) return 'invalid_archive';
+  if (isInvalidInputError(err, message)) return 'invalid_input';
   // Checked before the memory/worker buckets: a NotReadableError says nothing
   // about the model or this device's capacity, and its message ("...could not
   // be read...permission problems...") must not be mistaken for one of them.
@@ -307,6 +318,7 @@ export function classifyLoadError(err: unknown, context?: unknown): LoadErrorKin
   // words those matchers key on ("allocation failed"). Safe to claim first —
   // every arm of it is anchored or structural (see ./webgl-unavailable.ts).
   if (isWebglUnavailable(err, message)) return 'webgl_unavailable';
+  if (isWasmSimdUnsupportedMessage(message)) return 'wasm_simd_unsupported'; // before the worker/OOM buckets
   if (isWasmEngineLoadError(message)) return 'wasm_engine_load';
   // BEFORE the worker-crash bucket (#4886): "Geometry worker failed: worker
   // script failed to load" matched it, so a stale tab was told the model was

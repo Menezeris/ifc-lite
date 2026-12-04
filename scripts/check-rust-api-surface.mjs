@@ -64,7 +64,7 @@ const UPDATE = process.argv.includes('--update');
  * fewer directories would otherwise print the same success line as a run
  * that covered every crate.
  */
-export const CRATE_FLOOR = 8;
+export const CRATE_FLOOR = 9;
 
 /**
  * Build the full snapshot, or throw a named, actionable error.
@@ -101,6 +101,11 @@ export function buildSnapshot({ crates = CRATES, rustRoot = RUST_ROOT } = {}) {
     const { surface, warnings: crateWarnings, pubUseCount } = extractCrateSurface(dirs.get(crate));
     if (Object.keys(surface).length === 0) {
       throw new Error(`EMPTY_SURFACE: ${crate} yielded zero crate-root-reachable public items`);
+    }
+    if (crate === 'ifc-lite-geometry' && existsSync(join(dirs.get(crate), 'src/representation/mod.rs'))) {
+      const nested = extractCrateSurface(dirs.get(crate), 'src/representation/mod.rs');
+      for (const [name, shape] of Object.entries(nested.surface)) surface[`representation::${name}`] = shape;
+      crateWarnings.push(...nested.warnings);
     }
     for (const w of crateWarnings) warnings.push(`${crate}: ${w}`);
     // Sorted by name rather than `lib.rs` insertion order: a cosmetic

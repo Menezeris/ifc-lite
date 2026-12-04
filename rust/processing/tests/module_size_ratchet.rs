@@ -58,11 +58,11 @@ const ALLOWLIST: &str = include_str!("module_size_allowlist.txt");
 /// would rewrite the digest and fail CI for no reason.
 const ALLOWLIST_DIGESTS: &[(&str, u64)] = &[
     ("apps/server", 4104424009168246343),
-    ("rust/core", 16604054656275753038),
-    ("rust/export", 2156577647744325171),
-    ("rust/geometry", 11397570038707335151),
-    ("rust/processing", 10835394633454590745),
-    ("rust/wasm-bindings", 14490071386550283949),
+    ("rust/core", 12047162731621104476),
+    ("rust/export", 9041737852405882032),
+    ("rust/geometry", 15515322857597455340),
+    ("rust/processing", 17280176202079189016),
+    ("rust/wasm-bindings", 2938203718511825757),
 ];
 
 /// Lower bound on how many non-exempt `.rs` files the walk must reach before

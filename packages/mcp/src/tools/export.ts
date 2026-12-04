@@ -8,68 +8,28 @@
  * `export_ifc` writes a STEP file (with any pending mutations applied),
  * `export_csv` and `export_json` produce tabular dumps, and `export_glb` /
  * `export_obj` export geometry via the Rust mesh pipeline (wasm, headless).
- * `export_ifcx` and `export_usd` export the current model via Rust too;
- * `export_pdf_report` remains stubbed pending the PDF stack.
+ * `export_ifcx` and `export_usd` export the current model via Rust too.
  */
 
-import { writeFile, readFile } from 'node:fs/promises';
+import { withIfcBytes, refusingEmpty } from './export-source.js';
+import { loadIfcModelFromBytes } from '../loader.js';
+import { writeTransformOutput } from './transform-schema.js';
+import { cityAndEnergyExportTools } from './export-city-energy.js';
+import { export3dmTool } from './export-3dm.js';
+import { checkStoreyBeforeBaking, hasExportFilter, selectExportEntities, exportIsolation, exportFilterProperties } from './export-selection.js';
+import { basename } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { EntityRef } from '@ifc-lite/sdk';
-import { GeometryProcessor, isNoRenderGeometryError } from '@ifc-lite/geometry';
-import { countGlbMeshes, countObjVertices, countUsdMeshes } from '@ifc-lite/export';
+import { GeometryProcessor } from '@ifc-lite/geometry';
+import { countGlbMeshes, countJsonldNodes, countObjVertices, countUsdMeshes, exportRustArtifact } from '@ifc-lite/export';
 import type { Tool } from './types.js';
 import { fmtInt, okResult, resolveModel } from './util.js';
 import { ToolErrorCode, ToolExecutionError } from '../errors.js';
-import { resolveSafePath } from '../safe-path.js';
-
-/**
- * Run `fn` over the current model's IFC bytes for the wasm exporters: bake
- * pending edits through the same STEP exporter as export_ifc, otherwise prefer
- * the in-memory source and fall back to disk.
- *
- * Scoped rather than returning the buffer (#2183): each Rust exporter below
- * takes the WHOLE file, so the source really is materialised — but only for the
- * duration of one export, so the buffer never outlives the tool call.
- */
-async function withIfcBytes<T>(
-  m: ReturnType<typeof resolveModel>,
-  fn: (bytes: Uint8Array) => Promise<T>,
-): Promise<T> {
-  if (m.backend.getMutationView()?.hasPendingChanges()) {
-    const content = m.bim.export.ifc(undefined, { includeMutations: true });
-    return fn(typeof content === 'string' ? new TextEncoder().encode(content) : content);
-  }
-  if (m.store.source.byteLength > 0) return m.store.source.withMaterializedAsync(fn);
-  if (m.filePath) return fn(await readFile(m.filePath));
-  throw new ToolExecutionError({
-    code: ToolErrorCode.UNSUPPORTED_OPERATION,
-    message: 'Model has no in-memory source bytes and no file path to re-read for export.',
-  });
-}
-
-/**
- * Run a render-geometry export. The Rust boundary's `NO_RENDER_GEOMETRY`
- * refusal (#7695) and, as defense-in-depth, an artifact whose `count` is 0
- * become a tool error carrying `emptyMessage`: a zero-mesh file is never
- * written and reported as success. Other failures propagate unchanged.
- */
-function refusingEmpty(
-  run: () => Uint8Array | null,
-  count: (artifact: Uint8Array) => number,
-  emptyMessage: string,
-): Uint8Array | null {
-  const empty = () => new ToolExecutionError({ code: ToolErrorCode.INTERNAL_ERROR, message: emptyMessage });
-  let out: Uint8Array | null;
-  try {
-    out = run();
-  } catch (err) {
-    throw isNoRenderGeometryError(err) ? empty() : err;
-  }
-  if (out != null && count(out) === 0) throw empty();
-  return out;
-}
+import { resolveSafePath, writeOutputFile } from '../safe-path.js';
+import { FILE_WRITE } from './annotations.js';
 
 const exportIfc: Tool = {
-  name: 'export_ifc',
+  name: 'export_ifc', title: 'Export IFC', annotations: FILE_WRITE,
   description: 'Write the model (with pending mutations) to .ifc/.ifczip on disk.',
   scope: 'export',
   inputSchema: {
@@ -78,6 +38,7 @@ const exportIfc: Tool = {
       model_id: { type: 'string' },
       file_path: { type: 'string' },
       schema: { type: 'string', enum: ['IFC2X3', 'IFC4', 'IFC4X3'] },
+      ...exportFilterProperties,
       global_ids: { type: 'array', items: { type: 'string' }, description: 'Optional GlobalId allowlist; defaults to the whole model. Ids this session created count. Fails rather than exporting the whole model if none match.' },
     },
     required: ['file_path'],
@@ -85,6 +46,9 @@ const exportIfc: Tool = {
   },
   async handler(input, ctx) {
     const m = resolveModel(ctx, input.model_id as string | undefined);
+    if (m.store.schemaVersion === 'IFC5') {
+      throw new ToolExecutionError({ code: ToolErrorCode.UNSUPPORTED_OPERATION, message: 'This operation writes IFC STEP. The loaded model is IFCX.' });
+    }
     const filePath = await resolveSafePath(input.file_path, ctx, 'write');
     const schema = (input.schema as 'IFC2X3' | 'IFC4' | 'IFC4X3' | undefined) ?? m.store.schemaVersion;
     // Absent `global_ids` leaves `refs` undefined: no isolation filter, the whole
@@ -99,12 +63,14 @@ const exportIfc: Tool = {
       // the allowlist actually export it rather than silently drop it.
       const wanted = new Set(input.global_ids as string[]);
       const matched = new Set<string>();
-      for (const e of m.bim.query().toArray()) {
+      const { limit, ...filters } = input;
+      for (const e of await selectExportEntities(m, filters)) {
         if (!wanted.has(e.globalId)) continue;
         refs.push(e.ref);
         matched.add(e.globalId);
       }
       unmatched = [...wanted].filter((id) => !matched.has(id));
+      if (typeof limit === 'number') refs = refs.slice(0, limit);
       // FAIL CLOSED with the allowlist's own wording and count. `export.ifc`
       // refuses an empty active list too (#4738), so this is the first of two
       // lines rather than the only one.
@@ -115,9 +81,15 @@ const exportIfc: Tool = {
         });
       }
     }
+    if (refs === undefined && hasExportFilter(input)) {
+      refs = (await selectExportEntities(m, input)).map((entity) => entity.ref);
+      if (refs.length === 0) {
+        throw new ToolExecutionError({ code: ToolErrorCode.INVALID_INPUT, message: 'Export filters matched no entities - nothing to export.' });
+      }
+    }
     const content = m.bim.export.ifc(refs, { schema: schema as 'IFC2X3' | 'IFC4' | 'IFC4X3' });
     const text = typeof content === 'string' ? content : new TextDecoder().decode(content);
-    await writeFile(filePath, text, 'utf-8');
+    await writeOutputFile(filePath, text, 'utf-8');
     return okResult(
       `Wrote ${fmtInt(text.length)} bytes to ${filePath}.`,
       {
@@ -132,7 +104,7 @@ const exportIfc: Tool = {
 };
 
 const exportCsv: Tool = {
-  name: 'export_csv',
+  name: 'export_csv', title: 'Export CSV', annotations: FILE_WRITE,
   description: 'Tabular property/quantity export. Columns may be plain attributes (Name, Type, GlobalId) or `Pset_X.Property` / `Qto_X.Quantity` paths.',
   scope: 'export',
   inputSchema: {
@@ -140,7 +112,7 @@ const exportCsv: Tool = {
     properties: {
       model_id: { type: 'string' },
       file_path: { type: 'string' },
-      type: { type: 'string', description: 'Filter by IFC type (default: all products).' },
+      ...exportFilterProperties,
       columns: { type: 'array', items: { type: 'string' }, default: ['GlobalId', 'Type', 'Name'] },
       separator: { type: 'string', default: ',' },
     },
@@ -150,12 +122,11 @@ const exportCsv: Tool = {
     const m = resolveModel(ctx, input.model_id as string | undefined);
     const cols = (input.columns as string[] | undefined) ?? ['GlobalId', 'Type', 'Name'];
     const sep = (input.separator as string | undefined) ?? ',';
-    const filterType = input.type as string | undefined;
-    const refs = (filterType ? m.bim.query().byType(filterType).toArray() : m.bim.query().toArray()).map((e) => e.ref);
+    const refs = (await selectExportEntities(m, input)).map((entity) => entity.ref);
     const csv = m.bim.export.csv(refs, { columns: cols, separator: sep });
     if (typeof input.file_path === 'string') {
       const filePath = await resolveSafePath(input.file_path, ctx, 'write');
-      await writeFile(filePath, csv, 'utf-8');
+      await writeOutputFile(filePath, csv, 'utf-8');
       return okResult(`Wrote ${fmtInt(csv.length)} bytes to ${filePath}.`, { filePath, rows: refs.length });
     }
     return okResult(`${refs.length} rows.`, { csv, rows: refs.length });
@@ -163,7 +134,7 @@ const exportCsv: Tool = {
 };
 
 const exportJson: Tool = {
-  name: 'export_json',
+  name: 'export_json', title: 'Export JSON', annotations: FILE_WRITE,
   description: 'Structured JSON dump of attributes/properties/quantities for a type set.',
   scope: 'export',
   inputSchema: {
@@ -171,7 +142,7 @@ const exportJson: Tool = {
     properties: {
       model_id: { type: 'string' },
       file_path: { type: 'string' },
-      type: { type: 'string' },
+      ...exportFilterProperties,
       columns: { type: 'array', items: { type: 'string' }, default: ['GlobalId', 'Type', 'Name'] },
     },
     additionalProperties: false,
@@ -179,142 +150,108 @@ const exportJson: Tool = {
   async handler(input, ctx) {
     const m = resolveModel(ctx, input.model_id as string | undefined);
     const cols = (input.columns as string[] | undefined) ?? ['GlobalId', 'Type', 'Name'];
-    const filterType = input.type as string | undefined;
-    const refs = (filterType ? m.bim.query().byType(filterType).toArray() : m.bim.query().toArray()).map((e) => e.ref);
+    const refs = (await selectExportEntities(m, input)).map((entity) => entity.ref);
     const rows = m.bim.export.json(refs, cols);
     if (typeof input.file_path === 'string') {
       const filePath = await resolveSafePath(input.file_path, ctx, 'write');
       const text = JSON.stringify(rows, null, 2);
-      await writeFile(filePath, text, 'utf-8');
+      await writeOutputFile(filePath, text, 'utf-8');
       return okResult(`Wrote ${rows.length} rows to ${filePath}.`, { filePath, rows: rows.length });
     }
     return okResult(`${rows.length} rows.`, { rows });
   },
 };
 
-const exportGlb: Tool = {
-  name: 'export_glb',
-  description: 'Geometry-only glTF binary (GLB) export via the Rust mesh pipeline. Optional `type` filter isolates one IFC class.',
-  scope: 'export',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      model_id: { type: 'string' },
-      file_path: { type: 'string' },
-      type: { type: 'string', description: 'Optional IFC type to isolate (e.g. IfcWall).' },
-    },
-    required: ['file_path'],
-    additionalProperties: false,
-  },
-  async handler(input, ctx) {
-    const m = resolveModel(ctx, input.model_id as string | undefined);
-    const filePath = await resolveSafePath(input.file_path, ctx, 'write');
-    const filterType = input.type as string | undefined;
-    const isolated = filterType
-      ? new Uint32Array(m.bim.query().byType(filterType).toArray().map((e) => e.ref.expressId))
-      : new Uint32Array();
-    // An empty isolation set means "export everything" to the Rust mesher, so a
-    // `type` filter that matched nothing would silently export the WHOLE model
-    // and report success. Fail loud instead, mirroring the CLI guard.
-    if (filterType && isolated.length === 0) {
-      throw new ToolExecutionError({
-        code: ToolErrorCode.INVALID_INPUT,
-        message: `No ${filterType} entities found - nothing to export.`,
-      });
-    }
-    return withIfcBytes(m, async (bytes) => {
-      const gp = new GeometryProcessor();
-      try {
-        await gp.init();
-        const glbEmpty = filterType
-          ? `GLB export produced 0 meshes — no ${filterType} elements have exportable render geometry.`
-          : 'GLB export produced 0 meshes — the model has no exportable render geometry.';
-        // `isolated` is empty-but-active only when `type` matched nothing
-        // (rejected above); no `type` must pass `undefined` to exportGlb,
-        // not an empty Uint32Array — the wasm boundary now treats an
-        // explicit empty array as "isolation active, matches nothing"
-        // (#4328), and would fail-close every unfiltered export otherwise.
-        const glb = refusingEmpty(
-          () => gp.exportGlb(bytes, false, new Uint32Array(), filterType ? isolated : undefined, ''),
-          countGlbMeshes,
-          glbEmpty,
-        );
-        if (glb == null) {
-          throw new ToolExecutionError({ code: ToolErrorCode.INTERNAL_ERROR, message: 'GLB export produced no output.' });
-        }
-        await writeFile(filePath, glb);
-        return okResult(`Wrote ${fmtInt(glb.length)} bytes to ${filePath}.`, { filePath, bytes: glb.length });
-      } finally {
-        gp.dispose();
-      }
-    });
-  },
-};
+const artifactFormats = {
+  glb: { title: 'Export GLB', format: 'glb', label: 'GLB', mimeType: 'model/gltf-binary', counter: countGlbMeshes, unit: 'meshes' },
+  gltf: { title: 'Export binary glTF', format: 'glb', label: 'GLB', mimeType: 'model/gltf-binary', counter: countGlbMeshes, unit: 'meshes' },
+  obj: { title: 'Export OBJ', format: 'obj', label: 'OBJ', mimeType: 'model/obj', counter: countObjVertices, unit: 'vertices' },
+  jsonld: { title: 'Export JSON-LD', format: 'jsonld', label: 'JSON-LD', mimeType: 'application/ld+json', counter: countJsonldNodes, unit: 'nodes' },
+} as const;
 
-const exportObj: Tool = {
-  name: 'export_obj',
-  description: 'Geometry-only Wavefront OBJ export via the Rust mesh pipeline. Optional `type` filter isolates one IFC class.',
-  scope: 'export',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      model_id: { type: 'string' },
-      file_path: { type: 'string' },
-      type: { type: 'string', description: 'Optional IFC type to isolate (e.g. IfcWall).' },
+function artifactTool(name: keyof typeof artifactFormats, description: string): Tool {
+  const { title, format, label, mimeType, counter, unit } = artifactFormats[name];
+  return {
+    name: `export_${name}`,
+    title,
+    description,
+    scope: 'export',
+    annotations: FILE_WRITE,
+    outputSchema: {
+      type: 'object',
+      properties: { filePath: { type: 'string' }, bytes: { type: 'integer' } },
+      required: ['filePath', 'bytes'],
+      additionalProperties: false,
     },
-    required: ['file_path'],
-    additionalProperties: false,
-  },
-  async handler(input, ctx) {
-    const m = resolveModel(ctx, input.model_id as string | undefined);
-    const filePath = await resolveSafePath(input.file_path, ctx, 'write');
-    const filterType = input.type as string | undefined;
-    const isolated = filterType
-      ? new Uint32Array(m.bim.query().byType(filterType).toArray().map((e) => e.ref.expressId))
-      : new Uint32Array();
-    // An empty isolation set means "export everything" to the Rust mesher, so a
-    // `type` filter that matched nothing would silently export the WHOLE model
-    // and report success. Fail loud instead, mirroring the CLI guard.
-    if (filterType && isolated.length === 0) {
-      throw new ToolExecutionError({
-        code: ToolErrorCode.INVALID_INPUT,
-        message: `No ${filterType} entities found - nothing to export.`,
-      });
-    }
-    return withIfcBytes(m, async (bytes) => {
-      const gp = new GeometryProcessor();
-      try {
-        await gp.init();
-        // `isolated` is empty-but-active only when `type` matched nothing
-        // (rejected above); no `type` must pass `undefined` to exportObj,
-        // not an empty Uint32Array — the wasm boundary now treats an
-        // explicit empty array as "isolation active, matches nothing"
-        // (the OBJ twin of #4328/#4364), and would fail-close every
-        // unfiltered export otherwise.
-        const objEmpty = filterType
-          ? `OBJ export produced 0 vertices - the matched ${filterType} entities have no exportable render geometry.`
-          : 'OBJ export produced 0 vertices - the model has no exportable render geometry.';
-        // A `type` that matched only non-rendered entities (e.g. IfcProject)
-        // is refused (#7695); vertex count is the content signal, as in the CLI.
-        const obj = refusingEmpty(
-          () => gp.exportObj(bytes, true, new Uint32Array(), filterType ? isolated : undefined),
-          countObjVertices,
-          objEmpty,
-        );
-        if (obj == null) {
-          throw new ToolExecutionError({ code: ToolErrorCode.INTERNAL_ERROR, message: 'OBJ export produced no output.' });
+    inputSchema: {
+      type: 'object',
+      properties: {
+        model_id: { type: 'string' },
+        file_path: { type: 'string' },
+        ...exportFilterProperties,
+        ...(format === 'glb' ? {
+          name_by_global_id: { type: 'boolean', description: 'Name glTF element nodes using IFC GlobalId.' },
+        } : {}),
+      },
+      required: ['file_path'],
+      additionalProperties: false,
+    },
+    async handler(input, ctx) {
+      const model = resolveModel(ctx, input.model_id as string | undefined);
+      const filePath = await resolveSafePath(input.file_path, ctx, 'write');
+      checkStoreyBeforeBaking(model, input);
+      const reparseSelection = hasExportFilter(input) && model.backend.hasPendingChanges();
+      const artifact = await withIfcBytes(model, async (bytes) => {
+        let isolated;
+        if (reparseSelection) {
+          // Isolation IDs must name the records in the STEP bytes the engine
+          // gets. A baked edit can change those IDs.
+          const baked = await loadIfcModelFromBytes(bytes, model.name);
+          try {
+            isolated = await exportIsolation(baked, input, bytes);
+          } finally {
+            baked.backend.dispose();
+          }
+        } else {
+          isolated = await exportIsolation(model, input, bytes);
         }
-        await writeFile(filePath, obj);
-        return okResult(`Wrote ${fmtInt(obj.length)} bytes to ${filePath}.`, { filePath, bytes: obj.length });
-      } finally {
-        gp.dispose();
+        const processor = new GeometryProcessor();
+        try {
+          await processor.init();
+          const target = isolated
+            ? `the matched ${typeof input.type === 'string' ? `${input.type} ` : ''}entities have`
+            : 'the model has';
+          const emptyMessage = `${label} export produced 0 ${unit} - ${target} no exportable content.`;
+          const result = await refusingEmpty(
+            () => exportRustArtifact(processor, format, bytes, isolated, input.name_by_global_id === true),
+            counter,
+            emptyMessage,
+          );
+          if (result == null) {
+            throw new ToolExecutionError({ code: ToolErrorCode.INTERNAL_ERROR, message: `${label} export produced no output.` });
+          }
+          return result;
+        } finally {
+          processor.dispose();
+        }
+      });
+      await writeTransformOutput(ctx, [model], await resolveSafePath(filePath, ctx, 'write'), artifact);
+      const result = okResult(`Wrote ${fmtInt(artifact.length)} bytes to ${filePath}.`, { filePath, bytes: artifact.length });
+      if (name === 'gltf' || name === 'jsonld') {
+        result.content.push({ type: 'resource_link', uri: pathToFileURL(filePath).href, name: basename(filePath), mimeType, size: artifact.length });
       }
-    });
-  },
-};
+      return result;
+    },
+  };
+}
+
+const exportGlb = artifactTool('glb', 'GLB export of model geometry as binary glTF.');
+const exportGltf = artifactTool('gltf', 'glTF export of model geometry as a single binary .glb file, as in the CLI.');
+const exportObj = artifactTool('obj', 'Wavefront OBJ export of model geometry with vertex normals.');
+const exportJsonld = artifactTool('jsonld', 'JSON-LD export of the model graph with IFC properties.');
 
 const exportIfcx: Tool = {
-  name: 'export_ifcx',
+  name: 'export_ifcx', title: 'Export IFCX', annotations: FILE_WRITE,
   description: 'Save to .ifcx (IFC5 / USD-style node graph) via the Rust exporter: spatial hierarchy + classes + known IFC5 properties.',
   scope: 'export',
   inputSchema: {
@@ -338,7 +275,7 @@ const exportIfcx: Tool = {
         if (ifcx == null) {
           throw new ToolExecutionError({ code: ToolErrorCode.INTERNAL_ERROR, message: 'IFCX export produced no output.' });
         }
-        await writeFile(filePath, ifcx);
+        await writeOutputFile(filePath, ifcx);
         return okResult(`Wrote ${fmtInt(ifcx.length)} bytes to ${filePath}.`, { filePath, bytes: ifcx.length });
       } finally {
         gp.dispose();
@@ -348,7 +285,7 @@ const exportIfcx: Tool = {
 };
 
 const exportUsd: Tool = {
-  name: 'export_usd',
+  name: 'export_usd', title: 'Export USD', annotations: FILE_WRITE,
   description: 'Save to .usda (OpenUSD ASCII) via the Rust exporter: a real Z-up USD stage — spatial hierarchy of Xform prims, UsdGeomMesh geometry, UsdPreviewSurface materials, and IFC metadata as custom attributes. Whole-model (geometry-backed); opens in usdview / Blender / Omniverse.',
   scope: 'export',
   inputSchema: {
@@ -367,7 +304,7 @@ const exportUsd: Tool = {
       const gp = new GeometryProcessor();
       try {
         await gp.init();
-        const usd = refusingEmpty(
+        const usd = await refusingEmpty(
           () => gp.exportUsd(bytes),
           countUsdMeshes,
           'USD export produced 0 meshes - the model has no exportable render geometry.',
@@ -375,7 +312,7 @@ const exportUsd: Tool = {
         if (usd == null) {
           throw new ToolExecutionError({ code: ToolErrorCode.INTERNAL_ERROR, message: 'USD export produced no output.' });
         }
-        await writeFile(filePath, usd);
+        await writeOutputFile(filePath, usd);
         return okResult(`Wrote ${fmtInt(usd.length)} bytes to ${filePath}.`, { filePath, bytes: usd.length });
       } finally {
         gp.dispose();
@@ -384,17 +321,4 @@ const exportUsd: Tool = {
   },
 };
 
-const exportPdfReport: Tool = {
-  name: 'export_pdf_report',
-  description: 'Audit/IDS report as PDF. Planned for v0.5.',
-  scope: 'export',
-  inputSchema: { type: 'object', properties: { model_id: { type: 'string' }, file_path: { type: 'string' } }, additionalProperties: false },
-  handler() {
-    throw new ToolExecutionError({
-      code: ToolErrorCode.UNSUPPORTED_OPERATION,
-      message: 'export_pdf_report is planned for v0.5.',
-    });
-  },
-};
-
-export const exportTools: Tool[] = [exportIfc, exportCsv, exportJson, exportGlb, exportObj, exportIfcx, exportUsd, exportPdfReport];
+export const exportTools: Tool[] = [exportIfc, exportCsv, exportJson, exportGlb, exportGltf, exportObj, exportJsonld, exportIfcx, exportUsd, export3dmTool, ...cityAndEnergyExportTools];

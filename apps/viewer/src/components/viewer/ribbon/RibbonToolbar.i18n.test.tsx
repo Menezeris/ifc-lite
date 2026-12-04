@@ -37,6 +37,7 @@ const RIBBON_KEYS = Object.keys(ribbonToolbarEn) as RibbonKey[];
  * camera Home control now uses the same ribbon command as the Home tab (#5878).
  */
 function ownedBy(tab: RibbonTabId, key: RibbonKey): boolean {
+  if (key === 'ribbon.author.editMode') return true; // Model is visible on every tab (#9296).
   if (tab === 'view' && key === 'ribbon.home.home') return true;
   const scope = key.split('.')[1];
   return scope === tab || !TABS.some((name) => name === scope);
@@ -47,11 +48,10 @@ function ownedBy(tab: RibbonTabId, key: RibbonKey): boolean {
  * else in the catalogue must land on its control.
  */
 const NOT_RENDERED_IN_THIS_STATE: RibbonKey[] = [
-  'ribbon.themeTooltip', // Radix tooltip content, only mounted on hover
+  'ribbon.themeMenuLightTooltip', // the theme preference is System, so the switch states that one
+  'ribbon.themeMenuDarkTooltip',
   'ribbon.infoTooltip', // Radix tooltip content, only mounted on hover
   'ribbon.expand', // ribbon is expanded
-  'ribbon.file.addModelTooltip', // small-button tooltip, only mounted on hover
-  'ribbon.file.refreshModelTooltip', // small-button tooltip, only mounted on hover
   'ribbon.file.refreshModelsTooltip', // no models loaded
   'ribbon.file.shareGroup', // collab feature flag is off under test
   'ribbon.file.share',
@@ -59,20 +59,24 @@ const NOT_RENDERED_IN_THIS_STATE: RibbonKey[] = [
   'ribbon.file.roomTooltip',
   'ribbon.file.roomNotJoinedTooltip',
   'ribbon.view.worldShowTooltip', // Cesium is enabled
-  'ribbon.view.moveGeorefStartTooltip', // small-button tooltip, only mounted on hover
   'ribbon.view.moveGeorefStopTooltip', // not in placement mode
-  'ribbon.view.spaceMouseTooltip', // small-button tooltip, only mounted on hover
-  'ribbon.view.followWorkTooltip', // small-button tooltip, only mounted on hover
-  'ribbon.view.settingsTooltip', // small-button tooltip, only mounted on hover
+  'ribbon.view.structural.bothTooltip', // no model: the unavailable reason replaces each structural tooltip
+  'ribbon.view.structural.analyticalTooltip',
+  'ribbon.view.structural.physicalTooltip',
+  'ribbon.view.structural.deriveTooltip',
+  'ribbon.view.structuralGlyphsTooltip',
+  'ribbon.view.structuralGlyphsMaskedTooltip', // the glyphs are not masked by Physical
+  'ribbon.view.saveHostView', // Save view is offered only while an embedding host listens for views
+  'ribbon.view.saveHostViewTooltip',
+  'ribbon.view.saveHostViewDone', // toasts of the Save view command
+  'ribbon.view.saveHostViewNoModel',
   'ribbon.elements.selectionGroup', // a selection exists
-  'ribbon.elements.frameTooltip', // small-button tooltip, only mounted on hover
   'ribbon.analyze.validateGroup', // Analyze group browser is closed
   'ribbon.analyze.compareGroup',
   'ribbon.analyze.dataGroup',
   'ribbon.analyze.listsTooltip', // its tooltip is not hovered
   'ribbon.analyze.styleGroup',
   'ribbon.analyze.appsGroup', // no analysis extensions installed
-  'ribbon.author.exitEditTooltip', // edit mode is off
   'ribbon.author.editLockedTooltip', // single-user session can edit
 ];
 
@@ -128,6 +132,7 @@ beforeEach(() => {
     cesiumAvailable: true,
     cesiumEnabled: true,
     cesiumPlacementEditMode: false,
+    themePreference: 'system',
   }));
 });
 

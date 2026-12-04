@@ -11,6 +11,11 @@
  * writes its own entry that calls `mountViewer` with options, instead of
  * patching viewer source. This is build-time composition only: nothing here
  * loads code at runtime, and ordinary `.iflx` extensions gain no new reach.
+ *
+ * A host also chooses here which features its users see: `options.config`
+ * (a `ViewerRuntimeConfig`, see `lib/features`) is applied before anything
+ * renders. When the build sets `VITE_VIEWER_CONFIG_URL` the hosted entry
+ * (`main-hosted.tsx`) fetches it; a host with its own entry passes the object.
  */
 
 // MUST be the first import: disables React 19.2's dev-mode component-render
@@ -22,6 +27,11 @@ import './disable-react-dev-perf-track';
 // translation extension mutating the DOM can't crash the reconciler. See
 // harden-dom-mutations.ts (PostHog issues #1229/#1230/#1232).
 import './harden-dom-mutations';
+// Before anything that reads `location` (analytics, routing, share links):
+// takes a local-agent pairing link's one-time code out of the address bar
+// (#9523). Imports nothing; see lib/agent-bridge/pairing-fragment.ts.
+import './lib/agent-bridge/pairing-fragment.boot';
+import './registry-launch-location';
 // Before react-dom too: under ?perfTrace=1, switches the #6957 counters on
 // before the store and renderer exist, and counts React commits.
 import './lib/perf/reactCommits';
@@ -30,7 +40,7 @@ import { loadTracerReady } from './lib/perf/loadTrace';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
-import './lib/analytics';
+import { useViewerStore } from './store';
 import './index.css';
 // >>> AIM-FORK: assetin design-kit branding (D-070) — tokens first, then the
 // theme remap; both must load AFTER index.css so they win the cascade.
@@ -42,16 +52,44 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 // side-effect import; keeps `@ifc-lite/parser` out of placement-edit
 // itself so its overlay-path logic stays unit-testable.
 import './lib/placement-edit.boot';
-// Discover contributed `i18n/locales/<tag>.ts` catalogues and activate the
-// negotiated one (?lang=, remembered choice, browser languages; English default).
-import './i18n/locales.boot';
+// Discover contributed `i18n/locales/<tag>.ts` catalogues; `startLocales` activates the
+// negotiated one at mount (Settings choice, host locale, browser languages; English default).
+import { startLocales } from './i18n/locales.boot';
 import { installWasmVersionSkewRecovery } from './lib/wasm-version-skew';
 import { installChunkVersionSkewRecovery } from './lib/chunk-version-skew';
-import { scheduleWasmPrewarm } from './lib/wasm-prewarm';
+import { scheduleWasmPrewarm, scheduleFastPath } from './lib/wasm-prewarm';
 import { initializeUserContent } from './lib/storage/content-boot';
 import type { FileSourceProviderFactory } from './services/sources/source-host';
+// After the pairing-fragment strip, like every module that may report (pairing-fragment.boot.test.ts).
+import './lib/analytics';
+import { applyRuntimeConfig } from './lib/features/runtime-start';
+import {
+  applyProcessingConfig,
+  effectiveFederation,
+  type FiledProcessedModelRequest,
+  type OpenProcessedModelOptions,
+  type ProcessedModelRequest,
+} from './lib/processed-model';
+import { linkIconFont } from './lib/features/icon-font';
+import type { ViewerRuntimeConfig } from './lib/features/runtime-config';
+import { onClashRunComplete, type ClashRunCompleteListener, type ClashRunListenerOptions } from './lib/clash/host-run-listeners';
+import { applyView, captureView, onViewSaved, type HostViewApplyReport, type HostViewSavedListener } from './lib/host-view/host-view-bridge';
+import type { HostSavedView } from './lib/host-view/host-view';
+import { onClashDecision, type ClashDecisionInput, type ClashDecisionListener } from './lib/clash/host-decisions';
+import { applyClashDecisions } from './lib/clash/host-decisions-apply';
 
 export type { FileSourceProviderFactory } from './services/sources/source-host';
+export type { ViewerRuntimeConfig } from './lib/features/runtime-config';
+export type { OpenProcessedModelOptions, ProcessedModelRequest } from './lib/processed-model';
+export type {
+  ClashRunCompleteEvent,
+  ClashRunCompleteListener,
+  ClashRunHostSlot,
+  ClashRunListenerOptions,
+} from './lib/clash/host-run-listeners';
+export type { HostSavedView, HostViewCamera, HostViewElement, HostViewPlane, HostViewVec3 } from './lib/host-view/host-view';
+export type { HostViewApplyReport, HostViewSavedEvent, HostViewSavedListener } from './lib/host-view/host-view-bridge';
+export type { ClashDecisionEvent, ClashDecisionInput, ClashDecisionListener } from './lib/clash/host-decisions';
 
 export interface ViewerBootstrapOptions {
   /**
@@ -66,10 +104,69 @@ export interface ViewerBootstrapOptions {
    * never stops any other provider from loading.
    */
   readonly sourceProviders?: readonly FileSourceProviderFactory[];
+  /**
+   * What this deployment shows its users: which catalogue features are on
+   * (`features.json` in the build lists them) and the preferred locale.
+   * Omitted, every feature is on. Fixed for the lifetime of the page.
+   *
+   * This is presentation, not protection: a feature that is off is not
+   * rendered, but its code still ships. Enforce on the server whatever must
+   * not happen.
+   */
+  readonly config?: ViewerRuntimeConfig;
+  /** Initial processed model. Takes precedence over the configured start model and page URL. */
+  readonly processedModel?: FiledProcessedModelRequest;
 }
 
-/** Mounts the viewer into `container`. Call once, from the app entry. */
-export function mountViewer(container: HTMLElement, options: ViewerBootstrapOptions = {}): void {
+export interface ViewerHandle {
+  /** Open a stored model, optionally using a processing server for that request and its Retry. */
+  openProcessedModel(model: ProcessedModelRequest, options?: OpenProcessedModelOptions): void;
+  /** Change the default processing server for subsequent requests, including enabled uploads. */
+  setProcessingServerUrl(url: string): void;
+  /**
+   * Receive every completed clash run as a `ClashRunDocument` (labelled
+   * `browser-submitted`), e.g. to store it per coordination round. Off until
+   * called; returns the unsubscribe. The viewer sends nothing anywhere itself.
+   */
+  onClashRunComplete(listener: ClashRunCompleteListener, options?: ClashRunListenerOptions): () => void;
+  /**
+   * Receive each review decision the user makes on a clash (open, resolved,
+   * accepted, ignored), matched to the findings of the latest run document
+   * delivered with the same `options` object as `onClashRunComplete`.
+   * Returns the unsubscribe.
+   */
+  onClashDecision(listener: ClashDecisionListener, options?: ClashRunListenerOptions): () => void;
+  /**
+   * Show decisions the host stored, by `legacyKey`, without echoing them to `onClashDecision`.
+   * All or nothing: throws, naming each malformed entry, and writes none when any is malformed.
+   * Returns how many were written.
+   */
+  applyClashDecisions(decisions: readonly ClashDecisionInput[]): number;
+  /**
+   * Show a saved view: camera, visible models, hidden and isolated elements,
+   * section. Rejects on a malformed view or before the renderer is mounted.
+   * To open at a view, name it in the configuration (`open.view`) instead.
+   */
+  applyView(view: HostSavedView): Promise<HostViewApplyReport>;
+  /** The current view, in the shape `applyView` and `open.view` accept. */
+  captureView(): Promise<HostSavedView>;
+  /**
+   * Receive the view each time the user chooses "Save view". The action is
+   * offered only while a listener is registered; returns the unsubscribe.
+   */
+  onViewSaved(listener: HostViewSavedListener): () => void;
+}
+
+let prepared = false;
+
+/**
+ * Everything the start needs that does not depend on the host's
+ * configuration. The hosted entry runs it while the configuration is still
+ * on its way; `mountViewer` runs it too, so a stock start is unchanged.
+ */
+export function prepareViewer(): void {
+  if (prepared) return;
+  prepared = true;
   initializeUserContent();
   // WASM engine-binary recovery — the sibling of the chunk recovery below for the
   // `ifc-lite_bg.wasm` binary, which wasm-bindgen fetches inside a worker and so
@@ -86,6 +183,23 @@ export function mountViewer(container: HTMLElement, options: ViewerBootstrapOpti
   // reload once (sessionStorage-bounded) to pull the matching new chunks. See
   // chunk-version-skew.ts for why the reload must NOT suppress Vite's re-throw.
   installChunkVersionSkewRecovery();
+}
+
+/** Mounts the viewer into `container`. Call once, from the app entry. */
+export function mountViewer(container: HTMLElement, options: ViewerBootstrapOptions = {}): ViewerHandle {
+  prepareViewer();
+  // The feature set and analytics, then the locale, before anything renders.
+  const config = applyRuntimeConfig(options.config);
+  void startLocales(config?.locale);
+  // The processing server and a start model; the viewer's autoload takes the request once it mounts.
+  const handle: ViewerHandle = { ...applyProcessingConfig(config, options.processedModel), onClashRunComplete, onClashDecision, applyClashDecisions, applyView, captureView, onViewSaved };
+  // A stock build embedded by a host: the same calls as window messages (lib/host-bridge), only when configured.
+  const host = config?.host;
+  if (host) void import('./lib/host-bridge/post-message-bridge').then(({ startHostBridge }) => startHostBridge(host, handle, effectiveFederation(config, options.processedModel), (id) => useViewerStore.getState().models.get(id)?.processedModel?.sha256 ?? null), (error: unknown) => console.error('[host bridge] not started', error));
+  // Pull the engine binary down before a local pick, once the start model is known.
+  scheduleWasmPrewarm();
+  // The model tree's icon font, a third-party request; viewer only (the embed has no tree).
+  linkIconFont();
 
   const render = () => ReactDOM.createRoot(container).render(
     <React.StrictMode>
@@ -97,7 +211,23 @@ export function mountViewer(container: HTMLElement, options: ViewerBootstrapOpti
   if (PERF_TRACE_ENABLED) void loadTracerReady.then(render);
   else render();
 
-  // Pull the geometry engine binary down while the user is still deciding which
-  // file to open, instead of on the click that opens it. See wasm-prewarm.ts.
-  scheduleWasmPrewarm();
+  // Spare parser + small-file geometry workers, prepared at idle (lib/fast-path).
+  // The runtime is its own chunk and applies its own gates (build env, URL kill
+  // switch, a host that leaves no way to open a model). It stays here, not in prepareViewer, so a hosted start whose
+  // configuration fails never spawns workers.
+  scheduleFastPath();
+
+  // `?a2uiDemo=1` plays a recorded A2UI chat reply once a model loads (docs/architecture/a2ui.md).
+  if (new URLSearchParams(window.location.search).has('a2uiDemo')) {
+    import('./lib/a2ui/demo').then((m) => m.armA2uiDemo(useViewerStore), (error: unknown) => console.warn('[a2ui] demo unavailable', error));
+  }
+
+  // Decode the schema tables a first interaction reads once a load has
+  // settled and the page is idle (lib/schema-tables/warm-schema-tables.ts).
+  // Loaded on demand so it adds nothing to the startup graph; it does nothing
+  // until a model has loaded.
+  void import('./lib/schema-tables/warm-schema-tables').then(({ startSchemaTableWarm }) => { startSchemaTableWarm(); })
+    .catch((err: unknown) => { console.warn('[schema-table warm] not started:', err); });
+
+  return handle;
 }

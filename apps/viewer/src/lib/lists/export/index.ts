@@ -8,7 +8,7 @@
  * libs) are lazy-loaded so they never touch the initial bundle.
  */
 
-import { downloadBlob, sanitizeFilename } from '../../export/download';
+import { csvBlob, downloadBlob, sanitizeFilename } from '../../export/download';
 import { trackExportCompleted } from '../../analytics';
 import { toCsv } from './csv';
 import type { ExportModel } from './model';
@@ -21,17 +21,28 @@ export const EXPORT_LABELS: Record<ExportFormat, string> = {
   pdf: 'PDF (.pdf)',
 };
 
-export async function exportList(format: ExportFormat, model: ExportModel): Promise<void> {
+/** Produce the real native writer artifact before delivery by UI or automation. */
+export async function createListArtifact(
+  format: ExportFormat, model: ExportModel, options: { csvBom?: boolean } = {},
+): Promise<{ blob: Blob; filename: string }> {
   const name = sanitizeFilename(model.title, { fallback: 'list' });
   if (format === 'csv') {
-    downloadBlob(new Blob([toCsv(model)], { type: 'text/csv;charset=utf-8;' }), `${name}.csv`);
-  } else if (format === 'xlsx') {
-    const { toXlsx } = await import('./xlsx');
-    downloadBlob(await toXlsx(model), `${name}.xlsx`);
-  } else {
-    const { toPdf } = await import('./pdf');
-    downloadBlob(await toPdf(model), `${name}.pdf`);
+    const csv = toCsv(model);
+    const type = 'text/csv;charset=utf-8;';
+    const blob = options.csvBom ? csvBlob(csv, type) : new Blob([csv], { type });
+    return { blob, filename: `${name}.csv` };
   }
+  if (format === 'xlsx') {
+    const { toXlsx } = await import('./xlsx');
+    return { blob: await toXlsx(model), filename: `${name}.xlsx` };
+  }
+  const { toPdf } = await import('./pdf');
+  return { blob: await toPdf(model), filename: `${name}.pdf` };
+}
+
+export async function exportList(format: ExportFormat, model: ExportModel): Promise<void> {
+  const artifact = await createListArtifact(format, model, { csvBom: true });
+  downloadBlob(artifact.blob, artifact.filename);
   // The results table is this exporter's only UI caller. Count the file once,
   // after the chosen writer and browser download have both succeeded.
   trackExportCompleted({

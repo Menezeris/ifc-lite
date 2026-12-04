@@ -16,6 +16,7 @@ use crate::types::mesh::{InstanceRecord, MeshData};
 use crate::types::response::{ModelMetadata, ProcessingStats};
 
 mod color_layer;
+mod budget_report;
 mod csg_summary;
 #[cfg(test)]
 #[path = "csg_summary_tests.rs"]
@@ -32,12 +33,17 @@ pub use entry_points::{
     process_geometry_streaming_with_options_and_bootstrap, process_geometry_with_index,
 };
 mod finalize;
+#[cfg(feature = "probe-phase-timings")]
+mod probe_phase_timings;
 pub(crate) mod instancing;
 mod job;
 use job::{normalize_optional_string, EntityJob};
 mod jobs;
+mod model_structure;
+pub use model_structure::{BuildingStorey, ModelStructure};
 mod opening_filter;
 mod pass;
+mod pass_finishes;
 mod pass_metadata;
 mod phase_marks;
 use phase_marks::{mark, Clock, Mark};
@@ -64,6 +70,8 @@ pub(crate) use site_local::site_local_rotation_invalidates_captured_transforms;
 
 use crate::mesh_frame::{MeshCoordinateSpace, MeshFrame};
 pub(crate) use color_layer::resolve_product_element_color;
+#[cfg(feature = "retained-runtime")]
+pub(crate) use color_layer::resolve_product_element_style;
 
 /// Controls how IfcWindow / IfcDoor openings are exported.
 #[derive(Debug, Clone, Copy, PartialEq, Default, serde::Deserialize)]
@@ -131,6 +139,23 @@ pub fn process(
     req: &ProcessingRequest,
     sink: &mut dyn ProcessingSink,
 ) -> ProcessingResult {
+    process_observed(content, req, sink).0
+}
+
+/// What a pass saw beyond its result: facts a cache must not replay across.
+#[cfg_attr(not(all(feature = "native-result-cache", not(target_arch = "wasm32"))), allow(dead_code))]
+pub(crate) struct PassObservations {
+    /// Some job ran on a thread inside a resource scope the pass did not
+    /// install (see `jobs::run_job`).
+    pub(crate) foreign_resource_scope: bool,
+}
+
+/// [`process`], also returning [`PassObservations`].
+pub(crate) fn process_observed(
+    content: &[u8],
+    req: &ProcessingRequest,
+    sink: &mut dyn ProcessingSink,
+) -> (ProcessingResult, PassObservations) {
     let total_start = mark(Mark::PipelineStart, Clock::now());
     let parse_start = Clock::now();
 
@@ -154,5 +179,8 @@ pub fn process(
 
     let resolved = resolve::resolve(content, req, sink, parse_start);
     let passed = pass::run(content, req, sink, resolved);
-    finalize::finish(content, passed, total_start, &pipeline_span)
+    let observations = PassObservations {
+        foreign_resource_scope: passed.ctx.foreign_resource_scope.load(std::sync::atomic::Ordering::Relaxed),
+    };
+    (finalize::finish(content, req, passed, total_start, &pipeline_span, sink), observations)
 }

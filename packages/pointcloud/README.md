@@ -29,6 +29,8 @@ if (chunk) {
 }
 ```
 
+The decoders are also published on their own as `@ifc-lite/pointcloud/ifcx`. That entry leaves out the LAS/LAZ/E57 streaming sources, so esbuild, wrangler and other bundlers without a Vite asset pipeline can bundle it.
+
 For native import or coordinate processing, `decodeIfcxPointSource(attributes)`
 returns authored numeric channels before float32 staging: owned `Float64Array`
 `positions` and optional normalized RGB `colors`, plus `pointCount`,
@@ -95,13 +97,30 @@ transfer keep each normal with the same position and colour row.
 
 Notes:
 
+- `streamPointCloud` refuses files over 4 GB by default only for formats
+  whose source reads the whole file (PCD, PTS, XYZ and LAZ). E57,
+  PLY and LAS decode from bounded byte windows, so their peak memory does
+  not grow with file size and they have no default ceiling. Pass
+  `maxFileSize` to set one for any format.
+- A PLY `open()` reads the whole body once for bounds. When the host then
+  downsamples or picks a local origin it calls the source's optional
+  `reopen()`, which keeps that scan, so the file is read twice in all: one
+  scan, one decode. Cancelling during `open()` reaches the worker and stops
+  the scan at its next 4 MiB window.
 - The inlined worker bundle is lazy-loaded — consumers that only call
   `decodeIfcxPointAttribute` (the non-worker decoder) don't pay the bytes.
-- LAZ decoding (`format: 'laz'`) pulls in `laz-perf`'s wasm at runtime via
-  `new URL(..., import.meta.url)`, which doesn't resolve from inside a
-  `Blob`-URL worker. If you need LAZ from the published package, pass a
-  custom `spawn` callback that yields a worker capable of fetching the
-  wasm (see `DecodeWorkerOptions.spawn`).
+- LAZ decoding (`format: 'laz'`) loads `laz-perf`'s wasm through the
+  Vite-only `laz-perf/lib/web/laz-perf.wasm?url` asset import. The inlined
+  `Blob`-URL worker leaves that import external, so LAZ there fails with a
+  runtime error. COPC node decoding uses the same loader in the same
+  worker, so a COPC file can open (header and hierarchy) and then fail on
+  its first `readNode`. If you need LAZ or COPC from the published package,
+  pass a custom `spawn` callback that yields a worker capable of fetching
+  the wasm (see `DecodeWorkerOptions.spawn`). `createDecodeWorkerSource`
+  and `openCopcWorkerReader` share one decode worker per page, and the first
+  call that acquires it picks it: pass your `spawn` to that first call,
+  because a `spawn` given later is ignored while the shared worker is alive.
+  Sources that decode in process, such as `LasStreamingSource`, do not use it.
 - Strict CSPs need `script-src 'self' blob:` to allow the `Blob`-URL
   worker.
 
@@ -199,3 +218,13 @@ GPU. Explicit `originOffset` takes precedence; the default remains unchanged.
 Opening may perform an extra decode pass for formats without header bounds.
 A local origin preserves nearby detail but cannot repair a source whose
 coordinates were already quantized or an extremely large spatial extent.
+
+`parsePcdHeader(bytes)` reads the bounded PCD header without decoding point data.
+The viewer export preflight uses its record count, stride and compression kind
+to reject oversized whole-file allocations before starting a reader.
+
+PLY readers preserve a single scalar `uchar`/`uint8` classification property.
+Other classification declarations (including float, list and duplicate fields)
+remain ignored so optional metadata does not prevent loading legacy geometry.
+Malformed ASCII byte-class values become class 0 (unclassified) rather than
+rejecting geometry or wrapping into another class. Valid byte classes are unchanged.

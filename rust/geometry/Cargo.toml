@@ -89,7 +89,7 @@ earcutr = "0.5"
 earcut = { version = "0.4", optional = true }
 
 # 2D polygon boolean operations for profile-level void subtraction
-i_overlay = "8.0"
+i_overlay.workspace = true
 
 # Core IFC parsing
 ifc-lite-core.workspace = true
@@ -200,4 +200,4 @@ needless_range_loop = "allow"
 should_implement_trait = "allow"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-wasm-bindgen = { version = "=0.2.126", optional = true }
+wasm-bindgen = { version = "=0.2.130", optional = true }

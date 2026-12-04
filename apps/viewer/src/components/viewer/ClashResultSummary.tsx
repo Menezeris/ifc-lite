@@ -2,10 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 import type { ClashSeverity } from '@ifc-lite/clash';
 import { useTranslation, type TranslationKey } from '@/i18n';
 import { ClashGroupStorage } from './ClashGroupStorage';
+import { ClashHostSubmitButton } from './clash/ClashHostSubmitButton';
 
 export type ClashResultView = 'pairs' | 'issues' | 'groups';
 
@@ -62,15 +63,17 @@ export function ClashResultSummary({
       {total > 0 && (
         <div className="mb-1.5 inline-flex overflow-hidden rounded-md border border-border text-2xs" title={t('clashGroups.viewTitle', { distance: clusterEpsilon })}>
           {(['pairs', 'issues', 'groups'] as const).filter((view) => !duplicateSetView || view !== 'issues').map((view) => (
-            <button
+            <Button
               key={view}
               type="button"
+              variant="toggle"
+              aria-pressed={effectiveView === view}
               onClick={() => setResultView(view)}
               disabled={view === 'issues' && !groupsAvailable}
-              className={cn('px-2 py-0.5', effectiveView === view ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}
+              className="h-auto rounded-none px-2 py-0.5 text-2xs font-normal"
             >
               {t(`clashGroups.view.${view}`)}
-            </button>
+            </Button>
           ))}
         </div>
       )}
@@ -78,6 +81,8 @@ export function ClashResultSummary({
         <span className="text-2xl font-semibold tabular-nums">{count}</span>
         <span className="text-xs text-muted-foreground">{description}</span>
       </div>
+      {/* Any result, a clean run too: a host that files runs needs the clean ones as well. */}
+      <ClashHostSubmitButton />
       {total > 0 && (
         <>
           <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">

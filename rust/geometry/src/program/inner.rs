@@ -191,7 +191,9 @@ impl<'a> GeometryProgram<'a> {
         let value = match &mut self.control {
             Control::Item(item, control) => ReplyValue::Item(control.execute(item, router, decoder)?),
             Control::Cache(item, control) => ReplyValue::Cache(control.execute(item, router, decoder)?),
-            Control::Mapping(control) => ReplyValue::Mapping(control.execute(router, decoder)?),
+            Control::Mapping(control) => ReplyValue::Mapping(match control.execute(router, decoder) {
+                Ok(reply) => reply, Err(error) => error.recover(None)?,
+            }),
             Control::Product(control) => ReplyValue::Product(control.execute(router, decoder)?),
             Control::Voids(control) => ReplyValue::Voids(control.execute(router, decoder)?),
             Control::Layers(control) => ReplyValue::Layers(control.execute(router, decoder)?),
@@ -293,9 +295,10 @@ impl<'a> GeometryProgram<'a> {
         self.finish_parts()
     }
 
-    /// [`Self::drain`] for a styled program: its sub-meshes.
-    pub(crate) fn drain_styled(mut self, router: &GeometryRouter, decoder: &mut EntityDecoder)
-        -> Result<crate::SubMeshCollection> {
+    /// [`Self::drain`] for a styled program: its sub-meshes, each paired with
+    /// its occurrence chain (`crate::styled_parts`).
+    pub(crate) fn drain_styled_parts(mut self, router: &GeometryRouter, decoder: &mut EntityDecoder)
+        -> Result<crate::styled_parts::StyledParts> {
         self.run(router, decoder)?;
         match self.finish_output()? {
             Output::Mapping(MappingOutput::Styled(meshes)) | Output::Product(ProductOutput::Styled(meshes)) => Ok(meshes),

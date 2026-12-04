@@ -1,6 +1,7 @@
 {
   "name": "@ifc-lite/drawing-underlay",
   "version": "0.1.0",
+  "private": true,
   "description": "Georeferenced 2D drawing underlays (PDF floor plans) for IFC models - 2-point calibration, storey placement, and a WebGPU textured-plane pipeline",
   "type": "module",
   "main": "./dist/index.js",
@@ -43,9 +44,6 @@
     "drawing",
     "aec"
   ],
-  "publishConfig": {
-    "access": "public"
-  },
   "files": [
     "dist",
     "README.md"

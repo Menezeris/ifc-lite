@@ -6,11 +6,29 @@ IFClite supports loading multiple IFC files simultaneously with unified selectio
 
 Each loaded model is assigned a unique **ID offset** so that entity IDs never collide across models. The `FederationRegistry` manages these offsets automatically.
 
+Each model's range also reserves 1,000,000 IDs of overlay headroom for
+entities created by edits after load. The next model starts after that
+headroom:
+
 ```
-Model A: expressIds 1-5000    -> globalIds 1-5000       (offset: 0)
-Model B: expressIds 1-3000    -> globalIds 5001-8000    (offset: 5000)
-Model C: expressIds 1-2000    -> globalIds 8001-10000   (offset: 8000)
+Model A: expressIds 1-5000    -> globalIds 1-5000                  (offset: 0)
+Model B: expressIds 1-3000    -> globalIds 1,005,002-1,008,001     (offset: 1,005,001)
+Model C: expressIds 1-2000    -> globalIds 2,008,003-2,010,002     (offset: 2,008,002)
 ```
+
+### Server properties and authored IDs
+
+Server-loaded geometry can arrive before its properties. `FederationRegistry.extendModel(modelId, maxExpressId, firstRetainedExpressId = 0)` publishes additional source IDs without moving the offset and returns the published ownership bound. Pass `view.getCreatedExpressIdBounds().lowest` as the first retained creation. These bounds count only entities the overlay created: live, forgotten (created then deleted), and stashed/undoable creations. Source-entity deletions and source-only allocator floors never block growth. Growth is refused if a retained creation overlaps the registered or incoming source range, or if the range is partly published or already carries published overlay ownership. When another reservation follows, source growth stops at the model's overlay headroom; source IDs beyond that bound remain unresolvable.
+
+Retained creations above the new source maximum remain unpublished. If a reload leaves a gap before the first retained creation, the registry publishes that gap as reserved-unused ownership in the same notification as source growth. For example, reload with source max `990` and retained creations `1001..1005` publishes ownership through `1000`, so those creations can subsequently publish contiguously. The returned ownership bound includes the gap; it does not imply source entities exist there. Gap IDs cannot be allocated again. Registration accepts the first retained ID as the optional third argument to `registerModel`; the viewer supplies it from any retained mutation view. Fresh registration and progressive LandXML finalization use the same gap check. If the loaded source overlaps retained creations, the viewer discards those retained edits with a console warning on reload and on the first server hydration, since they would otherwise shadow source entities with the same IDs on read and export. A server re-hydration refuses overlapping creations before changing ownership, keeping the edits made against the loaded source. If the first retained ID cannot fit in overlay headroom or the safe global ID limit, the source still loads (clamped when necessary), the creations remain unpublishable, and editing stays blocked with `id-space-exhausted`. Refreshing a reserved gap is idempotent until an overlay is actually published. Existing stores and edits survive a refused refresh. This preserves retained IDs without aliasing another model or publishing a creation prematurely.
+
+Use `hasOverlayCapacity(modelId, nextLocalId, count = 1)` before allocation, with the allocator's actual next ID and batch size. Earlier authored entities may still await lazy publication, so this query permits a gap between published ownership and the next allocation. Every model, including the newest reservation, stops at its reserved overlay headroom or global ID 2,000,000,000, whichever comes first. `subscribe(listener)` observes reservation and ownership changes; the listener receives the changed model ID, or `undefined` for a registry reset. The viewer uses these notifications and allocator callbacks to keep its reactive `hasOverlayCapacity` field current.
+
+Use `canPublishOverlayFrom(modelId, firstLocalId, count = 1)` for the **next contiguous publication**, starting immediately after the published end. It is not an edit-permission check: after one lazy `addEntity`, the allocator has advanced while publication has not. `publishOverlayRange` and `previewOverlayGlobalId` validate this same predicate and throw `OverlayIdSpaceExhaustedError` with reason `id-space-exhausted` for capacity refusal; a contiguity error takes precedence. Queries and previews never publish ownership. Unknown models return `false`; callers handle the unregistered single-model fallback themselves.
+
+`highestExistingExpressId(store)` reads the compact index maximum and deferred IDs without scanning redundant entity columns. In `packages/parser/src/columnar-parser.ts`, every table row comes from the prepared primary reference buckets; `columnar-entity-preparation.ts` excludes only property atoms into the separate deferred index. In `apps/viewer/src/utils/serverEntityTable.ts`, the same loop writes each table ID and adds it to the compact index. Transport/cache restoration preserves those paired columns. Therefore compact-store entity tables cannot raise the source maximum; map/indexless IFCX and collaboration stores still require the table scan.
+
+The viewer constructs every allocating model view with an allocation floor above both `highestExistingExpressId(store)` from `@ifc-lite/mutations` and the registry's published ownership. A view retains its own allocator watermark, including deleted entities; clearing it still respects permanent published ownership. Hydration commits source data, ownership bounds and capacity together. Read-only facades do not configure an allocator. Full model clear drops unchanged views and their cached editors, while retaining pending edits for reload. Properties loading or initial failure also blocks authoring to prevent collisions with incoming source entities. A refresh failure before ownership changes (including network, decode and registry refusal) keeps the previous properties store and restores its previous settled run directly in one store commit. A superseded running record settles to idle, preserving loaded-store permission without claiming success. Failure without a previous store, or an error after ownership may have changed, fails the properties run and blocks editing. Success settles only after the model update and deferred capacity refreshers finish. Run-slot explicitly separates the failed activity row from the restored record through `lease.fail(error, { record })`; the activity tray retains the failure detail. The exported `ModelRange` type is unchanged.
 
 ## Coordinates in a Federation
 
@@ -52,13 +70,59 @@ does not define the reported frame until its load settles.
 Two kinds of model stay outside the shared frame:
 
 - **Point clouds** (LAS/LAZ and the other scan formats) are never meshed
-  against an RTC anchor in any load order; they are placed by the point-cloud
-  georeference alignment instead, so the convergence leaves them alone.
+  against an RTC anchor in any load order. A compatible georeference aligns
+  them to the IFC; otherwise their native coordinates are displayed relative
+  to the shared render origin. Turning alignment off uses that same origin.
+  Their placement updates when an IFC changes the render frame, including
+  when a scan loads before the IFC or the anchor is removed.
 - **Models with GPU-instanced geometry** cannot be moved after load, because
   their instance transforms live in renderer-owned buffers. If such a model is
   not already on the anchor, the viewer leaves it where it is, names it in a
   warning toast, and still converges every other model. Load the
   georeferenced model first to avoid this.
+
+### IFC models with an unknown height system
+
+Geographic placement requires compatible horizontal and vertical references.
+Matching horizontal EPSG codes, map conversions, project IDs, or revision names
+alone do not establish that two files share a vertical datum. IFC files that
+omit `IfcProjectedCRS.VerticalDatum` therefore remain unaligned by default.
+This includes the bundled comparison revisions: their authored declarations
+are preserved.
+
+If you know the models and anchor use the same height system, open **Settings →
+General → IFC federation** and enable **Assume IFC models share a height system**
+before loading the second model. For an already loaded federation, use
+**Re-align** after changing the setting (see below). This saved browser preference
+applies to IFC placements only; LandXML keeps its separate choices and scan
+placement is unchanged. Turning the setting off restores refusal on the next
+load or re-alignment; it does not move an existing placement immediately.
+
+The viewer still applies the complete map conversion, units, rotation, scale,
+and render-origin transform. Equal placements leave vertices unchanged;
+different placements move into the anchor's frame. An **Assumed height system**
+notice in the model's metadata identifies placements that needed this choice.
+No vertical CRS is added to the source or exported IFC. Different declared
+vertical datums, invalid transforms, and unavailable reprojections still fail.
+Unrecognized datum names remain authored identifiers, without an invented EPSG
+code. Two different explicit declarations that cannot be reconciled are refused
+even with the setting enabled; they may require corrected source metadata.
+Equal unresolved names still need your explicit choice, and the notice says an
+authored datum could not be resolved rather than claiming it is missing.
+A wrong assumption can place a model too high or too low by the difference
+between the height systems; verify survey control before enabling it.
+
+### Choosing the georeference anchor
+
+With two or more models loaded, click a model row in the hierarchy to open its
+metadata. The Georeferencing section shows the model's alignment status:
+**Federation anchor**, **Aligned (same CRS)**, **Reprojected to anchor CRS**,
+**Aligned (identity)**, **Alignment failed** or **Not aligned**. By default the
+anchor is the earliest-loaded model with a usable map conversion and CRS.
+**Make anchor** pins another model as the anchor, and **Unpin** returns to the
+default. Pinning moves nothing by itself: choose **Re-align**. This restores the
+anchor's original frame and realigns the other models that have geometry and
+usable georeferencing.
 
 ### Global vs Local IDs
 
@@ -95,32 +159,37 @@ small number, so it lands inside the *primary* model's range: it does not miss
 and it does not throw, it resolves to a real entity in the wrong model. Absence
 stays absence, though: a mesh with no item id still has none after the shift.
 
-`MeshData.materialId` is **not** re-homed and stays in its model's local space
-(tracked in #3525). Do not assume the ids on a mesh are uniformly global; today
-`expressId`, `textureRef.textureId` and `geometryItemId` are, and `materialId` is
-not.
+`MeshData.materialId` is re-homed by the same offset (#3525), so `expressId`,
+`textureRef.textureId`, `geometryItemId` and `materialId` on a loaded flat mesh
+are all global ids. An absent `materialId` stays absent.
 
 ## Loading Multiple Models
 
 In the viewer, drop multiple IFC files or load them sequentially. Each model appears as a collapsible group in the hierarchy panel.
 
+When a model reopens with edits to source entities, its new federation
+reservation leaves room for the existing allocator when the global ID limit
+permits. New entities receive fresh IDs even if the replacement file has
+fewer source entities.
+
 ### Programmatic Usage
 
 ```typescript
 import { IfcParser } from '@ifc-lite/parser';
+import { highestExistingExpressId } from '@ifc-lite/mutations';
 import { federationRegistry } from '@ifc-lite/renderer';
 
 const parser = new IfcParser();
 
 // Load first model
 const archStore = await parser.parseColumnar(archBuffer);
-// Compute maxExpressId from entity index
-const archMaxId = Math.max(...archStore.entityIndex.byId.keys());
+// Highest source ID, including property atoms deferred out of the main index
+const archMaxId = highestExistingExpressId(archStore);
 const archOffset = federationRegistry.registerModel('arch', archMaxId);
 
-// Load second model - IDs start after the first model's range
+// Load second model - IDs start after the first model's range and headroom
 const structStore = await parser.parseColumnar(structBuffer);
-const structMaxId = Math.max(...structStore.entityIndex.byId.keys());
+const structMaxId = highestExistingExpressId(structStore);
 const structOffset = federationRegistry.registerModel('struct', structMaxId);
 
 // Convert IDs
@@ -144,22 +213,28 @@ When multiple models are loaded:
 
 ## Model Management
 
-The viewer provides controls for each loaded model:
+The viewer provides controls for each loaded model in the hierarchy's
+**Models** section:
 
 | Action | Description |
 |--------|-------------|
-| **Visibility toggle** | Show/hide an entire model |
-| **Collapse/Expand** | Collapse a model's hierarchy tree |
-| **Rename** | Give a model a descriptive name |
-| **Remove** | Unload a model and free its ID range |
-| **Set Active** | Focus the properties panel on a specific model |
+| **Hide model / Show model** | Show/hide an entire model |
+| **Click the model row** | Expand or collapse the model's tree and show its metadata (statistics, georeferencing, federation anchor) in the properties panel |
+| **Reposition model** | Open the Placement panel for this model (see below) |
+| **Edit model tags** | Assign organisation-only tags. **By tag** groups the rows; a tag chip filters the list, and **Isolate matching models** hides every other model |
+| **Sync from source** | Reload a model opened from a [cloud source](cloud-sources.md) |
+| **Remove** | Unload a model. Its ID range is retired, not reused, so stale selections and undo entries cannot point at a later model |
+
+The display name defaults to the file name. Selecting rows that all belong to one model
+makes it the active model, which single-model tools use as their default target.
 
 ## Repositioning models and pointclouds
 
 ![Reposition panel aligning an orange diagnostic pointcloud with an Archicad IFC model](../assets/model-reposition.png)
 
 Open **Home → Reposition**, the model's hierarchy action, or the command
-palette's Reposition command. IFC models, embedded pointclouds and streamed
+palette's **Reposition models** command. They open the **Local** tab of the
+**Placement** panel. IFC models, embedded pointclouds and streamed
 scans use the same workspace translation. Either upload order is supported.
 Select one or several moving models and choose a fixed reference model.
 
@@ -211,7 +286,8 @@ plumb is not offered.
   instances, such as doors, windows or columns) rotate too: the instanced
   occurrences turn about the same axis as the model's flat geometry, from the
   renderer's own instance data. Pointclouds cannot be rotated — they are
-  renderer handles that carry a translation but no heading. Models still in
+  renderer handles that carry a translation but no heading. Gaussian captures
+cannot be rotated either. Models still in
   `pending` or `streaming-geometry` whose kind is not known yet (no geometry,
   no instanced shard, no pointcloud handle) are refused too, until it is. In
   both cases the panel says why, a selection containing one is refused as a
@@ -222,6 +298,18 @@ Unlike a move, a rotation has no drag preview: it rewrites the model's geometry,
 which is what keeps rendering, picking, bounds, spatial queries and graphical
 exports reading one set of coordinates rather than each applying the angle for
 itself. Large models therefore take a moment to turn.
+
+### Two-point align
+
+**Two-point align** sets a heading and a move in one step, like CAD ALIGN.
+Choose a reference model first. Pick A on the moving models, then its match
+A′ on the reference; repeat for B and B′. The rotation is about the vertical
+axis through A, and A lands on A′. The readout shows the rotation, the move
+and how far B lands from B′. It warns when the plan lengths |AB| and |A′B′|
+differ, which can mean different units or scale. Nothing moves until
+**Apply alignment**, which is one undo step for every moving model. **Copy
+transformation** copies the result. A and B (or A′ and B′) at the same plan
+position are refused.
 
 Manual placement composes with automatic georeference alignment. It does not
 edit `IfcLocalPlacement`, map conversion, source geometry or scan files.
@@ -255,7 +343,8 @@ than registration offsets. STEP IFC exports retain authored coordinates;
 graphical GLB and IFC5 geometry
 exports include workspace placement. Export the placement manifest alongside
 source IFC or scan files when sharing this arrangement. Transformed LAS/E57
-writing is not provided.
+writing is not provided; **Download positioned file…** writes a placed scan as
+PLY instead (see [Download positioned scans](appearance.md#download-positioned-scans)).
 
 After a completed deviation run, the Deviation panel reads every computed
 point's signed distance back once and shows summary statistics: points
@@ -411,26 +500,31 @@ containers.
 
 ## FederatedModel Type
 
-Each loaded model is tracked as a `FederatedModel`:
+Each loaded model is tracked as a `FederatedModel` in the viewer store. This
+excerpt shows the federation fields; the full type in
+`apps/viewer/src/store/types.ts` also carries the data store, geometry, load
+state and placement fields:
 
 ```typescript
 interface FederatedModel {
-  id: string;            // Unique model identifier
-  name: string;          // Display name
+  id: string;            // UUID generated on load
+  name: string;          // Display name (file name by default)
   idOffset: number;      // Global ID offset
-  maxExpressId: number;  // Highest expressId in this model
+  maxExpressId: number;  // Highest local expressId this model owns
   visible: boolean;      // Visibility state
   collapsed: boolean;    // Hierarchy tree state
+  hasOverlayCapacity?: boolean; // false when the overlay ID range is exhausted
+  loadState?: 'pending' | 'streaming-geometry' | 'hydrating-metadata' | 'complete' | 'error';
 }
 ```
 
 ## Performance Considerations
 
-- Each model adds its entities to the shared spatial index and renderer
-- Memory usage scales linearly with total entity count across all models
+- Memory use grows with the total entity and geometry count across all models
 - The FederationRegistry resolves IDs in O(1) local->global, O(log N) global->local
-- Visibility toggling per-model is O(1) (GPU-level filtering)
-- Loading 5+ large models (100MB+ each) may require the server paradigm for best performance
+- Hiding or showing a model rebuilds the merged mesh list from the visible models
+- Several very large models can exceed what one browser tab handles well; see
+  the [Performance Guide](performance.md) and the [server](server.md) option
 
 ## IFC5 Federated Layers
 
@@ -447,6 +541,12 @@ const result = await parseFederatedIfcx([
 // Properties from the overlay take precedence
 // Wall now has FireRating property from the overlay file
 ```
+
+`addIfcxOverlay` adds a further layer to an existing result. In the viewer,
+open a stack by dropping several `.ifcx` files together or by choosing
+**Open .ifcx files** in the empty **Layer stack** panel. Use **Add model** to
+append overlays to a loaded IFCX stack. The panel lists the strongest layer
+first. A loaded non-IFCX model cannot accept IFCX overlays.
 
 See the [IFC5 Parsing Guide](parsing.md) for more details on IFCX format support.
 

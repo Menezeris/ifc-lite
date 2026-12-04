@@ -12,7 +12,10 @@
 import { ChevronRight } from 'lucide-react';
 import { useViewerStore } from '@/store';
 import { useTranslation } from '@/i18n';
-import { LocationMap, type LocationMapProps } from '@/components/viewer/properties/LocationMap';
+import type { LocationMapProps } from '@/components/viewer/properties/LocationMap';
+// The gated map: a host that switched third parties off (`privacy.third-party`) gets no map and no tiles (#10176).
+import { LocationMap } from '@/components/viewer/properties/location-map-gate';
+import { isFeatureEnabled } from '@/lib/features';
 import { usePersistentDisclosure } from '@/components/viewer/properties/usePersistentDisclosure';
 
 export type { PickedPosition } from '@/components/viewer/properties/LocationMap';
@@ -23,6 +26,7 @@ export function AimMapSection({ modelId, ...mapProps }: AimMapSectionProps) {
   const { t } = useTranslation();
   const [open, setOpen] = usePersistentDisclosure('georef-map', false);
   const model = useViewerStore((s) => (modelId ? s.models.get(modelId) : undefined));
+  if (!isFeatureEnabled('privacy.third-party')) return null; // no map to open, so no toggle either
   return (
     <>
       <button

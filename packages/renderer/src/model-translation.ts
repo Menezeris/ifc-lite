@@ -2,10 +2,13 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+import { renderableCoordinates } from './renderable-coordinates.js';
 import type { Mesh } from './types.js';
 import type { MeshData } from '@ifc-lite/geometry';
+import { copyMeshShell } from '@ifc-lite/geometry/compact';
 import type { BoundingBox } from './scene-raycaster.js';
-import { worldAabbFromPieces } from './scene-geometry.js';
+import { MeshPlacementCache } from './mesh-placement-cache.js';
+import { worldAabbFromPieces } from './scene-geometry.js'; import { unionBox } from './released-entity-bounds.js';
 
 type Offset = readonly [number, number, number];
 type Drawable = { origin?: [number, number, number]; bounds?: Bounds };
@@ -20,17 +23,21 @@ const ZERO: Offset = [0, 0, 0];
  * cleared rotation and a never-set one compare equal and restore bit-exact. */
 export interface ModelYaw { angle: number; px: number; pz: number }
 
-function yawEqual(a: ModelYaw | null, b: ModelYaw | null): boolean {
-  if (!a && !b) return true;
-  if (!a || !b) return false;
-  return a.angle === b.angle && a.px === b.px && a.pz === b.pz;
+export function yawEqual(a: ModelYaw | null, b: ModelYaw | null): boolean {
+  return a === b || (!!a && !!b && a.angle === b.angle && a.px === b.px && a.pz === b.pz);
 }
 
 /** Validate before storing an offset, including when no drawables exist yet. */
 export function assertModelTranslation(modelIndex: number, offset: Offset): void {
-  if (!Number.isSafeInteger(modelIndex) || modelIndex < 0 || offset.length !== 3 || !offset.every((value) => Number.isFinite(value) && Number.isFinite(Math.fround(value)))) {
+  if (!Number.isSafeInteger(modelIndex) || modelIndex < 0 || !renderableCoordinates(offset)) {
     throw new Error('Model translation requires a model index and three finite coordinates.');
   }
+}
+
+/** Validate a heading before storing it (see `ModelTranslations.setYaw`). */
+export function assertModelYaw(yaw: ModelYaw | null): void {
+  const f32Finite = (v: number) => Number.isFinite(Math.fround(v)); // also rejects NaN/Infinity before rounding
+  if (yaw && !(Number.isFinite(yaw.angle) && f32Finite(yaw.px) && f32Finite(yaw.pz))) throw new Error('Model rotation requires a finite angle and pivot.');
 }
 
 function sum(a: Offset, b: Offset): [number, number, number] {
@@ -43,11 +50,6 @@ function difference(a: Offset, b: Offset): [number, number, number] {
 
 function moveBounds(bounds: Bounds, delta: Offset): Bounds {
   return { min: sum(bounds.min, delta), max: sum(bounds.max, delta) };
-}
-
-interface MeshPlacement {
-  source: MeshData;
-  placed: MeshData;
 }
 
 interface BatchPlacement {
@@ -63,7 +65,7 @@ export class ModelTranslations {
   private authored = new WeakMap<Mesh, { base: number[]; written: number[]; offset: Offset; bounds?: Bounds; writtenBounds?: Bounds }>();
   private offsets = new Map<number, Offset>();
   private yaws = new Map<number, ModelYaw>();
-  private meshes = new WeakMap<MeshData, MeshPlacement>();
+  private meshes = new MeshPlacementCache();
   private batches = new WeakMap<Drawable, BatchPlacement>();
   private instances = new WeakMap<ArrayBuffer, {
     base: Float64Array;
@@ -80,6 +82,7 @@ export class ModelTranslations {
   private releasedEntities = new Map<number, Map<number, BoundingBox>>();
 
   get(modelIndex = 0): Offset { return this.offsets.get(modelIndex) ?? ZERO; }
+  isPlaced(modelIndex = 0): boolean { return this.yaws.has(modelIndex) || this.get(modelIndex).some((value) => value !== 0); } // moved or turned from its source frame
 
   set(modelIndex: number, offset: Offset): boolean {
     assertModelTranslation(modelIndex, offset);
@@ -104,24 +107,22 @@ export class ModelTranslations {
    * writes it through `DataView.setFloat32`, so a pivot like `1e100` would
    * otherwise round to `Infinity` and poison every occurrence's bounds. */
   setYaw(modelIndex: number, yaw: ModelYaw | null): boolean {
-    if (yaw && (!Number.isFinite(yaw.angle)
-      || !Number.isFinite(yaw.px) || !Number.isFinite(Math.fround(yaw.px))
-      || !Number.isFinite(yaw.pz) || !Number.isFinite(Math.fround(yaw.pz)))) {
-      throw new Error('Model rotation requires a finite angle and pivot.');
-    }
+    assertModelYaw(yaw);
     const next = yaw && yaw.angle !== 0 ? { angle: yaw.angle, px: yaw.px, pz: yaw.pz } : null;
     if (yawEqual(this.getYaw(modelIndex), next)) return false;
     if (next) this.yaws.set(modelIndex, next); else this.yaws.delete(modelIndex);
     return true;
   }
 
+  /** Drop the source-keyed placed copies on a CPU release (why: `MeshPlacementCache`). */
+  forgetPlacements(): void { this.meshes.forgetSources(); }
+
   /** Preserve source identity and source coordinates for export and re-alignment. */
   placeMesh(source: MeshData): MeshData {
     let entry = this.meshes.get(source);
     if (!entry) {
-      entry = { source, placed: { ...source } };
-      this.meshes.set(source, entry);
-      this.meshes.set(entry.placed, entry);
+      entry = { source, placed: copyMeshShell(source) }; // a spread would decode a compact shell
+      this.meshes.set(entry);
     }
     const delta = this.get(entry.source.modelIndex);
     entry.placed.origin = sum(entry.source.origin ?? ZERO, delta);
@@ -173,7 +174,7 @@ export class ModelTranslations {
     if (mesh.geometryAabb) source.geometryAabb = { ...mesh.geometryAabb,
       min: difference(mesh.geometryAabb.min, delta), max: difference(mesh.geometryAabb.max, delta) };
     const entry = { source, placed: mesh };
-    this.meshes.set(source, entry); this.meshes.set(mesh, entry);
+    this.meshes.set(entry);
     return source;
   }
 
@@ -196,6 +197,15 @@ export class ModelTranslations {
       const bounds = new Map<number, BoundingBox>();
       for (const [index, group] of groups) { const box = worldAabbFromPieces(group); if (box) bounds.set(index, box); }
       this.releasedEntities.set(id, bounds);
+    }
+  }
+
+  /** `retainEntityBounds`, grown batch by batch for ephemeral replay (#10264). */
+  unionReleasedEntityBounds(meshes: readonly MeshData[]): void {
+    for (const mesh of meshes) {
+      const source = this.sourceMesh(mesh), index = source.modelIndex ?? 0, box = worldAabbFromPieces([source]);
+      const groups = this.releasedEntities.get(mesh.expressId) ?? new Map<number, BoundingBox>(), prior = groups.get(index);
+      if (box) { groups.set(index, prior ? unionBox(prior, box) : box); this.releasedEntities.set(mesh.expressId, groups); }
     }
   }
 
@@ -381,7 +391,7 @@ export class ModelTranslations {
     this.offsets.clear();
     this.yaws.clear();
     this.authored = new WeakMap();
-    this.meshes = new WeakMap();
+    this.meshes = new MeshPlacementCache();
     this.batches = new WeakMap();
     this.instances = new WeakMap();
     this.releasedBounds = new WeakMap();

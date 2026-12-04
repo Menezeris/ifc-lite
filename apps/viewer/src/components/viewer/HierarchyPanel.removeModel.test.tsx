@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { MutablePropertyView } from '@ifc-lite/mutations';
 import { PropertyValueType } from '@ifc-lite/data';
-import { render, cleanup, click } from '@/test/render.js';
+import { render, cleanup, click, settle } from '@/test/render.js';
 import { useViewerStore } from '@/store';
 import { fixtureModel, fixtureModels } from '@/test/store-fixture.js';
 import { SourceHostProvider } from '@/services/sources/SourceHostProvider';
@@ -24,6 +24,10 @@ import { HierarchyPanel } from './HierarchyPanel.js';
 // scroll container a plausible size (pattern from HierarchyPanel.federation.test.tsx).
 Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, value: 600 });
 Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, value: 400 });
+// @tanstack/virtual-core 3.19+ reads the scroll viewport from clientWidth/clientHeight
+// (rows are still measured with offsetHeight), so stub both channels.
+Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 600 });
+Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 400 });
 
 function removeButton(container: HTMLElement, modelName: string): HTMLButtonElement {
   const btn = container.querySelector<HTMLButtonElement>(`button[aria-label="Remove model ${modelName}"]`);
@@ -36,7 +40,7 @@ function dialogButton(label: string): HTMLButtonElement | undefined {
 }
 
 describe('HierarchyPanel — removing a model with unexported changes (#5604)', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     const edited = new MutablePropertyView(null, 'edited');
     edited.setProperty(1, 'Pset_WallCommon', 'FireRating', 'REI60', PropertyValueType.Label);
     useViewerStore.setState({
@@ -51,6 +55,7 @@ describe('HierarchyPanel — removing a model with unexported changes (#5604)', 
       scheduleIsEdited: false,
       scheduleSourceModelId: null,
     });
+    await settle();
   });
 
   afterEach(() => {

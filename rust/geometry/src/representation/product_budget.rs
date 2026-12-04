@@ -2,8 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! #7887: cache-independent logical admission, once per product. Root Items
-//! members and every mapped occurrence consume the shared walk allowance.
+//! #7887: cache-independent logical admission, once per product. Every mapped
+//! occurrence, every repeated root Items list and every reference repeated
+//! within a list consume the shared walk allowance (#9102).
 //! Completed roots survive exhaustion; the current root is atomic and is
 //! withheld, along with all later roots. No partially admitted source is meshed.
 
@@ -21,6 +22,7 @@ pub(crate) struct ProductItems {
     pub(crate) refusal: Option<Box<(DecodedEntity, WalkRefusal)>>,
     pub(crate) shape_error: Option<Box<ShapeError>>,
     pending: Option<u32>,
+    pub(crate) fallback: Option<Box<super::walk::ProductFallback>>,
     pub(crate) terminal: Option<Box<crate::resource::ProgramStop>>,
     owners: ProductOwners,
 }
@@ -77,6 +79,7 @@ impl AdmittedProduct {
 pub(crate) struct AdmittedRoots {
     pub(crate) representations: Vec<(DecodedEntity, Vec<DecodedEntity>)>,
     pub(crate) items: u32,
+    pub(crate) seen: super::first_seen::FirstSeen,
 }
 
 pub(crate) fn admit_retained_product(
@@ -108,6 +111,38 @@ pub(crate) fn admit_product(
     allowance: u32,
     router: &crate::GeometryRouter,
 ) -> ProductItems {
+    admit_product_pass(element, decoder, allowance, router, None)
+}
+
+pub(crate) fn admit_product_pass(
+    element: &DecodedEntity,
+    decoder: &mut EntityDecoder,
+    allowance: u32,
+    router: &crate::GeometryRouter,
+    fallback: Option<Box<super::walk::ProductFallback>>,
+) -> ProductItems {
+    admit(decoder, allowance, router, |walk, decoder, plan| {
+        walk.product_admission(element, decoder, plan, fallback)
+    })
+}
+
+/// [`admit_product`] of the body tier predicted to draw alone, never a later
+/// one: for readers that cannot mesh (drawing profiles).
+pub(crate) fn admit_drawn_product(
+    element: &DecodedEntity,
+    decoder: &mut EntityDecoder,
+    allowance: u32,
+    router: &crate::GeometryRouter,
+) -> ProductItems {
+    admit(decoder, allowance, router, |walk, decoder, plan| walk.drawn_admission(element, decoder, plan))
+}
+
+fn admit(
+    decoder: &mut EntityDecoder,
+    allowance: u32,
+    router: &crate::GeometryRouter,
+    admission: impl FnOnce(&RepresentationWalk, &mut EntityDecoder, &mut ProductItems) -> Result<(), ShapeError>,
+) -> ProductItems {
     let walk = RepresentationWalk {
         select: Select::Meshed,
         nested: NestedMaps::Expand {
@@ -122,10 +157,7 @@ pub(crate) fn admit_product(
     // Preserve the extractor's historical partial results on a later shape
     // error. Strict mesh consumers still propagate that error before meshing.
     if plan.check() == Flow::Continue {
-        plan.shape_error = walk
-            .product_admission(element, decoder, &mut plan)
-            .err()
-            .map(Box::new);
+        plan.shape_error = admission(&walk, decoder, &mut plan).err().map(Box::new);
     }
     plan.seal(router, decoder);
     plan

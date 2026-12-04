@@ -9,6 +9,7 @@ import type { SceneRecoveryHost } from './scene-device-recovery.js';
 import type { RenderPipeline } from './pipeline.js';
 import type { PointCloudRenderer, ResolvedPointCloudRenderOptions } from './pointcloud/point-cloud-renderer.js';
 import type { Scene } from './scene.js';
+import type { ReleasedSceneRebuild } from './released-scene-recovery.js';
 
 /** GPU-only content that cannot be reconstructed after a device loss. */
 export type DeviceRecoveryOmission =
@@ -32,7 +33,7 @@ export type DeviceRecoveryFailureReason =
 /** Result of rebuilding a lost renderer in place. */
 export type DeviceRecoveryResult =
   | { ok: true; omissions: readonly DeviceRecoveryOmission[] }
-  | { ok: false; reason: DeviceRecoveryFailureReason; error?: unknown };
+  | { ok: false; reason: DeviceRecoveryFailureReason; superseded?: true; error?: unknown };
 
 /** Internal friend surface used to keep the recovery lifecycle out of Renderer. */
 export interface RendererRecoveryHost {
@@ -48,6 +49,12 @@ export interface RendererRecoveryHost {
     omissions: Set<DeviceRecoveryOmission>;
     /** Point-cloud presentation captured before the first attempt tore the renderer down. */
     pointCloudOptions: Readonly<ResolvedPointCloudRenderOptions> | null;
+    /** The latest `device.lost` settlement while already latched: the replacement's own loss. */
+    replacementLostInfo: { message: string; reason: string } | null;
+    /** The host's rebuild for a released scene (#10264); without it such a scene is refused. */
+    releasedRebuild: ReleasedSceneRebuild | null;
+    /** The init generation whose `initOnce` last began building (a recovery's own uses its generation). */
+    initStartedGeneration: number;
   };
   deviceLost: boolean;
   destroyed: boolean;
@@ -68,11 +75,37 @@ export interface RendererRecoveryHost {
   requestRender(): void;
 }
 
+/**
+ * The reason `whenReady()` rejects when the renderer is destroyed.
+ *
+ * A plain `Error` carrying a stable `name` rather than an exported subclass:
+ * consumers can discriminate it with `err.name === 'RendererDestroyedError'`
+ * without this package growing a new export (and without `instanceof` breaking
+ * across duplicated copies of the package).
+ */
+export function rendererDestroyedError(): Error {
+  const error = new Error('Renderer was destroyed before it became ready');
+  error.name = 'RendererDestroyedError';
+  return error;
+}
+
 /** Internal stable error used by readiness and recovery. */
 export function rendererDeviceLostError(): Error {
   const error = new Error('GPU device was lost before the renderer became ready');
   error.name = 'RendererDeviceLostError';
   return error;
+}
+
+/**
+ * The error for a replacement device that was lost before recovery finished.
+ * It carries the replacement's own `device.lost` text: the browser reports why
+ * it handed back a dead device only there, and without it every such failure
+ * reads the same in telemetry.
+ */
+function replacementLostError(host: RendererRecoveryHost, during: string): Error {
+  const info = host.recovery.replacementLostInfo;
+  const suffix = info ? ` (${info.reason}): ${info.message}` : '';
+  return new Error(`Replacement GPU device was lost during ${during}${suffix}`);
 }
 
 /** Coalesce and serialize recovery with the renderer's ordinary init lifecycle. */
@@ -92,13 +125,13 @@ export function recoverRendererDevice(host: RendererRecoveryHost): Promise<Devic
   );
   host.initChain = run.then(() => undefined, () => undefined);
   host.recovery.inFlight = run;
-  const reportOutcome = (outcome: DeviceRecoveryFailureReason | 'restored' | 'rejected') => {
+  const reportOutcome = (outcome: DeviceRecoveryFailureReason | 'superseded' | 'restored' | 'rejected') => {
     perfCount(`gpu.recovery.outcome.${outcome}`);
     // The load root can already be closed. Preserve the bounded typed category
     // in opt-in console diagnostics too, never as a timing/completion fallback.
     if (perfCounters.enabled) console.info('[Renderer] Device recovery outcome:', outcome);
   };
-  void run.then(result => reportOutcome(result.ok ? 'restored' : result.reason), () => reportOutcome('rejected'));
+  void run.then(result => reportOutcome(result.ok ? 'restored' : result.superseded ? 'superseded' : result.reason), () => reportOutcome('rejected'));
   const clearInFlight = () => {
     if (host.recovery.inFlight === run) host.recovery.inFlight = null;
   };
@@ -106,13 +139,29 @@ export function recoverRendererDevice(host: RendererRecoveryHost): Promise<Devic
   return run;
 }
 
+/**
+ * Whether a recovery begun for `generation` still owns the renderer's lifecycle: no newer init has
+ * started building its own. A newer one tears its predecessor down itself; a stale recovery's teardown
+ * would destroy what it just built. Every recovery teardown asks this first.
+ */
+export function ownsLifecycle(host: { recovery: Pick<RendererRecoveryHost['recovery'], 'initStartedGeneration'> }, generation: number): boolean {
+  return host.recovery.initStartedGeneration <= generation;
+}
+
+/** Preserve the published reason union; supersession is additive metadata. */
+function invalidatedRecovery(host: RendererRecoveryHost): DeviceRecoveryResult {
+  if (host.destroyed) return { ok: false, reason: 'renderer-destroyed' };
+  return { ok: false, reason: 'renderer-destroyed', superseded: true };
+}
+
 async function recoverRendererDeviceOnce(
   host: RendererRecoveryHost,
   generation: number,
 ): Promise<DeviceRecoveryResult> {
   const lossSequence = host.deviceLossSequence;
+  host.recovery.replacementLostInfo = null;
   if (generation !== host.initGeneration || host.destroyed) {
-    return { ok: false, reason: 'renderer-destroyed' };
+    return invalidatedRecovery(host);
   }
   let prepared: ReturnType<Scene['prepareDeviceRecovery']>;
   try {
@@ -121,9 +170,20 @@ async function recoverRendererDeviceOnce(
     console.error('[Renderer] Failed to prepare the CPU scene for device recovery:', error);
     return { ok: false, reason: 'cold-restore-failed', error };
   }
-  if (!prepared.ok) return prepared;
+  if (!prepared.ok) {
+    const rebuild = host.recovery.releasedRebuild;
+    if (prepared.reason !== 'cpu-geometry-released' || !rebuild) return prepared;
+    // Loaded on first use (released scenes only). A clear() while it loads replaces the released content
+    // (its templates destroyed, new content keeps CPU geometry), so the verdict above is re-taken. A flat
+    // clear or reshape keeps the released templates: the released rebuild below still owns that scene.
+    const scene = host.scene, clearedAt = (scene as unknown as { clearEpoch: number }).clearEpoch;
+    const { recoverReleasedScene } = await import('./released-scene-recovery.js');
+    if (generation !== host.initGeneration || host.destroyed || host.deviceLossSequence !== lossSequence) return invalidatedRecovery(host);
+    if (host.scene !== scene || (scene as unknown as { clearEpoch: number }).clearEpoch !== clearedAt) return recoverRendererDeviceOnce(host, generation);
+    return recoverReleasedScene(host, generation, rebuild, { WebGPUDevice, ownsLifecycle });
+  }
   if (generation !== host.initGeneration || host.destroyed) {
-    return { ok: false, reason: 'renderer-destroyed' };
+    return invalidatedRecovery(host);
   }
   const scene = host.scene;
   const sceneHost = scene as unknown as SceneRecoveryHost;
@@ -131,6 +191,7 @@ async function recoverRendererDeviceOnce(
   let rollbackRestoredGpu: (() => void) | null = null;
   const sourceValid = () => host.scene === scene && (!lease || lease.valid());
   const sourceRefused = (): DeviceRecoveryResult => {
+    if (!ownsLifecycle(host, generation)) return invalidatedRecovery(host);
     host.deviceLost = true; host.ready = false;
     rollbackRestoredGpu?.();
     // Do not clear CPU state belonging to a newer load. Replacement pipelines
@@ -172,11 +233,11 @@ async function recoverRendererDeviceOnce(
       // normal scene-clearing teardown and inherit stale CPU buckets. Give the
       // superseding ordinary lifecycle the same empty-scene starting point it
       // gets when it replaces any completed init.
-      host.teardown(true);
-      return { ok: false, reason: 'renderer-destroyed' };
+      if (ownsLifecycle(host, generation)) host.teardown(true);
+      return invalidatedRecovery(host);
     }
     if (host.deviceLossSequence !== lossSequence) {
-      throw new Error('Replacement GPU device was lost during initialization');
+      throw replacementLostError(host, 'initialization');
     }
     if (!sourceValid()) return sourceRefused();
     const initializedPreparation = host.scene.prepareDeviceRecovery();
@@ -188,18 +249,24 @@ async function recoverRendererDeviceOnce(
     }
     if (host.recovery.quantizedBatchesRequested && host.pipeline) {
       const pipeline = host.pipeline;
-      const quantized = await pipeline.ensureQuantizedPipelines();
-      // #7655: init/destroy can supersede this recovery while validation yields.
-      // Recheck before admitting a layout OR allocating restored scene buffers.
-      if (generation !== host.initGeneration || host.destroyed || host.pipeline !== pipeline) {
-        host.teardown(true);
-        return { ok: false, reason: 'renderer-destroyed' };
+      // Requeued compact pages wait for the outcome instead of decoding to buckets (scene-compact.ts).
+      const settle = host.scene.beginQuantizedProbe();
+      try {
+        const quantized = await pipeline.ensureQuantizedPipelines();
+        // #7655: init/destroy can supersede this recovery while validation yields.
+        // Recheck before admitting a layout OR allocating restored scene buffers.
+        if (generation !== host.initGeneration || host.destroyed || host.pipeline !== pipeline) {
+          if (ownsLifecycle(host, generation)) host.teardown(true);
+          return invalidatedRecovery(host);
+        }
+        if (host.deviceLossSequence !== lossSequence) {
+          throw replacementLostError(host, 'quantized pipeline validation');
+        }
+        if (!sourceValid()) return sourceRefused();
+        host.scene.setQuantizedBatches(quantized);
+      } finally {
+        settle();
       }
-      if (host.deviceLossSequence !== lossSequence) {
-        throw new Error('Replacement GPU device was lost during quantized pipeline validation');
-      }
-      if (!sourceValid()) return sourceRefused();
-      host.scene.setQuantizedBatches(quantized);
     }
     phase = 'scene';
     if (!host.pipeline) throw new Error('Replacement render pipeline was not initialized');
@@ -213,11 +280,11 @@ async function recoverRendererDeviceOnce(
     // caller to mutate the scene.
     await Promise.resolve();
     if (generation !== host.initGeneration || host.destroyed) {
-      host.teardown(true);
-      return { ok: false, reason: 'renderer-destroyed' };
+      if (ownsLifecycle(host, generation)) host.teardown(true);
+      return invalidatedRecovery(host);
     }
     if (host.deviceLossSequence !== lossSequence) {
-      throw new Error('Replacement GPU device was lost during scene restore');
+      throw replacementLostError(host, 'scene restore');
     }
     if (!sourceValid()) return sourceRefused();
     const restoredPreparation = host.scene.prepareDeviceRecovery();
@@ -244,6 +311,8 @@ async function recoverRendererDeviceOnce(
     host.requestRender();
     return { ok: true, omissions };
   } catch (error) {
+    // A newer init already started building: this failure is not this lifecycle's to latch or tear down.
+    if (!ownsLifecycle(host, generation)) return invalidatedRecovery(host);
     console.error(`[Renderer] Device recovery failed during ${phase} restore:`, error);
     host.deviceLost = true;
     host.ready = false;

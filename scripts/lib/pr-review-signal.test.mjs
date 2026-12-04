@@ -96,6 +96,8 @@ test('the REAL test.yml derives the lane names the REAL rollup publishes', () =>
     'Build packages + WASM',
     'Changed tests observe production',
     'Typecheck',
+    // The TypeScript 7 shadow of Typecheck: report only, not in the aggregate.
+    'Typecheck (TS7 shadow)',
     'Lint',
     // Package suites in four shards, so the 19.5 min single lane stops being
     // the frontend PR's critical path. Each shard publishes its own check run.
@@ -105,6 +107,9 @@ test('the REAL test.yml derives the lane names the REAL rollup publishes', () =>
     'Node tests (shard 4/4)',
     // #7530: the preserved guard/script workload has its own required job.
     'Node guards',
+    // The scripts/ test catch-all, out of Node guards in two shards.
+    'Node scripts tests (shard 1/2)',
+    'Node scripts tests (shard 2/2)',
     // CI redesign step 5: the feature legs of the Rust lane, off the PR and
     // judged in the merge queue. On a PR its check run is `skipped`.
     'Rust tests (feature builds)',
@@ -113,28 +118,57 @@ test('the REAL test.yml derives the lane names the REAL rollup publishes', () =>
     'Provenance tests',
     'Rust tests',
     // #7955: the opt-in retained legs, split out so `Rust tests` fits its cap.
-    'Rust tests (retained)',
+    'Rust tests (retained browser)',
+    'Rust tests (retained cli)',
+    'Rust tests (retained rust)',
     'Rust crate semver',
     // #7655: eight unchanged-budget smoke shards each publish a distinct check run.
     ...Array.from({ length: 8 }, (_, index) => `Viewer E2E smoke (${index + 1}/8)`),
-    // #7360: every expanded context remains required at sixteen shards.
-    ...Array.from({ length: 16 }, (_, index) => `Viewer tests (shard ${index})`),
+    // #7360: every expanded context remains required for the viewer matrix.
+    ...Array.from({ length: 14 }, (_, index) => `Viewer tests (shard ${index})`),
     'Docs checks (docs-only PRs)',
     // #4912: the strict docs site build, on every PR touching docs.
     'Docs site build (mkdocs --strict)',
     'AGENTS.md ratchet',
     'MPL license headers',
+    // The silent-revert guard (#8377): git only, judged by the required aggregate.
+    'Silent revert guard',
     'Build + WASM + Rust + Node',
-    // #3878: the two CSG accept gates are feature builds nothing else compiles.
-    'CSG accept gates (feature builds)',
+    // #3878: each CSG feature combination has its own check.
+    'CSG accept gates (manifold)',
+    'CSG accept gates (topology)',
+    'CSG accept gates (both)',
     // #6959: the perf-ratchet gate, judging the measurement `build` uploads.
     'Perf ratchet ceilings',
     // #6982: the callgrind measurement the perf-ratchet gate judges.
     'Native instruction counts',
+    // The advisory selected-viewer-tests lane (scripts/ci-viewer-select.mjs).
+    // Not in the aggregate's `needs`; with CI_PR_VIEWER_SELECT off it
+    // publishes `skipped`, which is presence.
+    'Viewer tests, advisory (selected for this PR)',
+    'Node package tests, advisory (selected for this PR)',
+    'Viewer E2E shadow (selected for this PR)',
+    // The full-lane verdict of the `PR viewer selection` status
+    // (scripts/ci-viewer-select-status.mjs --shards); `skipped` on a fast-lane run.
+    'Viewer shards status (full lane)',
+    // The release PR lean lane's own checks (scripts/ci-release-lane.mjs).
+    // `skipped` on every other PR, and on the release PR unless the switch is on.
+    'Release PR checks',
+    // The SMLib lane on merge-queue batches (geometry-platform.yml via
+    // workflow_call). Every PR this gate reads publishes it as `skipped`.
+    'Native adapter (merge-queue batch)',
+    // Native-adapter verdict reuse (#12012): `skipped` unless NATIVE_ADAPTER_REUSE is set.
+    'Native adapter reuse',
+    'Native adapter reuse (shadow)',
+    'Native adapter reuse (shadow decision)',
+    'Native adapter verdict',
+    // The QUEUE_REF_CI off switch's no-op job: runs only on a `queue/**` push with
+    // the switch off, so every PR publishes it as `skipped`, which is presence.
+    'Queue ref CI off (nothing tested)',
   ]) {
     assert.ok(names.includes(observed), `derived set is missing the observed lane "${observed}"`);
   }
-  assert.equal(names.length, 49);
+  assert.equal(names.length, 66);
 });
 
 test('FAIL CLOSED: an empty workflow file is NO_WORKFLOW_TEXT, not an empty lane set', () => {
@@ -273,7 +307,7 @@ test('the REAL test.yml maps every viewer shard to the template the REAL rollup 
   const aliases = matrixSkipAliases(
     readFileSync(join(REPO_ROOT, '.github/workflows/test.yml'), 'utf8'),
   );
-  for (const shard of Array.from({ length: 16 }, (_, index) => index)) {
+  for (const shard of Array.from({ length: 14 }, (_, index) => index)) {
     assert.equal(
       aliases.get(`Viewer tests (shard ${shard})`),
       MATRIX_TEMPLATE,
@@ -308,7 +342,7 @@ test('`excludeJobKeys` must reach BOTH derivations, or the alias map stops cover
 
   // Asymmetric: excluding the job from the ALIASES only puts the shards back.
   const asymmetric = missingLanes(required, PR3581_ROLLUP, matrixSkipAliases(wf, { exclude: [...exclude, 'viewer-tests'] }));
-  for (const shard of Array.from({ length: 16 }, (_, index) => index)) {
+  for (const shard of Array.from({ length: 14 }, (_, index) => index)) {
     assert.ok(asymmetric.includes(`Viewer tests (shard ${shard})`), `shard ${shard} uncovered`);
   }
 });

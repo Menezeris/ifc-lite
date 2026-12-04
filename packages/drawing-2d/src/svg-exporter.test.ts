@@ -12,6 +12,7 @@ import {
   DEFAULT_SECTION_CONFIG,
   type Drawing2D,
   type DrawingLine,
+  type Polygon2D,
   type SectionPlaneConfig,
 } from './types.js';
 import type { DxfUnderlay } from './dxf/types.js';
@@ -65,6 +66,32 @@ const underlay = (): DxfUnderlay => ({
   ],
 });
 
+describe('SVGExporter cut polygon rings (#11467)', () => {
+  const outer = [{ x: 1, y: 1 }, { x: 5, y: 1 }, { x: 5, y: 4 }, { x: 1, y: 4 }];
+  const hole = [{ x: 2, y: 2 }, { x: 2, y: 3 }, { x: 3, y: 3 }, { x: 3, y: 2 }];
+  const hatch = (polygon: Polygon2D): string => {
+    const drawing = emptyDrawing();
+    drawing.cutPolygons = [{ polygon, ifcType: 'IfcWall', entityId: 7, modelIndex: 0, isCut: true }];
+    const svg = exportToSVG(drawing);
+    return /<g id="hatching"[^>]*>([\s\S]*?)<\/g>/.exec(svg)?.[1] ?? '';
+  };
+
+  it('emits neither fill nor hatch for a non-finite outer ring', () => {
+    expect(hatch({ outer, holes: [] })).toContain('data-entity-id="7"');
+    expect(hatch({ outer: [{ x: NaN, y: 1 }, ...outer.slice(1)], holes: [] }).trim()).toBe('');
+  });
+
+  it('does not render an orphan hole as a solid island', () => {
+    expect(hatch({ outer: [], holes: [hole] }).trim()).toBe('');
+  });
+
+  it('omits an invalid hole from both fill and hatch', () => {
+    const uncut = hatch({ outer, holes: [] });
+    expect(hatch({ outer, holes: [hole] })).not.toBe(uncut);
+    expect(hatch({ outer, holes: [[{ x: Infinity, y: 2 }, ...hole.slice(1)]] })).toBe(uncut);
+  });
+});
+
 describe('SVGExporter underlays', () => {
   it('scales underlay text height by the placement scale (PR #1794 review)', () => {
     // 1:100 → 10 mm per metre. height 2 m × scale 0.5 → 10 mm font.
@@ -73,6 +100,48 @@ describe('SVGExporter underlays', () => {
     });
     expect(svg).toContain('font-size="10.000"');
     expect(svg).toContain('stroke="#112233"');
+  });
+
+  // Per-line tspan y relative to the text anchor, in the rotated text frame.
+  const lineOffsets = (svg: string) => {
+    const anchorY = Number(/<text [^>]*\by="([-\d.]+)"/.exec(svg)![1]);
+    return [...svg.matchAll(/<tspan x="[-\d.]+" y="([-\d.]+)"/g)].map((m) => Number(m[1]) - anchorY);
+  };
+  const withText = (text: string, valign: 'bottom' | 'middle') => {
+    const u = underlay();
+    u.layers[0].texts[0] = { ...u.layers[0].texts[0], text, valign };
+    return exportToSVG(emptyDrawing(), { underlays: [{ underlay: u }] });
+  };
+
+  it('stretches aligned/fit text about its anchor and honours per-entity line spacing', () => {
+    const u = underlay();
+    u.layers[0].texts[0] = { ...u.layers[0].texts[0], text: 'A\nB', valign: 'middle', widthScale: 2, lineSpacingFactor: 2 };
+    const svg = exportToSVG(emptyDrawing(), { underlays: [{ underlay: u }] });
+    expect(svg).toMatch(/scale\(2\.0000 1\)/);
+    expect(lineOffsets(svg).map((v) => Math.round(v * 1000) / 1000)).toEqual([-33.333, 33.333]);
+  });
+
+  it('uses textLength for aligned/fit text so the browser measures the exact span', () => {
+    const u = underlay();
+    // 1:100 → 10 mm per metre; a 3 m span is 30 mm.
+    u.layers[0].texts[0] = { ...u.layers[0].texts[0], text: 'Fit', widthScale: 2, fitWidth: 3 };
+    const svg = exportToSVG(emptyDrawing(), { underlays: [{ underlay: u }] });
+    expect(svg).toContain('textLength="30.000" lengthAdjust="spacingAndGlyphs"');
+    expect(svg).not.toMatch(/scale\(2\.0000 1\)/);
+  });
+
+  it('lifts a bottom-attached multi-line block so its last line sits on the point', () => {
+    // 1:100 → 2 m height is a 20 mm font, 33.333 mm line spacing (5/3 of the font).
+    expect(lineOffsets(withText('A\nB\nC', 'bottom'))).toEqual([-66.667, -33.333, 0]);
+    expect(lineOffsets(withText('A\nB\nC', 'middle')).map((v) => Math.round(v * 1000) / 1000)).toEqual([-33.333, 0, 33.333]);
+  });
+
+  it('places every line absolutely, so empty lines keep the block offset (PR #10195 review)', () => {
+    // A leading empty tspan has no glyph to carry a dy; "B" must still land on the point.
+    const leading = withText('\nB', 'bottom');
+    expect(lineOffsets(leading)).toEqual([-33.333, 0]);
+    expect(leading).toMatch(/<tspan x="[-\d.]+" y="[-\d.]+"><\/tspan><tspan x="[-\d.]+" y="([-\d.]+)">B</);
+    expect(lineOffsets(withText('A\n\nC', 'bottom'))).toEqual([-66.667, -33.333, 0]);
   });
 
   it('honours per-layer visibility overrides', () => {

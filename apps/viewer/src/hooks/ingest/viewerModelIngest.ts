@@ -2,12 +2,16 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import type { parseIfcx as ParseIfcx } from '@ifc-lite/ifcx';
-import { CompactEntityIndex, IFCX_LENGTH_UNIT_SCALE, declareLengthUnitScale, createSyntheticDataStore, attachDataStoreAccessors, contiguousSourceBytes, type IfcDataStore, type IfcSourceBytes, type IfcStoreData, type PointCloudExtraction } from '@ifc-lite/parser';
+import { sourceWatermark } from '../../utils/source-watermark.js';
+import { buildIfcxDataStore, createSyntheticDataStore, type IfcDataStore, type PointCloudExtraction } from '@ifc-lite/parser';
+import type { IfcxParseResult } from '@ifc-lite/ifcx';
 import { type GeometryResult, type MeshData, type PointCloudAsset } from '@ifc-lite/geometry';
 import { parseGLB, parseGLBToMeshData, parseGLBImageResources } from '@ifc-lite/cache';
 import type { SchemaVersion } from '../../store/types.js';
-import { calculateMeshBounds, createCoordinateInfo, normalizeColor } from '../../utils/localParsingUtils.js';
+import type { ContainerVisibilityPlan } from '../../lib/container-visibility.js';
+import { calculateMeshBounds, createCoordinateInfo, expandBoundsForPointClouds, normalizeColor } from '../../utils/localParsingUtils.js';
+
+export { buildIfcxDataStore };
 
 interface RawIfcxMesh {
   expressId?: number;
@@ -32,6 +36,17 @@ export interface ViewerModelPayload {
   /** IFCX path ↔ expressId maps (only present for IFCX-parsed models). */
   pathToId?: Map<string, number>;
   idToPath?: Map<number, string>;
+  /**
+   * Model-local express ids the source file states are hidden. Nothing here
+   * applies them: the format's own `loadFile` branch does, through
+   * `applyInitialHiddenState`, once `finalizeModel` has registered the model
+   * and its express id range. A format whose file says nothing about
+   * visibility leaves this out. Only the `.3dm` branch sets it today; a second
+   * format setting it would have to call the same helper.
+   */
+  hiddenExpressIds?: number[];
+  /** How the source's container rows hide and show their subtree; the `.3dm` branch puts it on the model after `finalizeModel`. */
+  containerVisibility?: ContainerVisibilityPlan;
 }
 
 export interface ParseIfcxOptions {
@@ -82,131 +97,25 @@ export function createMinimalGlbDataStore(buffer: ArrayBuffer, meshCount: number
   });
 }
 
+/**
+ * The highest express id a model owns, the bound its federation id range is registered with. `instancedOnly`
+ * is `GeometryResult.instancedGeometryAabbs`: entities drawn only through GPU instances have no flat mesh, and a
+ * server-processed model registers before its properties (the data store) arrive, so without them an instanced
+ * entity above the highest flat id would fall outside the range and collide with the next model's ids.
+ */
 export function getMaxExpressId(
   dataStore: IfcDataStore | null,
   meshes: MeshData[],
   pointClouds: readonly Pick<PointCloudAsset, 'expressId'>[] = [],
+  instancedOnly?: ReadonlyMap<number, unknown> | null,
 ): number {
   const maxExpressIdFromMeshes = meshes.reduce((max, mesh) => Math.max(max, mesh.expressId), 0);
-  let maxExpressIdFromEntities = 0;
-  // @raw-entity-enumeration-ok load-time watermark scans parsed source ids before any live overlay is installed
-  const entityIndex = dataStore?.entityIndex?.byId;
-  if (entityIndex instanceof CompactEntityIndex) {
-    maxExpressIdFromEntities = entityIndex.maxExpressId;
-  } else if (entityIndex) {
-    for (const key of entityIndex.keys()) {
-      if (key > maxExpressIdFromEntities) {
-        maxExpressIdFromEntities = key;
-      }
-    }
-  }
-  // IFCX has no STEP byte-offset index. Its parsed entity table owns spatial
-  // and other unmeshed rows too; reserving only rendered IDs strands those
-  // rows outside the strict federation range (#6564).
-  if (dataStore?.schemaVersion === 'IFC5') {
-    // @raw-entity-enumeration-ok load-time IFCX ownership watermark precedes installation of live overlays
-    for (const id of dataStore.entities.expressId) {
-      maxExpressIdFromEntities = Math.max(maxExpressIdFromEntities, id);
-    }
-  }
+  // Same rule as the allocator floor, so the ownership bound and the floor cannot diverge.
+  const maxExpressIdFromEntities = sourceWatermark(dataStore);
   const maxExpressIdFromPoints = pointClouds.reduce((max, asset) => Math.max(max, asset.expressId), 0);
-  return Math.max(maxExpressIdFromMeshes, maxExpressIdFromEntities, maxExpressIdFromPoints);
-}
-
-/**
- * The slice of an IFCX parse result the data store is built from. `spatialHierarchy`
- * is only carried into the store (never read here), so it is optional — which keeps
- * the regression test from having to fabricate a full hierarchy.
- */
-type IfcxParse = Awaited<ReturnType<typeof ParseIfcx>>;
-type IfcxStoreInput = Pick<
-  IfcxParse,
-  'fileSize' | 'entityCount' | 'parseTime' | 'strings' | 'entities' | 'properties' | 'quantities' | 'relationships' | 'georeferencing'
-> & { spatialHierarchy?: IfcxParse['spatialHierarchy']; derivedEntities?: IfcxParse['derivedEntities'] };
-
-/**
- * Build the `IfcDataStore` for an IFCX import. Exported for regression coverage of
- * the selection-time accessor path (see viewerModelIngest.test.ts).
- *
- * IFCX carries real data tables, so unlike the GLB path we can't route through
- * `createSyntheticDataStore` (it builds empty tables) — we attach the accessors to
- * the populated store instead. Without this, selecting an entity in an IFCX-imported
- * model threw "this.store.getQuantities is not a function".
- *
- * `attachDataStoreAccessors` then wires `getEntity`/`getEntitiesByType` through the
- * STEP `BufferEntitySource`, which cannot read an IFCX store (the source is IFCX JSON
- * and the byte index is empty) and would return null/[] for every entity. We override
- * both to serve the `IfcEntity` contract from the populated IFCX entity table. (Raw
- * STEP attribute lists don't exist for IFCX, so `attributes` is empty — identity rides
- * `type`, and name/GlobalId come from the entity table via the store's other accessors.)
- */
-export function buildIfcxDataStore(ifcxResult: IfcxStoreInput, buffer: ArrayBuffer): IfcDataStore {
-  // Annotated deliberately. The object literal below ends in `as unknown as
-  // IfcStoreData` (the IFCX tables do not have the STEP shape), and that cast
-  // silences every field inside it -- including this one. When `source` became
-  // an accessor (#2183) this producer kept handing over a bare Uint8Array and
-  // the whole-monorepo typecheck stayed green, so every IFCX model reached
-  // consumers calling `.materialize()` on a plain array. The annotation puts a
-  // compiler gate back on the one field the cast must not be allowed to cover.
-  const source: IfcSourceBytes = contiguousSourceBytes(new Uint8Array(buffer));
-  const dataStore = attachDataStoreAccessors({
-    fileSize: ifcxResult.fileSize,
-    schemaVersion: 'IFC5' as const,
-    // IFCX has no IfcUnitAssignment to read: the format's unit, assumed (nothing in the file declares it).
-    lengthUnitScale: IFCX_LENGTH_UNIT_SCALE,
-    lengthUnitSource: 'default' as const,
-    entityCount: ifcxResult.entityCount,
-    parseTime: ifcxResult.parseTime,
-    source,
-    entityIndex: { byId: new Map(), byType: new Map() },
-    strings: ifcxResult.strings,
-    entities: ifcxResult.entities,
-    derivedEntities: ifcxResult.derivedEntities,
-    properties: ifcxResult.properties,
-    quantities: ifcxResult.quantities,
-    relationships: ifcxResult.relationships,
-    spatialHierarchy: ifcxResult.spatialHierarchy,
-    georeferencing: ifcxResult.georeferencing ? {
-      hasGeoreference: true, source: 'mapConversion',
-      projectedCRS: { id: 0, name: ifcxResult.georeferencing.IfcProjectedCRS.Name, mapUnit: 'METRE', mapUnitScale: 1 },
-      mapConversion: { id: 0, sourceCRS: 0, targetCRS: 0,
-        eastings: ifcxResult.georeferencing.IfcMapConversion.Eastings,
-        northings: ifcxResult.georeferencing.IfcMapConversion.Northings,
-        orthogonalHeight: ifcxResult.georeferencing.IfcMapConversion.OrthogonalHeight,
-        xAxisAbscissa: ifcxResult.georeferencing.IfcMapConversion.XAxisAbscissa,
-        xAxisOrdinate: ifcxResult.georeferencing.IfcMapConversion.XAxisOrdinate,
-        scale: ifcxResult.georeferencing.IfcMapConversion.Scale,
-      },
-    } : undefined,
-  } as unknown as IfcStoreData);
-
-  // Consumers that derive the unit from `source` + `entityIndex` (extractLengthUnitScale) find no IFCPROJECT in an
-  // IFCX store and would warn on every call; hand them the same assumed scale.
-  declareLengthUnitScale(dataStore.entityIndex, IFCX_LENGTH_UNIT_SCALE);
-
-  const entityTable = ifcxResult.entities;
-  const idsByType = new Map<string, number[]>();
-  const knownIds = new Set<number>();
-  for (const id of entityTable.expressId) {
-    if (!id) continue;
-    knownIds.add(id);
-    const key = entityTable.getTypeName(id).toUpperCase();
-    const bucket = idsByType.get(key);
-    if (bucket) bucket.push(id);
-    else idsByType.set(key, [id]);
-  }
-  dataStore.getEntity = (expressId) =>
-    knownIds.has(expressId)
-      ? { expressId, type: entityTable.getTypeName(expressId), attributes: [] }
-      : null;
-  dataStore.getEntitiesByType = (typeName) =>
-    (idsByType.get(typeName.toUpperCase()) ?? []).map((expressId) => ({
-      expressId,
-      type: entityTable.getTypeName(expressId),
-      attributes: [],
-    }));
-
-  return dataStore;
+  let maxExpressIdFromInstances = 0;
+  for (const id of instancedOnly?.keys() ?? []) if (id > maxExpressIdFromInstances) maxExpressIdFromInstances = id;
+  return Math.max(maxExpressIdFromMeshes, maxExpressIdFromEntities, maxExpressIdFromPoints, maxExpressIdFromInstances);
 }
 
 export async function parseIfcxViewerModel(
@@ -217,15 +126,21 @@ export async function parseIfcxViewerModel(
   // Dynamic: the IFCX parser carries the generated imported-geometry kernel
   // (~600 KB). Importing it on demand keeps it out of the eager startup chunks.
   const { parseIfcx } = await import('@ifc-lite/ifcx');
-  const ifcxResult = await parseIfcx(buffer, {
-    onProgress: (progress) => {
-      onProgress?.({
-        phase: `IFCX ${progress.phase}`,
-        percent: 10 + (progress.percent * 0.8),
-      });
-    },
-  });
+  const ifcxResult = await parseIfcx(buffer, { onProgress: ifcxLoadProgress(onProgress) });
+  return ifcxViewerPayload(ifcxResult, buffer, opts);
+}
 
+/** Maps IFCX parser progress into the load's 10-90% band. */
+export function ifcxLoadProgress(onProgress?: (progress: { phase: string; percent: number }) => void) {
+  return (progress: { phase: string; percent: number }) => onProgress?.({ phase: `IFCX ${progress.phase}`, percent: 10 + (progress.percent * 0.8) });
+}
+
+/**
+ * The viewer model of a parsed IFCX result, single file or composed layers:
+ * one mesh conversion, bounds and coordinate info for both. `buffer` becomes
+ * the store's source.
+ */
+export function ifcxViewerPayload(ifcxResult: IfcxParseResult, buffer: ArrayBuffer, opts?: ParseIfcxOptions): ViewerModelPayload {
   const meshes = convertIfcxMeshes(ifcxResult.meshes);
   const pointClouds = convertIfcxPointClouds(ifcxResult.pointClouds ?? []);
   // Treat as overlay-only ONLY when neither meshes nor pointclouds were extracted.
@@ -249,17 +164,7 @@ export async function parseIfcxViewerModel(
     bounds.min = { x: 0, y: 0, z: 0 };
     bounds.max = { x: 0, y: 0, z: 0 };
   }
-  // Expand bounds to include point cloud asset extents so fit-to-view, the
-  // section-plane slider, and camera near/far all see the points too.
-  for (const pc of pointClouds) {
-    const { min, max } = pc.chunk.bbox;
-    bounds.min.x = Math.min(bounds.min.x, min[0]);
-    bounds.min.y = Math.min(bounds.min.y, min[1]);
-    bounds.min.z = Math.min(bounds.min.z, min[2]);
-    bounds.max.x = Math.max(bounds.max.x, max[0]);
-    bounds.max.y = Math.max(bounds.max.y, max[1]);
-    bounds.max.z = Math.max(bounds.max.z, max[2]);
-  }
+  expandBoundsForPointClouds(bounds, pointClouds);
   return {
     dataStore: buildIfcxDataStore(ifcxResult, buffer),
     geometryResult: {

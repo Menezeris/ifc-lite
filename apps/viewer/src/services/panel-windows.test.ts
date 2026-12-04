@@ -10,6 +10,8 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { getViewerStoreApi } from '@/store';
 import { registerLocale, setLocale } from '@/i18n';
+import { resetFeaturesForTest } from '@/lib/features';
+import { enforcePanelAvailability } from '@/store/panel-availability-sync';
 import {
   closeAllPanelWindows,
   closePanelWindow,
@@ -46,6 +48,7 @@ function fakeWindow() {
       title: '',
       documentElement: {
         className: '',
+        dataset: {} as Record<string, string>,
         style: {
           props: {} as Record<string, string>,
           setProperty(name: string, value: string) { this.props[name] = value; },
@@ -84,6 +87,8 @@ describe('panel-windows', () => {
     closeAllPanelWindows();
     window.open = originalOpen;
     setLocale('en');
+    document.documentElement.className = '';
+    delete document.documentElement.dataset.theme;
   });
 
   it('uses the active registry panel name for a popped-out window (#5858)', async () => {
@@ -172,12 +177,20 @@ describe('panel-windows', () => {
     await openPanelWindow('bcf');
     openedWindows[0].close(); // simulate the child window having been closed out-of-band
 
-    syncPanelWindowsTheme('dark');
+    document.documentElement.className = 'dark';
+    document.documentElement.dataset.theme = 'dark';
+    syncPanelWindowsTheme();
 
     assert.equal(
       (openedWindows[1].document as unknown as { documentElement: { className: string } }).documentElement
         .className,
       'dark',
+    );
+    assert.equal(
+      (openedWindows[1].document as unknown as { documentElement: { dataset: Record<string, string> } }).documentElement
+        .dataset.theme,
+      'dark',
+      'the brand tokens follow data-theme, so it is mirrored with the class',
     );
     // The closed window's class must be left alone (guarded by `!win.closed`).
     assert.notEqual(
@@ -192,7 +205,7 @@ describe('panel-windows', () => {
     document.documentElement.style.setProperty('--overlay-clash-a', '#e0af68');
     document.documentElement.style.setProperty('--unrelated', 'red');
     try {
-      syncPanelWindowsTheme('dark');
+      syncPanelWindowsTheme();
       const props = (openedWindows[0].document as unknown as {
         documentElement: { style: { props: Record<string, string> } };
       }).documentElement.style.props;
@@ -212,5 +225,46 @@ describe('panel-windows', () => {
 
     assert.equal(getPanelWindowsSnapshot().length, 0, 'store-driven re-dock must detach the window');
     assert.equal(openedWindows[0].closed, true);
+  });
+
+  it('closePanelWindow on a window the user already closed re-docks without touching it (#10147)', async () => {
+    await openPanelWindow('clash');
+    openedWindows[0].close(); // gone out-of-band; no pagehide reached us
+    let closeCalls = 0;
+    openedWindows[0].close = () => { closeCalls += 1; };
+    closePanelWindow('clash');
+    closePanelWindow('clash'); // a second close is a no-op
+    assert.equal(closeCalls, 0, 'a closed window is not closed again');
+    assert.equal(getPanelWindowsSnapshot().length, 0);
+    assert.ok(!getViewerStoreApi().getState().poppedOutIds.includes('clash'));
+  });
+
+  describe('a panel the host switched off (#10147)', () => {
+    afterEach(() => resetFeaturesForTest());
+
+    it('is never popped out', async () => {
+      resetFeaturesForTest({ default: 'all', disable: ['check.bcf'] });
+      const stop = enforcePanelAvailability(getViewerStoreApi());
+      try {
+        assert.equal(await openPanelWindow('bcf'), null);
+        assert.equal(openedWindows.length, 0, 'no OS window opens');
+        assert.equal(getPanelWindowsSnapshot().length, 0);
+      } finally {
+        stop();
+      }
+    });
+
+    it('has its open window closed when availability is enforced', async () => {
+      await openPanelWindow('bcf');
+      resetFeaturesForTest({ default: 'all', disable: ['check.bcf'] });
+      const stop = enforcePanelAvailability(getViewerStoreApi());
+      try {
+        assert.equal(openedWindows[0].closed, true);
+        assert.equal(getPanelWindowsSnapshot().length, 0);
+        assert.ok(!getViewerStoreApi().getState().poppedOutIds.includes('bcf'));
+      } finally {
+        stop();
+      }
+    });
   });
 });

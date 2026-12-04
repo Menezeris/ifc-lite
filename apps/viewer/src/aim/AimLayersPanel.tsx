@@ -11,7 +11,7 @@
  * The panel body is lazy (renderPanelBody), so it may import the store and icons.
  */
 
-import { ExternalLink, GitBranch, X } from 'lucide-react';
+import { ExternalLink, Network, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAimDerivationsStore } from './aimDerivationsStore';
 import { AimLayersPanelBody } from './AimLayersPanelBody';
@@ -26,7 +26,7 @@ export function AimLayersPanel({ onClose }: { onClose: () => void }) {
   return (
     <div className="flex h-full flex-col overflow-hidden" data-aim-layers-panel>
       <div className="flex items-center gap-1.5 border-b px-3 py-2">
-        <GitBranch className="size-3.5 text-muted-foreground" aria-hidden />
+        <Network className="size-3.5 text-muted-foreground" aria-hidden />
         <span className="flex-1 text-xs font-semibold">AIM vrstvy</span>
         {layer && <span className="text-2xs font-mono text-muted-foreground">{layer.rules.length}</span>}
         {manageUrl && (

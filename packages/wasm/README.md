@@ -37,8 +37,12 @@ const buffer = await fetch('model.ifc').then(r => r.arrayBuffer());
 const content = new TextDecoder().decode(buffer);
 
 // Fast entity scan — returns an array of entity references
-const refs = api.scanEntitiesFast(content);
+const refs = api.scanEntitiesFast(content); // or scanEntitiesFastBytes(new Uint8Array(buffer))
 console.log(`Entities: ${refs.length}`);
+// The array also says what the scan skipped: records whose express id does
+// not fit u32, and (0 or 1) whether any record was dropped for having no
+// closing `;`. The scanner can continue past a dropped record.
+console.log(refs.oversizedIdCount, refs.malformedRecordCount);
 
 api.free();                           // free the API instance
 ```
@@ -103,6 +107,24 @@ api.clearPrePassCache();
 api.free();                           // release the API instance when done
 ```
 
+When reusing an API, every prepass or entity-index installation clears the
+previous content's derived caches and style finishes. Install finishes and
+prepass columns after the index. Source bytes survive index/prepass installation,
+so either source/index order is supported. `setSourceBytes` preserves previously
+installed index and columns; bytes and index must describe the same file. A staged sharded
+finish stash survives installation until finalize consumes it. Cleanup releases
+source and unfinished stash, preserving diagnostics and user settings. See the
+[content lifetime contract](../../docs/api/wasm.md#content-installation-and-cleanup).
+
+
+`getPipelineDiagnostics()` returns a plain `schemaVersion: 2` report with
+measured `silentNoOps` and `refusedInputElements` (attempted jobs, including retries) and
+`refusedPrepassRecords` (distinct semantic refusal IDs per API/worker).
+Syntax-invalid type drops are excluded there and counted instead, per distinct
+record, in `omittedTypeRecords`. Prepass-only refusals and omissions are reportable;
+load installation resets counters and cleanup preserves them. See the
+[diagnostics contract](../../docs/api/wasm.md#diagnostics-and-tuning).
+
 ### Auxiliary geometry in the mesh frame
 
 Grid, alignment, and symbolic parsers accept the mesh pre-pass decision through
@@ -156,10 +178,69 @@ pre-pass frame whenever these results accompany already-produced meshes.
 |---|---|
 | `IfcAPI` | Top-level entry point — `scanEntitiesFast` / `scanEntitiesFastBytes` / `scanGeometryEntitiesFast`, `buildPrePassOnce` / `buildPrePassStreaming`, `processGeometryBatch`, `extractProfiles`, `parseSymbolicRepresentations` |
 | `MeshCollection`, `MeshDataJs` | Tessellated geometry output |
+| `CompactBatch` | A batch's meshes as final 12-byte GPU vertex records, from `MeshCollection.encodeCompact` (see below) |
 | `ProfileCollection`, `ProfileEntryJs` | Cross-section profile data (extruded-area solids) |
 | `SymbolicRepresentationCollection`, `SymbolicCircle`, `SymbolicPolyline` | 2D symbolic representations (for plan / annotation views) |
 
 All classes implement `free()` and `[Symbol.dispose]()` — call `free()` (or use `using`) to release Rust-side memory.
+
+### Compact GPU records
+
+`MeshCollection.encodeCompact(cellSize, format)` writes every eligible mesh of a batch as quantized
+vertex records a renderer can upload without reading a vertex, and returns them as a `CompactBatch`.
+Call it before reading the meshes: an encoded mesh's `positions`, `normals` and `indices` come back
+empty. `format` must be the record format your reader understands, currently `2`. Any other value,
+including leaving it out, encodes nothing and leaves the meshes as they are, so an older reader never
+gets records it would misread.
+
+```ts
+import type { MeshCollection } from '@ifc-lite/wasm';
+
+function encodeBatch(collection: MeshCollection) {
+  const batch = collection.encodeCompact(32, 2); // cell size in metres, 2^-9 to 32
+  try {
+    // Each getter copies its column out of wasm memory.
+    // table: 7 u32 per mesh: mesh index, vertex start, vertex count, index start, index count, level,
+    // source vertex count (before welding)
+    const { records, indices, table, windows, bounds, cells } = batch;
+    return { records, indices, table, windows, bounds, cells };
+  } finally {
+    batch.free();
+  }
+}
+```
+
+- `records`: 12 bytes per vertex: u16 x, y, z offsets, a u16 oct-encoded normal and the u32 entity
+  lane (express id in the low 24 bits). A position is `(window + offset) * 2^-level` metres in the
+  collection's frame (Y-up, relative to its RTC offset, like `origin + position`), at most half a step from its source on each axis.
+  This encoder writes level 10 only (0.49 mm), the lattice a renderer's quantized batches use; rows of
+  older encoders can carry level 9 or 11 to 14.
+- Vertices that share a lattice node are welded, so `indices` (mesh-local u16) address fewer
+  vertices than the source mesh; the stored normal is only a side witness for renderers that derive
+  face normals per fragment.
+- `windows`, `bounds` (f64 box in the same frame) and `cells` hold three, six and three values per
+  mesh. A window is named by its level and cell together, so group meshes by (level, cell).
+- A mesh the encoder cannot take (textured, non-finite, an express id past 24 bits, wider than its
+  level-10 window, collapsed or crumpled by the 1 mm lattice, more than 65,535 welded vertices, no
+  per-vertex normals) is left untouched and
+  counted in `refusals`; read it through its getters as before. A cell size outside the range
+  encodes nothing.
+
+## Geometry-core engine (`@ifc-lite/wasm/core`)
+
+`@ifc-lite/wasm/core` is the same engine built without the exporters, LandXML,
+clash detection, point-cloud scan operations and PDF underlays
+(`--no-default-features` on `rust/wasm-bindings`; the `full` feature is
+everything else). Its binary is `pkg-core/ifc-lite_bg.wasm`, which the core glue exports as `ENGINE_BINARY_URL`. Meshing goes
+through the same code, so meshes are byte-identical
+(`scripts/check-wasm-core-identity.mjs`). It is meant to replace
+`@ifc-lite/wasm` wholesale through an exact bundler alias, so that
+`@ifc-lite/geometry` loads it in the page and in its workers; see
+[Geometry Processing, geometry-core](https://ifclite.dev/docs/guide/geometry/#smaller-engine-for-mesh-only-pages-geometry-core).
+Both glues export `ENGINE_BINARY_URL`: `null` for the full engine, the core
+binary's URL for the core one, so a shared compile fetches the binary the glue
+links against. Build it locally with `BUILD_CORE=1 scripts/build-wasm.sh`; the
+release build always includes it.
 
 ## When to use a higher-level package instead
 
@@ -293,6 +374,20 @@ distances and unresolved units, curves or placements fail explicitly. The
 to precision-sensitive consumers. Whole-source parsing belongs in a disposable
 worker when used by the viewer, so releasing the tool also releases WASM pages.
 
+## Rhino scene bindings
+
+The Rhino .3dm scene builder is a separate `@ifc-lite/wasm/rhino` payload, built
+from `rust/rhino-wasm` by `scripts/build-wasm.sh`, so the default engine never
+carries it. Initialize it explicitly (default asynchronous initializer or
+`initSync`), then call `exportRhinoScene(content, optionsJson)` and `free()` the
+returned `RhinoSceneJs`. `@ifc-lite/geometry`'s `exportRhinoScene` does this for
+you and loads the payload only on the first .3dm export.
+
+The same payload carries the CityJSON 2.0 writer: `exportCityJson(content,
+optionsJson)` returns `{ text, referenceSystem, warnings, buildings, cityObjects,
+vertices }` and throws `CITYJSON_REFUSED: …` for a model without an
+`IfcBuilding`. `@ifc-lite/geometry`'s `exportCityJson` wraps it.
+
 ## Rust diff bindings
 
 The Rust diff engine is a separate `@ifc-lite/wasm/diff` payload, built from
@@ -390,6 +485,10 @@ The real IFC parity runner (`node scripts/diff-real-fixture-parity.mjs`) reports
 Build the separate `pkg-retained` bundle with `BUILD_RETAINED=1 bash scripts/build-wasm.sh`
 and stage the SMLib transport at `/smlib/`. Its `IfcAPI.retainedModel(bytes, ids?)`
 returns a `Promise<RetainedModelRun>`. The default `pkg` does not expose this method.
+The published package ships only this bundle's types. `loadRetainedEngine()`
+from `@ifc-lite/wasm/retained` imports and initializes a deployed copy on first
+call (options `moduleUrl`, default the sibling `pkg-retained/ifc-lite.js`, and
+`wasm`); importing that subpath fetches nothing.
 
 The run buffers results until completion. Call `run.next()` until it returns
 `undefined`, then `run.free()`. Results follow the canonical processor's file
@@ -399,7 +498,7 @@ all its unreferenced maps in source order. Their MappingOrigin supplies placemen
 nested mappings retain f64 world precision. Instanced types, types with only curve maps
 that exact does not mesh, and representationless jobs are absent. One unsupported
 map refuses the entire type; there is no partial publication or exact retry.
-Published orphan types leave MaterialLayers unmet.
+Published orphan types discharge all applicable obligations and publish final.
 Instanced type-library geometry is unavailable in retained mode.
 
 A published result has `status: 'published'`, `expressId`, `ifcType`, and `parts`.
@@ -416,34 +515,49 @@ absolute IFC Z-up axes).
 Planar faces use the attributed source-plane normal after every vertex passes
 planarity verification. Other faces use angle-weighted smoothing within each
 revision-local face and a 10° crease guard, after applying the composed world frame. Positions
-and indices stay unchanged, and `SurfaceNormals` is discharged. Optional `materialId`
-remains reserved for an independently qualified slice.
+and indices stay unchanged, and `SurfaceNormals` is discharged. Band parts carry their own
+`materialId`, resolved colour and material name through exact’s colour resolver.
 `instanceKey` identifies eligible byte-equal mapped geometry, including its persistent
-face keys, for optional view instancing.
+face keys, for optional view instancing. Products with the canonical layer class,
+including source-proven unsliced skips, are excluded from instancing.
 Every published part carries `faces`: a string table of persistent source keys
 `#item[>#opening]:role` (`cap(start|end)`, `side(loop,segment)` in authored profile order,
 `disk(wall|start|end)`) and one table index per triangle, derived from its authored recipes
 and cross-checked against the kernel's faces; `PersistentFaces` is discharged.
 Unproven faces refuse `face_provenance_unproven` (cause `unattributed` or `ambiguous`).
-`appearance_unsupported` is the typed refusal for a binding that carries a texture or an
-indexed colour palette (origin `{site: 'appearance', entity, cause}`). Textures and indexed
-palettes are proven absent for retained-eligible products; tessellated bodies still refuse.
-Every publication carries `marker: 'PresentationObligationsUnmet'`
-and a nonempty `obligationsUnmet` list; consumers must display that marker. This
-is shape-only output. Supported openings are cut individually; completed cuts and
-plan-proven unvoided products discharge `OpeningClosure`. `cuts` reports completed
-cuts and `consumedParts` is zero: a consumed part refuses the entire product with
-`empty_result`. `MaterialLayers` remains unmet, so a published
-product's `obligationsUnmet` is exactly `['MaterialLayers']`:
-`OpeningClosure`, `PersistentFaces`, `SurfaceNormals` and `IfcAppearance` are discharged.
-Unsupported opening bodies report `opening_unsupported`; hosts with internal
-material-layer boundaries refuse `material_layer_strategy` before opening work.
+A face set's `IfcIndexedColourMap` publishes as `parts[].palette` (`colors`, four floats each;
+`triangles`, one entry per triangle, `0xFFFFFFFF` on a reveal) and its
+`IfcIndexedTriangleTextureMap` as `parts[].texture` (`uvs`, six source values per triangle, not
+V-flipped; `textured`, one flag per triangle), also through a cut, where a new vertex interpolates
+its source row. `appearance_unsupported` (origin `{site: 'appearance', entity, cause}`) refuses a
+map exact had to repair, an unreadable row, or a texture on an `IfcPolygonalFaceSet`. An uncut
+`IfcTriangulatedFaceSet` or `IfcPolygonalFaceSet` publishes its authored triangles in full f64
+with no Worker call, including an open shell, with one face key `row(k)` per authored row. No kernel is involved: its `revisionLocalFaces` are
+those rows and nothing cross-checks its keys. A
+Boolean, opening or affine copy stitches the closed solid first; an open shell or a set over
+8,192 triangles refuses `operation_unsupported` there. A cut the kernel itself refuses is
+`kernel_failure` for that product and keeps the worker.
+A fully presented product carries `marker: 'final'` and an empty `obligationsUnmet` list.
+A product with remaining obligations carries `marker: 'PresentationObligationsUnmet'`
+and its nonempty list; consumers show shape-only for those products. Final describes published
+products, independently of refused products that make a model incomplete.
+Supported openings discharge `OpeningClosure`; `cuts` counts completed cuts and
+`consumedParts` is zero. A consumed part refuses the entire product with `empty_result`.
+Eligible material-layer hosts publish planar or curved bands after opening cuts, with internal
+caps removed and a closed combined skin. This discharges `MaterialLayers` (as does a
+source-proven layer skip). Unsupported families refuse `material_layer_strategy`; unresolved
+cap or seam conformity refuses `layer_caps_unresolved`. Unsupported opening bodies report
+`opening_unsupported`. The M4 and M11 appearance, normals and face proofs together allow final publication.
 
 A refusal has `status: 'refused'`, `expressId`, `ifcType`, a typed snake-case
 `code`, optional `{site, entity?, cause}` `origin`, and `kernelStatus` for kernel
 failures. It has no parts. A failed part refuses the entire product. There is no
 exact fallback. One independently qualified worker is reused; worker failures
-retire it, contract faults preserve it, and replacement is capped at three.
+retire it and contract faults preserve it. Ordinary fault replacement is capped
+at three per model. Band-phase transport retirements have a separate allowance
+of four; exhaustion refuses remaining layered products before kernel work,
+without consuming the allowance used by non-layer products. Known synchronized
+band kernel refusals preserve the live worker. Each failed product stays atomic.
 The worker is released before the completed run is returned.
 
 For progressive display, the same opt-in bundle exports `RetainedModelSession`.
@@ -460,7 +574,7 @@ handle and collection in `finally` blocks. Positions, smoothed corner normals an
 origins use the existing Y-up mesh contract; collection RTC offsets remain IFC
 Z-up metres. Each mesh takes its part's resolved appearance colour (`IfcAppearance`) and the authored
 metallic/roughness finish, falling back to the type default only for a part that carries no
-appearance; the shape-only marker still applies.
+appearance. The event carries `final` when its obligations are empty, otherwise the shape-only marker.
 The returned summary counts candidates, publications, refusals, restarts and
 worker acquisitions, plus controller product/acquisition milliseconds. A warm
 run acquires no new worker and reuses its completed qualification. `session.free()`

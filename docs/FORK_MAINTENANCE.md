@@ -19,7 +19,7 @@ with it as little as possible:
 |---|---|---|
 | **Isolated layer** (new files, upstream has none) | everything under `apps/viewer/src/aim/` | none |
 | **Wiring** (small edits into upstream files) | see table below | low, but real |
-| **Generic bug-fixes** we keep local | drag-across-iframe fix in `FloatingPanel.tsx`, `SidebarDock.tsx`, `SidebarPanelHost.tsx`, `useDraggablePanel.ts`, `ViewerLayout.tsx` | occasional |
+| **Generic bug-fixes** we keep local | drag-across-iframe fix in `FloatingPanel.tsx`, `SidebarDock.tsx`, `SidebarPanelHost.tsx`, `ViewerLayout.tsx` (`useDraggablePanel.ts` went away in the 2026-12 sync: upstream deleted the hook) | occasional |
 
 ### Wiring touchpoints (where merge conflicts can appear)
 
@@ -48,16 +48,18 @@ git grep -n ">>> AIM-FORK" -- apps/ packages/
 |---|---|---|
 | `apps/viewer/index.html` | 4 | branded title, assetin favicons, Inter font, brand colours (D-070) |
 | `apps/viewer/src/bootstrap.tsx` | 1 | assetin design-kit import order — tokens first, after `index.css` (D-070; upstream moved the entry imports here from `main.tsx`) |
-| `apps/viewer/src/App.tsx` | 2 | `import { AimBridge }` + `<AimBridge />` mount inside `SourceHostProvider` |
+| `apps/viewer/src/components/viewer/ViewerRoot.tsx` | 2 | `<AimBridgeMount />` before `ViewerLayout` (upstream split `App.tsx` into `ViewerRoot.tsx` in the 2026-12 sync) |
 | `apps/viewer/src/hooks/useModelUrlAutoload.ts` | 3 | `?models=` federated autoload + origin allowlist (`lib/autoload.ts`), `AUTOLOAD_COMPLETE_EVENT` for AimBridge, gzip revision archives with the plain model name (`aim/modelFile.ts`, AIM D-135); the multi-URL loop lives in `aim/autoloadModels.ts`: concurrent downloads, parsed-model cache, `LOAD_PROGRESS` / `FIRST_GEOMETRY` to the host (AIM #308) |
-| `apps/viewer/src/hooks/useIfcLoader.ts` | 9 | opt-in persisted cache for a federated add (AIM #308, logic in `hooks/federatedCacheHit.ts`, written to be offered upstream): read gate, `minSize` floor, key with the shared RTC origin, full-hash check before serving, write before `finalizeModel`, hit through the same finalize |
-| `apps/viewer/src/hooks/useIfcCache.ts` | 5 | `loadFromCache(..., federatedHit)`: a federated hit decodes into `FederatedCacheHit` instead of the active slot, no cold tier; `saveToCache` passes the instancing-only maps (AIM #308) |
+| `apps/viewer/src/hooks/useIfcLoader.ts` | 4 | AIM #308 on top of **upstream's own federated cache** (upstream #8438, adopted in the 2026-12 sync; our `federatedCacheHit.ts` was dropped): the key carries the shared RTC origin (`aim/federatedCacheKey.ts`), AIM's lower `federatedCache.minSize` floor, and the write passes the instancing-only maps |
+| `apps/viewer/src/hooks/useIfcCache.ts` | 2 | `saveToCache` passes the instancing-only maps to `setCached` (AIM #308) |
+| `apps/viewer/src/hooks/ifcCacheDecode.ts` | 1 | a cache hit spreads the stored instancing-only maps back into the geometry (AIM #308) |
 | `apps/viewer/src/services/ifc-cache.ts` | 6 | `instancedGeometry` (hashes, boxes, volumes of instancing-only elements) stored beside the entry, which the binary format does not carry (AIM #308) |
 | `apps/viewer/src/services/cacheService.ts` | 2 | the same `instancedGeometry` field on `CacheEntryMeta` / `CacheResult` (AIM #308) |
 | `apps/viewer/src/hooks/modelLoadOptions.ts` | 2 | `federatedCache?: { minSize? }` on `ModelLoadOptions`, passed through `FederationAddModelOptions` (AIM #308) |
 | `apps/viewer/src/hooks/useIfcFederation.ts` | 1 | `addModel` passes `federatedCache` to `loadFile` (AIM #308) |
 | `apps/viewer/src/components/viewer/ViewerLayout.tsx` | 6 | D-075 document pane in the center split (around upstream's `ModelWorkspaceSplit`) and the AIM D-132 view tab bar above it; the pane logic lives in `aim/useAimCenterPanes.ts`; since AIM D-182 the pane content is `aim/AimCenterPane.tsx` (the document, or the requirements library tab). The D-072 2D plan pane (`DrawingPlanPane`) is no longer mounted (D-161) |
 | `apps/viewer/src/components/viewer/presentation/PresentationPanel.tsx` | 2 | Save works with an empty basket: `handleSaveCurrent` runs `executeBasketSet()` first ("=": selection, else everything visible) and the button is no longer disabled by an empty basket (AIM D-161) |
+| `apps/viewer/src/components/viewer/CommandPalette.workspace-child-access.test.tsx` | 2 | upstream's #8947 test expects Save disabled on an empty collection; with D-161 it stays enabled (one-line markers, test lines) |
 | `apps/viewer/src/components/viewer/presentation/PresentationViewCard.tsx` | 2 | "Open in a new tile" button on a view card: `AimOpenViewInTile` (lazy-loads the tile logic on click) shows the view in a new tile next to the 3D view (AIM D-161, step 4) |
 | `apps/viewer/src/components/viewer/BCFPanel.tsx` | 3 | Inside the AIM host the topic list is wrapped by the lazy `aim/AimTopicList.tsx` (filters 3D / PDF / document / entity / whole project as in `bcf_topic_list`; a click also opens the topic's 3D viewpoint or the document page with its region via `aim/topicOpen.ts`); outside the host the upstream `BCFTopicList` renders unchanged (AIM #199, point 3) |
 | `apps/viewer/src/components/viewer/MobileBottomSheet.tsx` | 1 | `z-50` so sheets sit above the full-screen plan/document overlays |
@@ -98,7 +100,7 @@ git grep -n ">>> AIM-FORK" -- apps/ packages/
 | `apps/viewer/src/components/viewer/selectionHandlers.ts` | 2 | underlay calibration model-point pick (`aim/underlayPick.ts`, D-072) |
 | `apps/viewer/src/components/viewer/useMouseControls.ts` | 2 | drag pans instead of orbiting only while an underlay calibration runs (D-072, D-161: a stale lock never blocks orbit); Ctrl/Cmd+wheel moves the cut while it is active |
 | `apps/viewer/src/hooks/useFloorplanView.ts` | 2 | `StoreyInfo` alias + projection/camera selectors for the calibration drawing view (D-072). The split / plan-full entry points (`enterSplitView`, `enterPlanView`) stay as upstream-shaped code, no AIM surface calls them since D-161 |
-| `apps/viewer/src/components/viewer/ribbon/RibbonToolbar.tsx` | 3 | fork-only **AIM** ribbon tab (id `documents`) — strip entry + band mount (D-072/D-075, Derivations group D-089) |
+| `apps/viewer/src/components/viewer/ribbon/ribbon-tabs.ts`, `RibbonToolbar.tsx` | 1, 2 | fork-only **AIM** ribbon tab (id `documents`): the strip entry in `RIBBON_TABS` (upstream moved it to `ribbon-tabs.ts`) and the band mount (D-072/D-075, Derivations group D-089) |
 | `apps/viewer/src/store/constants.ts` | 1 | `'documents'` added to `RibbonTabId` |
 | `apps/viewer/src/store/index.ts` | 1 | fork-only store slices (underlays D-072, documents D-075, identifier links D-076) |
 | `apps/viewer/src/store/teardown-registry.ts` | 2 | the fork slices' session-reset teardowns (`slices/*Slice.teardown.ts`) |
@@ -106,25 +108,28 @@ git grep -n ">>> AIM-FORK" -- apps/ packages/
 | `apps/viewer/src/store/createViewerActions.ts` | 2 | fork panel flags in `openWorkspacePanel` / properties reveal |
 | `apps/viewer/src/lib/panels/registry.ts` | 5 | AIM rail group `aim`, first of all groups (D-104), and the fork-only workspace panels `documents`, `aim-layers`, `drawing-underlay` in it, appended last |
 | `apps/viewer/src/lib/panels/renderPanelBody.tsx` | 2 | bodies of the three fork panels |
+| `apps/viewer/src/lib/panels/availability.ts`, `lib/agent-tools/operations/coverage-audit.ts` | 1 each | the three fork panels in upstream's per-panel records (feature switch: `view.drawings`, `data.documents`, `data.layers`; audit family `coordination`), added in the 2026-12 sync |
 | `apps/viewer/src/components/documents/DocumentsPanel.tsx` | 5 | fork file (D-075); grouping by host `meta`, metadata search and documents of the selection come from `aim/documentsQuery.ts` and `aim/AimDocumentsControls.tsx` (D-104) |
 | `apps/viewer/src/components/documents/DocumentPane.tsx` | 4 | fork file (D-075); "Ukázať v 3D" at the end of the tab strip for the page being read, `aim/AimDocumentShow3d.tsx` posts `DOCUMENT_SHOW_3D` (D-104 step 4); `hideTabs` hides the strip on desktop, where the AIM D-132 view tab bar lists the documents; "Pripomienka" next to it (`aim/AimDocumentIssue.tsx`, AIM D-158) draws a page region and opens the upstream BCF "New topic" |
 | `apps/viewer/src/components/documents/DocumentPane.tsx` | 2 | "Position" switch (`aim/AimPlanPositionToggle.tsx`, AIM D-161 step 8, #282): one import and one element next to "Pripomienka"; shown only for a document with a calibrated drawing |
 | `apps/viewer/src/store/slices/sidebarSlice.test.ts` | 4 | the AIM rail group leads the rail (D-104), so Hierarchy is asserted first among upstream's groups |
 | `apps/viewer/src/i18n/en.ts` | 2 | fork catalogue `catalogues/aim-fork.en.ts` (panel titles, `ribbon.tab.documents` = "AIM") |
-| `packages/renderer/src/index.ts` | 5 | generic external-overlay hook + registry — **upstream-PR candidate** |
+| `packages/renderer/src/renderer.ts` + new `external-overlays.ts` | 6 | generic external-overlay hook + registry (`registerExternalOverlay`, `getOverlayPassDescriptor`, draw before upstream's overlays), `setPickPreflight`, and `preparePick` before a raycast (upstream moved the `Renderer` class out of `index.ts` in the 2026-12 sync) — **upstream-PR candidate** |
+| `packages/renderer/src/picking-manager.ts` | 2 | `preparePick()` before `pick` / `pickRect` |
 | `packages/collab-server/src/bin.ts` | 3 | fail-closed startup guard (replaces upstream's warn-only block) |
 | `apps/viewer/src/components/viewer/tools/SectionHint.tsx` | 1 | no Section hint while the AIM host hides the section widget (`showGizmo` false, D-101) |
 | `apps/viewer/src/components/viewer/tools/SectionVisualization.tsx` | 1 | no cardinal drag handle while the section widget is hidden (D-101) |
 | `apps/viewer/src/components/viewer/tools/SectionBoxVisualization.tsx` | 1 | no box faces or handles while the section widget is hidden (`showGizmo` false, D-101, AIMviewer#322) |
-| `apps/viewer/src/hooks/useLens.ts` | 2 | rooms of the AIM chat lens are left out of the renderer colours (`aim/aimLensPaint.ts`, AIM D-125 / #175): the renderer paints an alpha-0.3 override opaque and 70 % the room's own colour, so the room stays natively translucent and its floor fill carries the Lens colour |
+| `apps/viewer/src/lib/lens/native-lens.ts` (was `hooks/useLens.ts` before the 2026-12 sync) | 2 | rooms of the AIM chat lens are left out of the renderer colours (`aim/aimLensPaint.ts`, AIM D-125 / #175): the renderer paints an alpha-0.3 override opaque and 70 % the room's own colour, so the room stays natively translucent and its floor fill carries the Lens colour |
 | `apps/viewer/src/components/viewer/useViewportSymbolicUploads.ts` | 2 | AIM room floor fills in 3D (`aim/aimRoomFill3dStore.ts`, AIM D-125 / #175) appended to the IfcAnnotation fills: the renderer has one fill channel |
 | `apps/viewer/src/components/viewer/useTouchControls.ts` | 4 | tap-to-select measures a tap from `Event.timeStamp` (`aim/tapTiming.ts`) instead of `Date.now()` in the handlers: a blocked main thread between touchstart and touchend no longer turns a 50 ms tap into a dropped one (AIM tap timestamp) |
-| `apps/viewer/src/components/viewer/tools/SectionAddMenu.tsx` | 3 | Box cut: Box sits on the empty bar next to Face, and a selected element or room goes through `aim/sectionBoxScene.ts` (margin by size, room from floor to ceiling slab) before upstream's selection/model box |
+| `apps/viewer/src/components/viewer/tools/sectionAddActions.ts` (was `SectionAddMenu.tsx` before the 2026-12 sync) | 2 | Box cut: a selected element or room goes through `aim/sectionBoxScene.ts` (margin by size, room from floor to ceiling slab) before upstream's selection/model box |
 | `apps/viewer/src/components/viewer/EntityContextMenu.tsx` | 2 | "Box cut" item in the element menu (`aim/runBoxCut.ts`) |
 | `apps/viewer/src/components/viewer/tools/SectionActivePlaneRow.tsx` | 2 | Fit refits to the same box as Add (`aim/sectionBoxScene.ts` `boxForSelection`), so a drag followed by Fit lands where Add did |
 | `apps/viewer/src/components/viewer/surface-commands-context.ts` | 2 | registry row `aim:box-cut` for the element menu (the context-command ownership guard #5878 demands every menu item be registered) |
 | `apps/viewer/src/components/viewer/tools/SectionToolbar.box.test.tsx` | 1 | expected box of the selection now carries the sized margin (20 % of the longest side, 0.5 m for a 2.5 m selection); outside a block: a test line cannot be bracketed |
 | `apps/viewer/src/components/viewer/tools/SectionToolbar.planes.test.tsx` | 1 | the empty bar now lists Box after Face (one expected label, outside a block: a test line cannot be bracketed) |
+| `apps/viewer/src/components/viewer/MobileShell.tsx` | 2 | `viewportOverlay` prop: the D-075 full-screen document pane over the viewport on phones (upstream moved the mobile layout out of `ViewerLayout.tsx` in the 2026-12 sync) |
 | `apps/viewer/src/components/viewer/touchLongPress.ts` | 2 | the 500 ms hold timer does not fire while the browser has queued input (`aim/holdTiming.ts`, `navigator.scheduling.isInputPending`): a late timer on a blocked main thread no longer beats an already received touchmove, which opened the entity menu and suppressed the orbit (AIM hold timing) |
 | `scripts/lib/presentation-channel-allowlist.mjs` | 2 | `aim/aimLens.ts` in `REQUIRES_ROUTING_MARKER`: AIM chat isolation routes through `resolvePresentationIds` (D-096); `aim/aimVerifyScene.ts` in `NO_MARKER_REQUIRED`: the verification detail hides only IfcSpace bodies and releases exactly the recorded ids (D-185 UI, #232) |
 
@@ -506,7 +511,7 @@ fork's current counts as baseline rows instead of rewriting that UI in the same 
 | `check-agents-md-size` | `scripts/agents-md-budget.txt` | the fork section in `AGENTS.md` and `packages/collab-server/AGENTS.md` |
 | `check-jsx-a11y` | `scripts/jsx-a11y-baseline.json` | role-based `group` / `radio` widgets and the clickable identifier-link box in the underlay / identifier-link / view-mode UI |
 | `check-type-scale` | `scripts/type-scale-baseline.json` | `text-[Npx]` in the AIM card, documents, underlay and identifier-link panels (upstream itself is at zero) |
-| perf ratchet `bundle` | `tests/perf-ratchets/bundle.json` (`viewer-entry-js-bytes`, `viewer-eager-js-bytes`) | raised in the 2026-10 sync by the fork's boot-path code (~32 kB entry, ~70 kB eager): the AIM bridge and slices, and the AIM-FORK wiring in PropertiesPanel / Viewport / HierarchyPanel / ViewportContainer. Panels, panes and overlays are `lazy()` (−100 kB); the daily lowering job only lowers it again. Entry raised again 2026-10-18 by +3,333 B for AIM D-085 (view queries, section through an element): the feature itself loads lazily, the entry keeps the message checks and the loader (+968 B over `main`, which was already 2,365 B above the old ceiling) |
+| perf ratchet `bundle` | `tests/perf-ratchets/bundle.json` (`viewer-entry-js-bytes`, `viewer-eager-js-bytes`) | raised in the 2026-10 sync by the fork's boot-path code (~32 kB entry, ~70 kB eager): the AIM bridge and slices, and the AIM-FORK wiring in PropertiesPanel / Viewport / HierarchyPanel / ViewportContainer. Panels, panes and overlays are `lazy()` (−100 kB); the daily lowering job only lowers it again. Entry raised again 2026-10-18 by +3,333 B for AIM D-085 (view queries, section through an element): the feature itself loads lazily, the entry keeps the message checks and the loader (+968 B over `main`, which was already 2,365 B above the old ceiling). The 2026-12 sync re-recorded both on top of upstream's much lower ceilings: entry 2,012,040 -> 2,039,420 B (+27,380), eager 13,328,758 -> 13,447,843 B (+119,085), the same fork share as before the sync (+35.8 kB / +118 kB over the old base) |
 | ribbon command guard (`command-labels.guard.test.tsx`) | `rawByTab` (`AIM-FORK` row) | `documents: 0` — the 3D / 2D / Split buttons left the fork's AIM tab (id `documents`) for the AIM D-132 view tab bar; the Derivations buttons (D-089) carry `data-ribbon-extension` and do not count |
 
 They ratchet **down**: moving a panel's copy into `catalogues/aim-fork.en.ts`, switching to
@@ -532,12 +537,28 @@ first, when all of these hold:
 The raise goes in the same PR as the feature, so CI is green on the first run. Measure it
 locally before the first push (`.claude/skills/aim-feature/SKILL.md`).
 
+## Decisions taken in the 2026-12 sync (upstream 7.6.x)
+
+- **Host protocol: the AIM bridge stays.** Upstream now ships a versioned embed host protocol
+  (`@ifc-lite/embed-protocol`, MessagePort handshake). The AIM host keeps talking to the viewer
+  through our `postMessage` bridge (`aim/AimBridge.tsx`, `bridge-protocol.ts`, `view-protocol.ts`).
+  Moving to upstream's protocol is a separate follow-up to evaluate, not part of a sync.
+- **Federated cache: upstream's.** Upstream added its own persisted cache for federated adds
+  (#8438). We dropped ours (`hooks/federatedCacheHit.ts`) and keep only the AIM layer on top: the
+  RTC-origin key, the `minSize` floor and the instancing-only maps (rows above).
+- **`packages/viewer` server: upstream's loopback-only guard.** Our `--host` option for
+  `ifc-lite view` is gone; nothing in AIM used it.
+- **Upstream-sync PRs #223, #235, #236** (weekly conflict PRs that were never merged) are
+  superseded by the 2026-12 sync PR.
+
 ## Temporary pins (remove on the sync that fixes upstream)
+
+None. The 2026-12 sync removed both earlier pins: upstream raised the `issue-129` native-instructions
+ceilings and took a subpixel-independent ortho-depth check (`lineColumns`), so the fork takes
+upstream's files.
 
 | Where | Pin | Why | Remove when |
 |---|---|---|---|
-| `tests/perf-ratchets/native-instructions-large.json` | `issue-129.geometry` ceiling 28 618 524 182 -> 34 034 218 597 Ir, `issue-129.total` 28 956 296 791 -> 34 294 290 206 Ir (fork main `cf6b117bd`, CI "Measure main and lower ceilings" 2026-10-20) | The same upstream #7607 (`5b730c6fd`) costs +26.5 % geometry instructions on ISSUE_129 (bisected: `db45d7172` 28.09 G, `5b730c6fd` 35.54 G); upstream documented the cost and admin-merged it without raising the ceiling, so "Perf ratchet lowering" is red on upstream main too. Raise approved by Samuel on 2026-10-20 (human approval the ratchet rule requires). | The upstream sync that raises this ceiling or makes #7607 cheaper: take upstream's entries. |
-| `tests/e2e/ortho-depth-nudge.e2e.spec.ts` (`AIM-FORK` blocks: `inkColumns`, clip-planes test) | The near / far annotation-line checks count ink columns (darkness summed over the band against the column's own background, the `isInk` threshold's worth) instead of `isInk` pixels (sync PR #154, 2026-10-24) | The AIM view tab bar (D-157) leaves the canvas 715x535 instead of upstream's 715x563, so the 1 px antialiased line lands across two pixel rows of half ink and `isInk` found none although the line is drawn. Window-height sweep: canvas 531 / 535 / 537 / 539 failed, 543 / 563 passed. Mutations (near line moved past the near plane, far line moved inside the far plane) still fail. **Offer to upstream** (the check depends on the canvas height there too). | Upstream takes a subpixel-independent check: take upstream's version. |
 
 ## Conventions (don't drift)
 

@@ -161,6 +161,13 @@ ENDSEC;\nEND-ISO`));
     expect(reopened.map(mesh => mesh.expressId).sort((a,b) => a-b)).toEqual([50,51,52]);
     expect(reopened.filter(mesh => mesh.expressId === 51).reduce((sum,mesh) => sum+meshVolume(mesh),0)).toBeCloseTo(38,4);
   });
+  it('keeps the georeference through a crop by real planes (#10669)', async () => {
+    // A merged export crops each sectioned model after its georeference edits are baked in, so the crop must keep them.
+    const georeferenced = new TextDecoder().decode(source()).replace('ENDSEC;\nEND-ISO', "#100=IFCPROJECTEDCRS('EPSG:2056',$,'CH1903+',$,$,$,#2);\n#101=IFCMAPCONVERSION(#10,#100,2600000.,1200000.,500.,1.,0.,1.);\nENDSEC;\nEND-ISO");
+    const store = await parse((await exportSectionedStep(new TextEncoder().encode(georeferenced), { planes })).content);
+    expect(store.entityIndex.byType.get('IFCMAPCONVERSION')).toHaveLength(1);
+    expect(store.entityIndex.byType.get('IFCPROJECTEDCRS')).toHaveLength(1);
+  });
   it('reopens a closed palette-split cube with its cut face and both authored colours', async () => {
     const bytes = new Uint8Array(readFileSync(new URL('../../../rust/export/tests/fixtures/section_palette.ifc', import.meta.url)));
     const result = await exportSectionedStep(bytes, {planes:[{normal:[1,0,0],offset:0.5}]});
@@ -254,12 +261,21 @@ ENDSEC;\nEND-ISO`));
     const after = new EntityExtractor(reopened.source!);
     expect(reopened.schemaVersion).toBe('IFC2X3');
     const reachableBreps = new Set<number>();
+    // IFC2X3 places one product per placement (#9209): the slab keeps the #22 it
+    // shares with the wall, duct and storey, which each get a copy. So a
+    // placement is compared by what it says, not by its id.
+    const placed = (x: EntityExtractor, s: typeof store, attrs: unknown[]) =>
+      attrs.map((value,i) => i === 5 && typeof value === 'number' && s.entityIndex.byId.get(value)?.type === 'IFCLOCALPLACEMENT'
+        ? x.extractEntity(s.entityIndex.byId.get(value)!)?.attributes : value);
+    const placements = [50,51,52,90].map(id => after.extractEntity(reopened.entityIndex.byId.get(id)!)!.attributes[5]);
+    expect(placements[0]).toBe(22);
+    expect(new Set(placements).size).toBe(4);
     for (const [id,type,guid] of products) {
       expect(reopened.entities.getTypeName(id)).toBe(type);
       expect(reopened.entities.getGlobalId(id)).toBe(guid);
       const originalAttrs = before.extractEntity(store.entityIndex.byId.get(id)!)!.attributes;
       const attrs = after.extractEntity(reopened.entityIndex.byId.get(id)!)!.attributes;
-      expect(attrs.map((value,i) => i === 6 ? null : value)).toEqual(originalAttrs.map((value,i) => i === 6 ? null : value));
+      expect(placed(after,reopened,attrs).map((value,i) => i === 6 ? null : value)).toEqual(placed(before,store,originalAttrs).map((value,i) => i === 6 ? null : value));
       const representation = attrs[6];
       if (typeof representation !== 'number') throw new Error(`Product #${id} lost its representation`);
       const shapes = after.extractEntity(reopened.entityIndex.byId.get(representation)!)!.attributes[2];
@@ -277,8 +293,8 @@ ENDSEC;\nEND-ISO`));
       }
     }
     for (const id of [5,6,7,8,9,60,61,62,70,71,80,81,82,90,91]) {
-      expect(after.extractEntity(reopened.entityIndex.byId.get(id)!)?.attributes)
-        .toEqual(before.extractEntity(store.entityIndex.byId.get(id)!)?.attributes);
+      expect(placed(after,reopened,after.extractEntity(reopened.entityIndex.byId.get(id)!)!.attributes))
+        .toEqual(placed(before,store,before.extractEntity(store.entityIndex.byId.get(id)!)!.attributes));
     }
     expect(reopened.entityIndex.byType.get('IFCTRIANGULATEDFACESET')?.length ?? 0).toBe(0);
     expect(reopened.entityIndex.byType.get('IFCFACETEDBREP')).toHaveLength(3);

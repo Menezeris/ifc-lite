@@ -18,6 +18,7 @@ import { drawChartSourceMessage } from './render-source-message.js';
 import { renderChartSvg, type Aggregation, type ChartTheme, DEFAULT_THEME } from '@ifc-lite/charts';
 import { composeReport, REPORT_MARGIN, type ComposeReportInput, type ReportChartBlock, type ReportLayout } from './compose.js';
 import type { SnapshotCapture } from './snapshots.js';
+import { toStandardFontText } from '@/lib/document/standard-font-text';
 
 /** The subset of jsPDF the generator drives; a test records the calls. */
 export interface ReportDoc {
@@ -99,7 +100,6 @@ export async function browserReportSeams(capture: SnapshotCapture | null, theme:
     createDoc: async (format, orientation) => {
       const { jsPDF } = await import('jspdf');
       const autoTable = (await import('jspdf-autotable')).default;
-      await import('svg2pdf.js');
       const doc = new jsPDF({ orientation, unit: 'pt', format });
       const parser = new DOMParser();
       return {
@@ -110,11 +110,12 @@ export async function browserReportSeams(capture: SnapshotCapture | null, theme:
           if (typeof grayOrRgb === 'string') doc.setTextColor(grayOrRgb);
           else doc.setTextColor(grayOrRgb);
         },
-        text: (t, x, y) => { doc.text(t, x, y); },
+        text: (t, x, y) => { doc.text(toStandardFontText(t).text, x, y); },
         fillRect: (x, y, w, h, color) => { doc.setFillColor(color); doc.rect(x, y, w, h, 'F'); },
-        textWidth: (t) => doc.getTextWidth(t),
+        textWidth: (t) => doc.getTextWidth(toStandardFontText(t).text),
         addImage: (bytes, format, x, y, w, h) => { doc.addImage(bytes, format, x, y, w, h); },
         svg: async (svg, x, y, w, h) => {
+          const { svg2pdf } = await import('svg2pdf.js/dist/svg2pdf.es.min.js');
           const parsed = parser.parseFromString(svg, 'image/svg+xml');
           const error = parsed.querySelector('parsererror');
           if (error) throw new Error(`Chart SVG did not parse: ${error.textContent ?? ''}`);
@@ -126,7 +127,9 @@ export async function browserReportSeams(capture: SnapshotCapture | null, theme:
           host.appendChild(el);
           document.body.appendChild(host);
           try {
-            await doc.svg(el, { x, y, width: w, height: h });
+            // The PDF instance predates this lazy import; call the public renderer
+            // directly instead of relying on a later prototype/plugin installation.
+            await svg2pdf(el, doc, { x, y, width: w, height: h });
           } finally {
             host.remove();
           }
@@ -137,7 +140,9 @@ export async function browserReportSeams(capture: SnapshotCapture | null, theme:
             ? Object.fromEntries(columns.map((c, i) => [i, { halign: c.align, cellWidth: c.width }]))
             : { 1: { halign: 'right' }, 2: { halign: 'right' } };
           autoTable(doc, {
-            startY, margin: { ...margin, top: REPORT_MARGIN, bottom: REPORT_MARGIN }, head, body,
+            startY, margin: { ...margin, top: REPORT_MARGIN, bottom: REPORT_MARGIN },
+            head: head.map((row) => row.map((c) => toStandardFontText(c).text)),
+            body: body.map((row) => row.map((c) => toStandardFontText(c).text)),
             // `pageBreak: 'avoid'` is the belt to `AUTOTABLE_ROW_HEIGHT`: the document composer only
             // ever hands over a chunk that fits.
             styles: { fontSize: 8 * scale, cellPadding: 2 * scale, minCellHeight: AUTOTABLE_ROW_HEIGHT * scale, overflow: 'ellipsize', lineColor: [226, 232, 240], lineWidth: 0.5 * scale },

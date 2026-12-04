@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
-//! IFC **schema conversion** for STEP export (Phase 2 P2). Ports
-//! `packages/export/src/schema-converter.ts`: entity-type renames between
-//! IFC2X3 / IFC4 / IFC4X3 / IFC5 (with multi-step chaining), trimming or padding
-//! the attribute list wherever one schema only appended to the other (attribute
-//! names from core's EXPRESS registry, #7683), and a proxy fallback for types
-//! with no target representation.
+//! IFC schema conversion for STEP export, paired with the TypeScript converter.
+//! Chains entity renames between schema families and uses core's EXPRESS
+//! registry to trim or pad positional attributes (#7683). Types with no target
+//! representation use the schema plan's fallback.
 
 use std::borrow::Cow;
 
@@ -14,10 +12,9 @@ use crate::schema_ifc2x3_slots::Ifc2x3SlotFill;
 use crate::schema_enum::ConversionChecks;
 use crate::schema_plan::{plan_for, Adjust, Plan};
 use crate::schema_unrepresented::{product_proxy, resolve_unrepresented_entity, UnrepresentedEntityError};
-use crate::step_slot::split_top_level_args;
+use crate::step_slot::{slot_is, split_top_level_args};
 
-/// Canonicalize a FILE_SCHEMA label to one of the four families we convert
-/// between. Re-export's default for a label naming no family is IFC4.
+/// Resolve the FILE_SCHEMA family, defaulting to IFC4 for an unrecognized label.
 pub(crate) fn canon(s: &str) -> &'static str {
     SchemaFamily::from_label(s).unwrap_or(SchemaFamily::Ifc4).as_str()
 }
@@ -27,6 +24,7 @@ fn map_2x3_to_4(t: &str) -> Option<&'static str> {
         "IFCELECTRICDISTRIBUTIONPOINT" => "IFCELECTRICDISTRIBUTIONBOARD",
         "IFCGASTERMINALTYPE" => "IFCBURNERTYPE",
         "IFCEQUIPMENTELEMENT" => "IFCBUILDINGELEMENTPROXY",
+        "IFCRELCONNECTSSTRUCTURALELEMENT" => "IFCRELASSIGNSTOPRODUCT",
         _ => return None,
     })
 }
@@ -53,6 +51,9 @@ fn map_4_to_2x3(t: &str) -> Option<&'static str> {
         "IFCSTRUCTURALLOADCASE" => "IFCSTRUCTURALLOADGROUP",
         "IFCSTRUCTURALCURVEACTION" => "IFCSTRUCTURALLINEARACTION",
         "IFCSTRUCTURALSURFACEACTION" => "IFCSTRUCTURALPLANARACTION",
+        // #10763: IFC4 deleted these subtypes for the now-concrete supertype (`schema_attr_maps`).
+        "IFCMATERIALPROPERTIES" => "IFCEXTENDEDMATERIALPROPERTIES",
+        "IFCPROFILEPROPERTIES" => "IFCGENERALPROFILEPROPERTIES",
         _ => return None,
     })
 }
@@ -83,14 +84,6 @@ pub(crate) const BY_NAME_ATTR_REMAP_TYPES: &[&str] =
 /// through its own fill: `convertStepLine` applies one on every IFC2X3 target,
 /// substituting a throwaway when the caller passes none.
 ///
-/// The `trim` below has no twin, and that is a real divergence rather than a
-/// compensation: NEITHER splitter trims its tokens (measured:
-/// `splitTopLevelStepArguments("'a' ,  $  , #3 ")` returns
-/// `["'a' ", "  $  ", " #3 "]`). So a source slot written `  $  ` is
-/// normalised to `$` here and passed through verbatim there. It predates
-/// #4714, it is whitespace-only, and the four mandatory slots this doc is
-/// about are overwritten by the fill either way; left as found rather than
-/// changed on the way past.
 fn remap_attrs_by_name(values: &[String], src_names: &[&str], tgt_names: &[&str]) -> String {
     let mut by_name: std::collections::HashMap<&str, &str> = std::collections::HashMap::new();
     for (name, value) in src_names.iter().zip(values.iter()) {
@@ -99,7 +92,7 @@ fn remap_attrs_by_name(values: &[String], src_names: &[&str], tgt_names: &[&str]
     tgt_names
         .iter()
         .map(|name| {
-            let given = by_name.get(name).copied().filter(|v| v.trim() != "$");
+            let given = by_name.get(name).copied().filter(|v| !crate::step_slot::slot_is(v, "$"));
             given.unwrap_or("$")
         })
         .collect::<Vec<_>>()
@@ -107,13 +100,17 @@ fn remap_attrs_by_name(values: &[String], src_names: &[&str], tgt_names: &[&str]
 }
 
 /// Source values a by-name remap has no same-named target slot for.
-fn values_without_a_name(values: &[String], src_names: &[&str], tgt_names: &[&str]) -> usize {
-    src_names.iter().zip(values).filter(|(name, v)| !tgt_names.contains(name) && holds_value(v)).count()
+fn values_without_a_name(values: &[String], src_names: &[&str], tgt_names: &[&str], cause_carried: bool) -> usize {
+    src_names.iter().zip(values).filter(|(name, v)| {
+        !tgt_names.contains(name) && holds_value(v) && !(cause_carried && **name == "CausedBy")
+    }).count()
 }
 
-/// A slot that carries information: not `$`, `*` or empty.
-fn holds_value(slot: &str) -> bool {
-    !matches!(slot.trim(), "" | "$" | "*")
+/// A slot that carries information: not `$`, `*` or empty once comments go (#10779).
+/// Twin of the TypeScript `holdsValue` (`step-comment-skip.ts`).
+pub(crate) fn holds_value(slot: &str) -> bool {
+    let bare = if slot.contains("/*") { Cow::Owned(crate::step_slot::without_comments(slot)) } else { Cow::Borrowed(slot.trim()) };
+    !matches!(&*bare, "" | "$" | "*")
 }
 
 fn map_4x3_to_4(t: &str) -> Option<&'static str> {
@@ -137,11 +134,9 @@ fn map_4x3_to_4(t: &str) -> Option<&'static str> {
     })
 }
 
-/// IFC4X3 alignment and positioning types with no representation in IFC2X3 or
-/// IFC4, replaced by [`product_proxy`]. The positioning types used to be
-/// RENAMED to `IFCPROXY` instead, which kept their own attributes under the
-/// new name: `IFCALIGNMENT(…,.ROAD.)` became an 8-attribute `IFCPROXY` with an
-/// alignment enum in `ProxyType`, where IfcProxy takes 9 (EXPORT-MERGE-8, #7683).
+/// IFC4X3 alignment and positioning types replaced by [`product_proxy`] in
+/// IFC2X3 or IFC4. A bare rename would keep the wrong slot count and put the
+/// alignment enum in `ProxyType` (EXPORT-MERGE-8, #7683).
 pub(crate) fn should_skip_entity(t: &str, to: &str) -> bool {
     if to == "IFC4X3" || to == "IFC5" {
         return false;
@@ -156,9 +151,8 @@ pub(crate) fn should_skip_entity(t: &str, to: &str) -> bool {
 
 /// Positional attribute names `entity_type` declares in the canonical schema
 /// `schema`, from core's EXPRESS registry: the one home for them (#7683).
-/// `None` for an undeclared type, and for IFC5, which has no EXPRESS
-/// registry (the TypeScript twin's `attrNameTable` answers `null` there too,
-/// so neither side adjusts an IFC5 record's attribute count).
+/// `None` for an undeclared type or IFC5, which has no EXPRESS registry.
+/// The TypeScript twin also preserves the IFC5 attribute count.
 pub(crate) fn schema_attribute_names(schema: &str, entity_type: &str) -> Option<&'static [&'static str]> {
     match schema {
         "IFC2X3" | "IFC4" | "IFC4X3" => ifc_lite_core::attribute_names_for_schema(schema, entity_type),
@@ -167,8 +161,7 @@ pub(crate) fn schema_attribute_names(schema: &str, entity_type: &str) -> Option<
 }
 
 /// Convert an entity type name between schemas (with multi-step chaining).
-/// The export path asks [`rename_type`] through `schema_plan`; this owned form
-/// is what the tests pin.
+/// This owned test helper uses the same [`rename_type`] as the schema plan.
 #[cfg(test)]
 pub(crate) fn convert_entity_type(entity_type: &str, from: &str, to: &str) -> String {
     let (from, to) = (canon(from), canon(to));
@@ -179,8 +172,7 @@ pub(crate) fn convert_entity_type(entity_type: &str, from: &str, to: &str) -> St
     rename_type(&u, from, to).map_or(u, str::to_string)
 }
 
-/// The renamed type for an uppercase `u` between two canonical schemas, or
-/// `None` when it keeps its name.
+/// The replacement for an uppercase type name when it changes between schemas.
 pub(crate) fn rename_type(u: &str, from: &str, to: &str) -> Option<&'static str> {
     if to == "IFC2X3" {
         if let Some(target) = crate::schema_mep::ifc2x3_type(u) {
@@ -188,15 +180,19 @@ pub(crate) fn rename_type(u: &str, from: &str, to: &str) -> Option<&'static str>
         }
     }
     match (from, to) {
-        // 2X3 → 4 (then 4 → 4X3 is a no-op rename-wise)
-        ("IFC2X3", "IFC4") | ("IFC2X3", "IFC4X3") | ("IFC2X3", "IFC5") => map_2x3_to_4(u),
+        ("IFC2X3", "IFC4") => crate::schema_ifc4x3_upgrade::style_target(u)
+            .or_else(|| map_2x3_to_4(u))
+            .or_else(|| crate::schema_attr_maps::upgrade_type(u)),
+        ("IFC2X3", "IFC4X3") => crate::schema_ifc4x3_upgrade::rename(u)
+            .or_else(|| rename_type(u, "IFC2X3", "IFC4")),
+        ("IFC4", "IFC4X3") => crate::schema_ifc4x3_upgrade::rename(u),
+        ("IFC2X3", "IFC5") => map_2x3_to_4(u),
         ("IFC4", "IFC2X3") => map_4_to_2x3(u),
         ("IFC4X3", "IFC4") | ("IFC5", "IFC4") => map_4x3_to_4(u),
         ("IFC4X3", "IFC2X3") | ("IFC5", "IFC2X3") => match map_4x3_to_4(u) {
             Some(s1) => Some(map_4_to_2x3(s1).unwrap_or(s1)),
             None => map_4_to_2x3(u),
         },
-        // 4 ↔ 4X3 / 5 carry no entity renames in this table.
         _ => None,
     }
 }
@@ -226,18 +222,32 @@ pub fn convert_step_line(
     to: &str,
     express_id: u32,
     slots: &mut Ifc2x3SlotFill,
-    checks: Option<&mut ConversionChecks>,
+    mut checks: Option<&mut ConversionChecks>,
 ) -> Result<String, UnrepresentedEntityError> {
     let (cfrom, cto) = (canon(from), canon(to));
     if cfrom == cto {
         return Ok(line.to_string());
     }
-    let mut checks = checks;
-    let mut converted = convert_record(line, cfrom, cto, express_id, checks.as_deref_mut())?;
+    if !(match checks.as_deref_mut() { Some(c) => c.boundaries.apply(express_id, line, cfrom, cto, &mut c.attribute_values_dropped), None => crate::schema_space_boundary::SpaceBoundaryElements::default().apply(express_id, line, cfrom, cto, &mut 0) }) { return Ok(String::new()); }
+    let Some(line) = (match checks.as_deref_mut() { Some(c) => c.materials.apply(express_id, line, cfrom, &mut c.attribute_values_dropped), None => crate::schema_material_referent::MaterialReferents::for_target(cto).apply(express_id, line, cfrom, &mut 0) }) else { return Ok(String::new()) };
+    let mut converted = convert_record(&line, cfrom, cto, express_id, checks.as_deref_mut())?;
+    converted = crate::schema_retyped::apply(converted, cfrom, cto, checks.as_deref_mut().map(|c| &mut c.attribute_values_dropped)); // #10778
+    converted = crate::schema_userdefined_label::carry(&line, converted, cfrom, cto, checks.as_deref_mut().map(|c| &mut c.attribute_values_dropped)); // #10824
     if let Some(checks) = checks {
-        converted = checks.enums.apply(converted, cto);
-        let ifc4_downgrade = cto == "IFC4" && (cfrom == "IFC4X3" || cfrom == "IFC5");
-        ifc4_downgrade.then(|| checks.ifc4_slots.count(&converted));
+        if let Some(repointed) = checks.structural.values.placement(express_id).and_then(|p| crate::step_log::replace_argument(&converted, 5, &format!("#{p}"))) {
+            converted = repointed;
+        }
+        let formed = checks.forms.apply(converted, cfrom, cto, express_id, &mut checks.attribute_values_dropped)?;
+        converted = if cto == "IFC2X3" { checks.enums.apply_with_source(formed, cto, Some((&line, cfrom))) }
+            else { checks.enums.apply(formed, cto) };
+        converted = checks.documents.apply(express_id, converted, &mut checks.attribute_values_dropped);
+        if cto == "IFC2X3" { converted = checks.structural.after(express_id, converted); }
+        let deferred = checks.typed_properties.capture(line.as_ref(), cfrom, cto, express_id);
+        // Every record to IFC4; an IFC2X3 upgrade's mapped records to IFC4 or IFC4X3, each against its own target (#11135).
+        if let Some(target) = crate::schema_ifc4_slots::SlotTarget::of(cto).filter(|_| !deferred) {
+            let counts = if cfrom == "IFC2X3" { crate::schema_attr_maps::upgrade_counts_slots(&converted, target) } else { target == crate::schema_ifc4_slots::SlotTarget::Ifc4 };
+            if counts { checks.ifc4_slots.count(&converted, target); }
+        }
     }
     Ok(if cto == "IFC2X3" { slots.apply(converted) } else { converted })
 }
@@ -251,92 +261,123 @@ fn convert_record(
     cfrom: &'static str,
     cto: &'static str,
     express_id: u32,
-    checks: Option<&mut ConversionChecks>,
+    mut checks: Option<&mut ConversionChecks>,
 ) -> Result<String, UnrepresentedEntityError> {
-    // Parse #ID=TYPE(attrs); (multi-line tolerant: rfind ')').
-    let trimmed = line.trim_end();
-    let body = trimmed.strip_suffix(';').unwrap_or(trimmed);
-    let eq = match body.find('=') {
-        Some(e) => e,
-        None => return Ok(line.to_string()),
+    // Comments can contain delimiters. Use the same frame as the source
+    // prepasses for commented records and keep the simple path for plain lines.
+    let (prefix, raw_type, attrs) = if let Some(frame) = line.contains("/*").then(|| crate::step_record_frame::record_frame(line)).flatten() {
+        (&line[..=frame.head.eq], frame.head.type_name(line), frame.args(line))
+    } else {
+        let trimmed = line.trim_end();
+        let body = trimmed.strip_suffix(';').unwrap_or(trimmed);
+        let Some(eq) = body.find('=') else { return Ok(line.to_string()) };
+        let after = &body[eq + 1..];
+        let Some(open) = after.find('(') else { return Ok(line.to_string()) };
+        let Some(close) = after.rfind(')').filter(|&close| close > open) else { return Ok(line.to_string()) };
+        (&body[..=eq], after[..open].trim(), &after[open + 1..close])
     };
-    let prefix = &body[..=eq]; // "#123="
-    let after = &body[eq + 1..];
-    let popen = match after.find('(') {
-        Some(p) => p,
-        None => return Ok(line.to_string()),
-    };
-    let aclose = match after.rfind(')') {
-        Some(c) if c > popen => c,
-        _ => return Ok(line.to_string()),
-    };
-    let raw_type = after[..popen].trim();
     // Writers emit uppercase type names; only allocate for one that is not.
     let entity_type: Cow<'_, str> = if raw_type.bytes().any(|b| b.is_ascii_lowercase() || !b.is_ascii()) {
         Cow::Owned(raw_type.to_uppercase())
     } else {
         Cow::Borrowed(raw_type)
     };
-    let attrs = &after[popen + 1..aclose];
 
     // Validate before choosing any conversion branch. Otherwise a malformed
     // slot list can still receive a type rename, proxy replacement, trim, or
     // padding and become a partially converted record (#4200). The one split
     // is then reused by every branch below.
-    let Some(args) = split_top_level_args(attrs) else {
+    let Some(mut args) = split_top_level_args(attrs) else {
         return Ok(line.to_string());
     };
 
-    let (plan, dropped) = match checks {
-        Some(c) => (c.plans.get(&entity_type, cfrom, cto), Some(&mut c.attribute_values_dropped)),
-        None => (plan_for(&entity_type, cfrom, cto), None),
+    if let Some(c) = checks.as_deref_mut() {
+        c.structural.varying.require_constant_load(express_id, &entity_type, &args)?;
+        if let Some((body, dropped)) = c.structural.rewrite(express_id, &entity_type, &args) {
+            c.attribute_values_dropped += dropped;
+            return Ok(format!("{prefix}{body};"));
+        }
+    }
+    let cause_carried = checks.as_ref().is_some_and(|c| c.structural.cause(express_id, &entity_type).is_some());
+    let axis = checks.as_ref().filter(|_| cfrom == "IFC2X3" && cto == "IFC4").and_then(|c| c.structural.axes.axis(express_id, &entity_type, &args));
+    if let Some(c) = checks.as_deref_mut() { c.structural.inspect(express_id, &entity_type, &args, cfrom, cto, axis.is_some()); }
+    if let Some(axis) = axis { return Ok(format!("{prefix}{entity_type}({},{});", args.join(","), axis)); }
+    if let Some(attrs) = crate::schema_structural::attributes(&entity_type, &args, cfrom, cto) {
+        if crate::schema_structural::constant_action(&entity_type) {
+            if let (Some(c), Some(src), Some(tgt)) = (checks, schema_attribute_names(cfrom, &entity_type), schema_attribute_names(cto, &entity_type)) {
+                c.attribute_values_dropped += values_without_a_name(&args, src, tgt, cause_carried);
+            }
+        }
+        return Ok(format!("{prefix}{}({attrs});", rename_type(&entity_type, cfrom, cto).unwrap_or(&entity_type)));
+    }
+    let merged = checks.as_ref().is_some_and(|c| c.merged);
+    let plan = match checks.as_deref_mut() {
+        Some(c) => c.plans.get(&entity_type, cfrom, cto),
+        None => plan_for(&entity_type, cfrom, cto),
     };
     let mut lost = 0usize;
     let out = match plan {
         Plan::ProductProxy => {
-            // The proxy carries a MINTED GlobalId, not the source entity's, and the
-            // authored identity is therefore lost on a downgrade. That is
-            // deliberate on the TypeScript twin (`convertStepLine` in
-            // `packages/export/src/schema-converter.ts`), which documents the
-            // counter-example and pins it in `merged-exporter.test.ts`: two
-            // federated models can legitimately carry the SAME alignment GlobalId,
-            // and copying the source id would unify two distinct alignments into
-            // one. The two implementations do not agree on WHAT to mint — this one
-            // derives from the express id, the TypeScript one from the whole source
-            // line — so the same model downgraded by each yields different proxy
-            // ids. Left as found; changing either is a decision for the maintainer,
-            // not a side effect of a round-trip test.
+            // Alignment proxies need a fresh ID. Merged export uses the same
+            // remapped-record seed in both writers. Single-model Rust exports
+            // retain their existing express-ID-based placeholder.
             lost = args.get(7..).unwrap_or_default().iter().filter(|v| holds_value(v)).count();
-            product_proxy(prefix, &placeholder_guid(express_id), &entity_type, &args)
+            let guid = if merged {
+                ifc_lite_core::guid::deterministic(&format!("ifcproxy:#{express_id}={entity_type}({attrs})"))
+            } else { placeholder_guid(express_id) };
+            product_proxy(prefix, &guid, &entity_type, &args)
         }
         // #5116, see `resolve_unrepresented_entity`'s doc.
-        Plan::Unrepresented => return resolve_unrepresented_entity(prefix, &entity_type, cto, express_id),
+        Plan::Unrepresented => {
+            let proxy = resolve_unrepresented_entity(prefix, &entity_type, &args, cto, express_id)?;
+            lost = crate::schema_unrepresented::proxy_values_dropped(&args);
+            proxy
+        }
         // The attribute list against the target schema (#7683): see
         // `schema_plan::plan_for` for which way it moves and why.
-        Plan::Write { renamed, adjust } => {
+        Plan::Write { renamed, adjust, replaced } => {
             let new_type = renamed.unwrap_or(&entity_type);
+            // #10758: a slot a schema replaced in place keeps no value across.
+            let rebuilt;
+            let attrs = match replaced.filter(|&i| args.get(i).is_some_and(|v| !slot_is(v, "$"))) {
+                Some(i) => {
+                    if holds_value(&args[i]) {
+                        lost += 1;
+                    }
+                    args[i] = "$".to_owned();
+                    rebuilt = args.join(",");
+                    rebuilt.as_str()
+                }
+                None => attrs,
+            };
             let final_attrs: Cow<'_, str> = match adjust {
                 Adjust::Trim(n) if !args.is_empty() => {
                     let keep = n.min(args.len());
-                    lost = args[keep..].iter().filter(|v| holds_value(v)).count();
+                    let carried_slot = cause_carried.then_some(crate::schema_structural_carriers::CAUSED_BY);
+                    lost += args.iter().enumerate().skip(keep).filter(|(i, v)| Some(*i) != carried_slot && holds_value(v)).count();
                     Cow::Owned(args[..keep].join(","))
                 }
-                // An attribute-less record is left alone rather than fabricated
-                // from nothing, matching the TypeScript twin's `currentCount > 0`.
                 Adjust::Pad(n) if !args.is_empty() && n > args.len() => {
                     Cow::Owned(format!("{attrs}{}", ",$".repeat(n - args.len())))
                 }
+                // `GridFrames` already wrote this one in the target's layout.
+                Adjust::ByName(_, tgt) if &*entity_type == crate::schema_grid_frames::GRID_PLACEMENT && args.len() == tgt.len() => Cow::Borrowed(attrs),
                 Adjust::ByName(src, tgt) => {
-                    lost = values_without_a_name(&args, src, tgt);
+                    if new_type == "IFCBUILDINGSTOREY" {
+                        if let Some(c) = checks.as_deref_mut() { c.forms.omit_storey_attributes(&entity_type, &args, src, tgt); }
+                    }
+                    lost += values_without_a_name(&args, src, tgt, cause_carried);
                     Cow::Owned(remap_attrs_by_name(&args, src, tgt))
                 }
-                Adjust::Trim(_) | Adjust::Pad(_) | Adjust::Keep => Cow::Borrowed(attrs),
+                Adjust::UpgradeSlots(src, tgt) => Cow::Owned(crate::schema_ifc4x3_upgrade::remap(&entity_type, src, tgt, &args, &mut lost)),
+                Adjust::Mapped(map, up, src, tgt) if !args.is_empty() => Cow::Owned(crate::schema_attr_maps::remap(map, up, &args, src, tgt, &mut lost)),
+                Adjust::Trim(_) | Adjust::Pad(_) | Adjust::Mapped(..) | Adjust::Keep => Cow::Borrowed(attrs),
             };
             format!("{prefix}{new_type}({final_attrs});")
         }
     };
-    if let Some(dropped) = dropped {
-        *dropped += lost;
+    if let Some(c) = checks {
+        c.attribute_values_dropped += lost;
     }
     Ok(out)
 }
@@ -346,7 +387,6 @@ pub(crate) fn targets_ifc2x3(to: &str) -> bool {
     SchemaFamily::from_label(to) == Some(SchemaFamily::Ifc2x3)
 }
 
-/// True when converting between these schemas changes entity types/attributes.
 pub fn needs_conversion(from: &str, to: &str) -> bool {
     canon(from) != canon(to)
 }

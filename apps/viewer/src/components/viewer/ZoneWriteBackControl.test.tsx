@@ -13,10 +13,11 @@
  */
 
 import '@/test/setup-dom.js';
+import { sourceWatermark } from '@/utils/source-watermark';
 import { describe, it, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { render, click, cleanup } from '@/test/render.js';
+import { render, click, cleanup, settle } from '@/test/render.js';
 import { IfcParser, type IfcDataStore } from '@ifc-lite/parser';
 import { MutablePropertyView } from '@ifc-lite/mutations';
 import { useViewerStore } from '@/store/index.js';
@@ -61,7 +62,7 @@ async function seed(): Promise<IfcDataStore> {
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
   );
   useViewerStore.setState({
-    models: new Map([['m1', { id: 'm1', name: 'zones.ifc', ifcDataStore: store, visible: true } as never]]),
+    models: new Map([['m1', { id: 'm1', name: 'zones.ifc', idOffset: 0, maxExpressId: sourceWatermark(store), ifcDataStore: store, visible: true } as never]]),
     zoneSets: [ZONE_SET],
     zoneAssignments: new Map([[WALL_ID, {
       'set-1': { zoneId: 'z-a', zoneName: 'Takt A', straddles: false, touchedZoneIds: ['z-a'] },
@@ -86,6 +87,7 @@ after(cleanup);
 describe('ZonesPanel: writing zone data into the model', () => {
   beforeEach(async () => {
     await seed();
+    await settle(); // earlier tests' panels stay mounted (cleanup runs after all); let their edits settle (#10535)
   });
 
   it('disables writer controls and explains Edit mode while preserving the export controls (#5901)', () => {
@@ -101,10 +103,32 @@ describe('ZonesPanel: writing zone data into the model', () => {
     assert.ok(useViewerStore.getState().dirtyModels.has('m1'));
   });
 
+  it('explains server property loading and failure as the write target changes (#10469)', () => {
+    const ui = render(<ZoneWriteBackControl zoneSet={ZONE_SET} />);
+    const store = useViewerStore.getState();
+    const model = store.models.get('m1')!;
+    assert.equal(writeButton(ui).disabled, false);
+
+    try {
+      act(() => store.setServerPropertiesRun('m1', { kind: 'running', runId: 1, owner: { model } }));
+      assert.equal(writeButton(ui).disabled, true);
+      assert.match(ui.querySelector('output')?.textContent ?? '', /properties are still loading/);
+      assert.equal(button(ui, 'CSV').disabled, false);
+
+      act(() => store.setServerPropertiesRun('m1', { kind: 'failed', runId: 1, error: 'offline' }));
+      assert.match(ui.querySelector('output')?.textContent ?? '', /properties could not be loaded/);
+    } finally {
+      act(() => store.setServerPropertiesRun('m1', { kind: 'idle' }));
+    }
+    assert.equal(writeButton(ui).disabled, false);
+    assert.equal(ui.querySelector('output'), null);
+  });
+
   it('explains unavailable write targets and enables a mixed federated set (#5901)', async () => {
     const data = await seed();
     const missing: FederatedModel = { ...fixtureModel('m1'), maxExpressId: WALL_ID, ifcDataStore: null };
     useViewerStore.setState({ models: new Map([['m1', missing]]) });
+    await settle();
     const ui = render(<ZoneWriteBackControl zoneSet={ZONE_SET} />);
     assert.equal(writeButton(ui).disabled, true);
     assert.match(writeButton(ui).title, /no editable IFC data/);
@@ -231,9 +255,13 @@ describe('ZonesPanel: exporting the table', () => {
 
       assert.equal(downloads.length, 1, 'the CSV button downloaded nothing');
       assert.equal(downloads[0].name, 'Takt areas-zone-quantities.csv');
-      const text = await (pending as Blob | null)?.text();
-      assert.ok(text?.startsWith('GlobalId,ExpressId,Model'), `unexpected header: ${text?.slice(0, 60)}`);
-      assert.match(text ?? '', /0Wall00000000000000042/);
+      const content = await (pending as Blob | null)?.arrayBuffer();
+      assert.ok(content, 'the CSV blob has content');
+      const bytes = new Uint8Array(content);
+      assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'the downloaded CSV begins with a UTF-8 BOM');
+      const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes.subarray(3));
+      assert.ok(text.startsWith('GlobalId,ExpressId,Model'), `unexpected header: ${text.slice(0, 60)}`);
+      assert.match(text, /0Wall00000000000000042/);
     } finally {
       (URL as { createObjectURL: (b: Blob) => string }).createObjectURL = originalCreate;
       HTMLAnchorElement.prototype.click = originalClick;

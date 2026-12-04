@@ -2,7 +2,6 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import { ErrorReportHost } from './components/error-report/ErrorReportHost';
 /**
  * Main application component.
  *
@@ -13,20 +12,16 @@ import { ErrorReportHost } from './components/error-report/ErrorReportHost';
  *   /mcp[/...]         → @ifc-lite/mcp marketing surface
  */
 
-import { ViewerLayout } from './components/viewer/ViewerLayout';
-import { BimProvider } from './sdk/BimProvider';
-import { ExtensionHostProvider } from './sdk/ExtensionHostProvider';
-// >>> AIM-FORK: mount the AIM iframe-bridge layer (see apps/viewer/src/aim/, docs/FORK_MAINTENANCE.md)
-import { AimBridgeMount } from './aim/AimBridgeMount';
-// <<< AIM-FORK
-import { SourceHostProvider } from './services/sources/SourceHostProvider';
+import { ViewerRoot } from './components/viewer/ViewerRoot';
 import type { FileSourceProviderFactory } from './services/sources/source-host';
 import { Toaster } from './components/ui/toast';
 import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
 import { StaleDeploymentNotice } from './components/StaleDeploymentNotice';
-import { LensRuntimeHost } from './components/viewer/LensRuntimeHost';
-import { Suspense, lazy, useEffect, useState } from 'react';
-import { Analytics } from '@vercel/analytics/react';
+import { Suspense, useEffect, useState } from 'react';
+import { lazyChunk } from '@/lib/lazy-chunk';
+import { HostingAnalytics } from './components/HostingAnalytics';
+import { usePrivacyDisclosure } from './hooks/usePrivacyDisclosure';
+import { HANDOFF_CALLBACK, HANDOFF_PATH, normalizeRoutePath } from './route-path';
 
 // The /mcp marketing surface pulls in three.js (HeroScene / PlaygroundViewer)
 // and its own component tree — none of which the main `/` viewer route needs.
@@ -36,15 +31,17 @@ import { Analytics } from '@vercel/analytics/react';
 // three.js + the marketing code into their own async chunks, off the `/`
 // critical path. ViewerLayout stays static — it IS the `/` route, so keeping it
 // eager avoids an extra round-trip for the overwhelmingly common case.
-const McpLanding = lazy(() =>
+const McpLanding = lazyChunk(() =>
   import('./components/mcp/McpLanding').then((m) => ({ default: m.McpLanding })),
 );
-const McpPlayground = lazy(() =>
+const McpPlayground = lazyChunk(() =>
   import('./components/mcp/McpPlayground').then((m) => ({ default: m.McpPlayground })),
 );
-const RteGpuWitness = lazy(() =>
+const RteGpuWitness = lazyChunk(() =>
   import('./e2e/RteGpuWitness').then((m) => ({ default: m.RteGpuWitness })),
 );
+
+const RegistryLaunchRoute = lazyChunk(() => import('./components/sources/RegistryLaunchRoute'));
 
 // Neutral full-viewport placeholder while a lazy MCP route chunk loads. Both
 // /mcp routes render on a near-black stage (McpLanding's `NIGHT` = #0a0a0c), so
@@ -56,6 +53,12 @@ function RouteFallback() {
 export interface AppProps {
   /** Host-supplied file-source providers; see `ViewerBootstrapOptions` in `bootstrap.tsx`. */
   sourceProviders?: readonly FileSourceProviderFactory[];
+}
+
+/** The first-visit notice on the pages outside the viewer; analytics there start after it. */
+function StandalonePrivacyNotice() {
+  usePrivacyDisclosure({ standalone: true });
+  return null;
 }
 
 export function App({ sourceProviders }: AppProps = {}) {
@@ -76,9 +79,16 @@ export function App({ sourceProviders }: AppProps = {}) {
   // Normalise the trailing slash before matching so `/mcp/playground/`
   // (e.g. shared from a browser address bar that auto-appends `/`) hits
   // the playground branch instead of falling through to the landing.
-  const normalizedPath = pathname.length > 1 && pathname.endsWith('/')
-    ? pathname.slice(0, -1)
-    : pathname;
+  const normalizedPath = normalizeRoutePath(pathname);
+  if (normalizedPath === HANDOFF_PATH || normalizedPath === HANDOFF_CALLBACK) {
+    return (
+      <ChunkErrorBoundary key="open-artifact" label="Registry model">
+        <Suspense fallback={<RouteFallback />}>
+          <RegistryLaunchRoute renderViewer={loader => <ViewerRoot sourceProviders={sourceProviders}>{loader}</ViewerRoot>} />
+        </Suspense>
+      </ChunkErrorBoundary>
+    );
+  }
   if (normalizedPath === '/rte-gpu-witness') {
     return (
       <ChunkErrorBoundary key={normalizedPath} label="RTE GPU witness">
@@ -103,7 +113,8 @@ export function App({ sourceProviders }: AppProps = {}) {
         </ChunkErrorBoundary>
         <Toaster />
         <StaleDeploymentNotice />
-        <Analytics />
+        <StandalonePrivacyNotice />
+        <HostingAnalytics />
       </>
     );
   }
@@ -117,32 +128,13 @@ export function App({ sourceProviders }: AppProps = {}) {
         </ChunkErrorBoundary>
         <Toaster />
         <StaleDeploymentNotice />
-        <Analytics />
+        <StandalonePrivacyNotice />
+        <HostingAnalytics />
       </>
     );
   }
 
-  return (
-    <>
-    {import.meta.env.VITE_MODEL_REPORTS_ENABLED === 'true' && <ErrorReportHost />}
-    <BimProvider>
-      <ExtensionHostProvider>
-        <SourceHostProvider additionalProviders={sourceProviders}>
-          <LensRuntimeHost />
-          {/* Toasts mount inside `ViewportContainer` itself (#5504, charter
-              #5478 item 22), anchored to the viewport's bottom-right above
-              the status bar, rather than the whole window's here. */}
-          {/* >>> AIM-FORK: postMessage bridge for iframe embedding (no-op outside an AIM host) */}
-          <AimBridgeMount />
-          {/* <<< AIM-FORK */}
-          <ViewerLayout />
-          <StaleDeploymentNotice />
-          <Analytics />
-        </SourceHostProvider>
-      </ExtensionHostProvider>
-    </BimProvider>
-    </>
-  );
+  return <ViewerRoot sourceProviders={sourceProviders} />;
 }
 
 export default App;

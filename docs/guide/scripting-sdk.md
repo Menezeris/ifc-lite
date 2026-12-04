@@ -17,10 +17,12 @@ The `bim` object (a `BimContext`) groups its capabilities into namespaces, plus 
 | `bim.create` | Create IFC elements from scratch |
 | `bim.export` | Export to CSV, JSON, IFC/STEP, HBJSON, DFJSON |
 | `bim.clash` | Run clash rules and the discipline matrix |
+| `bim.georef` | Read and write georeferencing (IfcProjectedCRS + IfcMapConversion; IFC2X3 ePSet convention), fail-closed — see [Georeferencing](#georeferencing) |
 | `bim.cost` | Read and evaluate IFC 5D cost schedules, items, values, and quantities |
 | `bim.structural` | Read-only access to IFC structural analysis data (analysis models, members, connections, activities, load/result groups) |
 | `bim.ids` | IDS validation; `bim.ids.authoring` opens, edits (through grounded operations), lints and writes IDS documents |
 | `bim.bcf` | BCF topics, comments, viewpoints |
+| `bim.style` | Persistent colour: writes `IfcSurfaceStyle` / `IfcStyledItem` into the model so the exported file opens coloured. Headless contexts (CLI, MCP) only; a backend without store access, including the browser viewer's, throws |
 | `bim.files`, `bim.schedule`, `bim.spatial`, `bim.spaces`, `bim.drawing`, `bim.list`, `bim.bsdd`, `bim.events`, `bim.sandbox` | Supporting namespaces (file access, scheduling, spatial ops, space program, 2D drawings, entity tables, bSDD lookups, events, sandboxed sub-scripts) |
 
 On top of the namespaces, `BimContext` exposes direct helpers for the hot paths, so you rarely reach into internals: `bim.query()`, `bim.entity(ref)`, `bim.properties(ref)`, `bim.quantities(ref)`, `bim.materials(ref)`, `bim.classifications(ref)`, `bim.storeys()`, `bim.contains(ref)`, `bim.containedIn(ref)`, `bim.storey(ref)`, `bim.path(ref)`, and more.
@@ -46,7 +48,8 @@ grounding gate that the IDS editor and the MCP `ids_apply_ops` tool use (see
 [Writing IDS documents](ids.md#writing-ids-documents)). A batch that names an entity, property
 set or property the IFC schema does not have is refused as a whole. The
 result lists each problem with ranked candidates. Accepted batches can be
-undone.
+undone with `doc.undo()` and reapplied with `doc.redo()`. `bim.ids.authoring.create(title)`
+starts an empty document.
 
 ```ts
 declare const xml: string;
@@ -143,7 +146,7 @@ ifc-lite eval model.ifc "bim.storeys().map(s => s.name)"
 ifc-lite eval model.ifc "bim.quantity(ref, 'GrossSideArea')" --type IfcWall --limit 3
 ```
 
-With `--type`, the expression runs once per matching entity with `ref` (the entity reference) and `entity` in scope; without it, the expression runs once with `bim`. Add `--json` for machine-readable output.
+With `--type`, the expression runs once per matching entity with `ref` (the entity reference) and `entity` in scope; without it, the expression runs once with `bim`. `--type` takes a comma-separated list, and `--limit` caps the matches it evaluates. Simple statements separated by `;` also work: end with an expression to return its value, or use an explicit `return`. Add `--json` for machine-readable output. Like `run`, `eval` accepts `--viewer <port>` to stream `bim.viewer.*` calls to a running viewer.
 
 ### `run` — script files
 
@@ -184,7 +187,7 @@ ifc-lite schema              # full schema with params and return types
 ifc-lite schema --compact    # names and descriptions only
 ```
 
-`ifc-lite schema` documents the `bim` object `eval`/`run` actually hand your script — a root `bim` namespace of top-level methods, plus the scriptable namespaces `model`, `query`, `viewer`, `mutate`, `store`, `lens`, `create`, `files`, `schedule`, `cost`, `clash`, and `export` — and includes each method's parameter names, return type, and LLM semantic hints (`useWhen`, task tags). There `query` is the chain reached via `bim.query()` (`.byType(...).toArray()`), not a namespace of standalone lookups. That differs from the sandbox's own bridge schema shown below, where `bim.query.byType(...)` runs and returns data in one call — the sandbox and `eval`/`run` hand scripts different `bim` shapes, so pick the one matching where the script will run. Running `ifc-lite schema` first is the recommended way to author correct `eval`/`run` code. See [Using with LLM Terminals](cli.md#using-with-llm-terminals) for the wider agent workflow.
+`ifc-lite schema` documents the `bim` object `eval`/`run` actually hand your script — a root `bim` namespace of top-level methods, plus the scriptable namespaces `model`, `query`, `viewer`, `mutate`, `store`, `lens`, `create`, `files`, `schedule`, `structural`, `cost`, `clash`, and `export` — and includes each method's parameter names, return type, and LLM semantic hints (`useWhen`, task tags). There `query` is the chain reached via `bim.query()` (`.byType(...).toArray()`), not a namespace of standalone lookups. That differs from the sandbox's own bridge schema shown below, where `bim.query.byType(...)` runs and returns data in one call — the sandbox and `eval`/`run` hand scripts different `bim` shapes, so pick the one matching where the script will run. Running `ifc-lite schema` first is the recommended way to author correct `eval`/`run` code. See [Using with LLM Terminals](cli.md#using-with-llm-terminals) for the wider agent workflow.
 
 ### IFC 5D cost data
 
@@ -218,11 +221,13 @@ const sandbox = new Sandbox(bim, {
   limits: { memoryBytes: 64 * 1024 * 1024, timeoutMs: 30_000 },
 });
 await sandbox.init();
-const result = await sandbox.eval(`bim.query.create().byType('IfcWall').count()`);
+const result = await sandbox.eval(`bim.query.byType('IfcWall').length`);
 console.log(result.value, result.logs, result.durationMs);
 ```
 
 Or reach it through the SDK as `bim.sandbox.eval(script, config)`, which returns the same `ScriptResult` (`value`, captured `logs`, `durationMs`).
+
+The `limits.maxDumpDepth` setting controls nesting in bridge arguments, captured console arguments, and returned values. The root is depth zero. The default and maximum are 64. A limit of zero permits scalars and empty containers. A settled promise uses one level for its fulfillment value or rejection reason. Values over the limit raise a script error. If upgrading a script that transfers deeper values, flatten them or split them into smaller bridge calls, log entries, or results.
 
 **When `eval()` throws.** It rejects with a `ScriptError` (carrying `message`, `logs` and `durationMs`) for a throw in the script's main body, for a CPU timeout, and — since the fix in #2078 — for a script whose entry point is `async` and whose returned promise **rejects** after its first `await`. That last case previously *resolved*: the main body had succeeded, so the rejection came back as ordinary data in `result.value` (`{ type: 'rejected', error: … }`) and a failed script looked like a clean pass. If you upgrade across that change and were relying on `eval()` resolving, you will start seeing the error propagate.
 
@@ -246,7 +251,7 @@ async function ensureLiveSandbox(sandbox: Sandbox, config: SandboxConfig): Promi
 
 Check it while the sandbox is live: `dispose()` releases the module reference, after which `moduleRetired` reads `false`. The process-wide `isSandboxRuntimeAborted()` is a diagnostic — latched for the process lifetime — not a health check; a `true` does not mean scripting is dead.
 
-**Permissions** gate which namespaces the script can touch (`model`, `query`, `viewer`, `mutate`, `store`, `lens`, `export`, `files`). The defaults are read-only: `mutate` and `store` are off, everything else on. **Limits** cap resources, defaulting to 64 MB heap, a 30-second timeout, and a 512 KB stack. A namespace whose permission is disabled is simply not built on the sandboxed `bim` handle, so a script cannot call what it was not granted.
+**Permissions** gate which namespaces the script can touch (`model`, `query`, `viewer`, `mutate`, `store`, `lens`, `export`, `files`, `ui`, `network`). The defaults are read-only and offline: `mutate`, `store` and `network` are off, everything else on. `network` gates `bim.network.*`; a host enables it only for a graph that holds a `network.fetch:*` grant, and each call is still checked against that grant's host list. **Limits** cap resources, defaulting to 64 MB heap, a 30-second timeout, and a 512 KB stack. A namespace whose permission is disabled is simply not built on the sandboxed `bim` handle, so a script cannot call what it was not granted.
 
 ### Sandboxed vs. direct
 
@@ -286,6 +291,41 @@ Use `model.capability('store.roomCommand')` before offering a backend operation.
 `close()` is idempotent and clears preparation caches. Capability checks then report unsupported with a closed-session reason. Retained backend queries and mutation namespaces then throw `HeadlessSessionClosedError` with code `SESSION_CLOSED`. In-flight injected geometry preparation rechecks the session before it can commit. Closing does not revoke the returned source store or pure helpers that operate on caller-supplied data. Existing MCP constructors and embedded/remote SDK entry points retain their behavior.
 
 The CLI and MCP compose the shared `@ifc-lite/sdk/headless` implementation. Query reads, pending mutations, standard exports, and model identity checks share one implementation. CLI-specific authoring, schedules, spaces, and energy exports remain host adapters; explicit aliases preserve its existing model-ID spellings.
+
+## Georeferencing
+
+`bim.georef` reads and writes a model's georeferencing on headless contexts (`openModel`, the CLI, MCP). IFC4 and IFC4X3 get `IfcProjectedCRS` + `IfcMapConversion` (IFC4X3 with `FactorX/Y/Z`: `IfcMapConversionScaled`); IFC2X3 gets the `ePSet_MapConversion` / `ePSet_ProjectedCRS` property sets on IfcSite (updates preserve an existing host). A write is held in the session and lands in the file with the next `bim.export.ifc()`.
+
+```typescript
+import { readFile, writeFile } from 'node:fs/promises';
+import { openModel } from '@ifc-lite/sdk/headless';
+
+const model = await openModel(await readFile('model.ifc'));
+try {
+  const result = model.bim.georef.set({
+    ProjectedCRS: { Name: 'EPSG:2056', GeodeticDatum: 'CH1903+', VerticalDatum: 'LN02', MapUnit: 'METRE' },
+    MapConversion: { Eastings: 2600000, Northings: 1200000, OrthogonalHeight: 400, Scale: 1 },
+    rotationDegrees: 12.5,
+  });
+  console.log(result.mapUnit, result.notes);
+  model.bim.georef.update({ MapConversion: { OrthogonalHeight: 401 } });
+  console.log(model.bim.georef.get().MapConversion);
+  await writeFile('georeferenced.ifc', model.bim.export.ifc());
+} finally {
+  model.close();
+}
+```
+
+Writes fail closed and throw a `GeoreferencingError` whose `code` says why and whose `missing` names the inputs that would let it proceed:
+
+- No CRS, map unit, scale or factor is assumed. `ProjectedCRS.MapUnit` must be given, or come from an IfcProjectedCRS of the same `Name` being replaced or updated whose unit the reader resolved (`result.mapUnit.source` says which); the writer supports metres with any SI prefix, `FOOT` and `US SURVEY FOOT`.
+- A model without an `IfcGeometricRepresentationContext` (the map conversion's `SourceCRS`) is refused; for IFC2X3, a model without exactly one IfcSite.
+- `set` on a georeferenced model is refused unless `replace: true`, which removes the existing map conversions, CRSs and their `IfcWellKnownText` and writes one map conversion (for the 3D `Model` context); `result.notes` names any other context that loses its conversion.
+- Contradictions are refused: an angle and an `XAxisAbscissa`/`XAxisOrdinate` vector that disagree, half a vector, factors outside FILE_SCHEMA `IFC4X3` / `IFC4X3_ADD2`, unknown keys, factors on a plain `IfcMapConversion` (use `set` with `replace`), or an `update` that renames the CRS while keeping the old datum or unit.
+
+`get()` reports EXPRESS attribute names plus `rotationDegrees`, `source`, `storage` and `pending`. `readGeoreferencing(store)` gives the same shape for a parsed store without a session. `set`/`update` leave IfcSite `RefLatitude`/`RefLongitude` untouched and say so in `notes`; `setSite({ RefLatitude, RefLongitude, RefElevation })` writes them (decimal degrees, written as `IfcCompoundPlaneAngleMeasure`; RefElevation in project length units), as one undo step. `remove()` deletes the georeferencing: map conversions, CRSs and, for IFC2X3, the ePSets.
+
+`check()`, `planFixes()` and `fix()` are the georeferencing doctor: what is wrong, which fixes the write API can apply, and applying them. See [Georeferencing](georeferencing.md).
 
 ## Embedding programmatically
 
@@ -462,3 +502,98 @@ Supplied-history binding leases the whole requested model catalog, but an unrela
 
 Portable `bounds` describe the supplied finding inventory, while cards and totals describe only the visible rows. A zero row limit retains the original records and reports hidden findings. Saved omissions, source gaps, truncated clash/IDS evaluation, or missing failed detail keep complete inventory and omission counts unknown and `presentationComplete` false; imported evidence never establishes complete native coverage.
 Non-IDS saved report kinds retain their original records but expose `unsupported-kind` binding and no projected findings; a matching model source alone does not certify manual element identity or evaluation.
+
+### Authored base quantities
+
+Headless SDK sessions (including CLI and MCP) derive wall, slab, roof, column and beam base quantities from live session-authored geometry. Read them with `bim.quantities(ref)`; `bim.export.ifc` includes the same values in IFC4, IFC2X3 and IFC4X3. Existing loaded quantity sets retain precedence and are not refreshed.
+
+Custom mutation-view hosts can call `configureAuthoredQuantityReader(dataStore, mutationView)` from `@ifc-lite/create` to install the same source-first reader. An optional third argument supplies the host's source quantity reader. User quantity edits and deletions apply above these derived values.
+
+### Structural surfaces and connections
+
+The in-store create API provides `addStructuralSurfaceMemberToStore`,
+`addStructuralCurveConnectionToStore`, and `addStructuralSurfaceConnectionToStore`.
+The SDK exposes them as `bim.store.addStructuralSurfaceMember`,
+`bim.store.addStructuralCurveConnection`, and `bim.store.addStructuralSurfaceConnection`,
+each taking `(modelId, storeyExpressId, params)`, like the existing curve member builder.
+The SDK backend and direct builders support IFC2X3, IFC4 and IFC4X3.
+Each `bim.store` method throws on a backend that does not implement it.
+
+Surface builders take `Boundary`, an ordered list of at least three distinct,
+coplanar points in storey-local metres that does not cross itself. Points off the
+plane by up to a millionth of the face size (never less than 1 µm) are snapped onto it. They write planar
+`Face` topology whose normal follows the boundary's winding.
+The member also accepts `PredefinedType` and optional positive `Thickness` in metres.
+Curve connections take `Start` and `End` and write `Edge` topology, with optional
+`Axis` for IFC4 or `AxisDirection` for IFC4X3: the connection's local z direction in
+storey coordinates, not parallel to the edge. It defaults to storey up, or +X for an
+edge within about 2.5 degrees of vertical. IFC2X3 has neither axis attribute and
+refuses either parameter.
+
+Connections accept `BoundaryCondition`: edge conditions use
+`TranslationalStiffnessByLengthX/Y/Z` and `RotationalStiffnessByLengthX/Y/Z`;
+face conditions use `TranslationalStiffnessByAreaX/Y/Z`. Components accept numbers
+in the model's stiffness units or booleans (`true` fixed, `false` free).
+IFC2X3 emits plain measures under its `LinearStiffness*` attribute names,
+using -1 and 0 for fixed and free. IFC4 and IFC4X3 emit typed SELECT members.
+Use the existing structural relationship builders to connect and group the items.
+
+
+Structural members accept `Type: 'IfcStructuralCurveMemberVarying'` or
+`Type: 'IfcStructuralSurfaceMemberVarying'` on their existing builders.
+IFC2X3 varying surfaces also require `SubsequentThickness` (at least two positive
+thicknesses in metres) and `VaryingThicknessLocation` (an existing `IfcShapeAspect` id).
+The builder copies the aspect and its point representations into the new member
+without re-parenting the original. The aspect must supply one representation per
+thickness value, including the initial thickness. Referenced point resources stay shared.
+These two attributes are refused in IFC4 and IFC4X3, where they do not exist.
+Point connections accept `BoundaryCondition.WarpingStiffness` to emit
+`IfcBoundaryNodeConditionWarping`, with the same fixed/free/measure convention.
+
+`connectStructuralMemberToConnectionInStore` accepts an optional options argument
+following its random source. The SDK's `bim.store.connectStructuralMemberToConnection`
+accepts the same options after the two endpoint ids. `AdditionalConditions` chooses
+`IfcFailureConnectionCondition` or `IfcSlippageConnectionCondition` using `Type` and
+exact EXPRESS component names; unknown condition attributes are refused before mutation.
+`ConnectionConstraint` supplies `PointOnRelatingElement`,
+optional `PointOnRelatedElement`, and `EccentricityInX/Y/Z` in native model units;
+it emits `IfcConnectionPointEccentricity` and `IfcRelConnectsWithEccentricity`.
+The relationship owns these fresh resources. In IFC2X3,
+`bim.store.connectStructuralElement(modelId, RelatingElement, RelatedStructuralMember)`
+creates the physical-to-analytical link; other schemas refuse it.
+
+Point reactions accept `AppliedLoad.Type` of `IfcStructuralLoadSingleForceWarping`
+(with `WarpingMoment`) or `IfcStructuralLoadSingleDisplacementDistortion`
+(with `Distortion`), alongside their inherited components in native model units.
+IFC2X3 linear and planar action builders accept `VaryingAppliedLoadLocation`
+(an existing `IfcShapeAspect` id) and `SubsequentAppliedLoads` (existing load ids).
+Linear actions require at least one subsequent load; planar actions require two.
+Their SDK methods forward these options unchanged. IFC4+ refuses these attributes.
+
+In IFC4 and IFC4X3, `bim.store.addStructuralLoad(modelId, params)` authors reusable
+resources. `Type: 'IfcStructuralLoadConfiguration'` takes nonempty `Values` (existing
+load/result ids), and optional `Locations` (one or two native length coordinates per
+value). `Type: 'IfcSurfaceReinforcementArea'` takes `SurfaceReinforcement1/2`
+(two or three nonnegative native length values) and/or nonnegative `ShearReinforcement`.
+`bim.store.addStructuralCurveAction(modelId, params)` accepts an `AppliedLoad` id,
+including a configuration, and an optional `PredefinedType` such as `LINEAR`.
+The direct equivalents are `addStructuralLoadToStore` and
+`addStructuralCurveActionToStore`. References supplied to these builders are borrowed.
+
+
+Varying action station aspects must contain one shape representation per load,
+including the initial `AppliedLoad`. IFC2X3 varying surfaces require the initial
+`Thickness` as well as their subsequent thicknesses. Configuration `Locations`
+must be unique. Curve actions enforce the distribution's sample shape: `LINEAR`
+uses two samples, `POLYGONAL` at least three, and `DISCRETE` at least two;
+every curve-action configuration uses matching, ascending one-dimensional locations
+and a single load type, including omitted, `NOTDEFINED`, or `USERDEFINED` distributions.
+Curve actions accept linear-force and temperature loads; point-force and
+point-displacement samples require `DISCRETE` configurations. Planar-force and
+reinforcement resources cannot be used as curve loads. `CONST`, `SINUS`, and `PARABOLA` accept
+individual loads rather than configurations.
+
+For direct action builders borrowing imported configurations or station aspects,
+or the varying surface builder copying an imported thickness aspect,
+pass the parsed source store as the optional fourth argument so validation reads
+source attributes and pending edits together. SDK methods provide it automatically.

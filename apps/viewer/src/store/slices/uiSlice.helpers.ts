@@ -5,8 +5,24 @@
 /** Small UI-slice helpers kept separate from the already budgeted state module. */
 
 import type { ThemeMode, UICrossSliceState } from './uiSlice.js';
+import { applyThemeToRoot } from '@/lib/theme-preference.js';
+import type { PointerInput } from '../types.js';
 
 const PERFORMANCE_STATS_KEY = 'ifc-lite:show-performance-stats';
+
+/**
+ * The input to assume before the viewport has seen any (#8879): touch when
+ * the primary pointer is coarse (a phone or tablet), else mouse. Only a seed:
+ * the last input actually used replaces it, so a hybrid device follows use.
+ */
+export function initialPointerInput(media: ((query: string) => { matches: boolean }) | undefined =
+  typeof matchMedia === 'function' ? (query) => matchMedia(query) : undefined): PointerInput {
+  try {
+    return media?.('(pointer: coarse)').matches ? 'touch' : 'mouse';
+  } catch {
+    return 'mouse';
+  }
+}
 
 /** Restore the opt-in diagnostic setting; unavailable storage means off. */
 export function initialShowPerformanceStats(): boolean {
@@ -29,15 +45,13 @@ export function persistShowPerformanceStats(enabled: boolean): void {
   }
 }
 
-/** Apply the correct CSS classes on <html> for the given theme. */
+/** Put the resolved theme on <html>: the `dark` class and `data-theme`. */
 export function applyThemeClasses(theme: ThemeMode): void {
-  const el = document.documentElement;
-  el.classList.toggle('dark', theme === 'dark');
-  el.classList.toggle('colorful', theme === 'colorful');
+  applyThemeToRoot(document.documentElement, theme);
 }
 
 /** Whether a federated or legacy model has geometry. */
-export function hasLoadedModel(state: UICrossSliceState): boolean {
+export function hasLoadedModel(state: Pick<UICrossSliceState, 'models' | 'geometryResult'>): boolean {
   if (state.models.size > 0) return true;
   return (state.geometryResult?.meshes.length ?? 0) > 0;
 }

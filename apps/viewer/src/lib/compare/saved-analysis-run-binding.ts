@@ -27,6 +27,7 @@
 import type { Clash, ClashElementRef, ClashResult } from '@ifc-lite/clash';
 import type { ValidationReport } from '@ifc-lite/ids';
 import type { ViewerState } from '@/store';
+import { toGlobalIdFromModels } from '@/store/globalId';
 import { analysisStampFrom, isAnalysisStale, type AnalysisStamp } from '@/hooks/useAnalysisStaleness';
 import { displayedTranslation, placementFor } from '@/lib/model-placement/state';
 import { equalTranslation } from '@/lib/model-placement/translation';
@@ -53,7 +54,7 @@ function rekey(key: string, to: (model: string) => string | undefined): string {
   return match && model !== undefined ? `expressid:${encodeURIComponent(model)}:${match[2]}` : key;
 }
 type Coverage = NonNullable<ClashResult['ruleCoverage']>[number];
-const rekeyCoverage = (coverage: Coverage, to: (model: string) => string | undefined): Coverage => ({ ...coverage,
+const rekeyCoverage = ({ matchedElements: _objects, ...coverage }: Coverage, to: (model: string) => string | undefined): Coverage => ({ ...coverage,
   ...(coverage.matchedKeysA ? { matchedKeysA: coverage.matchedKeysA.map(k => rekey(k, to)) } : {}),
   ...(coverage.matchedKeysB ? { matchedKeysB: coverage.matchedKeysB.map(k => rekey(k, to)) } : {}) });
 
@@ -121,6 +122,7 @@ export function portableAnalysisRun(run: CapturedRun, state: BindingState, now =
       const model = state.models.get(element.model);
       if (!model) return null;
       return { key: rekey(element.key, id => keyOf.get(id)), model: key(element.model), tag: element.tag, ...(element.name !== undefined ? { name: element.name } : {}),
+        ...(element.keyAmbiguous ? { keyAmbiguous: true as const } : {}),
         expressId: element.ref - model.idOffset };
     };
     const clashes: SavedRunClash[] = [];
@@ -177,7 +179,7 @@ export function bindSavedAnalysisRun(saved: SavedAnalysisRun, state: BindingStat
     const ref = (element: SavedClashRef): ClashElementRef => {
       const { expressId, model, ...rest } = element;
       const modelId = id(model);
-      return { ...rest, key: rekey(rest.key, k => bound.ids.get(k)), model: modelId, ref: expressId + state.models.get(modelId)!.idOffset };
+      return { ...rest, key: rekey(rest.key, k => bound.ids.get(k)), model: modelId, ref: toGlobalIdFromModels(state.models, modelId, expressId) };
     };
     const copy = structuredClone(saved.result);
     const result: ClashResult = { ...copy,

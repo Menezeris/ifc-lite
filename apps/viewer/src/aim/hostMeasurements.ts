@@ -14,44 +14,39 @@ import { ifcPointToRender, type Vec3 } from './viewFrame.js';
 
 export type MeasureMessage = Extract<ViewInboundMessage, { type: 'MEASURE_SHOW' }>;
 
-/** Časť store, ktorú kóta potrebuje (test ju dáva zo `createMeasurementSlice`). */
+/** Časť store, ktorú kóta potrebuje: zoznam hotových meraní. */
 export interface MeasureStore {
   measurements: Measurement[];
-  pendingMeasurePoint: MeasurePoint | null;
-  addMeasurePoint: (point: MeasurePoint) => void;
-  completeMeasurement: (endPoint: MeasurePoint) => void;
-  deleteMeasurement: (id: string) => void;
 }
 
 /** Merania vložené hostom; ďalší `MEASURE_SHOW` bez `keep` ich zmaže. */
 let hostIds: string[] = [];
+let counter = 0;
 
 const at = (p: Vec3): MeasurePoint => ({ ...p, screenX: 0, screenY: 0 });
 
 /**
- * Vloží úseky (IFC svet) ako merania; vráti id nových meraní. Rozpracovaný bod
- * používateľa (`pendingMeasurePoint`) ostane, `completeMeasurement` ho inak spotrebuje.
+ * Vloží úseky (IFC svet) ako hotové merania a vráti ich id. Upstream už nemá
+ * dvojklikové `addMeasurePoint`, preto sa meranie zapíše priamo do zoznamu;
+ * rozpracované meranie používateľa (`activeMeasurement`) sa nedotkne.
  */
 export function addHostMeasurements(
   get: () => MeasureStore,
-  setPending: (p: MeasurePoint | null) => void,
+  setMeasurements: (measurements: Measurement[]) => void,
   msg: Pick<MeasureMessage, 'segments' | 'keep'>,
   offset: Vec3,
 ): string[] {
-  if (!msg.keep) {
-    const present = new Set(get().measurements.map((m) => m.id));
-    for (const id of hostIds) if (present.has(id)) get().deleteMeasurement(id);
-    hostIds = [];
-  }
-  const pending = get().pendingMeasurePoint;
-  const added: string[] = [];
-  for (const seg of msg.segments) {
-    get().addMeasurePoint(at(ifcPointToRender(seg.a, offset)));
-    get().completeMeasurement(at(ifcPointToRender(seg.b, offset)));
-    const last = get().measurements.at(-1);
-    if (last) added.push(last.id);
-  }
-  setPending(pending);
-  hostIds.push(...added);
-  return added;
+  const drop = msg.keep ? new Set<string>() : new Set(hostIds);
+  if (!msg.keep) hostIds = [];
+  const kept = get().measurements.filter((m) => !drop.has(m.id));
+  const added: Measurement[] = msg.segments.map((seg) => {
+    const start = at(ifcPointToRender(seg.a, offset));
+    const end = at(ifcPointToRender(seg.b, offset));
+    const distance = Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z);
+    return { id: `aim-m-${Date.now()}-${++counter}`, start, end, distance };
+  });
+  if (drop.size || added.length) setMeasurements([...kept, ...added]);
+  const ids = added.map((m) => m.id);
+  hostIds.push(...ids);
+  return ids;
 }

@@ -17,10 +17,12 @@
 import type { Renderer, SceneContents } from '@ifc-lite/renderer';
 import { WalkCollisionWorld, type WalkGeometrySource } from './walkCollisionWorld.js';
 import { prefetchAround } from './walkPrefetch.js';
-import { WalkSession, type Vec3, type WalkInput, type WalkSpawn } from './walkSession.js';
+import { NO_INPUT, WalkSession, type Vec3, type WalkInput, type WalkSpawn } from './walkSession.js';
 import { WALK_STAND_EYE } from './walkCharacter.js';
 import { walkStatusStore } from './walkStatusStore.js';
+import type { WalkStart } from './walkStart.js';
 import { flySpeedStore } from '../flySpeedStore.js';
+import { flyHeading } from '../flyNavigation.js';
 
 /** Prefetch budget per frame, in ms: a sliver of a 60 Hz frame. */
 const PREFETCH_MS = 2;
@@ -75,6 +77,8 @@ export function createWalkController(
   collidable: (id: number) => boolean,
   editVersion: () => number,
   entityType?: (id: number) => string | undefined,
+  /** A spot picked on the model to start at, instead of the current view. */
+  start?: WalkStart,
 ): WalkController {
   const camera = renderer.getCamera();
   const scene = renderer.getScene();
@@ -111,12 +115,26 @@ export function createWalkController(
       return;
     }
     lastSpawn = { outcome: session.spawn(eye, dir), eye: { ...eye }, look: dir };
-    const flat = Math.hypot(dir.x, dir.z);
-    const hx = flat > 1e-6 ? dir.x / flat : 0;
-    const hz = flat > 1e-6 ? dir.z / flat : -1;
+    standLevel(session, dir);
+  };
+
+  /** Stand at a spot picked on the model, facing the way the pick looked. */
+  const spawnPlaced = (placed: WalkStart): void => {
+    if (!session) return;
+    const outcome = session.spawnAt(placed.point, placed.normal);
+    standLevel(session, placed.look);
+    lastSpawn = { outcome, eye: { ...camera.getPosition() }, look: placed.look };
+  };
+
+  /** Put the eye where the walker stands, looking level along `dir`'s heading. */
+  const standLevel = (session: WalkSession, dir: Vec3): void => {
+    // Straight down from a top preset (#9501) the heading is the screen's up,
+    // and the levelled view needs world Y up again.
+    const { x: hx, z: hz } = flyHeading(dir, camera.getUp());
+    camera.setUp(0, 1, 0);
     const distance = Math.min(20, Math.max(2, Math.hypot(dir.x, dir.y, dir.z)));
     lastEye = null;
-    apply(session.frame(0, { forward: 0, right: 0, run: false, jump: false, crouch: false }, dir), { x: hx * distance, y: 0, z: hz * distance });
+    apply(session.frame(0, NO_INPUT, dir), { x: hx * distance, y: 0, z: hz * distance });
   };
 
   const build = (): void => {
@@ -149,7 +167,7 @@ export function createWalkController(
     right: (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0),
     run: keys.has('shift'),
     jump: keys.has(' '),
-    crouch: keys.has('z'),
+    crouch: keys.has('z') || keys.has('c'),
   });
 
   const tick = (now: number): void => {
@@ -166,7 +184,9 @@ export function createWalkController(
 
     if (!world) {
       build();
-      spawn();
+      // `world` stays set until dispose, so this branch runs once.
+      if (start) spawnPlaced(start);
+      else spawn();
     } else if (frame % SCENE_CHECK_FRAMES === 0 && now - builtAt > MIN_REBUILD_MS && sceneSignature(scene, editVersion()) !== signature) {
       // Geometry was added, removed or edited: re-index in place.
       build();
@@ -187,9 +207,8 @@ export function createWalkController(
     }
 
     const current = input();
-    const moving = current.forward !== 0 || current.right !== 0 || current.jump || current.crouch;
-    if (!moving && session.isSettled() && lastEye) return;
-    apply(session.frame(elapsed, current, look()));
+    if (!session.moves(current) && session.isSettled() && lastEye) return;
+    apply(session.frame(elapsed, current, look(), camera.getUp()));
     prefetchAround(world, session.character, PREFETCH_MS);
     walkStatusStore.set({ crouching: session.character.crouching });
   };

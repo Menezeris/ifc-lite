@@ -64,7 +64,7 @@ print(first["ifc_type"], first["vertices"][0])  # [x, y, z] in metres
 
 ## API
 
-### `geometry_data_buffers(ifc_bytes: bytes, quality: str | None = None, ids: set[int] | None = None, *, include_directrices: bool = False) -> dict`
+### `geometry_data_buffers(ifc_bytes: bytes, quality: str | None = None, ids: set[int] | None = None, *, include_directrices: bool = False, layer_slicing: bool = False) -> dict`
 
 The fast path. Vertices and faces come back as raw little-endian byte buffers so
 you can hand them straight to `numpy.frombuffer` with zero parsing.
@@ -107,7 +107,7 @@ omitted when `color` represents all surviving faces; `color` remains the first
 submesh's RGBA for existing consumers.
 Palette order follows first occurrence and supports more than 65,536 colors.
 
-### `geometry_data_json(ifc_bytes: bytes, quality: str | None = None, ids: set[int] | None = None, *, include_directrices: bool = False) -> str`
+### `geometry_data_json(ifc_bytes: bytes, quality: str | None = None, ids: set[int] | None = None, *, include_directrices: bool = False, layer_slicing: bool = False) -> str`
 
 The same geometry as a readable `ifc-lite-geometry-data` JSON document (a
 string; call `json.loads` on it). Vertices are `[x, y, z]` arrays and faces are
@@ -339,6 +339,8 @@ length remains available. Joined diagnostics have one bounded output budget.
 
 `rebar_schedule(ifc_bytes, ids=None)` returns one row per selected
 `IfcReinforcingBar`, including bars with no supported swept-disk geometry.
+It also takes the keyword-only `zero_length_tolerance_m`, `gap_tolerance_m` and
+`tangent_tolerance_rad` options of `check_swept_disks`, with the same defaults.
 Each row exposes the occurrence's `GlobalId` and `Name` under their exact
 EXPRESS names.
 Authored attributes use exact EXPRESS names and record whether they came from
@@ -367,7 +369,8 @@ for step_id, row in schedule["rows"].items():
 
 For project-specific comparisons, call
 `rebar_schedule_with_preflight(ifc_bytes, min_inside_bend_radius_m,
-min_straight_segment_length_m, max_developed_centreline_length_m=None)`.
+min_straight_segment_length_m, ids=None, *, max_developed_centreline_length_m=None,
+zero_length_tolerance_m=1e-9, gap_tolerance_m=1e-6, tangent_tolerance_rad=1e-6)`.
 The measured comparisons identify their source segments; equality passes.
 Inside bend radius is arc centreline radius minus swept outer radius. Modified
 or unsupported sources and rows without sweeps carry explicit skip reasons.
@@ -649,7 +652,7 @@ MPL-2.0. Part of the [ifc-lite](https://github.com/LTplus-AG/ifc-lite) project.
 
 ### Alignment axes
 
-`alignment_axes(ifc_bytes, spacing_m=1.0, max_samples_per_axis=5001,
+`alignment_axes(ifc_bytes, *, spacing_m=1.0, max_samples_per_axis=5001,
 max_total_samples=100000)` returns `axes` keyed by integer STEP ExpressId and
 `diagnostics` (at most 1,000 entries, with `diagnostics_omitted` reporting
 suppressed entries). Each axis carries `GlobalId`, `Name`, geometric horizontal length
@@ -695,3 +698,70 @@ canonical evaluator, rather than duplicating evaluation or sampling renderer
 Float32 lines. Source: <https://github.com/geobim-app/geobim> (MPL-2.0).
 
 Both geometry functions accept `layer_slicing=True` to slice material-layer walls; the default is `False`.
+
+## Rhino .3dm export
+
+Install the optional MIT-licensed writer dependency (the base wheel has no
+Python runtime dependencies):
+
+```bash
+pip install 'ifclite-geom[3dm]'
+```
+
+```python
+from pathlib import Path
+import ifclite_geom
+
+scene = ifclite_geom.rhino_scene(Path("model.ifc").read_bytes())
+ifclite_geom.write_3dm(scene, "model.3dm", version=8)
+```
+
+`rhino_scene(ifc_bytes, *, units=None, coordinates=None,
+layer_scheme=None, instancing=None, properties=None,
+include_spaces=None, normals=None, layer_slicing=None)` returns
+`{"manifest": str, "blob": bytes}` directly from the shared Rust scene encoder.
+It runs with the GIL released on the large-stack geometry pool. Unknown option
+strings and models with no render geometry raise `ValueError`. Omitted or `None`
+options use the shared Rust defaults: source units, local coordinates, spatial-class
+layers, instancing enabled, all properties, spaces and normals included, and
+layer slicing disabled.
+
+- `units`: `source`, `meters`, `millimeters`, `centimeters`, `feet`, `inches`.
+- `coordinates`: `local` (shift recorded in document strings/earth anchor),
+  `world` (survey coordinates).
+- `layer_scheme`: `spatial-class`, `class`, `presentation`.
+- `properties`: `all`, `attributes`, `none` (identity keys always retained).
+- `include_spaces`: include spaces on a hidden layer; `normals`: include vertex
+  normals; `layer_slicing`: material-layer wall slicing.
+
+Inspect `json.loads(scene["manifest"])["warnings"]` before writing. The packaged
+pure-Python `write_3dm(scene, path, *, version=8)` supports archive versions 7
+and 8 and uses `rhino3dm==8.35.0`. It preserves layer hierarchy and layer user text
+(`IFC::GlobalId`, `IFC::Class` and, on storeys, `IFC::Elevation` in metres), materials,
+groups, blocks, document settings/user text and deterministic scene object IDs.
+`IFC::GlobalId` user text is the portable identity; Python also sets
+`ObjectAttributes.Id`. openNURBS silently replaces duplicate IDs, so do not
+combine independently encoded scenes without resolving collisions.
+
+The writer uses `Vertices.UseDoublePrecisionVertices = True` and
+`Vertices.AddPoint3d(x, y, z)`: `Vertices.Add(x, y, z)` truncates large doubles.
+Read double vertices with `Vertices.Point3dAt(i)`; indexing the vertex list
+returns `Point3f` and loses precision even when the file preserves it. Scene
+manifest/blob are deterministic; archive bytes contain timestamps and generated
+IDs, so tests compare read-back behavior instead of pinning `.3dm` bytes.
+
+Maturin's mixed layout packages `python/ifclite_geom`, with the abi3 extension
+at `ifclite_geom._native` and existing functions re-exported at `ifclite_geom`.
+The wheel workflow installs the `3dm` extra before running the tests. For local checks:
+
+```bash
+python -m venv /tmp/ifclite-python-venv
+source /tmp/ifclite-python-venv/bin/activate
+pip install maturin pytest rhino3dm==8.35.0
+maturin develop --manifest-path rust/python/Cargo.toml
+python -m pytest rust/python/tests -q
+cargo test --manifest-path rust/python/Cargo.toml
+cargo clippy --manifest-path rust/python/Cargo.toml --all-targets -- -D warnings
+```
+
+Round-trip tests skip when the optional `rhino3dm` dependency is absent.

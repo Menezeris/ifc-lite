@@ -9,6 +9,7 @@
  * isolate state is cleaned up (finish and abort). Target: about 3 minutes.
  */
 
+import { resolve } from '@/i18n/registry';
 import { setValidationSourceChoice } from '@/lib/validation/validation-source-choice';
 import { activityAnchor, TOUR_ANCHORS } from '../anchors';
 import { loadDemoIdsWithProject } from '../demo-kit';
@@ -27,7 +28,7 @@ function looksLikeEntityKey(value: unknown): boolean {
 
 export const IDS_TOUR: TourDefinition = {
   id: 'ids',
-  title: 'Validate your model with IDS',
+  get title() { return resolve('tours.title.ids'); },
   description: 'Check the model against an IDS requirements spec and chase failures down in 3D.',
   minutes: 3,
   version: 1,
@@ -53,7 +54,7 @@ export const IDS_TOUR: TourDefinition = {
       prepare: showIdsSide,
       placement: 'left',
       title: 'Load a spec',
-      body: 'Click Load IDS File and pick a .ids file. No spec handy? Load the demo spec instead.',
+      body: 'Click Load IDS file and pick a .ids file. No spec handy? Load the demo spec instead.',
       action: {
         label: 'Load demo spec',
         // The demo spec is authored against the demo project; validating an

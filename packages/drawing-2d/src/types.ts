@@ -5,6 +5,10 @@
  * Core types for 2D architectural drawing generation
  */
 
+import type { LineCategory, VisibilityState } from './line-classification.js';
+import type { PlanSymbol } from './symbols/opening-symbols.js';
+import type { DoorOperationType, WindowPartitioningType } from './openings/operation-types.js';
+
 // VECTOR TYPES
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -122,35 +126,20 @@ export interface Bounds2D {
 // LINE CLASSIFICATION
 // ═══════════════════════════════════════════════════════════════════════════
 
-/**
- * Category of line in architectural drawing
- */
-export type LineCategory =
-  | 'cut'         // Geometry intersected by section plane (thickest lines)
-  | 'projection'  // Visible geometry beyond cut plane
-  | 'hidden'      // Occluded geometry (rendered as dashed)
-  | 'silhouette'  // Outer contour edges
-  | 'crease'      // Sharp feature edges (angle > threshold)
-  | 'boundary'    // Mesh boundary edges (open edges)
-  | 'annotation'; // Dimensions, labels, etc.
-
-/**
- * Visibility state for hidden line removal
- */
-export type VisibilityState = 'visible' | 'hidden' | 'partial';
+export type { LineCategory, VisibilityState };
 
 // ═══════════════════════════════════════════════════════════════════════════
 // DRAWING ELEMENTS
 // ═══════════════════════════════════════════════════════════════════════════
 
-/**
- * A classified line segment in the 2D drawing
- */
+/** A classified line segment in the 2D drawing */
 export interface DrawingLine {
   /** 2D line geometry */
   line: Line2D;
   /** Line classification */
   category: LineCategory;
+  /** A `cut` line through an open surface (#8664): no polygon outlines it, so draw it. */
+  openSurfaceCut?: true;
   /** Visibility after hidden line removal */
   visibility: VisibilityState;
   /** Source IFC entity expressId */
@@ -175,9 +164,7 @@ export interface DrawingLine {
   depthEnd?: number;
 }
 
-/**
- * A polygon from section cut (used for hatching)
- */
+/** A polygon from section cut (used for hatching) */
 export interface DrawingPolygon {
   /** 2D polygon geometry */
   polygon: Polygon2D;
@@ -189,13 +176,13 @@ export interface DrawingPolygon {
   modelIndex: number;
   /** True if from section cut, false if projection */
   isCut: boolean;
-  /** Per-sub-mesh RGBA fill (0–1), present only when the source entity cut
-   *  into >1 distinct material — i.e. an `IfcMaterialLayerSet` wall/slab whose
-   *  layers each carry their `IfcMaterial`'s surface-style colour, or a
-   *  frame+glass window. Renderers showing IFC materials use this so each
-   *  layer fills with its own colour instead of one colour for the whole
-   *  element; absent for single-material elements (keep the existing per-`ifcType` / per-entity fill). */
+  /** Per-layer fill and identity. `color` (RGBA 0–1) is present only when the entity cut into
+   *  >1 layer (an `IfcMaterialLayerSet` wall/slab, a frame+glass window), so each layer fills
+   *  with its own colour; absent for single-material elements (keep the per-`ifcType` / per-entity
+   *  fill). `materialId` is the layer's `IfcMaterial` (`MeshData.materialId`) when the mesh has one:
+   *  same id space as `entityId`, so a federated session re-homes both and they resolve alike. */
   color?: [number, number, number, number];
+  materialId?: number;
   sourceColor?: [number, number, number, number]; // source sub-mesh RGBA (absent when it has none); unlike `color`, set on single-material cuts too — the 3D cap's element-colour fill reads it
   /** Set on the OPAQUE BASE polygon emitted for a multi-material entity: the
    *  entity's full closed cross-section (built from the watertight union of all
@@ -229,10 +216,10 @@ export interface CutSegment {
   ifcType: string;
   /** Model index */
   modelIndex: number;
-  /** Source sub-mesh RGBA colour (0–1) — the cut triangle's `MeshData.color`.
-   *  Carried so the polygon builder can split one entity's cut into per-material
-   *  loops (material-layer walls/slabs). Absent when the cutter has no colour. */
+  /** Source sub-mesh RGBA colour (0–1) and `IfcMaterial` id (`MeshData.color` / `.materialId`): the
+   *  polygon builder splits one entity's cut into per-layer loops on both. Absent when the mesh has none. */
   color?: [number, number, number, number];
+  materialId?: number;
   /** Max |coordinate| of the source triangle's LOCAL vertex positions —
    *  i.e. the `Float32Array` values BEFORE the per-mesh RTC `origin` was
    *  added. This is the quantity that actually bounds float32 rounding
@@ -268,6 +255,8 @@ export interface SectionCutResult {
   segments: CutSegment[];
   /** Reconstructed polygons per entity */
   polygons: DrawingPolygon[];
+  /** Segments through open surfaces (#8664): no polygon covers these. */
+  openSurfaceSegments: Set<CutSegment>;
   /** Processing statistics */
   stats: {
     totalTriangles: number;
@@ -304,6 +293,8 @@ export interface Drawing2D {
 
   /** Projection polygons (visible surfaces beyond cut) */
   projectionPolygons: DrawingPolygon[];
+  /** Door and window symbols standing in for their bodies; set by `generateFloorPlan`. */
+  planSymbols?: PlanSymbol[];
 
   /** Bounding box in 2D drawing space */
   bounds: Bounds2D;
@@ -423,6 +414,14 @@ export function makeEntityKey(modelIndex: number, entityId: number): EntityKey {
 }
 
 /**
+ * A triangulation-edge `cut` line whose geometry a polygon outline already draws,
+ * so renderers of `cutPolygons` skip it. Open-surface cuts have no such outline.
+ */
+export function isPolygonCutLine(line: DrawingLine): boolean {
+  return line.category === 'cut' && !line.openSurfaceCut;
+}
+
+/**
  * Parse entity key back to components
  */
 export function parseEntityKey(key: EntityKey): { modelIndex: number; entityId: number } {
@@ -454,44 +453,7 @@ export function colorKey(color?: [number, number, number, number] | null): strin
 // OPENING AND RELATIONSHIP TYPES
 // ═══════════════════════════════════════════════════════════════════════════
 
-/**
- * Door operation type (from IFC IfcDoorTypeOperationEnum)
- */
-export type DoorOperationType =
-  | 'SINGLE_SWING_LEFT'
-  | 'SINGLE_SWING_RIGHT'
-  | 'DOUBLE_DOOR_SINGLE_SWING'
-  | 'DOUBLE_DOOR_DOUBLE_SWING'
-  | 'DOUBLE_SWING_LEFT'
-  | 'DOUBLE_SWING_RIGHT'
-  | 'SLIDING_TO_LEFT'
-  | 'SLIDING_TO_RIGHT'
-  | 'DOUBLE_DOOR_SLIDING'
-  | 'FOLDING_TO_LEFT'
-  | 'FOLDING_TO_RIGHT'
-  | 'DOUBLE_DOOR_FOLDING'
-  | 'REVOLVING'
-  | 'ROLLINGUP'
-  | 'SWING_FIXED_LEFT'
-  | 'SWING_FIXED_RIGHT'
-  | 'USERDEFINED'
-  | 'NOTDEFINED';
-
-/**
- * Window operation type (from IFC IfcWindowTypePartitioningEnum)
- */
-export type WindowPartitioningType =
-  | 'SINGLE_PANEL'
-  | 'DOUBLE_PANEL_VERTICAL'
-  | 'DOUBLE_PANEL_HORIZONTAL'
-  | 'TRIPLE_PANEL_VERTICAL'
-  | 'TRIPLE_PANEL_HORIZONTAL'
-  | 'TRIPLE_PANEL_BOTTOM'
-  | 'TRIPLE_PANEL_TOP'
-  | 'TRIPLE_PANEL_LEFT'
-  | 'TRIPLE_PANEL_RIGHT'
-  | 'USERDEFINED'
-  | 'NOTDEFINED';
+export type { DoorOperationType, WindowPartitioningType } from './openings/operation-types.js';
 
 /**
  * Information about an opening (door, window, or void)

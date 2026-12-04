@@ -165,7 +165,7 @@ test('END TO END: a wholesale-skipped matrix job passes the REAL required set', 
   assert.match(r.output, /All \d+ required lane\(s\)/);
   // Reported, never absorbed: the skip is named along with how many lanes it covered.
   assert.match(r.output, /was SKIPPED as a whole job/);
-  assert.match(r.output, /its 16 lane\(s\)/);
+  assert.match(r.output, /its 14 lane\(s\)/);
 });
 
 test('a fixture alias with a NON-STRING template is BAD_STATE_FILE, not MISSING_LANES', () => {
@@ -189,7 +189,7 @@ test('a fixture alias with a NON-STRING template is BAD_STATE_FILE, not MISSING_
   }
 });
 
-test('END TO END: the same rollup WITHOUT the template still fails, naming all sixteen shards (#7360)', () => {
+test('END TO END: the same rollup WITHOUT the template still fails, naming all fourteen viewer shards (#7360)', () => {
   // The anti-vacuity pair. If the test above passed for any reason other than
   // the alias map -- a required set that never contained the shards, say -- this
   // one would pass too, and it must not.
@@ -200,8 +200,8 @@ test('END TO END: the same rollup WITHOUT the template still fails, naming all s
 
   const r = run({ lanes, reviewChecks: [] });
   assert.equal(r.code, 1, r.output);
-  assert.match(r.output, /MISSING_LANES: 16 of/);
-  for (const shard of Array.from({ length: 16 }, (_, index) => index)) {
+  assert.match(r.output, /MISSING_LANES: 14 of/);
+  for (const shard of Array.from({ length: 14 }, (_, index) => index)) {
     assert.ok(r.output.includes(`Viewer tests (shard ${shard})`), `must name shard ${shard}`);
   }
 });
@@ -215,7 +215,7 @@ test('END TO END: the template at SUCCESS is not a skip, and does not cover the 
 
   const r = run({ lanes, reviewChecks: [] });
   assert.equal(r.code, 1, r.output);
-  assert.match(r.output, /MISSING_LANES: 16 of/);
+  assert.match(r.output, /MISSING_LANES: 14 of/);
 });
 
 /**
@@ -526,10 +526,10 @@ test('the gate workflow does NOT fire on `edited`: no run beats a skipped run, a
   // evaluation takes the LATEST run per name, and `skipped` reads as a pass --
   // a body edit on a red PR would go green. The type has to be absent.
   const own = readFileSync(join(REPO_ROOT, '.github/workflows/pr-review-signal.yml'), 'utf8');
-  // THE `pull_request:` BLOCK, not the first `types:` in the file: #4511 put a
-  // `merge_group: types: [checks_requested]` above it, and the unanchored
-  // version of this pin read THAT list, failed on "must still fire on
-  // opened", and turned the required check red on every PR at once.
+  // THE `pull_request:` BLOCK, not the first `types:` in the file: #4511 once
+  // put a `merge_group: types: [checks_requested]` above it (since moved to
+  // merge-group-required-checks.yml), and the unanchored version of this pin
+  // read THAT list and turned the required check red on every PR at once.
   const prBlock = /^  pull_request:\n((?:    [^\n]*\n)+)/m.exec(own);
   assert.ok(prBlock, 'the workflow must declare a `pull_request` trigger');
   const types = /^\s{4}types:\s*\[([^\]]*)\]/m.exec(prBlock[1]);
@@ -632,7 +632,7 @@ test('FAIL CLOSED: an unrecognised severity exits 1 rather than defaulting to ad
 
 // -------------------------------------------- the aggregate, and the budget
 
-test('the shipped config EXCLUDES the `test` aggregate, and the exclusion is the only one', () => {
+test('the shipped config only excludes the aggregate and the advisory shadow job', () => {
   // `Build + WASM + Rust + Node` is `needs:` twelve jobs and publishes no check
   // run until every one finishes. Measured by `created_at` -- which is when a
   // lane becomes PRESENT, the thing this gate polls for -- from each run's own
@@ -642,17 +642,22 @@ test('the shipped config EXCLUDES the `test` aggregate, and the exclusion is the
   // The last NON-aggregate lane appeared at 161..845 s over the same runs: 0 of
   // 68 past the budget. Full numbers in scripts/lib/pr-review-signal.test.mjs.
   const cfg = JSON.parse(readFileSync(CONFIG, 'utf8'));
-  assert.deepEqual(cfg.excludeJobKeys, ['test'], 'exactly one job is excluded, and it is the aggregate');
+  assert.deepEqual(cfg.excludeJobKeys, ['test', 'node-tests-selected', 'viewer-e2e-selected']);
 });
 
-test('excluding the aggregate removes THAT lane and nothing else from the required set', () => {
+test('the shipped exclusions preserve every other required lane', () => {
   // The risk of an exclusion list is that it quietly swallows a real lane.
   const yml = readFileSync(TEST_YML, 'utf8');
   const all = expandJobNames(yml, { exclude: [] });
-  const shipped = expandJobNames(yml, { exclude: ['test'] });
+  const cfg = JSON.parse(readFileSync(CONFIG, 'utf8'));
+  const shipped = expandJobNames(yml, { exclude: cfg.excludeJobKeys });
   assert.deepEqual(
     all.filter((n) => !shipped.includes(n)),
-    ['Build + WASM + Rust + Node'],
+    [
+      'Build + WASM + Rust + Node',
+      'Node package tests, advisory (selected for this PR)',
+      'Viewer E2E shadow (selected for this PR)',
+    ],
   );
   for (const n of ['Node tests (shard 1/4)', 'Node tests (shard 4/4)', 'Rust tests', 'Lint', 'Typecheck', 'Build packages + WASM']) {
     assert.ok(shipped.includes(n), `${n} must still be required`);
@@ -678,7 +683,8 @@ test('THE #3294 SHAPE STILL FAILS under the shipped exclusion, naming every lane
     reviewChecks: [],
   });
   assert.equal(r.code, 1, r.output);
-  const expected = expandJobNames(readFileSync(TEST_YML, 'utf8'), { exclude: ['test'] });
+  const cfg = JSON.parse(readFileSync(CONFIG, 'utf8'));
+  const expected = expandJobNames(readFileSync(TEST_YML, 'utf8'), { exclude: cfg.excludeJobKeys });
   assert.match(r.output, new RegExp(`MISSING_LANES: ${expected.length} of ${expected.length}`));
   for (const n of expected) assert.ok(r.output.includes(n), `must name the missing lane ${n}`);
   assert.ok(
@@ -1312,4 +1318,23 @@ test('FAIL CLOSED: a bad `staleReviewPolicy` is caught EAGERLY, not masked by th
   assert.equal(a.code, 1, a.output);
   assert.match(a.output, /EMPTY_REVIEW_AUTHORS/);
   assert.doesNotMatch(a.output, /NO_ROLLUP/);
+});
+
+test('required checks have no skipped merge_group twin on pull requests', () => {
+  // A merge_group-only job in a workflow that also runs on pull_request
+  // publishes a SKIPPED run of the same name on every PR. Mergify reads the
+  // later run, so `check-success=PR review signal` in .mergify.yml never held
+  // and no PR could enter the queue (2026-11-17); a skipped twin can also mask
+  // a red required check. The merge_group reporters live in a workflow that
+  // triggers on nothing else.
+  for (const file of ['pr-review-signal.yml', 'issue-queue.yml']) {
+    const text = readFileSync(join(REPO_ROOT, '.github/workflows', file), 'utf8');
+    assert.doesNotMatch(text, /^\s*merge_group:/m, `${file} must not trigger on merge_group`);
+  }
+  const group = readFileSync(join(REPO_ROOT, '.github/workflows/merge-group-required-checks.yml'), 'utf8');
+  const on = /\non:\n([\s\S]*?)\n\S/.exec(group)?.[1] ?? '';
+  assert.deepEqual(on.split('\n').filter((l) => /^ {2}\S/.test(l)).map((l) => l.trim()), ['merge_group:'], 'triggers only on merge_group');
+  for (const name of ['PR review signal', 'Issue queue']) {
+    assert.match(group, new RegExp(`^ {4}name: ${name}$`, 'm'), `reports '${name}' for a merge-queue group`);
+  }
 });

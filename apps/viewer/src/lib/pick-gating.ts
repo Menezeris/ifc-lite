@@ -10,7 +10,23 @@ export interface PickGatingState {
   loading: boolean;
   /** Loader progress. Its `percent` is a DISPLAY value, not a load-state flag. */
   progress: { phase: string; percent: number; indeterminate?: boolean } | null;
+  models?: ReadonlyMap<string, { geometryRestorePending?: boolean; loadState?: string }>;
 }
+
+/**
+ * The reopen gate (user decision 2026-11-14): true while a reopened model's geometry restore is pending
+ * (`geometryRestorePending`, lib/geometry-restore-gate.ts). The gated paths this PR added read it (selection
+ * highlight, hover outline, measure/snap, command presses, section caps, the progress cursor) and input there is
+ * ignored. Cold streaming is NOT covered: it keeps main's own gate (`isGeometryLoadStreaming` above, which the
+ * picker reads) and main's behaviour.
+ */
+export function isGeometryHeld(state: { models?: ReadonlyMap<string, { geometryRestorePending?: boolean }> }): boolean {
+  if (state.models) for (const model of state.models.values()) if (model.geometryRestorePending) return true;
+  return false;
+}
+
+/** The same predicate, named for the input-ignoring branches. */
+export const isGeometryRestoreHeld = isGeometryHeld;
 
 /**
  * Whether geometry is still streaming/loading, so element picking must be
@@ -26,5 +42,12 @@ export interface PickGatingState {
  */
 export function isGeometryLoadStreaming(state: PickGatingState): boolean {
   if (state.geometryStreamingActive) return true;
-  return state.loading && state.progress !== null && state.progress.percent < 100;
+  if (state.models) for (const model of state.models.values()) if (model.geometryRestorePending) return true;
+  if (!state.loading) return false;
+  // The primary publishes its ID range after the last batch. Picking spans
+  // the whole scene, including when a completed peer is selected (#11607).
+  if (state.models) for (const model of state.models.values()) if (model.loadState === 'streaming-geometry') return true;
+  return state.progress !== null && state.progress.percent < 100;
 }
+
+

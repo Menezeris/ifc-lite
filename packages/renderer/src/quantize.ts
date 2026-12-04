@@ -81,14 +81,29 @@ export function octDecode(bx: number, by: number): [number, number, number] {
 }
 
 /**
+ * A lattice origin shared by several encodes, so their records concatenate
+ * into one batch (the streamed fragments of one bucket, see
+ * scene-stream-assembly.ts). Any lattice-aligned origin at or below the data
+ * decodes to the same exact positions: `quantMin` and `q·step` are both integer
+ * multiples of 2^-10 (main.wgsl.ts), so only the u16 range constrains it.
+ */
+export interface LatticeFrame {
+  /** Unset: the first encode picks one with equal headroom on both sides of its data. */
+  min?: [number, number, number];
+}
+
+/**
  * Quantize a 28-byte interleaved batch vertex buffer (pos f32x3 + normal
  * f32x3 + entityId u32, `strideFloats` = 7) into the 12-byte layout.
  * Returns null when any axis extent exceeds the u16 lattice range — the
- * caller keeps the f32 buffer then.
+ * caller keeps the f32 buffer then. With `lattice`, the data is encoded
+ * against its shared origin whenever it fits that origin's range, else against
+ * its own (the result's `quantMin` says which).
  */
 export function quantizeInterleaved(
   vertexData: Float32Array,
   strideFloats: number,
+  lattice?: LatticeFrame,
 ): QuantizedVertexData | null {
   const vertexCount = (vertexData.length / strideFloats) | 0;
   if (vertexCount === 0) {
@@ -111,15 +126,26 @@ export function quantizeInterleaved(
   }
 
   // Lattice-align the origin DOWNWARD so every q stays >= 0.
-  const qminX = Math.floor(minX / QUANT_STEP) * QUANT_STEP;
-  const qminY = Math.floor(minY / QUANT_STEP) * QUANT_STEP;
-  const qminZ = Math.floor(minZ / QUANT_STEP) * QUANT_STEP;
+  let qminX = Math.floor(minX / QUANT_STEP) * QUANT_STEP;
+  let qminY = Math.floor(minY / QUANT_STEP) * QUANT_STEP;
+  let qminZ = Math.floor(minZ / QUANT_STEP) * QUANT_STEP;
   if (
     (maxX - qminX) > MAX_QUANT_EXTENT ||
     (maxY - qminY) > MAX_QUANT_EXTENT ||
     (maxZ - qminZ) > MAX_QUANT_EXTENT
   ) {
     return null;
+  }
+  if (lattice) {
+    // Centre the data in the u16 range, leaving room for later encodes on either side.
+    const centred = (qmin: number, max: number): number =>
+      qmin - Math.floor(Math.floor((MAX_QUANT_EXTENT - (max - qmin)) / QUANT_STEP) / 2) * QUANT_STEP;
+    lattice.min ??= [centred(qminX, maxX), centred(qminY, maxY), centred(qminZ, maxZ)];
+    const [px, py, pz] = lattice.min;
+    if (px <= minX && py <= minY && pz <= minZ
+      && maxX - px <= MAX_QUANT_EXTENT && maxY - py <= MAX_QUANT_EXTENT && maxZ - pz <= MAX_QUANT_EXTENT) {
+      qminX = px; qminY = py; qminZ = pz;
+    }
   }
 
   // Pass 2: encode.
@@ -144,4 +170,159 @@ export function quantizeInterleaved(
   }
 
   return { vertexData: out, quantMin: [qminX, qminY, qminZ], step: QUANT_STEP };
+}
+
+/** Share of one entity's surface that may collapse on the lattice before its batch stays f32 (#9068). */
+export const MAX_COLLAPSED_AREA_FRACTION = 0.01;
+
+/** A thin solid can lose an entire dimension while losing very little triangle area.
+ * Check each source piece against the nodes used for upload.
+ * Once two distinct nodes occur on an axis, that axis cannot have collapsed. */
+export function latticeFlattensPiece(data: Float32Array, stride: number, nodes: Int32Array, start: number, end: number): boolean {
+  for (let axis = 0; axis < 3; axis++) {
+    const first = data[start * stride + axis];
+    const node = nodes[start * 3 + axis];
+    let hasExtent = false;
+    for (let v = start + 1; v < end; v++) {
+      if (nodes[v * 3 + axis] !== node) {
+        hasExtent = false;
+        break;
+      }
+      if (data[v * stride + axis] !== first) hasExtent = true;
+    }
+    if (hasExtent) return true;
+  }
+  return false;
+}
+
+/**
+ * Share of one entity's surface whose face may flip or turn past 20°
+ * (`MIN_LATTICE_COS2`) without collapsing before its batch stays f32 (#11444).
+ * The shader shades a face by its snapped normal, so a turned face reads as
+ * another surface. A Ø12 mm rebar collapses nothing on the ~1 mm lattice but
+ * turns at least 10% of its area past 20° wherever it sits; chamfered everyday
+ * pieces turn up to about 4%, which stays quantized.
+ */
+const MAX_TURNED_AREA_FRACTION = 0.05;
+/** cos² of the 20° turn `MAX_TURNED_AREA_FRACTION` counts (the wasm encoder's `MIN_LATTICE_COS2`). */
+const MIN_LATTICE_COS2 = Math.cos((20 * Math.PI) / 180) ** 2;
+
+/** Source area (as `|n|`) of some triangles, and how much of it the lattice collapses, or keeps but turns. */
+export interface LatticeLoss {
+  area: number;
+  collapsed: number;
+  turned: number;
+  rimSegments?: Set<string>;
+  flattenedRim?: boolean;
+}
+
+export function emptyLatticeLoss(): LatticeLoss {
+  return { area: 0, collapsed: 0, turned: 0 };
+}
+
+/** Whether the lattice visibly destroys the shape `loss` sums up: the batch gate's rule for one entity. */
+export function latticeLoses(loss: LatticeLoss): boolean {
+  return loss.flattenedRim === true || loss.collapsed > loss.area * MAX_COLLAPSED_AREA_FRACTION || loss.turned > loss.area * MAX_TURNED_AREA_FRACTION;
+}
+
+/** Each vertex's lattice node, `round(p / QUANT_STEP)` per axis, from positions at `strideFloats`; into `nodes` when given (at least 3 per vertex). */
+export function latticeNodes(vertexData: Float32Array, strideFloats: number, nodes?: Int32Array): Int32Array {
+  const vertexCount = (vertexData.length / strideFloats) | 0;
+  nodes ??= new Int32Array(vertexCount * 3);
+  for (let v = 0; v < vertexCount; v++) {
+    for (let axis = 0; axis < 3; axis++) nodes[v * 3 + axis] = Math.round(vertexData[v * strideFloats + axis] / QUANT_STEP);
+  }
+  return nodes;
+}
+
+/**
+ * Add triangle `a, b, c` to `loss`: its source `|n|`, and that again under
+ * `collapsed` and `turned` when its lattice nodes lose the face. A degenerate
+ * source triangle adds nothing.
+ */
+export function addLatticeTriangle(
+  loss: LatticeLoss, vertexData: Float32Array, strideFloats: number, nodes: Int32Array, a: number, b: number, c: number,
+): void {
+  const pa = a * strideFloats, pb = b * strideFloats, pc = c * strideFloats;
+  const ux = vertexData[pb] - vertexData[pa], uy = vertexData[pb + 1] - vertexData[pa + 1], uz = vertexData[pb + 2] - vertexData[pa + 2];
+  const vx = vertexData[pc] - vertexData[pa], vy = vertexData[pc + 1] - vertexData[pa + 1], vz = vertexData[pc + 2] - vertexData[pa + 2];
+  const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  const area = Math.sqrt(nx * nx + ny * ny + nz * nz);
+  if (!(area > 0)) return;
+  loss.area += area;
+  const na = a * 3, nb = b * 3, nc = c * 3;
+  const qux = nodes[nb] - nodes[na], quy = nodes[nb + 1] - nodes[na + 1], quz = nodes[nb + 2] - nodes[na + 2];
+  const qvx = nodes[nc] - nodes[na], qvy = nodes[nc + 1] - nodes[na + 1], qvz = nodes[nc + 2] - nodes[na + 2];
+  // Integer lattice offsets: every product is exact, so zero means collapsed.
+  const qnx = quy * qvz - quz * qvy, qny = quz * qvx - qux * qvz, qnz = qux * qvy - quy * qvx;
+  const qnSq = qnx * qnx + qny * qny + qnz * qnz;
+  if (qnSq === 0) {
+    loss.collapsed += area;
+    // A flattened rim quad contributes two triangles on the same segment,
+    // even when the source faces use separate vertex indices.
+    const ab = !qux && !quy && !quz;
+    const ac = !qvx && !qvy && !qvz;
+    const bc = qux === qvx && quy === qvy && quz === qvz;
+    if (!loss.flattenedRim && !(ab && ac) && (ab || ac || bc)) {
+      const other = ab ? nc : nb;
+      const aKey = `${nodes[na]},${nodes[na + 1]},${nodes[na + 2]}`;
+      const bKey = `${nodes[other]},${nodes[other + 1]},${nodes[other + 2]}`;
+      const key = aKey < bKey ? aKey + '/' + bKey : bKey + '/' + aKey;
+      loss.rimSegments ??= new Set();
+      loss.flattenedRim = loss.rimSegments.has(key) || loss.rimSegments.size >= 64;
+      if (!loss.flattenedRim) loss.rimSegments.add(key);
+    }
+    return;
+  }
+  const turn = nx * qnx + ny * qny + nz * qnz;
+  if (turn <= 0 || turn * turn < MIN_LATTICE_COS2 * area * area * qnSq) loss.turned += area;
+}
+
+/**
+ * True when snapping a batch onto the lattice would visibly destroy shape:
+ * some entity loses more than `MAX_COLLAPSED_AREA_FRACTION` of its triangle
+ * area to triangles that become zero-area, or more than
+ * `MAX_TURNED_AREA_FRACTION` to faces that turn past 20°. Sub-millimetre
+ * slivers and small chamfers occur in most models and stay quantized; small
+ * round members (Ø≈2 mm rods, railing bars, thin pipes, rebar) collapse or
+ * crumple wholesale and must not (#9068, #11444). Scene routing keeps such
+ * entities in buckets of their own (`markOffLattice`), so this mostly confirms
+ * what routing decided.
+ *
+ * `quantMin` is lattice-aligned, so `round(p / QUANT_STEP)` is the node
+ * `quantizeInterleaved` writes; the integer cross product is exact.
+ */
+export function latticeCollapsesGeometry(
+  vertexData: Float32Array,
+  strideFloats: number,
+  indices: Uint32Array,
+  // Compact rows already carry their welded vertex count.
+  pieces: readonly ({ positions: Float32Array } | number)[],
+): boolean {
+  const ids = new Uint32Array(vertexData.buffer, vertexData.byteOffset, vertexData.length);
+  const nodes = latticeNodes(vertexData, strideFloats);
+  let start = 0;
+  for (const piece of pieces) {
+    const end = start + (typeof piece === 'number' ? piece : piece.positions.length / 3);
+    if (end > start && latticeFlattensPiece(vertexData, strideFloats, nodes, start, end)) return true;
+    start = end;
+  }
+  // Merged batches keep each entity's triangles contiguous: switch totals when
+  // the entity changes (an entity split across runs is summed).
+  const totals = new Map<number, LatticeLoss>();
+  let runId = -1;
+  let run = emptyLatticeLoss();
+  for (let t = 0; t + 2 < indices.length; t += 3) {
+    const id = ids[indices[t] * strideFloats + 6];
+    if (id !== runId) {
+      runId = id;
+      run = totals.get(id) ?? emptyLatticeLoss();
+      totals.set(id, run);
+    }
+    addLatticeTriangle(run, vertexData, strideFloats, nodes, indices[t], indices[t + 1], indices[t + 2]);
+  }
+  for (const loss of totals.values()) {
+    if (latticeLoses(loss)) return true;
+  }
+  return false;
 }

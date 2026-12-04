@@ -29,7 +29,7 @@ import { StepExporter } from '@ifc-lite/export';
 import type { Mutation } from '@ifc-lite/mutations';
 import { attachRoomSpatialContextMirror } from './room-spatial-context-mirror.js';
 import { ModelMetadataPanel } from '@/components/viewer/properties/ModelMetadataPanel.js';
-import { render, cleanup } from '@/test/render.js';
+import { render, cleanup, settle } from '@/test/render.js';
 import { fixtureModels } from '@/test/store-fixture.js';
 
 const sample = new URL('../../../public/samples/building-architecture.ifc', import.meta.url);
@@ -143,6 +143,7 @@ describe('room spatial context (#6499)', () => {
       mutationViews: new Map(), undoStacks: new Map(), redoStacks: new Map() });
     const detach = attachRoomSpatialContextMirror(useViewerStore, session);
     try {
+      await settle();
       const panel = render(createElement(ModelMetadataPanel, { model: a }));
       assert.match(panel.textContent ?? '', /EPSG:32760/);
       assert.match(panel.textContent ?? '', /Length Unit.*Millimeters \(0\.001\)/);
@@ -153,6 +154,7 @@ describe('room spatial context (#6499)', () => {
         doc.getMap('models').set('m0', { ...slot,
           spatialContext: { ...slot.spatialContext, [field]: field === 'georeferencing' ? null : 0.0254 } });
       });
+      await settle();
       assert.equal(useViewerStore.getState().models.get(a.id)!.ifcDataStore, originalStore,
         'the canonical metadata mirror retains store identity');
       assert.equal(JSON.stringify(doc.getMap('entities').toJSON()), entities);
@@ -369,7 +371,10 @@ describe('room spatial context (#6499)', () => {
     const valid = createRoomSpatialContext(a.ifcDataStore!, frame);
     for (const bad of [null, [], { ...valid, version: 2 }, { ...valid, lengthUnitScale: -1 },
       { ...valid, coordinateInfo: { ...frame, originShift: { x: Infinity, y: 0, z: 0 } } },
-      { ...valid, georeferencing: { hasGeoreference: true, projectedCRS: { id: 0, name: 'EPSG:32760', mapUnitScale: NaN } } }]) {
+      { ...valid, georeferencing: { hasGeoreference: true, projectedCRS: { id: 0, name: 'EPSG:32760', mapUnitScale: NaN } } },
+      // #12262: an ePSet_RigidOperation reports the ePSet source; it is refused like an IfcRigidOperation.
+      { ...valid, georeferencing: { hasGeoreference: true, source: 'ePSetMapConversion',
+        mapConversion: { id: 1, operation: 'rigidOperation', sourceCRS: 0, targetCRS: 0, eastings: 8.5, northings: 47.25, orthogonalHeight: 0 } } }]) {
       assert.throws(() => decodeRoomSpatialContext(bad), /invalid or unsupported spatial metadata/);
     }
   });

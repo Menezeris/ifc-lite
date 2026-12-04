@@ -12,11 +12,20 @@
 mod test_support;
 
 mod adjacency;
+// CityJSON 2.0 writer: compiled only with the default-on `cityjson` feature
+// (the module gates itself with an inner `#![cfg]`), which the default engine
+// wasm, built without default features, does not enable.
+mod cityjson;
 mod collada;
 mod collada_document;
 mod collada_fmt;
 mod color_space;
 mod constructions;
+// The EPSG resolver: CityJSON and the GeoParquet footprints only. The
+// LandXML terrain export (in the default engine) keeps its own Name-only
+// `epsgCode` rule, which its LandXML -> IFC round trip depends on (#7604).
+#[cfg(feature = "cityjson")]
+mod crs_epsg;
 mod csv;
 /// The single CSV cell escaper for this crate — RFC 4180 quoting plus the
 /// CWE-1236 formula-injection guard, pinned to the TypeScript half by
@@ -49,23 +58,51 @@ mod obj;
 pub mod plan;
 mod relationships;
 mod rebar_attributes;
+/// IFC → Rhino `.3dm` scene (see `docs/architecture/rhino-3dm-export.md`).
+pub mod rhino;
 mod rebar_schedule;
 mod openings;
 #[cfg(feature = "parquet-bos")]
 mod parquet_bos;
 mod rooms;
 pub mod rooted_type;
+mod scene_input;
+mod schema_attr_maps;
 mod schema_convert;
+mod schema_structural;
+mod schema_structural_diagnostics;
+mod schema_structural_axes;
+mod schema_structural_axis_carriers;
+mod schema_structural_values;
+mod schema_structural_carriers;
+mod schema_structural_links;
+mod schema_document_links;
+mod schema_project_time_unit;
+mod schema_value_forms;
+mod schema_material_referent;
+mod schema_space_boundary;
+mod schema_structural_varying;
+mod schema_structural_varying_constant;
 mod schema_mep;
 mod schema_detect;
+mod schema_ifc2x3_body;
+mod schema_ifc2x3_placements;
+mod schema_ifc2x3_records;
 mod schema_ifc2x3_slots;
 mod schema_enum;
 mod schema_ifc4_slots;
+mod schema_ifc4x3_upgrade;
 mod schema_owner_history;
+mod schema_grid_frames;
 mod schema_plan;
 mod schema_renames;
+mod schema_retyped;
+mod schema_userdefined;
+mod schema_userdefined_label;
 mod schema_style_flatten;
 mod schema_unrepresented;
+mod schema_typed_properties;
+mod schema_unrooted_upgrade;
 mod shades;
 pub mod source_header;
 mod step;
@@ -82,11 +119,14 @@ mod step_text;
 mod step_map_transform;
 pub use step_map_transform::{plan_map_conversion_normalization, MapConversionEntityPatch, MapConversionNormalizationPlan};
 mod usd;
+mod visibility;
 mod xml_text;
 
 /// The STEP string-literal escaper; `escape`'s docs say why it is public.
 pub use step_text::escape as escape_step_string;
 
+#[cfg(feature = "cityjson")]
+pub use cityjson::{try_export_cityjson, CityJsonExport, CityJsonOptions, CityJsonRefusal};
 pub use collada::try_export_collada_from_meshes;
 pub use csv::{export_csv, CsvMode, CsvOptions};
 pub use dfjson::DfjsonStats;
@@ -141,7 +181,7 @@ pub use kmz::{
     ifc_angle_to_kml_heading, try_export_kmz_collada_from_meshes, AltitudeMode, KmzOptions,
 };
 pub use merged::{
-    deterministic_global_id, export_merged, export_merged_models, export_merged_with_stats,
+    deterministic_global_id, export_merged, export_merged_models, export_merged_with_stats, try_export_merged,
     leading_rooted_global_id, ContainerMergeStrategy, MergedModel, MergedOptions, MergedStats,
     StoreyMergeStrategy, UnitReconciliation,
 };
@@ -157,9 +197,10 @@ pub use quantity_analysis::{analyze_authored_quantities, AuthoredQuantity,
     AuthoredQuantityAnalysis, ProductQuantities, QuantityConflict, QuantityUnit};
 pub use obj::{export_obj, export_obj_with_stats, ObjOptions, ObjStats};
 #[cfg(feature = "parquet-bos")]
-pub use parquet_bos::{export_bos, ParquetBosOptions};
+pub use parquet_bos::{export_bos, export_bos_with_footprints, export_geoparquet, GeoParquetExport, ParquetBosOptions};
 pub use step::{
-    export_step, export_step_to_writer, export_step_with_stats, AttrMutation, CopyOnWriteMutation,
+    export_step, export_step_to_writer, export_step_with_stats, export_step_with_diagnostics,
+    export_step_to_writer_with_diagnostics, AttrMutation, CopyOnWriteMutation,
     PropMutation, StepOptions, StepStats,
 };
 pub use step_json::export_step_json;
@@ -168,6 +209,7 @@ pub use step_log::{
     LogNewEntity, MutationKind, MutationLog, StepCounters,
 };
 pub use usd::{export_usd, UsdOptions};
+pub use rhino::{build_rhino_scene, RhinoScene, RhinoSceneOptions};
 
 use ifc_lite_geometry::extract_profiles;
 

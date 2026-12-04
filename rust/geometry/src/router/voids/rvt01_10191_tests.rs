@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! rvt01 `#10191` as it reaches `try_cut_wall_local_frame`: a 12 mm plan-
+//! rvt01 `#10191` as it reaches `cut_in_wall_frame`: a 12 mm plan-
 //! rotated panel with two authored through-openings, the second of which is
 //! extruded 3.7e-5 rad off the panel normal (Revit placement noise) and sits
 //! flush with the panel's bottom edge. 0e8a42175 handed that near-axis depth
@@ -127,6 +127,7 @@ fn rvt01_panel_10191_stays_closed_with_a_near_normal_authored_cutter_3977() {
                 cross_a: Vector3::new(0.0, 0.0, 1.0),
                 cross_b: Vector3::new(-0.742921115270792, 0.6693789782214578, 0.0),
                 depth_is_authored: true,
+                ..OpeningFrame::from_depth(Vector3::z()).unwrap()
             },
         ),
         CutterKind::DiagonalRectangular(
@@ -136,6 +137,7 @@ fn rvt01_panel_10191_stays_closed_with_a_near_normal_authored_cutter_3977() {
                 cross_a: Vector3::new(0.0, 0.0, 1.0),
                 cross_b: Vector3::new(-0.7429459422683111, 0.669351422548015, 0.0),
                 depth_is_authored: true,
+                ..OpeningFrame::from_depth(Vector3::z()).unwrap()
             },
         ),
     ];
@@ -147,7 +149,7 @@ fn rvt01_panel_10191_stays_closed_with_a_near_normal_authored_cutter_3977() {
             bool2d: None,
         };
         let bounds = world_host_bounds(&host);
-        GeometryRouter::new().apply_void_context_inner(host.clone(), &context, 10191, bounds, true)
+        GeometryRouter::new().cut_in_frame(host.clone(), &context, 10191, bounds, true)
     };
     let host_volume = mesh_signed_volume(&host).abs();
     let wide_only = mesh_signed_volume(&cut(vec![openings[0].clone()])).abs();

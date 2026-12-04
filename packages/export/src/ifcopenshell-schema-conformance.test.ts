@@ -295,6 +295,73 @@ describe.skipIf(!canRun)('StepExporter output is schema-conformant per IfcOpenSh
   }
 });
 
+/** A column on the crossing of a grid that is not at the origin, as IFC4 writes it (no PlacementRelTo). */
+const GRID_COLUMN_IFC4 = [
+  'ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');",
+  "FILE_NAME('grid.ifc','2026-01-01T00:00:00',(''),(''),'t','t','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',
+  "#1=IFCPERSON($,$,'a',$,$,$,$,$);", "#2=IFCORGANIZATION($,'a',$,$,$);", '#3=IFCPERSONANDORGANIZATION(#1,#2,$);',
+  "#4=IFCAPPLICATION(#2,'1','a','a');", '#5=IFCOWNERHISTORY(#3,#4,$,.NOCHANGE.,$,$,$,0);',
+  '#6=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);', '#7=IFCUNITASSIGNMENT((#6));', '#8=IFCCARTESIANPOINT((0.,0.,0.));',
+  '#9=IFCAXIS2PLACEMENT3D(#8,$,$);', "#10=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#9,$);",
+  "#12=IFCPROJECT('0YvctVUKr0kugbFTf53O9L',#5,'P',$,$,$,$,(#10),#7);", '#20=IFCCARTESIANPOINT((10.,20.,3.));',
+  '#21=IFCAXIS2PLACEMENT3D(#20,$,$);', '#22=IFCLOCALPLACEMENT($,#21);', '#30=IFCCARTESIANPOINT((0.,0.));',
+  '#31=IFCCARTESIANPOINT((12.,0.));', '#32=IFCCARTESIANPOINT((0.,8.));', '#33=IFCPOLYLINE((#30,#31));',
+  '#34=IFCPOLYLINE((#30,#32));', "#35=IFCGRIDAXIS('1',#34,.T.);", "#36=IFCGRIDAXIS('A',#33,.T.);",
+  "#40=IFCGRID('1YvctVUKr0kugbFTf53O9L',#5,'G',$,$,#22,$,(#35),(#36),$,.NOTDEFINED.);",
+  '#50=IFCVIRTUALGRIDINTERSECTION((#35,#36),(4.,5.,0.));', '#51=IFCGRIDPLACEMENT(#50,$);',
+  '#54=IFCLOCALPLACEMENT(#51,#9);', "#70=IFCCOLUMN('2YvctVUKr0kugbFTf53O9L',#5,'C',$,$,#54,$,$,.COLUMN.);",
+  'ENDSEC;', 'END-ISO-10303-21;',
+].join('\n');
+
+describe.skipIf(!ifcopenshellAvailable())('IfcGridPlacement converted to IFC4X3 is schema-conformant per IfcOpenShell (#9026 item 14)', () => {
+  it(
+    'validates, with the grid placement in the three-attribute layout',
+    async () => {
+      const store = await new IfcParser().parseColumnar(toArrayBuffer(Buffer.from(GRID_COLUMN_IFC4)));
+      const content = Buffer.from(new StepExporter(store).export({ schema: 'IFC4X3' }).content);
+      expect(content.toString('utf8')).toContain('#51=IFCGRIDPLACEMENT(#22,#50,$);');
+      const out = join(mkdtempSync(join(tmpdir(), 'ifc-lite-export-conformance-grid-')), 'grid.ifc');
+      writeFileSync(out, content);
+      runValidateOrThrow([out]);
+    },
+    IFCOPENSHELL_TEST_TIMEOUT_MS,
+  );
+});
+
+/**
+ * The same model with a second, turned column on another crossing and a site
+ * and building sharing one placement, as IFC4 allows (#9209).
+ */
+const GRID_COLUMNS_IFC4 = GRID_COLUMN_IFC4.replace('ENDSEC;\nEND-ISO-10303-21;', [
+  '#60=IFCVIRTUALGRIDINTERSECTION((#35,#36),(0.,0.,0.));', '#61=IFCGRIDPLACEMENT(#60,$);',
+  '#62=IFCCARTESIANPOINT((0.,0.,1.));', '#63=IFCDIRECTION((0.,0.,1.));', '#64=IFCDIRECTION((0.,1.,0.));',
+  '#65=IFCAXIS2PLACEMENT3D(#62,#63,#64);', '#66=IFCLOCALPLACEMENT(#61,#65);',
+  "#71=IFCCOLUMN('3YvctVUKr0kugbFTf53O9L',#5,'D',$,$,#66,$,$,.COLUMN.);",
+  "#80=IFCSITE('0ZvctVUKr0kugbFTf53O9L',#5,'S',$,$,#22,$,$,.ELEMENT.,$,$,$,$,$);",
+  "#81=IFCBUILDING('1ZvctVUKr0kugbFTf53O9L',#5,'B',$,$,#22,$,$,.ELEMENT.,$,$,$);",
+  "#82=IFCRELAGGREGATES('2ZvctVUKr0kugbFTf53O9L',#5,$,$,#12,(#80));",
+  "#83=IFCRELAGGREGATES('3ZvctVUKr0kugbFTf53O9L',#5,$,$,#80,(#81));",
+  'ENDSEC;', 'END-ISO-10303-21;',
+].join('\n'));
+
+describe.skipIf(!ifcopenshellAvailable())('IFC2X3 output places one product per placement per IfcOpenShell (#9209)', () => {
+  it(
+    'validates a grid-bound column, a turned one and a shared placement, from both writers',
+    async () => {
+      const store = await new IfcParser().parseColumnar(toArrayBuffer(Buffer.from(GRID_COLUMNS_IFC4)));
+      const single = new TextDecoder().decode(new StepExporter(store).export({ schema: 'IFC2X3' }).content);
+      expect(single).toContain('#54=IFCGRIDPLACEMENT(#50,$);');
+      expect(single).toMatch(/#66=IFCLOCALPLACEMENT\(#22,#\d+\);/);
+      const merged = new TextDecoder().decode(new MergedExporter([{ id: 'grid', name: 'grid', dataStore: store }]).export({ schema: 'IFC2X3' }).content);
+      const dir = mkdtempSync(join(tmpdir(), 'ifc-lite-export-conformance-grid-2x3-'));
+      writeFileSync(join(dir, 'single.ifc'), single);
+      writeFileSync(join(dir, 'merged.ifc'), merged);
+      runValidateOrThrow([join(dir, 'single.ifc'), join(dir, 'merged.ifc')]);
+    },
+    IFCOPENSHELL_TEST_TIMEOUT_MS,
+  );
+});
+
 const canRunIfc4x3 = fixturesAvailable(IFC4X3_FIXTURES) && ifcopenshellAvailable();
 if (!canRunIfc4x3) {
   console.warn('[ifcopenshell-schema-conformance] IFC4X3 block SKIPPED: fixtures missing (run `pnpm fixtures`) or ifcopenshell unavailable.');
@@ -479,5 +546,167 @@ describe.skipIf(!ifcopenshellAvailable())('MEP downgrade schema oracle (#8019)',
     const store = await new IfcParser().parseColumnar(bytes.buffer, { disableWorkerScan: true });
     writeFileSync(output, new StepExporter(store).export({ schema: 'IFC2X3' }).content);
     runValidateOrThrow([source, output]);
+  }, IFCOPENSHELL_TEST_TIMEOUT_MS);
+});
+
+/** #10758: a profile and a transport element whose attributes a schema renamed or replaced in place. */
+// Lines #1-#5 (owner history) are schema-neutral between IFC2X3 and IFC4.
+const PREAMBLE_10758 = [...IFC2X3_PREAMBLE('').slice(0, 5), '#8=IFCCARTESIANPOINT((0.,0.));', '#9=IFCAXIS2PLACEMENT2D(#8,$);'];
+const stepFile10758 = (schema: string, lines: string[]): string => [
+  'ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');",
+  "FILE_NAME('t.ifc','2026-01-01T00:00:00',(''),(''),'t','t','');", `FILE_SCHEMA(('${schema}'));`,
+  'ENDSEC;', 'DATA;', ...PREAMBLE_10758, ...lines, 'ENDSEC;', 'END-ISO-10303-21;',
+].join('\n');
+
+describe.skipIf(!ifcopenshellAvailable())('records renamed or replaced in place convert schema-conformant (#10758)', () => {
+  it('validates both sources as controls and both StepExporter conversions', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'ifc-lite-10758-'));
+    const cases = [
+      ['IFC2X3', 'IFC4', [
+        "#10=IFCASYMMETRICISHAPEPROFILEDEF(.AREA.,'A',#9,0.3,0.4,0.01,0.02,0.015,0.2,0.012,0.01,0.05);",
+        "#11=IFCTRANSPORTELEMENT('0YvctVUKr0kugbFTf53O9L',#5,'Lift',$,$,$,$,$,.ELEVATOR.,1000.,8.);",
+      ], ['0.01,$,$,$,$);', ".ELEVATOR.);"]],
+      ['IFC4', 'IFC2X3', [
+        "#10=IFCASYMMETRICISHAPEPROFILEDEF(.AREA.,'A',#9,0.3,0.4,0.01,0.02,0.015,0.2,0.012,0.01,0.005,$,$,$);",
+        "#11=IFCTRANSPORTELEMENT('0YvctVUKr0kugbFTf53O9L',#5,'Lift',$,$,$,$,$,.ELEVATOR.);",
+      ], ['0.01,$);', '.ELEVATOR.,$,$);']],
+    ] as const;
+    const files: string[] = [];
+    for (const [from, to, lines, tails] of cases) {
+      const source = join(directory, `${from}.ifc`);
+      writeFileSync(source, stepFile10758(from, [...lines]));
+      const store = await new IfcParser().parseColumnar(toArrayBuffer(readFileSync(source)), { disableWorkerScan: true });
+      const text = new TextDecoder().decode(new StepExporter(store).export({ schema: to }).content);
+      const records = text.split('\n').filter((line) => /^#1[01]=/.test(line));
+      expect(records.map((line, i) => line.endsWith(tails[i])), records.join('\n')).toEqual([true, true]);
+      const output = join(directory, `${from}-to-${to}.ifc`);
+      writeFileSync(output, text);
+      files.push(source, output);
+    }
+    runValidateOrThrow(files);
+  }, IFCOPENSHELL_TEST_TIMEOUT_MS);
+});
+
+/** #10778: IfcMonetaryUnit.Currency, an enum in IFC2X3 and a label in IFC4, in both directions. */
+const currencyFile = (schema: string, unit: string): string => [
+  'ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');",
+  "FILE_NAME('t.ifc','2026-01-01T00:00:00',(''),(''),'t','t','');", `FILE_SCHEMA(('${schema}'));`,
+  'ENDSEC;', 'DATA;', unit, 'ENDSEC;', 'END-ISO-10303-21;',
+].join('\n');
+
+describe.skipIf(!ifcopenshellAvailable())('a retyped currency converts schema-conformant (#10778)', () => {
+  it('validates both sources as controls and both StepExporter conversions', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'ifc-lite-10778-'));
+    const files: string[] = [];
+    for (const [from, to, unit] of [['IFC2X3', 'IFC4', '#1=IFCMONETARYUNIT(.EUR.);'], ['IFC4', 'IFC2X3', "#1=IFCMONETARYUNIT('CHF');"]] as const) {
+      const source = join(directory, `${from}.ifc`);
+      writeFileSync(source, currencyFile(from, unit));
+      const store = await new IfcParser().parseColumnar(toArrayBuffer(readFileSync(source)), { disableWorkerScan: true });
+      const output = join(directory, `${from}-to-${to}.ifc`);
+      writeFileSync(output, new TextDecoder().decode(new StepExporter(store).export({ schema: to }).content));
+      files.push(source, output);
+    }
+    runValidateOrThrow(files);
+  }, IFCOPENSHELL_TEST_TIMEOUT_MS);
+});
+
+/**
+ * #10763: types whose attributes IFC4 inserted or reordered mid-list, as authored records of each schema.
+ * Left out: an IFC4 IfcApproval downgrades with the required ApprovalDateTime `$` (counted, not invented),
+ * and IfcCurrencyRelationship, which needs IfcMonetaryUnit records (their Currency is the #10778 case above).
+ */
+const SOURCES_10763 = {
+  IFC2X3: [
+    '#20=IFCCALENDARDATE(1,1,2020);', "#21=IFCAPPROVAL('desc',#20,'Approved','L1','Q','Approval A','A-1');",
+    "#22=IFCAPPROVAL($,#20,$,$,$,'Approval B','A-2');", "#23=IFCAPPROVALRELATIONSHIP(#22,#21,'d','rel');",
+    "#24=IFCTASK('2YvctVUKr0kugbFTf53O9L',#5,'Task',$,$,'T-1','Open',$,.F.,1);",
+    "#25=IFCLABORRESOURCE('3YvctVUKr0kugbFTf53O9L',#5,'Labor',$,$,'R-1','Group',$,$,'Plumber');",
+    "#26=IFCCOSTSCHEDULE('1ZvctVUKr0kugbFTf53O9L',#5,'Costs',$,$,$,$,$,'Draft',$,$,'CS-1',.BUDGET.);",
+    "#27=IFCPROPERTYSINGLEVALUE('A',$,IFCLABEL('x'),$);", "#28=IFCPROPERTYSINGLEVALUE('B',$,IFCLABEL('y'),$);",
+    "#29=IFCPROPERTYDEPENDENCYRELATIONSHIP(#27,#28,'dep',$,'B=A');",
+    "#30=IFCDOCUMENTINFORMATION('D-1','Doc',$,$,$,$,$,$,$,$,$,$,$,$,$,$,$);",
+    "#31=IFCDOCUMENTINFORMATION('D-2','Part',$,$,$,$,$,$,$,$,$,$,$,$,$,$,$);",
+    "#32=IFCDOCUMENTINFORMATIONRELATIONSHIP(#30,(#31),'part');",
+    // #10807: same arity in both schemas, so it passed through by position.
+    "#46=IFCPROCEDURE('1YvctVUKr0kugbFTf53O9L',#5,'Proc',$,$,'P-1',.CALIBRATION.,$);",
+    // #10824: the label of a .USERDEFINED. type moves to ObjectType.
+    "#47=IFCPROCEDURE('2XvctVUKr0kugbFTf53O9L',#5,'Proc2',$,$,'P-2',.USERDEFINED.,'Flush');",
+    "#34=IFCLIBRARYINFORMATION('Lib','1',#2,$,$);",
+    "#40=IFCIMAGETEXTURE(.T.,.T.,.TEXTURE.,$,'tex.png');",
+    "#41=IFCPERFORMANCEHISTORY('0XvctVUKr0kugbFTf53O9L',#5,'History',$,$,'Operation');",
+    // #10777: an IFC2X3 subtype IFC4 deleted, written as IfcMaterialProperties.
+    "#44=IFCMATERIAL('Steel');", "#45=IFCEXTENDEDMATERIALPROPERTIES(#44,(#27),'d','Pset_x');",
+  ],
+  IFC4: [
+    "#24=IFCTASK('2YvctVUKr0kugbFTf53O9L',#5,'Task',$,$,'T-1',$,'Open',$,.F.,1,$,.CONSTRUCTION.);",
+    "#25=IFCLABORRESOURCE('3YvctVUKr0kugbFTf53O9L',#5,'Labor',$,$,'R-1','Plumber',$,$,$,.GENERAL.);",
+    "#26=IFCCOSTSCHEDULE('1ZvctVUKr0kugbFTf53O9L',#5,'Costs',$,$,'CS-1',.BUDGET.,'Draft',$,$);",
+    "#27=IFCPROPERTYSINGLEVALUE('A',$,IFCLABEL('x'),$);", "#28=IFCPROPERTYSINGLEVALUE('B',$,IFCLABEL('y'),$);",
+    "#29=IFCPROPERTYDEPENDENCYRELATIONSHIP('dep',$,#27,#28,'B=A');",
+    "#30=IFCDOCUMENTINFORMATION('D-1','Doc',$,$,$,$,$,$,$,$,$,$,$,$,$,$,$);",
+    "#31=IFCDOCUMENTINFORMATION('D-2','Part',$,$,$,$,$,$,$,$,$,$,$,$,$,$,$);",
+    "#32=IFCDOCUMENTINFORMATIONRELATIONSHIP($,$,#30,(#31),'part');",
+    "#46=IFCPROCEDURE('1YvctVUKr0kugbFTf53O9L',#5,'Proc',$,$,'P-1','Long text',.SHUTDOWN.);",
+    "#47=IFCPROCEDURE('2XvctVUKr0kugbFTf53O9L',#5,'Proc2',$,'Flush','P-2',$,.USERDEFINED.);",
+    "#34=IFCLIBRARYINFORMATION('Lib','1',#2,$,$,$);", "#42=IFCMATERIAL('Steel',$,$);",
+    "#43=IFCMATERIALPROPERTIES('Pset_MaterialCommon',$,(#27),#42);",
+    "#41=IFCPERFORMANCEHISTORY('0XvctVUKr0kugbFTf53O9L',#5,'History',$,$,'P-1','Operation',.NOTDEFINED.);",
+  ],
+};
+
+describe.skipIf(!ifcopenshellAvailable())('records with inserted or reordered attributes convert schema-conformant (#10763)', () => {
+  it('validates both sources as controls and both StepExporter conversions', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'ifc-lite-10763-'));
+    const files: string[] = [];
+    for (const [from, to] of [['IFC2X3', 'IFC4'], ['IFC4', 'IFC2X3']] as const) {
+      const source = join(directory, `${from}.ifc`);
+      writeFileSync(source, stepFile10758(from, SOURCES_10763[from]));
+      const store = await new IfcParser().parseColumnar(toArrayBuffer(readFileSync(source)), { disableWorkerScan: true });
+      const output = join(directory, `${from}-to-${to}.ifc`);
+      writeFileSync(output, new TextDecoder().decode(new StepExporter(store).export({ schema: to }).content));
+      files.push(source, output);
+    }
+    runValidateOrThrow(files);
+  }, IFCOPENSHELL_TEST_TIMEOUT_MS);
+});
+
+describe.skipIf(!ifcopenshellAvailable())('boundary stiffness conversions use conformant STEP types (#10847)', () => {
+  it('validates IFC4X3 SELECT measures and rigid booleans and the IFC2X3 round trip', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'ifc-lite-10847-stiffness-'));
+    const input = stepFile10758('IFC2X3', [
+      "#23=IFCBOUNDARYNODECONDITION('Node',1.,2.,3.,-1.,5.,6.);",
+      "#24=IFCBOUNDARYNODECONDITIONWARPING('Warping node',1.,2.,3.,4.,5.,6.,-1.);",
+      "#25=IFCBOUNDARYEDGECONDITION('Edge',1.,2.,3.,-1.,5.,6.);",
+      "#26=IFCBOUNDARYFACECONDITION('Face',1.,-1.,3.);",
+    ]);
+    const parser = new IfcParser();
+    const source = await parser.parseColumnar(new TextEncoder().encode(input).buffer, { disableWorkerScan: true });
+    const up = new StepExporter(source).export({ schema: 'IFC4X3' });
+    const upgraded = await parser.parseColumnar(toArrayBuffer(Buffer.from(up.content)), { disableWorkerScan: true });
+    const down = new StepExporter(upgraded).export({ schema: 'IFC2X3' });
+    const upperPath = join(directory, 'stiffness-ifc4x3.ifc');
+    const lowerPath = join(directory, 'stiffness-ifc2x3.ifc');
+    writeFileSync(upperPath, Buffer.from(up.content));
+    writeFileSync(lowerPath, Buffer.from(down.content));
+    runValidateOrThrow([upperPath, lowerPath]);
+  }, IFCOPENSHELL_TEST_TIMEOUT_MS);
+});
+
+describe.skipIf(!ifcopenshellAvailable())('surviving IFC2X3 bounded properties satisfy WR22 (#11117)', () => {
+  it('validates the exported one-sided bounds with EXPRESS rules enabled', async () => {
+    const vectors: { from: 'IFC4' | 'IFC4X3'; line: string; expect?: string }[] = JSON.parse(readFileSync(
+      new URL('../../../rust/export/tests/fixtures/schema_bounded_property_vectors.json', import.meta.url), 'utf8',
+    ));
+    const directory = mkdtempSync(join(tmpdir(), 'ifc-lite-11117-'));
+    const paths: string[] = [];
+    for (const [i, { from, line, expect: output }] of vectors.entries()) {
+      if (!output) continue;
+      const input = stepFile10758(from === 'IFC4X3' ? 'IFC4X3_ADD2' : from, [line.replace(/^#5=/, '#10=')]);
+      const store = await new IfcParser().parseColumnar(new TextEncoder().encode(input).buffer, { disableWorkerScan: true });
+      const path = join(directory, `${from}-bounded-${i}.ifc`);
+      writeFileSync(path, new StepExporter(store).export({ schema: 'IFC2X3' }).content);
+      paths.push(path);
+    }
+    runValidateOrThrow(paths);
   }, IFCOPENSHELL_TEST_TIMEOUT_MS);
 });

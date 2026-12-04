@@ -18,11 +18,16 @@
  * or `fetch`.
  */
 
+import { yieldToTask } from '@ifc-lite/data';
+
 // `STREAM_SAB_THRESHOLD` lives in `ifcConfig`, but importing that module
 // eagerly drags in `import.meta.env.*` (Vite-only) and breaks Node-based
 // unit tests. We dereference it lazily inside the public `acquireFileBuffer`
 // wrapper so the test entry point (`__acquireFileBufferWithThreshold`) can
 // run without ever loading `ifcConfig`.
+
+/** Bytes copied between returns to the event loop while streaming a large file into its buffer. */
+export const READ_YIELD_BYTES = 8 * 1024 * 1024;
 
 export interface AcquiredBuffer {
   /**
@@ -74,6 +79,7 @@ export async function __acquireFileBufferWithThreshold(
   const view = new Uint8Array(sab);
   const reader = (file.stream() as ReadableStream<Uint8Array>).getReader();
   let offset = 0;
+  let sinceYield = 0;
 
   try {
     // Stream chunks from the File directly into the SAB. No intermediate
@@ -91,6 +97,14 @@ export async function __acquireFileBufferWithThreshold(
       }
       view.set(value, offset);
       offset += value.byteLength;
+      // Chunks that are already buffered resolve as microtasks, so without this the whole read is one long
+      // main-thread task (BWK, 327 MB: 250-300 ms) that holds back everything else the load started, such
+      // as the renderer's device response and the cache lookup.
+      sinceYield += value.byteLength;
+      if (sinceYield >= READ_YIELD_BYTES) {
+        sinceYield = 0;
+        await yieldToTask();
+      }
     }
   } finally {
     // releaseLock can throw if the reader is already closed/released by the
@@ -118,11 +132,13 @@ export async function __acquireFileBufferWithThreshold(
 /**
  * Reads `file` into an in-memory buffer. Streams chunks into a pre-sized
  * `SharedArrayBuffer` for files ≥ `STREAM_SAB_THRESHOLD` when SAB is
- * available, otherwise falls back to `await file.arrayBuffer()`.
+ * available and `allowShared`, otherwise falls back to `await file.arrayBuffer()`.
+ * Pass `allowShared: false` for JSON (IFCX): decoding a SAB-backed view
+ * needs a full-file scratch copy on top of the string (#647).
  */
-export async function acquireFileBuffer(file: File): Promise<AcquiredBuffer> {
+export async function acquireFileBuffer(file: File, allowShared = true): Promise<AcquiredBuffer> {
   // Lazy import keeps Node-based test runs out of the Vite `import.meta.env`
   // path that `ifcConfig` evaluates at module-load time.
   const { STREAM_SAB_THRESHOLD } = await import('./ifcConfig.js');
-  return __acquireFileBufferWithThreshold(file, STREAM_SAB_THRESHOLD);
+  return __acquireFileBufferWithThreshold(file, allowShared ? STREAM_SAB_THRESHOLD : Number.POSITIVE_INFINITY);
 }

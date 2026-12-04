@@ -59,12 +59,10 @@ async function main() {
   // operator meant it. The loopback case still only warns.
   const posture = checkStartupPosture({ host, hasTokenSecret: !!tokenSecret, allowAnonymous });
   if (!posture.ok) {
-    // eslint-disable-next-line no-console
     console.error(`[collab-server] ${posture.error}`);
     process.exit(1);
   }
   if (posture.warning) {
-    // eslint-disable-next-line no-console
     console.warn(`[collab-server] ⚠ ${posture.warning}`);
   }
   // <<< AIM-FORK
@@ -109,23 +107,27 @@ async function main() {
       : {}),
     ...(accessControl ? accessControl.serverOptions : {}),
   });
-  // eslint-disable-next-line no-console
   const blobGc = startBlobGc({
     dataDir,
     storage: blobStorage,
     roomManager: handle.roomManager,
     config: blobGcConfig,
   });
-  // eslint-disable-next-line no-console
   console.log(
     `[collab-server] listening at ${handle.url} (data: ${dataDir}, auth: ${tokenSecret ? 'room-token' : 'anonymous'}, registry: ${layerRegistryEnabled ? 'fs' : 'off'}, blob-gc: ${blobGc ? `every ${Math.round(blobGcConfig.intervalMs / 60000)}m` : 'off'})`,
   );
 
   const shutdown = async () => {
-    // eslint-disable-next-line no-console
     console.log('[collab-server] shutting down…');
     blobGc?.stop();
-    await handle.stop();
+    // A failed stop must not skip the access-control flush below.
+    let exitCode = 0;
+    try {
+      await handle.stop();
+    } catch (err) {
+      console.error('[collab-server] shutdown error (continuing to flush):', err);
+      exitCode = 1;
+    }
     // A SIGTERM during the persist debounce (or mid-write) must not lose
     // claims/revocations: await the pending/in-flight state write. flush()
     // rejects when the state never reached disk — exit non-zero and say so
@@ -134,7 +136,6 @@ async function main() {
       try {
         await accessControl.flush();
       } catch (err) {
-        // eslint-disable-next-line no-console
         console.error(
           '[collab-server] FAILED to persist access-control state on shutdown; claims/revocations since the last successful write are LOST:',
           err,
@@ -142,14 +143,13 @@ async function main() {
         process.exit(1);
       }
     }
-    process.exit(0);
+    process.exit(exitCode);
   };
   process.once('SIGINT', shutdown);
   process.once('SIGTERM', shutdown);
 }
 
 main().catch((err) => {
-  // eslint-disable-next-line no-console
   console.error('[collab-server] fatal:', err);
   process.exit(1);
 });

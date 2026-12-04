@@ -26,7 +26,7 @@ mod union;
 
 pub use group_cut::{GroupCut, GroupReject};
 pub use normals::calculate_normals;
-pub(crate) use consolidate::{tri_is_needle, ConsolidationBoundary};
+pub(crate) use consolidate::{tri_is_needle, ConsolidationBoundary, ConsolidationOutcome};
 
 /// Type alias for small triangle collections (typically 1-2 triangles from clipping)
 pub type TriangleVec = SmallVec<[Triangle; 4]>;
@@ -185,6 +185,12 @@ impl ClippingProcessor {
     /// Number of failures currently buffered (without draining).
     pub fn failure_count(&self) -> usize {
         self.failures.borrow().len()
+    }
+
+    /// Discard the failures of a cut replaced by a certified same-host retry.
+    #[cfg(feature = "csg_manifold_gate")]
+    pub(crate) fn truncate_failures(&self, checkpoint: usize) {
+        self.failures.borrow_mut().truncate(checkpoint);
     }
 
     /// Whether any failure recorded since index `since` (a prior

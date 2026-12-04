@@ -74,6 +74,15 @@ async function waitForDrawnFrame(page: Page, since: number): Promise<void> {
  */
 const PICK_READBACK_TIMEOUT_MS = 30_000;
 
+/**
+ * A GPU pick resolves only after a render pass and a `mapAsync` readback. On the
+ * hosted runners' SwiftShader WebGPU that takes 1-5 s (CI run 40855310027, 100
+ * taps: medians 1.0-3.0 s per runner, worst 5.0 s), so `expect.poll`'s default
+ * 5 s budget raced the pick and failed with `selectedEntityId === null` while the
+ * pick was still in flight; the pick itself resolved to the expected entity.
+ */
+const PICK_SETTLE_MS = 30_000;
+
 type TouchPoint = { x: number; y: number; id: number };
 
 async function touch(device: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEnd', points: TouchPoint[]): Promise<void> {
@@ -90,8 +99,11 @@ async function visibleFaces(page: Page): Promise<Array<{ globalId: number; x: nu
     for (const [modelId, model] of state.models) for (const mesh of model.geometryResult?.meshes ?? []) {
       const globalId = state.toGlobalId(modelId, mesh.expressId);
       for (const { screen } of globalThis.__ifc_lite_scene_face_hits__(globalId)) {
+        // A face under viewport UI (the mobile Home/zoom stack, the Measure HUD) is not tappable:
+        // the tap lands on the UI and never reaches the canvas.
         if (screen.x > rect.left + 20 && screen.x < rect.right - 20 &&
-          screen.y > rect.top + 20 && screen.y < rect.bottom - 20) {
+          screen.y > rect.top + 20 && screen.y < rect.bottom - 20 &&
+          document.elementFromPoint(screen.x, screen.y) === canvas) {
           faces.push({ globalId, x: screen.x, y: screen.y });
         }
       }
@@ -117,6 +129,57 @@ function panelName(id: string): string {
   if (typeof name !== 'string') throw new Error(`Panel ${id} has no text title`);
   return name;
 }
+
+test('mobile Cancel stops a federated IFC load and preserves the open model (#12458)', async ({ page }) => {
+  await loadAuthoredModel(page);
+  const modelIds = () => page.evaluate(() => [...globalThis.__ifc_lite_viewer_store__.getState().models.keys()]);
+  const original = await modelIds();
+  // Hold only the incoming file's header read. The picker, loader, cancellation
+  // binding and toolbar are real. Release the read after tapping Cancel so a
+  // stale continuation has the opportunity to commit the cancelled model.
+  await page.evaluate(() => {
+    const slice = File.prototype.slice;
+    File.prototype.slice = function (...args) {
+      const blob = slice.apply(this, args);
+      if (this.name !== 'building-architecture-rev-b.ifc') return blob;
+      File.prototype.slice = slice;
+      const read = blob.arrayBuffer.bind(blob);
+      blob.arrayBuffer = async () => {
+        document.documentElement.dataset.testRead = 'pending';
+        await new Promise<void>(resolve => window.addEventListener('test-release-ifc', () => resolve(), { once: true }));
+        return read();
+      };
+      return blob;
+    };
+  });
+  const cancel = page.locator('[data-command-surface="mobile"] [data-command-id="file:cancel-load"]');
+  const incoming = 'apps/viewer/public/samples/building-architecture-rev-b.ifc';
+  // The picker awaits each addModel call before starting the next file.
+  // Seeing the second file loaded proves the cancelled call has returned.
+  await page.locator('#file-input-add').setInputFiles([incoming, 'apps/viewer/public/samples/hello-wall.ifc']);
+  await expect(page.locator('html')).toHaveAttribute('data-test-read', 'pending');
+  try {
+    await cancel.tap();
+    await expect(cancel).toHaveCount(0);
+  } finally {
+    await page.evaluate(() => window.dispatchEvent(new Event('test-release-ifc')));
+  }
+  await page.waitForFunction(() => {
+    const state = globalThis.__ifc_lite_viewer_store__.getState();
+    return !state.loading && [...state.models.values()].some(model =>
+      model.name === 'hello-wall.ifc' && model.ifcDataStore && model.geometryResult?.meshes.length);
+  });
+  const settled = await page.evaluate(() => [...globalThis.__ifc_lite_viewer_store__.getState().models.values()]
+    .filter(model => model.name !== 'hello-wall.ifc').map(model => model.id));
+  expect(settled).toEqual(original);
+  await page.locator('#file-input-add').setInputFiles(incoming);
+  await page.waitForFunction(() => {
+    const state = globalThis.__ifc_lite_viewer_store__.getState();
+    return !state.loading && state.models.size === 3 &&
+      [...state.models.values()].every(model => model.ifcDataStore && model.geometryResult?.meshes.length);
+  });
+  expect(await modelIds()).toContain(original[0]);
+});
 
 test('mobile empty and authored-model screens stay within their axe baselines (#5865)', async ({ page }) => {
   await page.goto('/');
@@ -145,7 +208,14 @@ test('the Panels sheet opens every available registry panel on a phone (#5865)',
   expect(available).toContain('pointclouds'); // #5873: the empty panel is reachable before a scan loads.
   expect([...available].sort()).toEqual(registered.map(({ id }) => id).sort());
 
-  const launcher = page.getByRole('button', { name: 'Open the panel list' });
+  const launcher = page.getByRole('button', { name: 'Panels', exact: true });
+  // One labelled phone target in the bottom half, off the model, not three
+  // tiles over its top-left quarter (#8802 R6).
+  const launcherBox = await launcher.boundingBox();
+  expect(launcherBox, 'the Panels button is laid out').not.toBeNull();
+  expect(launcherBox!.height).toBeGreaterThanOrEqual(44);
+  expect(launcherBox!.y).toBeGreaterThan(844 / 2);
+  await expect(page.getByRole('button', { name: 'Open Hierarchy', exact: true })).toHaveCount(0);
   for (const [index, id] of available.entries()) {
     await expect(launcher).toBeVisible();
     await launcher.click();
@@ -208,20 +278,23 @@ test('one finger orbits, two fingers pinch, taps select and measure, and hold op
     await requireRenderer('drawn frame after camera moves', () => waitForDrawnFrame(page, lastInputAt));
     const faces = await requireRenderer('visible-face projection', () => visibleFaces(page));
     const first = faces[0];
-    const second = faces.find((face) => Math.hypot(face.x - first.x, face.y - first.y) > 25);
-    if (!second) throw new Error('two distinct visible face points are required for Measure');
     await page.touchscreen.tap(first.x, first.y);
     await requireRenderer('tap selection', () => expect.poll(
       () => page.evaluate(() => globalThis.__ifc_lite_viewer_store__.getState().selectedEntityId),
-      { timeout: PICK_READBACK_TIMEOUT_MS },
+      { timeout: PICK_SETTLE_MS },
     ).toBe(first.globalId));
 
     await page.getByRole('button', { name: 'Measure', exact: true }).click();
-    await page.touchscreen.tap(first.x, first.y);
-    await page.touchscreen.tap(second.x, second.y);
+    // Pick the two taps with the Measure UI on screen, so neither lands on it.
+    const measureFaces = await requireRenderer('visible-face projection', () => visibleFaces(page));
+    const start = measureFaces[0];
+    const end = measureFaces.find((face) => Math.hypot(face.x - start.x, face.y - start.y) > 25);
+    if (!end) throw new Error('two distinct visible face points are required for Measure');
+    await page.touchscreen.tap(start.x, start.y);
+    await page.touchscreen.tap(end.x, end.y);
     await requireRenderer('two-tap measurement', () => expect.poll(
       () => page.evaluate(() => globalThis.__ifc_lite_viewer_store__.getState().measurements.length),
-      { timeout: PICK_READBACK_TIMEOUT_MS },
+      { timeout: PICK_SETTLE_MS },
     ).toBeGreaterThan(0));
 
     await page.getByRole('button', { name: 'Select', exact: true }).click();
@@ -230,7 +303,7 @@ test('one finger orbits, two fingers pinch, taps select and measure, and hold op
       expect(page.getByRole('menu', { name: 'Entity actions' })).toBeVisible({ timeout: PICK_READBACK_TIMEOUT_MS }));
     await requireRenderer('long-press entity pick', () => expect.poll(
       () => page.evaluate(() => globalThis.__ifc_lite_viewer_store__.getState().contextMenu.entityId),
-      { timeout: PICK_READBACK_TIMEOUT_MS },
+      { timeout: PICK_SETTLE_MS },
     ).toBe(first.globalId));
     await info.attach('mobile-journey-authored-ifc.png', { body: await page.screenshot(), contentType: 'image/png' });
     await touch(device, 'touchEnd', []);

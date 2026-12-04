@@ -7,7 +7,7 @@
  * federation (issue #2802 sweep).
  *
  * `publishClashResult` (`useClash.ts`) guards every write to `clashResult`
- * with `clashFederationIsCurrent(federationIdentity, state.models)` — but
+ * with `federationIsCurrent(federationIdentity, state.models)` — but
  * that identity is keyed on the MODEL SET, not on which call started it. Two
  * calls issued while the models are untouched carry the SAME identity, so
  * the guard cannot tell a call the user is still waiting on from one they
@@ -16,7 +16,7 @@
  *
  * This reproduces it with `run()` (an "All elements" detection over a large,
  * fully-overlapping element set - real narrow-phase work, so it holds the
- * thread across several `yieldToEventLoop()` checkpoints, hundreds of ms of
+ * thread across several `yieldToTimer()` checkpoints, hundreds of ms of
  * real wall time) started first, and `runDuplicates()` (bounded, effectively
  * a single 250 ms frame wait plus a synchronous scan) started SECOND, while
  * `run()` is already in its narrow phase. `runDuplicates()` legitimately

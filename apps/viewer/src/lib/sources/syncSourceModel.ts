@@ -11,7 +11,7 @@ import { recordDownloadedSourceFile } from './persistence';
 import { enqueueSourceLoad } from './loadQueue';
 import { setSourceSyncProgress } from './downloadProgress';
 import { loadResolvedSourcePrefs } from './preferences';
-import { sanitizeFilename } from '@/lib/export/download';
+import { sanitizeModelFilename } from '@/lib/export/download';
 import { captureModelTags, restoreModelTags } from '../model-tags/carry-over.js';
 
 const IFC_NAME_PATTERNS = ['*.ifc', '*.ifcx', '*.ifc5'];
@@ -82,7 +82,7 @@ async function doSyncSourceModel({
   // undefined throws a TypeError and the user sees a crash instead of the
   // message below telling them how to fix it.
   if (!tag.projectId?.trim()) {
-    throw new Error('This source model predates project tracking. Reload it from Cloud Sources once to enable sync.');
+    throw new Error('This source model predates project tracking. Reload it from Cloud storage once to enable sync.');
   }
 
   const provider = sourceHost.get(tag.provider);
@@ -156,7 +156,7 @@ async function doSyncSourceModel({
     throw new Error(`Sync cancelled: ${model.name} was removed while its update was downloading.`);
   }
 
-  const safeFileName = sanitizeFilename(latestFile.artifactName ?? latestFile.name, { fallback: 'model' });
+  const safeFileName = sanitizeModelFilename(latestFile.artifactName ?? latestFile.name, 'model');
   const replacement = new File([buffer], safeFileName);
 
   const preState = useViewerStore.getState();
@@ -189,12 +189,8 @@ async function doSyncSourceModel({
       collapsed: model.collapsed,
     });
   });
-  // addModel returns null both on real failure and when its load session was
-  // superseded by a concurrent load — in the latter case the model may still
-  // have registered. Check the store before declaring failure so we never
-  // leak a successfully loaded replacement alongside the old model.
-  const registered = useViewerStore.getState().models.has(replacementId);
-  if (!addedId && !registered) {
+  // addModel resolves to the id exactly when the replacement registered.
+  if (!addedId) {
     throw new Error(`Failed to reload ${latestFile.name}`);
   }
 

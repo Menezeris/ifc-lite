@@ -3,12 +3,13 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * File-command surface for the ribbon. Owns the Open / Add Model / Refresh
- * flows, hidden file inputs, and global `ifc-lite:*` load events. The ribbon
+ * Shared file-command surface for desktop and mobile. Owns the Open / Add Model / Refresh
+ * flows, hidden file inputs, and global `ifc-lite:*` load events. The active toolbar
  * mounts it once, so the window listeners never double-fire.
  */
 
-import React, { useRef, useState, useCallback, useEffect, useMemo } from 'react';
+import { isFeatureEnabled } from '@/lib/features';
+import React, { Suspense, useRef, useState, useCallback, useEffect, useMemo } from 'react';
 import { useViewerStore, isIfcxDataStore, type FederatedModel } from '@/store';
 import { useIfcLoader } from '@/hooks/useIfcLoader';
 import { useIfcFederation } from '@/hooks/useIfcFederation';
@@ -20,27 +21,42 @@ import {
   readFreshFile,
 } from '@/services/file-system-access';
 import { toast } from '@/components/ui/toast';
+import { refuseWhileWorkflowBusy } from '@/lib/flow/workflow-busy-refusal';
+import { startWorkflowRun } from '@/lib/flow/run-session';
+import { lazyChunk } from '@/lib/lazy-chunk';
+import { useCollabShareReview } from '@/lib/collab/share-review';
 import { useTranslation } from '@/i18n';
 import { isCollabEnabled } from '@/lib/collab/config';
 import { ingestDxfFiles, splitDxfFiles } from '@/hooks/ingest/dxfIngest';
+import { reportFileOpenRejected } from '@/hooks/ingest/fileOpenRejected';
 import { usePreparedModelFileRoute } from '@/hooks/ingest/usePreparedModelFileRoute';
-import { ShareDialog } from '../ShareDialog';
+import { useFileHostRegistration } from './useFileHostRegistration';
+import { isIfcxModelFile, useAgentModelLoader } from './useAgentModelLoader';
 import { FederationSetupControls } from '../FederationSetupControls';
 
 import { FILE_ACCEPT, isModelSidecarFile, isSupportedModelFile } from '@/services/supported-model-files';
 import { captureModelTags, restoreModelTags } from '@/lib/model-tags/carry-over';
 
+// Share the import between the lazy UI and the operation that needs its consent surface.
+let shareChunkFailed = false;
+const importShareDialog = () => import('../ShareDialog').then(module => ({ default: module.ShareDialog }), (error: unknown) => {
+  shareChunkFailed = true;
+  useCollabShareReview.setState({ dialogOpen: false, candidate: null });
+  throw error;
+});
+let shareDialogLoad: ReturnType<typeof importShareDialog> | undefined;
+const loadShareDialog = () => shareDialogLoad ??= importShareDialog();
+const ShareDialog = lazyChunk(loadShareDialog);
+
 // FILE_ACCEPT offers `.dxf` while `isSupportedModelFile` rejects it: DXF
 // files are 2D reference underlays, not models, and split off to the DXF
 // ingest path (issue #1782) before model routing.
 
+/** A refused composition already showed its error card; its rejection is for awaiting callers (#12217). */
+const logRefusedComposition = (error: unknown) => console.warn('[toolbar] IFCX composition refused:', error);
+
 /** Re-exported so the toolbar's existing call sites keep their import path. */
 export { isSupportedModelFile };
-
-/** Case-insensitive IFCX check (filenames are accepted case-insensitively). */
-function isIfcxModelFile(f: File): boolean {
-  return f.name.toLowerCase().endsWith('.ifcx');
-}
 
 export interface FileCommands {
   /**
@@ -78,19 +94,27 @@ export function useFileCommands(): FileCommands {
   const resetViewerState = useViewerStore((state) => state.resetViewerState);
 
   // Share dialog host. Owned here (not by a toolbar or tab panel) because
-  // this hook is mounted by RibbonToolbar for the whole session, while its
+  // this hook is mounted by the active toolbar for the whole session, while its
   // tab panels unmount on tab switch/collapse — the
   // `ifc-lite:open-share-dialog` event (RoomPanel's "Create a room") must
   // always find a live listener.
   const collabEnabled = useMemo(() => isCollabEnabled(), []);
-  const [shareDialogOpen, setShareDialogOpen] = useState(false);
-  const openShareDialog = useCallback(() => setShareDialogOpen(true), []);
+  // Defer the first mount until a user or agent requests sharing. Keep the
+  // dialog mounted after that so its close effects and room state still run.
+  const [shareDialogOpen, setShareDialogOpen] = useState<boolean | null>(null);
+  // Mark Share open at the request, before the lazy dialog mounts, so collab.prepareRoom refuses meanwhile.
+  // Set at the request itself, so an unmount before the next render still clears what this instance opened.
+  const shareRequestedRef = useRef(false); if (shareDialogOpen === false) shareRequestedRef.current = false;
+  const requestShareDialog = useCallback(() => { shareRequestedRef.current = true; if (!shareChunkFailed) useCollabShareReview.setState({ dialogOpen: true }); setShareDialogOpen(true); }, []);
+  const openShareDialog = requestShareDialog;
+  // This instance's dialog mounts under its component: a request it made must not stay open after it unmounts.
+  useEffect(() => () => { if (shareRequestedRef.current) useCollabShareReview.setState({ dialogOpen: false }); }, []);
   useEffect(() => {
     if (!collabEnabled) return;
-    const shareHandler = () => setShareDialogOpen(true);
+    const shareHandler = requestShareDialog;
     window.addEventListener('ifc-lite:open-share-dialog', shareHandler);
     return () => window.removeEventListener('ifc-lite:open-share-dialog', shareHandler);
-  }, [collabEnabled]);
+  }, [collabEnabled, requestShareDialog]);
 
   // Listen for programmatic file-load requests (from command palette recent files)
   useEffect(() => {
@@ -106,6 +130,7 @@ export function useFileCommands(): FileCommands {
           console.warn('[useFileCommands] ifc-lite:load-file ignored - a load is already in progress');
           return;
         }
+        if (refuseWhileWorkflowBusy(t)) return;
         recordRecentFiles([{ name: file.name, size: file.size }]);
         void loadFile(file);
       }
@@ -114,14 +139,14 @@ export function useFileCommands(): FileCommands {
     // replacing it (the compare tour loads demo revision B this way).
     const addHandler = (e: Event) => {
       const file = (e as CustomEvent<unknown>).detail;
-      if (file instanceof File) void addModel(file);
+      if (file instanceof File && !refuseWhileWorkflowBusy(t)) void addModel(file);
     };
     // Layer-stack variant: load a File[] as a composed .ifcx federation
     // (the Layers panel demo + tour dispatch this, see lib/layers/demo-stack).
     const stackHandler = (e: Event) => {
       const files = (e as CustomEvent<unknown>).detail;
-      if (Array.isArray(files) && files.every((f) => f instanceof File) && files.length > 0) {
-        void loadFederatedIfcx(files as File[]);
+      if (Array.isArray(files) && files.every((f) => f instanceof File) && files.length > 0 && !refuseWhileWorkflowBusy(t)) {
+        loadFederatedIfcx(files as File[]).catch(logRefusedComposition);
       }
     };
     window.addEventListener('ifc-lite:load-file', handler);
@@ -132,21 +157,26 @@ export function useFileCommands(): FileCommands {
       window.removeEventListener('ifc-lite:add-model', addHandler);
       window.removeEventListener('ifc-lite:load-layer-stack', stackHandler);
     };
-  }, [loadFile, addModel, loadFederatedIfcx]);
+  }, [loadFile, addModel, loadFederatedIfcx, t]);
+
+  useAgentModelLoader(loadFile, addModel, loadFederatedIfcx);
 
   const hasModelsLoaded = useViewerStore(selectHasModelsLoaded);
 
   const routeOpenedFiles = useCallback((supportedFiles: File[], handles?: (FileSystemFileHandle | undefined)[]) => {
+    // Every branch's load is refused under a workflow lease; say so before any clear.
+    if (refuseWhileWorkflowBusy(t)) return;
     if (supportedFiles.length === 1) {
       void loadFile(supportedFiles[0], { kind: 'primary' }, { sourceHandle: handles?.[0] });
       return;
     }
-    const allIfcx = supportedFiles.every(isIfcxModelFile);
+    // A stack is one primary loadFile, which resets the scene itself once it commits (#12217); a stack
+    // refused before that (not IFCX, a running workflow) leaves the open model in place.
+    if (supportedFiles.every(isIfcxModelFile)) { loadFederatedIfcx(supportedFiles).catch(logRefusedComposition); return; }
     resetViewerState();
     clearAllModels();
-    if (allIfcx) void loadFederatedIfcx(supportedFiles);
-    else void loadFilesSequentially(supportedFiles, handles);
-  }, [loadFile, loadFilesSequentially, loadFederatedIfcx, resetViewerState, clearAllModels]);
+    void loadFilesSequentially(supportedFiles, handles);
+  }, [loadFile, loadFilesSequentially, loadFederatedIfcx, resetViewerState, clearAllModels, t]);
 
   const prepareAndOpen = usePreparedModelFileRoute(routeOpenedFiles);
 
@@ -162,6 +192,7 @@ export function useFileCommands(): FileCommands {
     const supportedFiles = modelFiles.filter(file => isSupportedModelFile(file) || isModelSidecarFile(file));
 
     if (supportedFiles.length === 0) {
+      if (modelFiles.length > 0) reportFileOpenRejected(modelFiles);
       e.target.value = '';
       return;
     }
@@ -180,13 +211,15 @@ export function useFileCommands(): FileCommands {
     handles?: (FileSystemFileHandle | undefined)[],
   ) => {
     if (supportedFiles.length === 0) return;
+    // Every branch's load is refused under a workflow lease; an IFCX overlay would also reset the scene first.
+    if (refuseWhileWorkflowBusy(t)) return;
     const newFilesAreIfcx = supportedFiles.every(isIfcxModelFile);
     const existingIsIfcx = isIfcxDataStore(ifcDataStore);
 
     if (newFilesAreIfcx && existingIsIfcx) {
       // Adding IFCX overlay(s) to existing IFCX model - re-compose with new layers
       console.log(`[toolbar] Adding ${supportedFiles.length} IFCX overlay(s) to existing IFCX model - re-composing`);
-      void addIfcxOverlays(supportedFiles);
+      addIfcxOverlays(supportedFiles).catch(logRefusedComposition);
     } else if (newFilesAreIfcx && !existingIsIfcx && ifcDataStore) {
       // User trying to add IFCX to IFC4 model - won't work
       console.warn('[toolbar] Cannot add IFCX files to non-IFCX model');
@@ -207,7 +240,8 @@ export function useFileCommands(): FileCommands {
     if (dxfFiles.length > 0) void ingestDxfFiles(dxfFiles);
     // <input> yields no live handle, so models added this way aren't refreshable.
     const supportedFiles = modelFiles.filter(file => isSupportedModelFile(file) || isModelSidecarFile(file));
-    prepareAndAdd(supportedFiles);
+    if (supportedFiles.length === 0 && modelFiles.length > 0) reportFileOpenRejected(modelFiles);
+    else prepareAndAdd(supportedFiles);
     // Reset input so same files can be selected again
     e.target.value = '';
   }, [prepareAndAdd]);
@@ -215,6 +249,7 @@ export function useFileCommands(): FileCommands {
   // Preferred Add-Model path: the picker captures a handle per file so the
   // resulting federation can be refreshed. Falls back to the hidden <input>.
   const handleAddModelClick = useCallback(async () => {
+    if (useViewerStore.getState().loading) return;
     if (!supportsFileSystemAccess()) {
       addModelInputRef.current?.click();
       return;
@@ -233,6 +268,7 @@ export function useFileCommands(): FileCommands {
   // Refresh button re-read the same file from disk later (issue #1345). Browsers
   // without the API fall back to the hidden <input type="file">.
   const handleOpenClick = useCallback(async () => {
+    if (useViewerStore.getState().loading) return;
     if (!supportsFileSystemAccess()) {
       fileInputRef.current?.click();
       return;
@@ -263,6 +299,7 @@ export function useFileCommands(): FileCommands {
       .filter((m): m is FederatedModel & { sourceHandle: FileSystemFileHandle } => Boolean(m.sourceHandle))
       .sort((a, b) => (a.loadedAt ?? 0) - (b.loadedAt ?? 0));
     if (targets.length === 0) return;
+    if (refuseWhileWorkflowBusy(t)) return;
 
     // Re-read every handle BEFORE clearing anything, so a failed read never
     // leaves the viewer empty.
@@ -285,6 +322,9 @@ export function useFileCommands(): FileCommands {
       return;
     }
 
+    // A workflow may have started while the reads (and any permission prompt) were pending.
+    if (refuseWhileWorkflowBusy(t)) return;
+
     // Model tags die with the model; an explicit reload must keep them (#4215).
     const carry = captureModelTags(useViewerStore.getState());
     recordRecentFiles(ok.map((r) => ({ name: r.fresh.name, size: r.fresh.size })));
@@ -296,41 +336,31 @@ export function useFileCommands(): FileCommands {
       const reloadedId = useViewerStore.getState().activeModelId;
       if (reloadedId) restoreModelTags(useViewerStore.getState(), carry, ok[0].model.id, reloadedId);
     } else {
-      // Rebuild the federation from fresh bytes, preserving id + order + state.
-      clearAllModels();
-      for (const r of ok) {
-        const reloadedId = await addModel(r.fresh, {
-          name: r.model.name,
-          modelId: r.model.id,
-          loadedAt: r.model.loadedAt,
-          visible: r.model.visible,
-          collapsed: r.model.collapsed,
-          sourceHandle: r.model.sourceHandle,
-        });
-        if (reloadedId) restoreModelTags(useViewerStore.getState(), carry, r.model.id, reloadedId);
-        if (reloadedId && r.model.visible === false) {
-          useViewerStore.getState().setModelVisibility(r.model.id, false);
+      // Rebuild from fresh bytes (id + order + state kept), holding the lease like Re-align so a flow run cannot refuse the remaining adds.
+      const lease = startWorkflowRun('refresh');
+      try {
+        clearAllModels();
+        for (const { fresh, model } of ok) {
+          const { id, name, loadedAt, visible, collapsed, sourceHandle } = model;
+          const reloadedId = await addModel(fresh, { name, modelId: id, loadedAt, visible, collapsed, sourceHandle, workflowOwner: lease.id });
+          if (reloadedId) restoreModelTags(useViewerStore.getState(), carry, id, reloadedId);
+          if (reloadedId && visible === false) useViewerStore.getState().setModelVisibility(id, false);
         }
-      }
+      } finally { lease.release(); }
     }
 
     // Any failed read returned early above, so reaching here means every
     // targeted model was re-read and reloaded.
     toast.success(ok.length === 1 ? `Refreshed "${ok[0].fresh.name}"` : `Refreshed ${ok.length} models`);
-  }, [loadFile, addModel, clearAllModels]);
+  }, [loadFile, addModel, clearAllModels, t]);
 
-  // The command palette dispatches this (synchronously, inside the click) so the
-  // toolbar's handle-capturing open path runs while user activation is still
-  // live — required for the file dialog to actually open on Chrome.
-  useEffect(() => {
-    const handler = () => { void handleOpenClick(); };
-    window.addEventListener('ifc-lite:open-files', handler);
-    return () => window.removeEventListener('ifc-lite:open-files', handler);
-  }, [handleOpenClick]);
+  useFileHostRegistration({ handleOpenClick, handleAddModelClick, handleRefresh,
+    openShareDialog: collabEnabled ? openShareDialog : undefined,
+    preloadShareDialog: collabEnabled ? loadShareDialog : undefined, loadFile });
 
   const fileInputs = (
     <>
-      <input
+      {isFeatureEnabled('files.local') && <><input
         id="file-input-open"
         ref={fileInputRef}
         type="file"
@@ -347,8 +377,12 @@ export function useFileCommands(): FileCommands {
         multiple
         onChange={handleAddModelSelect}
         className="hidden"
-      />
-      {collabEnabled && <ShareDialog open={shareDialogOpen} onOpenChange={setShareDialogOpen} />}
+      /></>}
+      {collabEnabled && shareDialogOpen !== null && (
+        <Suspense fallback={null}>
+          <ShareDialog open={shareDialogOpen} onOpenChange={setShareDialogOpen} />
+        </Suspense>
+      )}
       <FederationSetupControls />
     </>
   );

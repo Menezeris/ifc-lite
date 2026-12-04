@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import { sectionExclusions, withSectionExclusions } from './section-exclusions.js';
+import { bindSectionExclusions, sectionExclusions, withSectionExclusions } from './section-exclusions.js';
 /**
  * GPU-based object picking
  */
@@ -11,7 +11,8 @@ import { WebGPUDevice } from './device.js';
 import type { Mesh, PickResult, PickClipState } from './types.js';
 import { resolvePickSample, resolvePickedExpressId } from './pick-resolve.js';
 import type { InstancedTemplateGPU } from './scene.js';
-import { PointPicker, decodePickSample, type PointPickNode } from './point-picker.js';
+import { decodePickSample, type PointPicker, type PointPickNode } from './point-picker.js';
+import { pointCloudSupport } from './point-cloud-support.js';
 import type { RelativeToEyeSnapshot } from './relative-to-eye.js';
 import { restoreRtePickWorld, unprojectPickSample } from './pick-world-position.js';
 import {
@@ -25,6 +26,9 @@ import { drawInstanceRuns, uploadInstancedRteDeltas } from './instanced-rte.js';
 import { INSTANCED_RTE_DELTA_SLOT, INSTANCED_VERTEX_BUFFERS } from './instanced-vertex-layout.js';
 import { EXTRA_CLIP_BYTES, EXTRA_CLIP_FLOATS, packExtraClip } from './extra-clip-planes.js';
 import { flatPickShaderWgsl, instancedPickShaderWgsl } from './picker-shaders.js';
+import { FrustumUtils } from '@ifc-lite/spatial';
+import { POOL_VIEW_PICK, type GpuInstancePool } from './gpu-instance-pool.js';
+import { LanePickPass, type LanePickInput } from './lane-pick-pass.js';
 
 /** Point-pick sizing parameters forwarded to the GPU pipeline. */
 export interface PointPickSizing {
@@ -35,27 +39,37 @@ export interface PointPickSizing {
   clickTolerancePx?: number;
 }
 
+/** Smallest per-mesh slot allocation (64 KB of uniforms), so small models never regrow. */
+const MIN_PICK_MESH_SLOTS = 256;
+
 export class Picker {
   private device: GPUDevice;
   private webgpuDevice: WebGPUDevice;
   private pipeline: GPURenderPipeline;
   private instancedPickPipeline: GPURenderPipeline | null = null;  // GPU-instancing: pick pass for instanced occurrences; null if the backend rejected it
   private instancedPickBindGroup: GPUBindGroup | null = null;
+  private instancedPickReady = false;
+  /** GPU-driven instancing: the scene's pool, when that path is on. */
+  private instancePoolProvider: (() => GpuInstancePool | null) | null = null;
   private instancedUniformBuffer: GPUBuffer;
   /** Extra cutting planes (#7545), one block shared by every pick draw; rewritten per pass. */
   private extraClipBuffer: GPUBuffer;
   private readonly extraClipScratch = new Float32Array(EXTRA_CLIP_FLOATS);
-  private depthTexture: GPUTexture;
   private depthSample: PickDepthSample;
-  private colorTexture: GPUTexture;
-  private uniformBuffer: GPUBuffer;
-  private expressIdBuffer: GPUBuffer;
-  private bindGroup: GPUBindGroup;
-  private maxMeshes: number = 100000; // Support up to 100K meshes (was 10K)
+  /**
+   * The id/depth targets and the per-mesh slots are allocated on the first GPU
+   * pick and sized to it, not at init: a session that never GPU-picks holds
+   * none of the canvas-sized pair, and the slot buffers grow with the meshes
+   * actually drawn instead of reserving 100K 256-byte slots up front.
+   */
+  private targets: { color: GPUTexture; depth: GPUTexture } | null = null;
+  private meshSlots: { uniform: GPUBuffer; expressIds: GPUBuffer; bindGroup: GPUBindGroup; capacity: number } | null = null;
   /** Set by `destroy()`; makes it idempotent and turns `pick`/`pickRect` into no-ops. */
   private destroyed = false;
   private readonly readbacks: PickerReadbackOwner;
   private pointPicker: PointPicker | null = null;
+  /** Colour-batch pick pass (#10264 S1); null when the backend rejected its pipelines. */
+  private lanePass: LanePickPass | null = null;
   // Flat meshes each bind a dynamic 256-byte slot: RTE view projection +
   // model linear transform + clip state + split drawable origin. A single
   // uniform rewritten in a loop would make every draw observe the last mesh.
@@ -64,33 +78,14 @@ export class Picker {
   private readonly instancedUniformScratch = new Float32Array(40);
   private readonly instancedClipFlags = new Uint32Array(this.instancedUniformScratch.buffer, 112, 4);
 
-  constructor(device: WebGPUDevice, width: number = 1, height: number = 1) {
+  /** `width`/`height` are accepted for compatibility; targets follow the first pick's size. */
+  constructor(device: WebGPUDevice, _width: number = 1, _height: number = 1) {
     this.webgpuDevice = device;
     this.device = device.getDevice();
     this.readbacks = new PickerReadbackOwner(this.device);
     this.depthSample = new PickDepthSample(this.device);
     sectionExclusions(this.device).retain();
 
-    // Create textures for picking
-    this.colorTexture = this.device.createTexture({
-      size: { width, height },
-      format: 'r32uint',
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
-    });
-
-    this.depthTexture = this.device.createTexture({
-      size: { width, height },
-      format: 'depth32float',
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
-    });
-
-    // One dynamically-offset uniform slot per flat mesh. The buffer carries
-    // `maxMeshes` slots so the command encoder can bind the immutable payload
-    // for each draw after all queue writes have completed.
-    this.uniformBuffer = this.device.createBuffer({
-      size: this.maxMeshes * 256,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-    });
     this.extraClipBuffer = this.device.createBuffer({
       size: EXTRA_CLIP_BYTES,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
@@ -98,13 +93,6 @@ export class Picker {
     this.instancedUniformBuffer = this.device.createBuffer({
       size: 160,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-    });
-
-    // Create storage buffer for expressIds (one u32 per mesh, +1 encoding)
-    // We'll upload all expressIds at once, then use instance_index to look them up
-    this.expressIdBuffer = this.device.createBuffer({
-      size: this.maxMeshes * 4, // 4 bytes per u32
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
 
     // Create picker shader that uses storage buffer for per-object expressId
@@ -152,40 +140,16 @@ export class Picker {
       },
     });
 
-    // Dynamic uniform offset selects the mesh-specific RTE origin/transform.
-    this.bindGroup = this.device.createBindGroup({
-      layout: this.pipeline.getBindGroupLayout(0),
-      entries: [
-        {
-          binding: 0,
-          resource: { buffer: this.uniformBuffer, size: 224 },
-        },
-        {
-          binding: 1,
-          resource: { buffer: this.expressIdBuffer },
-        },
-        {
-          binding: 2,
-          resource: { buffer: this.extraClipBuffer },
-        },
-      ],
-    });
-
     // ── Instanced pick pipeline ──
-    // Draws scene.getInstancedTemplates() into the SAME r32uint + depth32float
-    // pick target, applying the per-instance mat4 (slot 1, 88B stride) and
-    // writing the express id WITH bit 30 set so the decoder distinguishes it
-    // from a flat mesh-index (bit 30 clear) or a point (bit 31). No expressId
-    // storage buffer — the id rides the instance buffer per occurrence.
-    const instancedPickModule = this.device.createShaderModule({
-      code: instancedPickShaderWgsl,
-    });
-    // NON-FATAL: the instanced pick pipeline is an add-on (instanced occurrences are
-    // also resolvable via the GPU/CPU flat paths). A degraded WebGPU backend (e.g.
-    // CI's SwiftShader) rejecting it must NOT abort the Picker — and therefore the
-    // whole renderer init — and blank the canvas. On failure we leave it null and
-    // renderPickPass skips the instanced pick draw.
+    // Draws scene.getInstancedTemplates() into the same pick targets, writing the
+    // express id with bit 30 set. NON-FATAL: a degraded backend (CI SwiftShader)
+    // rejecting it must not abort the Picker, and with it renderer init. Its
+    // validation must also settle before lane picks may rely on it.
+    this.device.pushErrorScope('internal');
+    this.device.pushErrorScope('validation');
+
     try {
+      const instancedPickModule = this.device.createShaderModule({ code: instancedPickShaderWgsl });
       this.instancedPickPipeline = this.device.createRenderPipeline({
         layout: this.device.createPipelineLayout({ bindGroupLayouts: withSectionExclusions(this.device, [this.device.createBindGroupLayout({ entries: [
           { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
@@ -214,6 +178,55 @@ export class Picker {
       this.instancedPickPipeline = null;
       this.instancedPickBindGroup = null;
     }
+    void Promise.all([this.device.popErrorScope(), this.device.popErrorScope()]).then(errors => {
+      const error = errors.find(value => value !== null);
+      if (error) {
+        console.warn('[Picker] instanced pick pipeline rejected:', error.message);
+        this.instancedPickPipeline = null;
+        this.instancedPickBindGroup = null;
+      } else this.instancedPickReady = !this.destroyed && this.instancedPickPipeline !== null;
+    }, (error: unknown) => {
+      console.warn('[Picker] instanced pick pipeline validation failed:', error);
+      this.instancedPickPipeline = null;
+      this.instancedPickBindGroup = null;
+    });
+    // Also an add-on: without it, models over the pick-mesh budget keep the CPU raycast.
+    try {
+      this.lanePass = new LanePickPass(this.device, this.extraClipBuffer);
+    } catch (err) {
+      console.warn('[Picker] batch pick pipelines unavailable; large models pick on the CPU:', err);
+      this.lanePass = null;
+    }
+  }
+
+  /**
+   * Wait for a pending growth of the shared visibility table, which a
+   * batch pick's image may need: an unconfirmed table is never bound, and a
+   * pick must not fail only because its allocation is still settling. False
+   * once the picker can no longer pick. A rejected growth still makes
+   * `renderPickPass` throw, as an over-limit image does.
+   */
+  private async settleLaneVisibility(lanes: LanePickInput | undefined): Promise<boolean> {
+    while (!this.destroyed && !this.readbacks.deviceLost) {
+      if (!lanes || !this.lanePass || this.lanePass.writeVisibility(lanes)) return true;
+      const pending = sectionExclusions(this.device).visibilityPending;
+      if (!pending || !(await pending)) break;
+    }
+    return !this.destroyed && !this.readbacks.deviceLost;
+  }
+
+  /** Let instanced picks draw from the scene's GPU-driven pool when it exists. */
+  setInstancePoolProvider(provider: (() => GpuInstancePool | null) | null): void {
+    this.instancePoolProvider = provider;
+  }
+
+  /**
+   * Whether a pick can draw colour batches whole (#10264 S1). `withInstanced`:
+   * the scene also has instanced occurrences, which then must be drawable too,
+   * or the pass would be missing them rather than answering for them.
+   */
+  canPickLanes(withInstanced: boolean): boolean {
+    return !this.destroyed && this.lanePass?.ready === true && (!withInstanced || this.instancedPickReady);
   }
 
   /**
@@ -243,15 +256,16 @@ export class Picker {
     instancedTemplates?: readonly InstancedTemplateGPU[],
     clip?: PickClipState | null,
     pointRteSnapshot?: RelativeToEyeSnapshot,
+    lanes?: LanePickInput,
   ): Promise<PickResult | null> {
-    if (this.destroyed || this.readbacks.deviceLost) return null;
-    const encoder = this.renderPickPass(
-      width, height, meshes, viewProj, pointNodes, pointSizing, instancedTemplates, clip, pointRteSnapshot,
-    );
-
+    if (!(await this.settleLaneVisibility(lanes)) || this.destroyed || this.readbacks.deviceLost) return null;
     // Border clicks and pointer-captured drags use the same clamped ID/depth texel.
     const sampleX = Math.max(0, Math.min(width - 1, Math.floor(x)));
     const sampleY = Math.max(0, Math.min(height - 1, Math.floor(y)));
+    const { encoder, targets } = this.renderPickPass(
+      width, height, meshes, viewProj, pointNodes, pointSizing, instancedTemplates, clip, pointRteSnapshot,
+      lanes, { x: sampleX, y: sampleY, width: 1, height: 1 },
+    );
 
     // Read pixel at click position. WebGPU requires bytesPerRow to be a
     // multiple of 256 for copyTextureToBuffer, even for a 1×1 read.
@@ -270,14 +284,14 @@ export class Picker {
     try {
       encoder.copyTextureToBuffer(
         {
-          texture: this.colorTexture,
+          texture: targets.color,
           origin: { x: sampleX, y: sampleY, z: 0 },
         },
         { buffer: readBuffer, bytesPerRow: BYTES_PER_ROW, rowsPerImage: 1 },
         { width: 1, height: 1 },
       );
       depthResources = this.depthSample.encode(
-        encoder, this.depthTexture, sampleX, sampleY, readBuffer, 4,
+        encoder, targets.depth, sampleX, sampleY, readBuffer, 4,
       );
       this.readbacks.track(...depthResources);
       this.device.queue.submit([encoder.finish()]);
@@ -311,12 +325,14 @@ export class Picker {
       : projectedWorld;
 
     // Which entity (and which representation item) the sample landed on is a
-    // pure lookup — see resolvePickSample.
-    return resolvePickSample(decoded, meshes, pointNodes, worldXYZ);
+    // pure lookup — see resolvePickSample. A sample that named its entity
+    // directly (batch lane or instanced occurrence) is completed by the caller.
+    const result = resolvePickSample(decoded, meshes, pointNodes, worldXYZ);
+    return result && decoded.kind === 'instanced' && lanes?.refine ? lanes.refine(result) : result;
   }
 
   updateUniforms(viewProj: Float32Array, clip?: PickClipState | null): void {
-    writePickUniforms(this.device, this.uniformBuffer, this.uniformScratch, this.clipFlags, viewProj, clip);
+    writePickUniforms(this.device, this.ensureMeshSlots(1).uniform, this.uniformScratch, this.clipFlags, viewProj, clip);
   }
 
   /**
@@ -346,8 +362,9 @@ export class Picker {
     instancedTemplates?: readonly InstancedTemplateGPU[],
     clip?: PickClipState | null,
     pointRteSnapshot?: RelativeToEyeSnapshot,
+    lanes?: LanePickInput,
   ): Promise<Set<number>> {
-    if (this.destroyed || this.readbacks.deviceLost) return new Set();
+    if (!(await this.settleLaneVisibility(lanes)) || this.destroyed || this.readbacks.deviceLost) return new Set();
     // Normalise + clip rect to texture bounds.
     const lx = Math.max(0, Math.floor(Math.min(x0, x1)));
     const ly = Math.max(0, Math.floor(Math.min(y0, y1)));
@@ -357,8 +374,9 @@ export class Picker {
     const rectH = hy - ly + 1;
     if (rectW <= 0 || rectH <= 0) return new Set();
 
-    const encoder = this.renderPickPass(
+    const { encoder, targets } = this.renderPickPass(
       width, height, meshes, viewProj, pointNodes, pointSizing, instancedTemplates, clip, pointRteSnapshot,
+      lanes, { x: lx, y: ly, width: rectW, height: rectH },
     );
 
     // copyTextureToBuffer requires bytesPerRow to be a multiple of 256.
@@ -373,7 +391,7 @@ export class Picker {
     try {
       encoder.copyTextureToBuffer(
         {
-          texture: this.colorTexture,
+          texture: targets.color,
           origin: { x: lx, y: ly, z: 0 },
         },
         { buffer: readBuffer, bytesPerRow: rowStride, rowsPerImage: rectH },
@@ -417,7 +435,7 @@ export class Picker {
   }
 
   /**
-   * Render the picker pass into `colorTexture` + `depthTexture` and
+   * Render the picker pass into the lazily allocated id + depth targets and
    * return the still-open command encoder so the caller can append a
    * `copyTextureToBuffer` for either a single texel (`pick`) or a
    * whole rect (`pickRect`) before submitting.
@@ -432,26 +450,30 @@ export class Picker {
     instancedTemplates?: readonly InstancedTemplateGPU[],
     clip?: PickClipState | null,
     pointRteSnapshot?: RelativeToEyeSnapshot,
-  ): GPUCommandEncoder {
-    if (this.colorTexture.width !== width || this.colorTexture.height !== height) {
-      this.colorTexture.destroy();
-      this.depthTexture.destroy();
-      this.colorTexture = this.device.createTexture({
-        size: { width, height },
-        format: 'r32uint',
-        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
-      });
-      this.depthTexture = this.device.createTexture({
-        size: { width, height },
-        format: 'depth32float',
-        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
-      });
+    lanes?: LanePickInput,
+    readRegion?: { x: number; y: number; width: number; height: number },
+  ): { encoder: GPUCommandEncoder; targets: { color: GPUTexture; depth: GPUTexture } } {
+    // Batches are drawn whole, so they need the pass and the RTE frame they project in.
+    if (lanes && lanes.draws.length > 0 && (!this.lanePass || !pointRteSnapshot)) {
+      throw new Error('Batch pick requested without its pipelines or an RTE snapshot; check canPickLanes first.');
     }
+    if (lanes) this.lanePass?.prepareVisibility(lanes);
+    const targets = this.ensureTargets(width, height);
     // WebGPU texture views can't be reused after submit, so build fresh ones.
-    const colorView = this.colorTexture.createView();
-    const depthView = this.depthTexture.createView();
+    const colorView = targets.color.createView();
+    const depthView = targets.depth.createView();
 
     const encoder = this.device.createCommandEncoder();
+    // Pool path: compact against the PICK camera (frustum only, no contribution
+    // cull, so a tiny occurrence stays pickable) in this encoder, before the pass.
+    const instancePool = instancedTemplates && instancedTemplates.length > 0 && pointRteSnapshot ? this.instancePoolProvider?.() ?? null : null;
+    if (instancePool && pointRteSnapshot) {
+      instancePool.flush();
+      instancePool.cull(encoder, {
+        eye: pointRteSnapshot.getCameraWorld(), thresholdPx: 0,
+        planes: FrustumUtils.fromViewProjMatrix(pointRteSnapshot.getViewProjection().m).planes,
+      }, undefined, POOL_VIEW_PICK);
+    }
     const pass = encoder.beginRenderPass({
       colorAttachments: [{
         view: colorView,
@@ -466,15 +488,16 @@ export class Picker {
         depthStoreOp: 'store',
       },
     });
+    // Only the read texels are shaded: whole batches are drawn, the readback
+    // touches one texel (or the marquee), and the clear still covers the target.
+    if (readRegion) pass.setScissorRect(readRegion.x, readRegion.y, readRegion.width, readRegion.height);
 
-    if (meshes.length > this.maxMeshes) {
-      this.resizeExpressIdBuffer(meshes.length);
-    }
+    const slots = this.ensureMeshSlots(meshes.length);
     const meshIndexArray = new Uint32Array(meshes.length);
     for (let i = 0; i < meshes.length; i++) {
       if (meshes[i]) meshIndexArray[i] = i + 1;  // +1 so 0 means no hit
     }
-    this.device.queue.writeBuffer(this.expressIdBuffer, 0, meshIndexArray);
+    this.device.queue.writeBuffer(slots.expressIds, 0, meshIndexArray);
 
     // One block for every draw of this pass: the cutting planes beyond the first,
     // in the frame the pass rasterises (eye-relative when an RTE snapshot drives it).
@@ -483,14 +506,14 @@ export class Picker {
 
     sectionExclusions(this.device).update(clip?.sectionExcludedIds);
     pass.setPipeline(this.pipeline);
-    pass.setBindGroup(3, sectionExclusions(this.device).bindGroup);
+    bindSectionExclusions(pass, this.device, 1);
     for (let i = 0; i < meshes.length; i++) {
       const mesh = meshes[i];
       if (!mesh) continue;
       if (pointRteSnapshot) {
         const drawable = writeFlatPickUniform(
           this.device,
-          this.uniformBuffer,
+          slots.uniform,
           this.uniformScratch,
           this.clipFlags,
           mesh,
@@ -503,18 +526,25 @@ export class Picker {
         // Compatibility for direct Picker callers that predate RTE snapshots.
         // Renderer/PickingManager always supplies one so production draws use
         // the per-mesh immutable RTE slots above.
-        writePickUniforms(this.device, this.uniformBuffer, this.uniformScratch, this.clipFlags, viewProj, clip, mesh.expressId, i);
+        writePickUniforms(this.device, slots.uniform, this.uniformScratch, this.clipFlags, viewProj, clip, mesh.expressId, i);
       }
-      pass.setBindGroup(0, this.bindGroup, [i * 256]);
+      pass.setBindGroup(0, slots.bindGroup, [i * 256]);
       pass.setVertexBuffer(0, mesh.vertexBuffer);
       pass.setIndexBuffer(mesh.indexBuffer, 'uint32');
       pass.drawIndexed(mesh.indexCount, 1, 0, 0, i);
     }
+    if (lanes && pointRteSnapshot) this.lanePass?.encode(pass, lanes, pointRteSnapshot, clip);
 
     // GPU-instanced occurrences — drawn into the SAME r32uint + depth target so
     // occlusion is shared with flat meshes/points. The shader writes
     // (bit30 | express id) per occurrence; the decoder returns the entity.
-    if (instancedTemplates && instancedTemplates.length > 0 && this.instancedPickPipeline && this.instancedPickBindGroup && pointRteSnapshot) {
+    if (instancePool && this.instancedPickPipeline && this.instancedPickBindGroup && pointRteSnapshot) {
+      writeInstancedPickUniforms(this.device, this.instancedUniformBuffer, this.instancedUniformScratch, this.instancedClipFlags, pointRteSnapshot, clip);
+      pass.setPipeline(this.instancedPickPipeline);
+      bindSectionExclusions(pass, this.device, 1);
+      pass.setBindGroup(0, this.instancedPickBindGroup);
+      instancePool.draw(pass);
+    } else if (instancedTemplates && instancedTemplates.length > 0 && this.instancedPickPipeline && this.instancedPickBindGroup && pointRteSnapshot) {
       const instanceRuns = uploadInstancedRteDeltas(this.device, instancedTemplates, pointRteSnapshot.getCameraWorld());
       writeInstancedPickUniforms(
         this.device,
@@ -525,7 +555,7 @@ export class Picker {
         clip,
       );
       pass.setPipeline(this.instancedPickPipeline);
-      pass.setBindGroup(3, sectionExclusions(this.device).bindGroup);
+      bindSectionExclusions(pass, this.device, 1);
       pass.setBindGroup(0, this.instancedPickBindGroup);
       for (const [i, it] of instancedTemplates.entries()) {
         pass.setVertexBuffer(0, it.vertexBuffer);
@@ -536,10 +566,10 @@ export class Picker {
       }
     }
 
-    if (pointNodes && pointNodes.length > 0) {
-      if (!this.pointPicker) {
-        this.pointPicker = new PointPicker(this.webgpuDevice);
-      }
+    // Point nodes only exist where point-cloud support is installed (the root
+    // entry), which is also what provides the point picker.
+    if (pointNodes && pointNodes.length > 0) this.pointPicker ??= pointCloudSupport()?.createPointPicker(this.webgpuDevice) ?? null;
+    if (pointNodes && pointNodes.length > 0 && this.pointPicker) {
       const sz = pointSizing ?? { sizeMode: 0, worldRadius: 0.02, pointSizePx: 4 };
       // Point clouds share both RTE section and crop discards with their colour pass.
       this.pointPicker.drawIntoPass(pass, pointNodes, viewProj, { width, height }, {
@@ -550,48 +580,50 @@ export class Picker {
       }, clip?.sectionPlane ?? null, pointRteSnapshot, clip?.clipBox ?? null, clip?.extraPlanes ?? null);
     }
     pass.end();
-    return encoder;
+    return { encoder, targets };
+  }
+
+  /** The id/depth pair at the pick's size, (re)allocated on first use or resize. */
+  private ensureTargets(width: number, height: number): { color: GPUTexture; depth: GPUTexture } {
+    const current = this.targets;
+    if (current && current.color.width === width && current.color.height === height) return current;
+    current?.color.destroy();
+    current?.depth.destroy();
+    this.targets = {
+      color: this.device.createTexture({ label: 'pick-id', size: { width, height }, format: 'r32uint', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC }),
+      depth: this.device.createTexture({ label: 'pick-depth', size: { width, height }, format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }),
+    };
+    return this.targets;
+  }
+
+  /** The id/depth targets while allocated, for render-target telemetry. */
+  renderTargets(): (GPUTexture | null)[] {
+    return [this.targets?.color ?? null, this.targets?.depth ?? null];
   }
 
   /**
-   * Resize expressId buffer to accommodate more meshes
+   * One dynamically-offset 256-byte uniform slot and one expressId lane per
+   * flat mesh, so the encoder binds each draw's immutable payload after every
+   * queue write. Grown with 50% headroom when a pick draws more meshes.
    */
-  private resizeExpressIdBuffer(newSize: number): void {
-    // Destroy old buffer
-    this.expressIdBuffer.destroy();
-    this.uniformBuffer.destroy();
-
-    // Increase maxMeshes with 50% headroom for future growth
-    this.maxMeshes = Math.ceil(newSize * 1.5);
-
-    // Create new buffer
-    this.expressIdBuffer = this.device.createBuffer({
-      size: this.maxMeshes * 4, // 4 bytes per u32
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
-    this.uniformBuffer = this.device.createBuffer({
-      size: this.maxMeshes * 256,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-    });
-
-    // Recreate bind group with new buffer
-    this.bindGroup = this.device.createBindGroup({
+  private ensureMeshSlots(count: number): { uniform: GPUBuffer; expressIds: GPUBuffer; bindGroup: GPUBindGroup } {
+    const current = this.meshSlots;
+    if (current && count <= current.capacity) return current;
+    current?.uniform.destroy();
+    current?.expressIds.destroy();
+    const capacity = Math.max(MIN_PICK_MESH_SLOTS, Math.ceil(count * 1.5));
+    const uniform = this.device.createBuffer({ label: 'pick-mesh-uniforms', size: capacity * 256, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const expressIds = this.device.createBuffer({ label: 'pick-mesh-ids', size: capacity * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    const bindGroup = this.device.createBindGroup({
       layout: this.pipeline.getBindGroupLayout(0),
       entries: [
-        {
-          binding: 0,
-          resource: { buffer: this.uniformBuffer, size: 224 },
-        },
-        {
-          binding: 1,
-          resource: { buffer: this.expressIdBuffer },
-        },
-        {
-          binding: 2,
-          resource: { buffer: this.extraClipBuffer },
-        },
+        { binding: 0, resource: { buffer: uniform, size: 224 } },
+        { binding: 1, resource: { buffer: expressIds } },
+        { binding: 2, resource: { buffer: this.extraClipBuffer } },
       ],
     });
+    this.meshSlots = { uniform, expressIds, bindGroup, capacity };
+    return this.meshSlots;
   }
 
   /**
@@ -604,13 +636,17 @@ export class Picker {
     this.destroyed = true;
     this.readbacks.destroy();
     sectionExclusions(this.device).release();
-    this.colorTexture.destroy();
-    this.depthTexture.destroy();
-    this.uniformBuffer.destroy();
+    this.targets?.color.destroy();
+    this.targets?.depth.destroy();
+    this.targets = null;
+    this.meshSlots?.uniform.destroy();
+    this.meshSlots?.expressIds.destroy();
+    this.meshSlots = null;
     this.instancedUniformBuffer.destroy();
     this.extraClipBuffer.destroy();
-    this.expressIdBuffer.destroy();
     this.pointPicker?.destroy();
     this.pointPicker = null;
+    this.lanePass?.destroy();
+    this.lanePass = null;
   }
 }
