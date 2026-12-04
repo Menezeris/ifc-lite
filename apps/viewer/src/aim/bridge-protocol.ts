@@ -53,6 +53,8 @@ export interface AimPanelData {
   /** D-089: derived relations of the element (Relationship records); see derivations-protocol.ts. */
   derivedRelations?: DerivedRelationWire[];
   derivedTotal?: number;
+  /** AIM D-247: pset values not from the IFC file (owner = entered by a person, live = computed now); see aimValueRows.ts. */
+  aimValues?: import('./aimValueRows.js').AimValueWire[];
 }
 
 /**
