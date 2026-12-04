@@ -121,15 +121,7 @@ export async function captureProbeFrame() {
   const before = readProbe();
   const renderer = getGlobalRenderer();
   if (!renderer) throw new Error('Production renderer unavailable');
-  // DIAGNOSTIC (temporary, AIM sync #239): where does the colour copy get dropped?
-  const r = renderer as unknown as Record<string, unknown> & { device: { isInitialized(): boolean }; renderWithResult(o?: unknown): boolean; getGPUDevice(): GPUDevice | null };
-  const diag: Record<string, unknown> = { before: { destroyed: r.destroyed, deviceLost: r.deviceLost, ready: r.ready, init: r.device?.isInitialized?.(), calls: r._renderCallCount, skips: r._renderSkipCount } };
-  const renders: unknown[] = []; const mapErrors: string[] = []; const gpuErrors: string[] = [];
-  const origRender = r.renderWithResult; r.renderWithResult = function (o?: unknown) { const t0 = performance.now(); let ok: unknown; try { ok = origRender.call(this, o); } catch (e) { ok = 'throw ' + String(e); } renders.push({ ok, ms: Math.round(performance.now() - t0), skips: r._renderSkipCount, contained: r.frameContainedThrow }); return ok as boolean; };
-  const origMap = GPUBuffer.prototype.mapAsync; GPUBuffer.prototype.mapAsync = function (...a: Parameters<GPUBuffer['mapAsync']>) { return origMap.apply(this, a).catch((e: unknown) => { mapErrors.push(String(e)); throw e; }); };
-  const dev = r.getGPUDevice(); const onErr = (e: Event) => gpuErrors.push(String((e as GPUUncapturedErrorEvent).error?.message).slice(0, 300)); dev?.addEventListener('uncapturederror', onErr);
   const frame = await renderer.captureColorFrame();
-  diag.first = frame ? [frame.width, frame.height] : null; diag.rendersFirst = renders.length;
   // The renderer owns clamped pixel bytes; this bounded copy preserves their
   // values while satisfying the existing witness's Uint8Array contract.
   const witness = classifyViewportWitness({
@@ -137,9 +129,6 @@ export async function captureProbeFrame() {
     lossEvidence: null, strict: true,
   });
   const png = await host.__ifc_lite_capture_color_frame__?.();
-  r.renderWithResult = origRender; GPUBuffer.prototype.mapAsync = origMap; dev?.removeEventListener('uncapturederror', onErr);
-  diag.after = { destroyed: r.destroyed, deviceLost: r.deviceLost, ready: r.ready, init: r.device?.isInitialized?.(), calls: r._renderCallCount, skips: r._renderSkipCount };
-  Object.assign(diag, { renders: renders.slice(0, 20), mapErrors, gpuErrors, hook: typeof host.__ifc_lite_capture_color_frame__, png: png === undefined ? 'undefined' : png === null ? 'null' : png.slice(0, 30) });
-  if (!png?.startsWith('data:image/png;base64,')) throw new Error('Real production renderer color readback unavailable DIAG ' + JSON.stringify(diag));
+  if (!png?.startsWith('data:image/png;base64,')) throw new Error('Real production renderer color readback unavailable');
   return { before, after: readProbe(), png, witness, rawFrameAvailable: frame !== null };
 }
