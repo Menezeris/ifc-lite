@@ -15,9 +15,10 @@ export const SOURCE = 'aim-bridge' as const;
 
 /**
  * Announced in READY (AIM D-236): a host that sees `models_set` sends MODELS_SET instead of remounting the
- * viewer; `host_actions` = the AIM ribbon group "Models" sends HOST_ACTION. Additive, older hosts ignore it.
+ * viewer; `host_actions` = the AIM ribbon group "Models" sends HOST_ACTION; `aim_properties` = AIM_PROPERTIES_LOAD
+ * is read (D-249). Additive, older hosts ignore it.
  */
-export const VIEWER_CAPABILITIES = ['models_set', 'host_actions'] as const;
+export const VIEWER_CAPABILITIES = ['models_set', 'host_actions', 'aim_properties'] as const;
 
 export type ViewerCapability = (typeof VIEWER_CAPABILITIES)[number];
 

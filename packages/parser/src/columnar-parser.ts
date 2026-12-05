@@ -9,7 +9,7 @@
  * Instead of multiple passes through entities, we extract everything in ONE loop.
  */
 
-import { readPropertySets } from './current-property-sets.js';
+import { readPropertySetsWithSupplied as readPropertySets } from './supplemental-properties.js'; // AIM-FORK (AIM D-249): host-supplied sets by GlobalId
 import { newSelectionRelationshipIndex, indexTypeRelationship } from './selection-relationship-index.js';
 import { indexExceptionalTypeCoverage, indexExceptionalSubjects } from './index-exceptional-relationships.js';
 import { indexPropertyRelationships } from './index-property-relationships.js';

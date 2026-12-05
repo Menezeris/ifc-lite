@@ -38,6 +38,7 @@ import { isViewMessage } from './view-protocol.js';
 import { withTabs } from './viewTabsStore.js';
 import { applySectionCap, isSectionCapMessage } from './sectionCap.js';
 import { isDerivationsMessage } from './derivations-protocol.js';
+import { handleAimProperties } from './aimProperties.js';
 import { isBcfLoadMessage, loadBcfTopics } from './bcf-protocol.js';
 import { dispatchLensMessage, isLensEnvelope, lensSettled, listSettled, resetLensFromChat } from './lens-protocol.js';
 import { appliedViewState, runSectionBox, runViewsMessage, setChangesProvider, setFocusProvider, useAimViewCommands } from './useAimViewCommands.js';
@@ -224,6 +225,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
         handleIcddStatus(e.data); // Stav exportu a kontroly ICDD z hosta (D-181)
         return;
       }
+      if (handleAimProperties(e.data)) return; // AIM values as a read-only property set (D-249)
       if (isDerivationsMessage(e.data)) {
         // AIM layer over the models (D-089): rules + model revisions for the
         // AIM ribbon tab and the AIM layers panel (D-104).

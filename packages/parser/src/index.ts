@@ -287,3 +287,7 @@ export { WASM_SOURCE_BYTE_LIMIT, WasmSourceSizeError, assertWasmSourceSize } fro
 
 export { buildTabularDataStore, type TabularStoreMeta, type TabularStoreTables } from './tabular-data-store.js';
 export { buildIfcxDataStore } from './ifcx-data-store.js';
+
+// >>> AIM-FORK: host-supplied property sets by GlobalId (AIM D-249)
+export { setSupplementalPropertySource, supplementalTextProperty, withSupplementalPropertySets, type SupplementalPropertySet, type SupplementalPropertySource } from './supplemental-properties.js';
+// <<< AIM-FORK
