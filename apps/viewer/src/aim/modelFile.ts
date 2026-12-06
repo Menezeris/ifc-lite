@@ -51,12 +51,33 @@ export function aimModelLastModified(url: URL, lastModifiedHeader: string | null
   return archive ? Number(archive[2]) : 0;
 }
 
+/**
+ * A stream collected into a Blob chunk by chunk. `new Response(stream).blob()` (and `Response.blob()` itself) fails
+ * with "Failed to fetch" for big bodies in browsers that cap blobs built from a stream (seen in an embedded Chromium
+ * with a 24 MB model, AIM D-251); a Blob made of the read chunks works there too.
+ */
+export async function streamToBlob(
+  stream: ReadableStream<Uint8Array>,
+  type: string,
+  onChunk?: (bytes: number) => void,
+): Promise<Blob> {
+  const reader = stream.getReader();
+  const parts: Uint8Array[] = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    onChunk?.(value.byteLength);
+  }
+  return new Blob(parts as BlobPart[], { type });
+}
+
 /** The fetched model as a `File` for `addModel`: gzip unpacked, plain name kept. */
 export async function aimModelFile(url: URL, blob: Blob, lastModified = 0): Promise<File> {
   const name = aimModelFileName(url);
   if (!isGzip(new Uint8Array(await blob.slice(0, 2).arrayBuffer()))) {
     return new File([blob], name, { type: blob.type || 'application/x-step', lastModified });
   }
-  const unpacked = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+  const unpacked = await streamToBlob(blob.stream().pipeThrough(new DecompressionStream('gzip')), 'application/x-step');
   return new File([unpacked], name, { type: 'application/x-step', lastModified });
 }

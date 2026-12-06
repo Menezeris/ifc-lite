@@ -17,7 +17,7 @@
  */
 
 import type { SOURCE } from './bridge-core.js';
-import { aimModelFile, aimModelFileName, aimModelLastModified } from './modelFile.js';
+import { aimModelFile, aimModelFileName, aimModelLastModified, streamToBlob } from './modelFile.js';
 import { pruneModelCache, type PruneTarget } from './cachePrune.js';
 import { rememberModelUrl } from './modelUrls.js';
 
@@ -44,21 +44,16 @@ export interface AutoloadDeps {
   prune?: (targets: PruneTarget[]) => Promise<unknown>;
 }
 
-/** Telo odpovede ako Blob, s priebehom podľa Content-Length (bez neho len 0 a 100). */
+/** Telo odpovede ako Blob, s priebehom podľa Content-Length (bez neho len 0 a 100); po kúskoch (streamToBlob). */
 export async function readBody(res: Response, onPercent: (percent: number) => void): Promise<Blob> {
   const total = Number(res.headers.get('content-length')) || 0;
-  if (!res.body || total <= 0) return res.blob();
-  const reader = res.body.getReader();
-  const parts: Uint8Array[] = [];
+  const type = res.headers.get('content-type') ?? '';
+  if (!res.body) return res.blob();
   let received = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value);
-    received += value.byteLength;
-    onPercent(Math.min(99, Math.floor((received / total) * 100)));
-  }
-  return new Blob(parts as BlobPart[], { type: res.headers.get('content-type') ?? '' });
+  return streamToBlob(res.body, type, (bytes) => {
+    received += bytes;
+    if (total > 0) onPercent(Math.min(99, Math.floor((received / total) * 100)));
+  });
 }
 
 /**
