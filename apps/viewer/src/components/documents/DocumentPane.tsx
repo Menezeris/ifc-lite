@@ -23,6 +23,7 @@ import { ImageDocumentView } from './ImageDocumentView';
 import { AimDocumentShow3d } from '@/aim/AimDocumentShow3d';
 import { AimDocumentIssue } from '@/aim/AimDocumentIssue';
 import { AimPlanPositionToggle } from '@/aim/AimPlanPositionToggle'; // camera position on a calibrated plan (D-161 step 3, #282)
+import { AimMobileSceneTab } from '@/aim/AimMobileScene'; // "3D" tab of the mobile strip (AIM D-259)
 // <<< AIM-FORK
 
 // >>> AIM-FORK: on desktop the view tab bar lists the documents, so the pane hides its own strip (AIM D-132)
@@ -46,6 +47,7 @@ export function DocumentPane({ hideTabs = false }: { hideTabs?: boolean } = {}) 
       {/* >>> AIM-FORK: the tab strip shares its row with "Ukázať v 3D" (D-104 step 4); D-132 tab bar replaces the strip */}
       <div className="flex items-stretch border-b">
       <div role="tablist" aria-label="Open documents" className={cn('flex min-w-0 flex-1 items-stretch overflow-x-auto', hideTabs && 'hidden')}>
+        <AimMobileSceneTab />
       {/* <<< AIM-FORK */}
         {tabs.map((tab) => {
           const doc = docs.get(tab.docId);
