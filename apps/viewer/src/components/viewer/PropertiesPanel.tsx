@@ -1560,7 +1560,7 @@ export function PropertiesPanel() {
                 && !renderedEntityRelationships && !hasScheduleForSelection && !hasStructuralForSelection)) ? (
               findQuery ? null : <p className="text-sm text-zinc-500 dark:text-zinc-500 text-center py-8 font-mono">{t('properties.panel.noPropertySets')}</p>
             ) : (
-              <div className="space-y-3 w-full overflow-hidden">{!findQuery && <AimPsetCards />}{/* >>> AIM-FORK: AIM D-247 psets <<< AIM-FORK */}
+              <div className="space-y-3 w-full overflow-hidden">
                 {/* Occurrence/Type Properties (based on whether entity itself is a type) */}
                 {foundOccurrence.length > 0 && (
                   <>
@@ -1620,7 +1620,7 @@ export function PropertiesPanel() {
                   </>
                 )}
 
-                {/* Classifications */}
+                {!findQuery && <AimPsetCards />}{/* >>> AIM-FORK: AIM D-247 psets <<< AIM-FORK */}{/* Classifications */}
                 {visibleClassificationCount > 0 && (
                   <>
                     {visiblePsetCount > 0 && (
