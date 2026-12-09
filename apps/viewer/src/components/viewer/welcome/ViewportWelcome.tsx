@@ -26,6 +26,8 @@ import { ViewportWelcomeCard, type ViewportWelcomeCardProps } from '../ViewportW
 import { WelcomeFooterChips } from '../WelcomeFooterChips';
 import { msSinceLoadIntent, subscribeLoadIntent } from '@/lib/load-intent';
 import { whenQuiet } from './welcome-mark-schedule';
+// AIM-FORK (D-261): next line, the AIM host check
+import { isAimEmbedded } from '@/aim/aimEmbedded.js';
 
 /** Viewport width (px) from which the 3D mark has room beside the actions. */
 const SCENE_MIN_WIDTH = 720;
@@ -75,7 +77,13 @@ function useMarkMayStart(): boolean {
   return ready;
 }
 
+// >>> AIM-FORK (D-261): inside the AIM host the empty viewer stays clean, without the start screen
 export function ViewportWelcome(props: ViewportWelcomeCardProps) {
+  return isAimEmbedded() ? null : <ViewportWelcomeStart {...props} />;
+}
+// <<< AIM-FORK
+
+function ViewportWelcomeStart(props: ViewportWelcomeCardProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
   const idle = useMarkMayStart();
