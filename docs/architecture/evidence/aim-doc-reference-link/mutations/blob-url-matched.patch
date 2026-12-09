@@ -1,0 +1,9 @@
+--- a/apps/viewer/src/aim/docReferenceLink.ts
++++ b/apps/viewer/src/aim/docReferenceLink.ts
+@@ -86,5 +86,5 @@
+   const stem = fileStem(location);
+   if (!stem) return null;
+   return uniqueMatch(docs, (doc) => identOf(doc) === stem)
+-    ?? uniqueMatch(docs, (doc) => fileStem(doc.url) === stem);
++    ?? uniqueMatch(docs, (doc) => !doc.url.startsWith('blob:') && fileStem(doc.url) === stem);
+ }

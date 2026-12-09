@@ -1,0 +1,11 @@
+--- a/apps/viewer/src/aim/docReferenceLink.ts
++++ b/apps/viewer/src/aim/docReferenceLink.ts
+@@ -45,7 +45,7 @@
+ export function fileStem(location: string): string {
+   let path = location.trim().replace(/[?#].*$/, '');
+   try {
+-    path = String(path);
++    path = decodeURIComponent(path);
+   } catch {
+     // keep the raw text: a lone % is a legal character in a designer's file name
+   }

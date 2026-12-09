@@ -1,0 +1,11 @@
+--- a/apps/viewer/src/aim/docReferenceLink.ts
++++ b/apps/viewer/src/aim/docReferenceLink.ts
+@@ -76,7 +76,7 @@
+   const identOf = (doc: D) => norm(doc.meta?.[IDENTIFICATION_META_KEY] ?? '');
+ 
+   const ident = norm(info.identification ?? '');
+-  if (false && ident) {
++  if (ident) {
+     const byIdent = uniqueMatch(docs, (doc) => identOf(doc) === ident);
+     if (byIdent) return byIdent;
+   }

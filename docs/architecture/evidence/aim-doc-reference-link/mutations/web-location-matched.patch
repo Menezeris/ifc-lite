@@ -1,0 +1,11 @@
+--- a/apps/viewer/src/aim/docReferenceLink.ts
++++ b/apps/viewer/src/aim/docReferenceLink.ts
+@@ -82,7 +82,7 @@
+   }
+ 
+   const location = info.location ?? '';
+-  if (!location) return null;
++  if (!location || /^https?:\/\//i.test(location)) return null;
+   const stem = fileStem(location);
+   if (!stem) return null;
+   return uniqueMatch(docs, (doc) => identOf(doc) === stem)
