@@ -5,49 +5,50 @@
 /**
  * AIM D-247: the official IFC psets that AIM carries outside the IFC file (Pset_Warranty, Pset_MaintenanceStrategy...)
  * and the live sets AIM computes (Assetin_WarrantyStatus, Assetin_MaintenanceStatus), in the Properties tab below the
- * file's own sets. Same pattern as "Odvodené záznamy" in Relationships (AimDerivedRelationsBody.tsx, D-106): one tinted
- * frame with one AIM badge says the whole block is on top of the IFC file, each pset is a collapsible row with a count,
- * values are compact name / value rows. Live values carry a small teal dot; who entered a value and from when, or the
- * function and its inputs, is in the tooltip. Read-only. Standalone (non-embedded) mode renders nothing.
+ * file's own sets. Each AIM pset is its own card like the file's pset cards, tinted as AIM (the colour of "Odvodené
+ * záznamy", D-106) with the AIM badge before its name (Samuel, 9 Dec), so every set says on its own that it is on top
+ * of the IFC file. Live values carry a small teal dot; who entered a value and from when, or the function and its
+ * inputs, is in the tooltip. Read-only. Standalone (non-embedded) mode renders nothing.
  */
 
 import { useAimPanelStore } from './aimPanelStore';
 import { aimValueGroups, type AimValueGroup } from './aimValueRows';
 
-const SUMMARY_CLASS = 'flex items-center gap-1.5 cursor-pointer select-none list-none py-0.5 hover:text-primary [&::-webkit-details-marker]:hidden';
-const CHEVRON_CLASS = 'text-2xs text-zinc-400 transition-transform shrink-0 group-open/pset:rotate-90';
-
 function LiveDot({ title }: { title?: string }) {
   return <span aria-label="živá hodnota" title={title} className="size-1.5 shrink-0 animate-pulse rounded-full bg-teal-500" />;
 }
 
+/** One AIM pset as a pset card like the file's (PropertySetCard), tinted as AIM with the AIM badge before its name. */
 function AimPset({ group }: { group: AimValueGroup }) {
   const live = group.rows.every((r) => r.origin === 'live');
   return (
-    <details open className="group/pset text-xs" data-aim-pset={group.pset}>
+    <details open className="group/pset w-full max-w-full overflow-hidden border-2 border-primary/30 bg-primary/5" data-aim-pset={group.pset}>
       <summary
-        className={`${SUMMARY_CLASS} font-medium text-zinc-700 dark:text-zinc-300`}
-        title={live ? 'živé: vypočítané AIM dnes, neukladá sa' : 'zadané v AIM, s dátumom platnosti'}
+        className="flex w-full cursor-pointer select-none list-none items-center gap-2 overflow-hidden p-2.5 text-left transition-colors hover:bg-primary/10 [&::-webkit-details-marker]:hidden"
+        title={live ? 'AIM, živé: vypočítané dnes, neukladá sa' : 'AIM: zadané v AIM s dátumom platnosti, nie je v súbore IFC'}
       >
-        <span className={CHEVRON_CLASS}>▶</span>
-        <span className="truncate">{group.pset}</span>
+        <span className="shrink-0 border border-primary/50 bg-primary/10 px-1 py-0.5 font-mono text-2xs font-bold leading-none text-primary">AIM</span>
+        <span className="min-w-0 flex-1 truncate text-xs font-bold text-zinc-900 dark:text-zinc-100">{group.pset}</span>
         {live && <LiveDot />}
-        <span className="ml-auto shrink-0 pl-2 text-2xs tabular-nums text-zinc-500">{group.rows.length}</span>
+        <span className="shrink-0 border border-zinc-200 bg-zinc-100 px-1.5 py-0.5 font-mono text-2xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">{group.rows.length}</span>
+        <span aria-hidden className="shrink-0 text-2xs text-zinc-400 transition-transform group-open/pset:rotate-180">▾</span>
       </summary>
-      {group.rows.map((r) => (
-        <div key={`${r.origin}:${r.label}`} title={r.title} className="flex items-center gap-2 py-0.5 pl-4" data-aim-value={r.origin}>
-          <span className="shrink-0 text-zinc-500">{r.label}</span>
-          <span className="ml-auto flex min-w-0 items-center gap-1.5 font-mono text-2xs text-zinc-800 dark:text-zinc-200">
-            {r.origin === 'live' && !live && <LiveDot />}
-            <span className="truncate">{r.value}</span>
-          </span>
-        </div>
-      ))}
+      <div className="divide-y divide-primary/10 border-t-2 border-primary/20">
+        {group.rows.map((r) => (
+          <div key={`${r.origin}:${r.label}`} title={r.title} className="flex flex-col gap-0.5 px-3 py-2 text-xs" data-aim-value={r.origin}>
+            <span className="flex items-center gap-1.5 break-words font-medium text-zinc-500 dark:text-zinc-400">
+              {r.label}
+              {r.origin === 'live' && !live && <LiveDot />}
+            </span>
+            <span className="select-all break-words font-mono text-zinc-900 dark:text-zinc-100">{r.value}</span>
+          </div>
+        ))}
+      </div>
     </details>
   );
 }
 
-/** AIM D-247: the AIM psets of the selected element; nothing when there are none. */
+/** AIM D-247: the AIM psets of the selected element, one card each; nothing when there are none. */
 export function AimPsetCards() {
   const embedded = useAimPanelStore((s) => s.embedded);
   const panel = useAimPanelStore((s) => s.panel);
@@ -55,14 +56,10 @@ export function AimPsetCards() {
   const groups = aimValueGroups(panel.data.aimValues);
   if (groups.length === 0) return null;
   return (
-    <div className="border border-primary/30 bg-primary/5 px-2 py-1.5" data-aim-values>
-      <div className="mb-1 flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-zinc-500" title="Hodnoty, ktoré nie sú v súbore IFC: zadané v AIM alebo vypočítané AIM (bodka = živá hodnota)">
-        <span className="shrink-0 border border-primary/50 bg-primary/10 px-1 py-0.5 font-mono text-2xs font-bold leading-none text-primary">AIM</span>
-        <span>Psety v AIM ({groups.length})</span>
-      </div>
+    <>
       {groups.map((g) => (
         <AimPset key={g.pset} group={g} />
       ))}
-    </div>
+    </>
   );
 }
