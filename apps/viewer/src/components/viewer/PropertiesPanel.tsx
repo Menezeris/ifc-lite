@@ -89,7 +89,7 @@ import { useCopyValue } from './properties/useCopyValue';
 import { SelectionSummaryPanel } from './properties/SelectionSummaryPanel';
 import { AssistantAction } from './assistant/AssistantAction';
 // >>> AIM-FORK: AIM asset card, rendered only inside the AIM host (see docs/FORK_MAINTENANCE.md)
-import { AimInspectorTabs, AimVerifyBar, isReadOnlyFocus, useAimNativeHidden, useAimPanelPinned } from '@/aim/AimInspectorTabs';
+import { AimInspectorTabs, AimPsetCards, AimVerifyBar, isReadOnlyFocus, useAimNativeHidden, useAimPanelPinned } from '@/aim/AimInspectorTabs';
 // <<< AIM-FORK
 
 // >>> AIM-FORK: mobile scroll host (bottom sheet owns the single scroll surface)
@@ -1560,7 +1560,7 @@ export function PropertiesPanel() {
                 && !renderedEntityRelationships && !hasScheduleForSelection && !hasStructuralForSelection)) ? (
               findQuery ? null : <p className="text-sm text-zinc-500 dark:text-zinc-500 text-center py-8 font-mono">{t('properties.panel.noPropertySets')}</p>
             ) : (
-              <div className="space-y-3 w-full overflow-hidden">
+              <div className="space-y-3 w-full overflow-hidden">{!findQuery && <AimPsetCards />}{/* >>> AIM-FORK: AIM D-247 psets <<< AIM-FORK */}
                 {/* Occurrence/Type Properties (based on whether entity itself is a type) */}
                 {foundOccurrence.length > 0 && (
                   <>
