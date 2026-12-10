@@ -9,8 +9,10 @@
  *  - `active`: the panel shown in the right pane. Primary-tinted tile,
  *    primary icon, and a 2px accent bar on the rail's leading edge.
  *  - `open`: docked in another region (Hierarchy on the left, a bottom-dock
- *    panel, the lower half of a split). Full-ink icon, no tile; the panel is
- *    already on screen, so a second accent would only compete.
+ *    panel, the lower half of a split). Full-ink icon on a neutral tile with a
+ *    neutral edge bar: clearly on, yet never primary, so it does not compete
+ *    with the active item. (AIM D-269 follow-up: full ink alone was too close
+ *    to rest; users could not tell whether Hierarchy was open.)
  *  - rest: muted ink; `quiet` (a model-dependent panel with no model loaded)
  *    dims it further, while it stays clickable and keeps its name.
  * Floating / popped-out panels keep their corner dot.
@@ -91,7 +93,7 @@ export function ActivityBarItem({
             showActive
               ? 'bg-primary/15 text-primary'
               : showOpen
-                ? 'text-foreground hover:bg-muted'
+                ? 'bg-muted text-foreground hover:bg-muted/80'
                 : quiet
                   ? 'text-muted-foreground/50 hover:bg-muted hover:text-foreground'
                   : 'text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -103,6 +105,10 @@ export function ActivityBarItem({
           {/* Active accent bar on the rail's leading edge (VS Code idiom). */}
           {showActive && (
             <span className="absolute -left-1.5 top-1.5 bottom-1.5 w-0.5 rounded-r bg-primary" aria-hidden />
+          )}
+          {/* Open elsewhere (Hierarchy on the left, bottom strip): the same bar in neutral ink. */}
+          {showOpen && (
+            <span data-rail-open-bar className="absolute -left-1.5 top-1.5 bottom-1.5 w-0.5 rounded-r bg-muted-foreground/60" aria-hidden />
           )}
           <Icon className="h-4 w-4" />
           {!customizing && badge !== undefined && badge > 0 && (
