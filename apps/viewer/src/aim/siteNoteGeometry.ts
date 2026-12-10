@@ -104,6 +104,48 @@ export function pinOnPage(
   }
 }
 
+/**
+ * The screen angle (degrees, clockwise from the page's right, CSS rotate) of a pin's heading on a plan page, or null
+ * when the page has no flat calibration. `yaw`: radians, 0 = IFC +Y, counter-clockwise (D-073).
+ */
+export function pageHeading(placement: PagePlacementLike, at: { left: number; top: number }, yaw: number): number | null {
+  const [w, h] = placement.pageSize;
+  if (!(w > 0) || !(h > 0) || placement.plane || !Number.isFinite(yaw)) return null;
+  const from = { x: (at.left / 100) * w, y: (1 - at.top / 100) * h };
+  const ifc = pageToIfcMetres(placement.affine, from);
+  const tip = ifcMetresToPage(placement.affine, { x: ifc.x - Math.sin(yaw), y: ifc.y + Math.cos(yaw) });
+  const angle = (Math.atan2(-(tip.y - from.y), tip.x - from.x) * 180) / Math.PI;
+  return Number.isFinite(angle) ? angle : null;
+}
+
+/** Half of a phone camera's horizontal field of view (about 65 degrees wide) and the cone's length (m). */
+export const CONE_HALF_ANGLE = 0.57;
+export const CONE_LENGTH = 2.5;
+export const RING_RADIUS = 1.2;
+const RING_STEPS = 16;
+
+/** The direction of `yaw` in the viewer frame (Y up; viewer z is -IFC y). */
+export function viewerDirection(yaw: number): { x: number; z: number } {
+  return { x: -Math.sin(yaw), z: -Math.cos(yaw) };
+}
+
+/** The outline of a pin's view in the viewer world: a cone for a photo with a heading, a ring for a panorama. */
+export function viewOutline(pin: { kind: 'photo' | 'pano360'; world: Vec3; yaw?: number }): Vec3[] {
+  const at = pin.world;
+  if (pin.kind === 'pano360') {
+    return Array.from({ length: RING_STEPS }, (_, i) => {
+      const a = (i / RING_STEPS) * Math.PI * 2;
+      return { x: at.x + Math.cos(a) * RING_RADIUS, y: at.y, z: at.z + Math.sin(a) * RING_RADIUS };
+    });
+  }
+  if (typeof pin.yaw !== 'number' || !Number.isFinite(pin.yaw)) return [];
+  const edge = (yaw: number) => {
+    const d = viewerDirection(yaw);
+    return { x: at.x + d.x * CONE_LENGTH, y: at.y, z: at.z + d.z * CONE_LENGTH };
+  };
+  return [at, edge(pin.yaw - CONE_HALF_ANGLE), edge(pin.yaw), edge(pin.yaw + CONE_HALF_ANGLE)];
+}
+
 function clamp01(n: number): number {
   return Math.min(1, Math.max(0, n));
 }

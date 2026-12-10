@@ -126,7 +126,9 @@ export interface DocumentDescriptorWire {
 export interface CapturePinWire {
   id: string;
   kind: 'photo' | 'pano360';
-  world: { x: number; y: number; z: number };
+  world?: { x: number; y: number; z: number }; // D-272: without it the pin sits in the middle of `anchorGuid`
+  anchorGuid?: string;
+  yaw?: number; // radians, 0 = IFC +Y, counter-clockwise (D-073): the photo's view cone
   name?: string;
   thumbUrl?: string;
 }
@@ -275,19 +277,13 @@ function isAimTreeDecoration(v: unknown): v is AimTreeDecoration {
   return true;
 }
 
-/** A capture pin needs an id, a known kind and finite world coordinates (name/thumbUrl optional). */
+/** A capture pin needs an id, a known kind and finite world coordinates or an anchor GlobalId (D-272). */
 function isCapturePinWire(v: unknown): v is CapturePinWire {
   if (!v || typeof v !== 'object') return false;
-  const c = v as { id?: unknown; kind?: unknown; world?: unknown };
-  if (typeof c.id !== 'string' || c.id.length === 0) return false;
-  if (c.kind !== 'photo' && c.kind !== 'pano360') return false;
-  const w = c.world as { x?: unknown; y?: unknown; z?: unknown } | undefined;
-  if (!w || typeof w !== 'object') return false;
-  return (
-    Number.isFinite(w.x as number) &&
-    Number.isFinite(w.y as number) &&
-    Number.isFinite(w.z as number)
-  );
+  const c = v as { id?: unknown; kind?: unknown; world?: { x?: unknown; y?: unknown; z?: unknown }; anchorGuid?: unknown };
+  if (typeof c.id !== 'string' || c.id.length === 0 || (c.kind !== 'photo' && c.kind !== 'pano360')) return false;
+  if (c.world === undefined) return typeof c.anchorGuid === 'string' && c.anchorGuid.length > 0;
+  return !!c.world && typeof c.world === 'object' && [c.world.x, c.world.y, c.world.z].every((n) => Number.isFinite(n));
 }
 
 export function isInboundMessage(data: unknown): data is InboundMessage {
