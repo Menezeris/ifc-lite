@@ -10,11 +10,14 @@
 import type { Catalogue } from '../registry';
 import { aimForkSk } from './sk/aim-fork'; // AIM-FORK: this line, fork-only strings (catalogues/aim-fork.en.ts)
 import { panelNamesSk } from './sk/_panel-names';
+import { commandsSk } from './sk/commands';
 import { documentMenuSk } from './sk/document-menu';
 import { hierarchySk } from './sk/hierarchy';
 import { keyboardShortcutsSk } from './sk/keyboard-shortcuts';
+import { measureSk } from './sk/measure';
 import { modelWorkspaceSk } from './sk/model-workspace';
 import { panelNoModelSk } from './sk/panel-no-model';
+import { propertiesSk } from './sk/properties';
 import { propertiesPanelSk } from './sk/properties-panel';
 import { propertiesSelectionSk } from './sk/properties-selection';
 import { ribbonToolbarSk } from './sk/ribbon-toolbar';
@@ -22,18 +25,23 @@ import { sceneActionsSk } from './sk/scene-actions';
 import { sectionPlanesSk } from './sk/section-planes';
 import { sectionToolSk } from './sk/section-tool';
 import { settingsSk } from './sk/settings';
+import { sharedCommandsSk } from './sk/shared-commands';
 import { shellChromeSk } from './sk/shell-chrome';
 import { storeyContextSk } from './sk/storey-context';
 import { viewerShellSk } from './sk/viewer-shell';
+import { viewportLightingSk } from './sk/viewport-lighting';
 import { visibilityReasonsSk } from './sk/visibility-reasons';
 
 export default {
   ...panelNamesSk,
+  ...commandsSk,
   ...documentMenuSk,
   ...hierarchySk,
   ...keyboardShortcutsSk,
+  ...measureSk,
   ...modelWorkspaceSk,
   ...panelNoModelSk,
+  ...propertiesSk,
   ...propertiesPanelSk,
   ...propertiesSelectionSk,
   ...ribbonToolbarSk,
@@ -41,9 +49,11 @@ export default {
   ...sectionPlanesSk,
   ...sectionToolSk,
   ...settingsSk,
+  ...sharedCommandsSk,
   ...shellChromeSk,
   ...storeyContextSk,
   ...viewerShellSk,
+  ...viewportLightingSk,
   ...visibilityReasonsSk,
   ...aimForkSk, // AIM-FORK: this line
 } satisfies Catalogue;

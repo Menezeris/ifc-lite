@@ -20,7 +20,6 @@ export const panelNamesSk = {
   "influx.title": "InfluxDB 2",
   "lensPanel.title": "Šošovka",
   "lists.panel.title": "Zoznamy",
-  "measure.panel.title": "Merania",
   "pointCloudPanel.title": "Mračno bodov",
   "loadReportPanel.title": "Správa o načítaní",
   "modelInspector.panel.title": "Inšpektor modelu",
@@ -37,6 +36,5 @@ export const panelNamesSk = {
   "workspacePanels.bottom.document": "Dokument",
   "sources.sourcesPanel.title": "Cloudové úložisko",
   "validationPanel.title": "Validácia dát",
-  "viewportLighting.sunSkyPanel.header.title": "Prostredie",
   "zonesPanel.header.title": "Zóny umiestnenia"
 } satisfies Catalogue;
