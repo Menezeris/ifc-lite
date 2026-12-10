@@ -9,6 +9,7 @@
  */
 import type { Catalogue } from '../registry';
 import { aimForkCs } from './cs/aim-fork'; // AIM-FORK: this line, fork-only strings (catalogues/aim-fork.en.ts)
+import { panelNamesCs } from './cs/_panel-names';
 import { documentMenuCs } from './cs/document-menu';
 import { hierarchyCs } from './cs/hierarchy';
 import { keyboardShortcutsCs } from './cs/keyboard-shortcuts';
@@ -21,11 +22,13 @@ import { sceneActionsCs } from './cs/scene-actions';
 import { sectionPlanesCs } from './cs/section-planes';
 import { sectionToolCs } from './cs/section-tool';
 import { settingsCs } from './cs/settings';
+import { shellChromeCs } from './cs/shell-chrome';
 import { storeyContextCs } from './cs/storey-context';
 import { viewerShellCs } from './cs/viewer-shell';
 import { visibilityReasonsCs } from './cs/visibility-reasons';
 
 export default {
+  ...panelNamesCs,
   ...documentMenuCs,
   ...hierarchyCs,
   ...keyboardShortcutsCs,
@@ -38,6 +41,7 @@ export default {
   ...sectionPlanesCs,
   ...sectionToolCs,
   ...settingsCs,
+  ...shellChromeCs,
   ...storeyContextCs,
   ...viewerShellCs,
   ...visibilityReasonsCs,

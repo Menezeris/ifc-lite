@@ -15,10 +15,24 @@ import { requiredModule } from './__tests__/required-module';
 import { registerLocale, resolve, setLocale } from './registry';
 
 const features = (locale: string) => readdirSync(new URL(`./locales/${locale}/`, import.meta.url))
-  .filter(name => name.endsWith('.ts')).map(name => name.slice(0, -'.ts'.length)).sort();
+  .filter(name => name.endsWith('.ts') && !name.startsWith('_')).map(name => name.slice(0, -'.ts'.length)).sort();
 
 catalogueBatchContract('sk', 269, features('sk'));
 catalogueBatchContract('cs', 269, features('cs'));
+
+test('Slovak and Czech picks (panel names) only name English keys and keep their parameters', async () => {
+  const { panelNamesSk } = await import('./locales/sk/_panel-names');
+  const { panelNamesCs } = await import('./locales/cs/_panel-names');
+  assert.deepEqual(Object.keys(panelNamesSk).sort(), Object.keys(panelNamesCs).sort());
+  for (const picks of [panelNamesSk, panelNamesCs]) {
+    for (const [key, text] of Object.entries(picks)) {
+      const english = resolve(key as Parameters<typeof resolve>[0]);
+      assert.notEqual(english, key, `${key} is not an English message`);
+      const params = (s: string) => (s.match(/\{[A-Za-z_]\w*\}/g) ?? []).sort();
+      assert.deepEqual(params(String(text)), params(english), key);
+    }
+  }
+});
 
 test('Slovak and Czech translate the same features', () => {
   assert.deepEqual(features('sk'), features('cs'));
