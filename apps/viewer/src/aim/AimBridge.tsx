@@ -25,6 +25,7 @@ import {
   type InboundMessage, type OutboundMessage,
 } from './bridge-protocol.js';
 import { createModelsSetHandler } from './modelsSetBridge.js';
+import { applyHostLocale, hostLocaleFromSearch, isSetLocaleMessage } from './aimLocale.js';
 import { isCommandMessage, type AppliedMessage, type CommandInboundMessage } from './command-protocol.js';
 import { ACK_TOTAL_MS, createAckBudget, withinBudget } from './ackBudget.js';
 import { createCommandGate, noteIssue, resetCommandState, settled, takeIssues, track } from './command-gate.js';
@@ -236,6 +237,10 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
         loadBcfTopics(e.data, useViewerStore.getState); // AIM host's BCF topics, read-only (D-099)
         return;
       }
+      if (isSetLocaleMessage(e.data)) {
+        void applyHostLocale(e.data.locale); // one platform language switch (AIM D-269)
+        return;
+      }
       if (!isInboundMessage(e.data)) return;
       if (VISIBILITY.has(e.data.type)) {
         const msg = e.data;
@@ -277,6 +282,8 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
     });
 
     window.addEventListener('message', onMessage);
+    const hostLocale = hostLocaleFromSearch(window.location.search); // the platform language at the start (AIM D-269)
+    if (hostLocale) void applyHostLocale(hostLocale);
     post({ source: SOURCE, type: 'READY', capabilities: VIEWER_CAPABILITIES });
     return () => {
       window.removeEventListener('message', onMessage);
