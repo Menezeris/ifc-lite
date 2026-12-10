@@ -23,6 +23,7 @@ import {
   combineSections, mergeSectionUnderlays, rememberSectionSave, sectionEntries, sectionEntry, sectionSave, setSectionRegistry,
   type SectionEntry, type UnderlayLike,
 } from './sectionUnderlays.js';
+import { wireSiteNotes } from './siteNoteBridge.js';
 
 /** Výrez strany z chatu čaká na otvorenie PDF; dlhšie ako ACK by APPLIED len oneskorilo. */
 const REGION_WAIT_MS = 2200;
@@ -123,6 +124,7 @@ export function wireDocumentEvents(post: (msg: OutboundMessage) => void, selectP
   // Viditeľný rozsah karty z predošlej relácie nepatrí novej (AIM D-127).
   useAimDocRegionStore.setState({ visible: null });
   listenDocLinks((guid) => selectAsClick(guid, selectPickedGlobalId)); // DOCUMENT_LINKS: popisky výkresu -> prvky (AIM D-130, docLinks.ts)
+  wireSiteNotes((msg) => post(msg as unknown as OutboundMessage)); // site note place -> host dialog (AIM D-272, siteNoteBridge.ts)
 
   // Kalibrácia uložená vo viewri → host ju perzistuje do
   // documents.properties._georef (D-072). Session-only bez hosta.
