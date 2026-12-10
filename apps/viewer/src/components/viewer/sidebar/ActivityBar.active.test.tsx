@@ -48,6 +48,18 @@ describe('activity rail active state (#8802 R1)', () => {
     assert.equal(states(root).Lists, 'open', 'the bottom-docked Lists reads as open, not active');
   });
 
+  it('gives an open Hierarchy a visible on state, and drops it when Hierarchy is closed (AIM D-269 follow-up)', () => {
+    loaded();
+    const root = render(<ActivityBar />);
+    const hierarchy = () => root.querySelector<HTMLElement>('[aria-label="Hierarchy"]')!;
+    assert.equal(hierarchy().dataset.railState, 'open');
+    assert.ok(hierarchy().querySelector('[data-rail-open-bar]'), 'an open panel shows the neutral edge bar');
+    assert.match(hierarchy().className, /\bbg-muted\b/, 'an open panel sits on a neutral tile');
+    act(() => { useViewerStore.setState({ leftPanelCollapsed: true }); });
+    assert.notEqual(hierarchy().dataset.railState, 'open');
+    assert.equal(hierarchy().querySelector('[data-rail-open-bar]'), null, 'a closed panel has no edge bar');
+  });
+
   it('follows the right pane when it shows a left-region panel (Hierarchy in the pane)', () => {
     loaded();
     act(() => { useViewerStore.setState({ sidebarActivePanel: 'hierarchy' }); });
