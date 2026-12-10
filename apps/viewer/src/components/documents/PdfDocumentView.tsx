@@ -32,6 +32,7 @@ import { PageIdentifierLinks } from './PageIdentifierLinks';
 import { useAimDocRegion } from '@/aim/docRegion'; // >>> AIM-FORK (D-117) <<< AIM-FORK
 import { useAimDocBodyWidth } from '@/aim/useDocBodyWidth'; // >>> AIM-FORK (AIM #239) <<< AIM-FORK
 import { AimPlanMarker } from '@/aim/AimPlanMarker'; // >>> AIM-FORK (D-161 step 3, #282) <<< AIM-FORK
+import { AimPlanSiteNotePins } from '@/aim/AimSiteNotePins'; // >>> AIM-FORK (AIM D-272 site notes) <<< AIM-FORK
 
 /**
  * Raster ceiling (longest edge, device px). Deep zoom into drawings needs
@@ -788,6 +789,7 @@ function PdfPage({
       {/* Identifier hyperlinks (D-076): clickable element codes on the page. */}
       <PageIdentifierLinks pdf={pdf} page={page} render={render} docId={docId} />
       <AimPlanMarker docId={docId} page={page} /> {/* >>> AIM-FORK (D-161 step 3, #282): camera position and view direction on a calibrated plan <<< AIM-FORK */}
+      <AimPlanSiteNotePins docId={docId} page={page} /> {/* >>> AIM-FORK (AIM D-272): site note pins and the plan pick <<< AIM-FORK */}
     </div>
   );
 }

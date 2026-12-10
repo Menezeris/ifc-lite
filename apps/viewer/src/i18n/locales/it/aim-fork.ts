@@ -72,5 +72,10 @@ export const aimForkIt = {
   "aimFork.listExport.action": "Scarica {format}",
   "aimFork.listExport.hint": "Richiesto dalla chat AIM: fai clic per scaricare",
   "aimFork.listExport.dismiss": "Ignora l’offerta di download",
+  "aimFork.siteNote.label": "Nota sul posto",
+  "aimFork.siteNote.hint": "Fissa una nota foto o 360: clicca un elemento in 3D o un punto della pianta calibrata",
+  "aimFork.siteNote.placing": "Clicca l'elemento in 3D o il punto della pianta per la nota. Esc annulla.",
+  "aimFork.siteNote.cancel": "Annulla",
+  "aimFork.siteNote.group": "Luogo",
   "ribbon.tab.documents": "AIM",
 } satisfies Catalogue;

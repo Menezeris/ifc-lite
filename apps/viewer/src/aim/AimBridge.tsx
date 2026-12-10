@@ -26,6 +26,7 @@ import { isCommandMessage, type AppliedMessage, type CommandInboundMessage } fro
 import { ACK_TOTAL_MS, createAckBudget, withinBudget } from './ackBudget.js';
 import { createCommandGate, noteIssue, resetCommandState, settled, takeIssues, track } from './command-gate.js';
 import { useAimPanelStore } from './aimPanelStore.js';
+import { cameraYaw, pinPointInBounds, placeSiteNote, setSiteNotePost, useSiteNotePlace } from './siteNotePlace.js';
 import { useCapturePinsStore } from './capturePinsStore.js';
 import { useAimDocRegionStore } from './docRegion.js';
 import { handleDocumentMessage, wireDocumentEvents } from './docBridge.js';
@@ -269,6 +270,8 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
     setIcddHostPost((msg, transfer) => window.parent.postMessage(msg, origin(), transfer ?? [])); // ribbon AIM, tlačidlo ICDD (D-181)
     wireDocumentEvents(post, selectPickedGlobalId); // kalibrácia podkladu a taby dokumentov -> host (docBridge.ts)
 
+    setSiteNotePost((msg) => post(msg)); // site note place -> host dialog (AIM D-272)
+
     // 3D -> host: a capture pin click opens its gallery/panorama host-side (D-073).
     useCapturePinsStore.getState().setEmitClick((captureId) => {
       post({ source: SOURCE, type: 'CAPTURE_PIN_CLICK', captureId });
@@ -288,6 +291,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
       useViewerStore.getState().setUnderlaySaveHandler(null);
       useViewerStore.getState().setDocumentEventHandler(null);
       useCapturePinsStore.getState().setEmitClick(null);
+      setSiteNotePost(null);
       useCapturePinsStore.getState().setPins([]);
       useAimDecorationsStore.getState().clear();
       useAimDerivationsStore.getState().clear();
@@ -384,6 +388,18 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
       if (store.isMobile && store.rightPanelCollapsed) store.setRightPanelCollapsed(false);
     }
     const guid = guidForEntity(useViewerStore.getState().models, selectedEntity);
+    if (guid && useSiteNotePlace.getState().placing) {
+      // Site note place mode (AIM D-272): the picked element is the note's place; the pin sits in its bounds.
+      const callbacks = useViewerStore.getState().cameraCallbacks;
+      const bounds = callbacks.selectionBounds?.() ?? null;
+      placeSiteNote({
+        guid,
+        storeyGuid: null,
+        world: bounds ? pinPointInBounds(bounds) : null,
+        yaw: cameraYaw(callbacks.getViewpoint?.() ?? null),
+        plan: null,
+      });
+    }
     verifySelected(guid ?? null); // fajočky výmer len pre tento prvok (D-185 UI)
     if (guid) {
       // AIM layer rows wait for the host's answer:

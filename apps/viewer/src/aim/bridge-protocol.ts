@@ -129,6 +129,8 @@ export interface CapturePinWire {
   world: { x: number; y: number; z: number };
   name?: string;
   thumbUrl?: string;
+  /** Pin on a floor plan page (AIM D-272 site notes); absent = projected from `world` on calibrated plans. */
+  plan?: { documentId: string; page: number; u: number; v: number };
 }
 
 export type InboundMessage =
@@ -181,6 +183,8 @@ export type OutboundMessage =
   // A reality-capture pin was clicked in 3D (D-073) — the host opens the
   // capture's gallery / 360° panorama for the given capture point id.
   | { source: typeof SOURCE; type: 'CAPTURE_PIN_CLICK'; captureId: string }
+  // A site note place was picked in 3D or on a plan page (AIM D-272) - the host opens its note dialog.
+  | import('./siteNotePlace.js').SiteNotePlaceMessage
   // A document tab was opened/closed in the viewer (D-075) — host-side
   // recents / analytics; the viewer expects no reply.
   | { source: typeof SOURCE; type: 'DOCUMENT_EVENT'; documentId: string; event: 'opened' | 'closed' };
@@ -283,6 +287,11 @@ function isCapturePinWire(v: unknown): v is CapturePinWire {
   if (c.kind !== 'photo' && c.kind !== 'pano360') return false;
   const w = c.world as { x?: unknown; y?: unknown; z?: unknown } | undefined;
   if (!w || typeof w !== 'object') return false;
+  const plan = (v as { plan?: unknown }).plan as { documentId?: unknown; page?: unknown; u?: unknown; v?: unknown } | undefined;
+  if (plan !== undefined) {
+    if (!plan || typeof plan !== 'object' || typeof plan.documentId !== 'string') return false;
+    if (!Number.isInteger(plan.page) || !Number.isFinite(plan.u as number) || !Number.isFinite(plan.v as number)) return false;
+  }
   return (
     Number.isFinite(w.x as number) &&
     Number.isFinite(w.y as number) &&

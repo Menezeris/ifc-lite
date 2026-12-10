@@ -72,5 +72,10 @@ export const aimForkCs = {
   "aimFork.listExport.action": "Stáhnout {format}",
   "aimFork.listExport.hint": "Vyžádáno z chatu AIM: kliknutím stáhnete",
   "aimFork.listExport.dismiss": "Odmítnout nabídku ke stažení",
+  "aimFork.siteNote.label": "Poznámka z místa",
+  "aimFork.siteNote.hint": "Připni fotku nebo 360 poznámku: klikni na prvek ve 3D nebo na místo v kalibrovaném půdorysu",
+  "aimFork.siteNote.placing": "Klikni na prvek ve 3D nebo na místo v půdorysu, kam patří poznámka. Esc zruší.",
+  "aimFork.siteNote.cancel": "Zrušit",
+  "aimFork.siteNote.group": "Místo",
   "ribbon.tab.documents": "AIM"
 } satisfies Catalogue;

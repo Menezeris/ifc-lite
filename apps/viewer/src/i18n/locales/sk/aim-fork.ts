@@ -72,5 +72,10 @@ export const aimForkSk = {
   "aimFork.listExport.action": "Stiahnuť {format}",
   "aimFork.listExport.hint": "Vyžiadané z chatu AIM: kliknutím stiahnete",
   "aimFork.listExport.dismiss": "Zamietnuť ponuku na stiahnutie",
+  "aimFork.siteNote.label": "Poznámka z miesta",
+  "aimFork.siteNote.hint": "Pripni fotku alebo 360 poznámku: klikni na prvok v 3D alebo na miesto v kalibrovanom pôdoryse",
+  "aimFork.siteNote.placing": "Klikni na prvok v 3D alebo na miesto v pôdoryse, kam patrí poznámka. Esc zruší.",
+  "aimFork.siteNote.cancel": "Zrušiť",
+  "aimFork.siteNote.group": "Miesto",
   "ribbon.tab.documents": "AIM"
 } satisfies Catalogue;

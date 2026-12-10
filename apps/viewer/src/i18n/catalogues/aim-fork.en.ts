@@ -88,6 +88,12 @@ export const aimForkEn = {
   'aimFork.listExport.action': 'Download {format}',
   'aimFork.listExport.hint': 'Requested from the AIM chat: click to download',
   'aimFork.listExport.dismiss': 'Dismiss download offer',
+  /** Site notes pinned in 3D and on floor plans (AIM D-272). */
+  'aimFork.siteNote.label': 'Site note',
+  'aimFork.siteNote.hint': 'Pin a photo or 360 note: click an element in 3D or a place on a calibrated floor plan',
+  'aimFork.siteNote.placing': 'Click the element in 3D or the place on the floor plan for the note. Esc cancels.',
+  'aimFork.siteNote.cancel': 'Cancel',
+  'aimFork.siteNote.group': 'Site',
   /** Fork-only ribbon tab (D-072 / D-075, labelled AIM since D-089); keyed like upstream's `ribbon.tab.*` because the band reads `t(`ribbon.tab.${tab}`)`. */
   'ribbon.tab.documents': 'AIM',
 } as const;

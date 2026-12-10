@@ -28,7 +28,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { BookCheck, Boxes, FileUp, Files, History, Map as MapIcon, Package, RotateCcw, Ruler } from 'lucide-react';
+import { BookCheck, Boxes, Camera, FileUp, Files, History, Map as MapIcon, Package, RotateCcw, Ruler } from 'lucide-react';
 import { DisplayAll, HideSelected, List, Refresh } from '@/icons';
 import { useViewerStore } from '@/store';
 import {
@@ -46,6 +46,8 @@ import type { IcddRibbonUi } from './AimIcddRibbonGroup';
 import type { VerifyRibbonUi } from './AimVerifyRibbonGroup';
 import type { ModelsRibbonUi } from './AimModelsRibbonGroup';
 import { sendHostAction, useAimHostActions } from './aimHostActions';
+import { useSiteNotePlace } from './siteNotePlace';
+import { useTranslation } from '@/i18n';
 import { useAimVerify } from './aimVerifyStore';
 import { requestIcddCheck, requestIcddExport, useAimIcdd } from './aimIcddStore';
 import { isBusy } from './icddPlan';
@@ -95,6 +97,9 @@ export function DocumentsRibbonTab() {
 
   const icddHostReady = useAimIcdd((st) => st.hostReady);
   const hostActions = useAimHostActions((st) => st.actions);
+  const { t } = useTranslation();
+  const siteNotes = useSiteNotePlace((st) => st.available);
+  const siteNotePlacing = useSiteNotePlace((st) => st.placing);
   const reqTabActive = useAimViewTabs((s) => s.activeId === 'req' || s.besideId === 'req');
   const icddBusy = useAimIcdd((st) => isBusy(st.run));
   const verifyBusy = useAimVerify((st) => (st.runAll?.busy ? st.runAll.check : null));
@@ -117,6 +122,30 @@ export function DocumentsRibbonTab() {
           <Suspense fallback={null}>
             <AimModelsRibbonGroup ui={MODELS_UI} actions={hostActions} onAction={sendHostAction} />
           </Suspense>
+
+          <RibbonGroupDivider />
+        </>
+      )}
+
+      {siteNotes && (
+        <>
+          {/* Site notes (AIM D-272): the next pick in 3D or on a plan page is the note's place. */}
+          <RibbonGroup label={t('aimFork.siteNote.group')}>
+            <RibbonContentLargeButton
+              icon={Camera}
+              contentLabel={t('aimFork.siteNote.label')}
+              contentSource="extension"
+              contentId="aim-site-note"
+              data-ribbon-extension="aim-site-note"
+              tooltip={t('aimFork.siteNote.hint')}
+              active={siteNotePlacing}
+              onClick={() => {
+                const store = useSiteNotePlace.getState();
+                if (store.placing) store.cancel();
+                else store.start();
+              }}
+            />
+          </RibbonGroup>
 
           <RibbonGroupDivider />
         </>

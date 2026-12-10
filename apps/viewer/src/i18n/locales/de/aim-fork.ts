@@ -72,5 +72,10 @@ export const aimForkDe = {
   "aimFork.listExport.action": "{format} herunterladen",
   "aimFork.listExport.hint": "Aus dem AIM-Chat angefordert: zum Herunterladen klicken",
   "aimFork.listExport.dismiss": "Download-Angebot verwerfen",
+  "aimFork.siteNote.label": "Notiz vor Ort",
+  "aimFork.siteNote.hint": "Foto- oder 360-Notiz anheften: Element in 3D oder Stelle im kalibrierten Grundriss anklicken",
+  "aimFork.siteNote.placing": "Element in 3D oder Stelle im Grundriss für die Notiz anklicken. Esc bricht ab.",
+  "aimFork.siteNote.cancel": "Abbrechen",
+  "aimFork.siteNote.group": "Ort",
   "ribbon.tab.documents": "AIM",
 } satisfies Catalogue;

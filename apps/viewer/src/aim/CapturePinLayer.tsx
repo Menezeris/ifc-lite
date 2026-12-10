@@ -21,6 +21,7 @@ import { useCapturePinsStore } from './capturePinsStore.js';
 import { AimRoomFillLayer } from './AimRoomFillLayer.js';
 import { AimRouteLayer } from './AimRouteLayer.js';
 import { useAimLegendStore } from './aimLegendStore.js';
+import { AimSiteNotePlacingBanner } from './AimSiteNotePins.js';
 
 /** Malá legenda AIM chat lens (D-125) - modul až keď ju chat zapne. */
 const AimLensLegendCard = lazy(() => import('./AimLensLegendCard.js').then((m) => ({ default: m.AimLensLegendCard })));
@@ -124,7 +125,7 @@ export function CapturePinLayer() {
 
   // Výplň miestností (D-119, D-125), čiara trasy (D-137) a malá legenda idú v tom istom lenivom module: ViewportContainer je na strope veľkosti.
   if (!bounds) {
-    return <><AimRoomFillLayer /><AimRouteLayer /><AimLegendSlot /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
+    return <><AimRoomFillLayer /><AimRouteLayer /><AimLegendSlot /><AimSiteNotePlacingBanner /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
   }
 
   return (
@@ -132,6 +133,7 @@ export function CapturePinLayer() {
     <AimRoomFillLayer />
     <AimRouteLayer />
     <AimLegendSlot />
+    <AimSiteNotePlacingBanner />
     <div
       ref={containerRef}
       className="absolute inset-0 pointer-events-none overflow-hidden"

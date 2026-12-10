@@ -72,5 +72,10 @@ export const aimForkFr = {
   "aimFork.listExport.action": "Télécharger {format}",
   "aimFork.listExport.hint": "Demandé depuis le chat AIM : cliquez pour télécharger",
   "aimFork.listExport.dismiss": "Ignorer l’offre de téléchargement",
+  "aimFork.siteNote.label": "Note de terrain",
+  "aimFork.siteNote.hint": "Épingler une note photo ou 360 : cliquez un élément en 3D ou un point du plan calibré",
+  "aimFork.siteNote.placing": "Cliquez l'élément en 3D ou le point du plan pour la note. Échap annule.",
+  "aimFork.siteNote.cancel": "Annuler",
+  "aimFork.siteNote.group": "Terrain",
   "ribbon.tab.documents": "AIM",
 } satisfies Catalogue;
