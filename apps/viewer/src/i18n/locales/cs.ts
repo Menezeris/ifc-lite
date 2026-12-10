@@ -9,23 +9,37 @@
  */
 import type { Catalogue } from '../registry';
 import { aimForkCs } from './cs/aim-fork'; // AIM-FORK: this line, fork-only strings (catalogues/aim-fork.en.ts)
+import { documentMenuCs } from './cs/document-menu';
 import { hierarchyCs } from './cs/hierarchy';
+import { keyboardShortcutsCs } from './cs/keyboard-shortcuts';
+import { modelWorkspaceCs } from './cs/model-workspace';
 import { panelNoModelCs } from './cs/panel-no-model';
 import { propertiesPanelCs } from './cs/properties-panel';
 import { propertiesSelectionCs } from './cs/properties-selection';
 import { ribbonToolbarCs } from './cs/ribbon-toolbar';
+import { sceneActionsCs } from './cs/scene-actions';
+import { sectionPlanesCs } from './cs/section-planes';
+import { sectionToolCs } from './cs/section-tool';
 import { settingsCs } from './cs/settings';
 import { storeyContextCs } from './cs/storey-context';
 import { viewerShellCs } from './cs/viewer-shell';
+import { visibilityReasonsCs } from './cs/visibility-reasons';
 
 export default {
+  ...documentMenuCs,
   ...hierarchyCs,
+  ...keyboardShortcutsCs,
+  ...modelWorkspaceCs,
   ...panelNoModelCs,
   ...propertiesPanelCs,
   ...propertiesSelectionCs,
   ...ribbonToolbarCs,
+  ...sceneActionsCs,
+  ...sectionPlanesCs,
+  ...sectionToolCs,
   ...settingsCs,
   ...storeyContextCs,
   ...viewerShellCs,
+  ...visibilityReasonsCs,
   ...aimForkCs, // AIM-FORK: this line
 } satisfies Catalogue;
