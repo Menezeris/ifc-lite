@@ -409,19 +409,11 @@ export function ViewerLayout() {
         )}
 
         {/* Main Content Area - Mobile Layout: the viewport with the commands and panels placed by the form factor (#9718). */}
-        {/* >>> AIM-FORK: D-075 document tabs on mobile: the document pane takes over the viewport while tabs are open
-            (closing the last tab returns to the 3D view); the 3D view can come to the front while documents stay open
-            (AIM D-259, aim/AimMobileScene.tsx). */}
-        {isMobile && <MobileShell analysisExtension={activeAnalysisExtension ?? null} viewportOverlay={(mobileDocOnTop || mobileDocBehind) && (
-          <>
-            {mobileDocOnTop && (
-              <div className="absolute inset-0 z-40 bg-background">
-                <Suspense fallback={null}><DocumentPane /></Suspense>
-              </div>
-            )}
-            {mobileDocBehind && <Suspense fallback={null}><AimMobileDocReturn /></Suspense>}
-          </>
-        )} />}
+        {/* >>> AIM-FORK: D-075 document tabs on mobile: the document pane covers the viewport while tabs are open;
+            the 3D view can come to the front while documents stay open (AIM D-259, aim/AimMobileScene.tsx). */}
+        {isMobile && <MobileShell analysisExtension={activeAnalysisExtension ?? null} viewportOverlay={<>
+          {mobileDocOnTop && <div className="absolute inset-0 z-40 bg-background"><Suspense fallback={null}><DocumentPane /></Suspense></div>}
+          {mobileDocBehind && <Suspense fallback={null}><AimMobileDocReturn /></Suspense>}</>} />}
         {/* <<< AIM-FORK */}
 
         {/* Extension dock.bottom slot — collapses to nothing when no
