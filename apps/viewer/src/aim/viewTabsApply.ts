@@ -89,6 +89,9 @@ const current = (): ViewTabsState => {
 
 /** Lišta a most: prepnúť, dať vedľa, zavrieť (zavretie dokumentu zavrie aj kartu D-075). */
 export function activate(id: string): void {
+  // Úzke rozloženie (AIM D-259): 3D ide navrch aj pri otvorených kartách dokumentov, dokument ho zasa prekryje.
+  const tab = current().tabs.find((t) => t.id === id);
+  if (tab) useAimViewTabs.setState({ mobileScene: isSceneTab(tab) });
   commit(activateTab(current(), id));
 }
 
@@ -282,8 +285,11 @@ export function showDoc(docId: string, layout: 'tab' | 'split', note: Note = () 
   let next = syncDocTabs(current(), openDocs(), null);
   const id = docTabId(docId);
   if (!next.tabs.some((t) => t.id === id)) return note('DOCUMENT_OPEN: dokument nie je v knižnici viewera');
-  if (layout === 'tab') next = { ...activateTab(next, id), besideId: null };
-  else {
+  if (layout === 'tab') {
+    next = { ...activateTab(next, id), besideId: null };
+    // Úzke rozloženie (AIM D-259): dokument na celú plochu znova prekryje 3D; `split` nechá 3D navrchu.
+    useAimViewTabs.setState({ mobileScene: false });
+  } else {
     const active = next.tabs.find((t) => t.id === next.activeId);
     const scene = isSceneTab(active) ? next.activeId : useAimViewTabs.getState().sceneId;
     next = setBeside({ ...activateTab(next, scene), besideId: null }, id);

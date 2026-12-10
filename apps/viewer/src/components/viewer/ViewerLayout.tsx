@@ -60,6 +60,7 @@ import { CommandPaletteHost as CommandPalette } from './CommandPaletteHost';
 const DocumentPane = lazyChunk(() => import('@/components/documents/DocumentPane').then((m) => ({ default: m.DocumentPane })));
 const AimCenterPane = lazyChunk(() => import('@/aim/AimCenterPane').then((m) => ({ default: m.AimCenterPane })));
 const AimViewTabsBar = lazyChunk(() => import('@/aim/AimViewTabsBar').then((m) => ({ default: m.AimViewTabsBar })));
+const AimMobileDocReturn = lazyChunk(() => import('@/aim/AimMobileScene').then((m) => ({ default: m.AimMobileDocReturn })));
 // <<< AIM-FORK
 import { SearchModal } from './SearchModal';
 import { FlowStartupPrompt } from './flow/FlowStartupPrompt';
@@ -229,7 +230,8 @@ export function ViewerLayout() {
   // >>> AIM-FORK: D-075 document pane, D-132 view tabs (aim/useAimCenterPanes.ts)
   const {
     viewport3dPanelRef, onViewport3dResize,
-    docPaneOpen, docPaneVisible, docPanelRef, onDocPaneResize, tileFrame,
+    docPaneVisible, docPanelRef, onDocPaneResize, tileFrame,
+    mobileDocOnTop, mobileDocBehind,
   } = useAimCenterPanes(isMobile);
   // <<< AIM-FORK
   const containerRef = useRef<HTMLDivElement>(null);
@@ -407,12 +409,18 @@ export function ViewerLayout() {
         )}
 
         {/* Main Content Area - Mobile Layout: the viewport with the commands and panels placed by the form factor (#9718). */}
-        {/* >>> AIM-FORK: D-075 document tabs on mobile: the document pane takes over the
-            viewport while tabs are open (closing the last tab returns to the 3D view). */}
-        {isMobile && <MobileShell analysisExtension={activeAnalysisExtension ?? null} viewportOverlay={docPaneOpen && (
-          <div className="absolute inset-0 z-40 bg-background">
-            <Suspense fallback={null}><DocumentPane /></Suspense>
-          </div>
+        {/* >>> AIM-FORK: D-075 document tabs on mobile: the document pane takes over the viewport while tabs are open
+            (closing the last tab returns to the 3D view); the 3D view can come to the front while documents stay open
+            (AIM D-259, aim/AimMobileScene.tsx). */}
+        {isMobile && <MobileShell analysisExtension={activeAnalysisExtension ?? null} viewportOverlay={(mobileDocOnTop || mobileDocBehind) && (
+          <>
+            {mobileDocOnTop && (
+              <div className="absolute inset-0 z-40 bg-background">
+                <Suspense fallback={null}><DocumentPane /></Suspense>
+              </div>
+            )}
+            {mobileDocBehind && <Suspense fallback={null}><AimMobileDocReturn /></Suspense>}
+          </>
         )} />}
         {/* <<< AIM-FORK */}
 
