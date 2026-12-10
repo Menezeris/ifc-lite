@@ -151,7 +151,7 @@ export function DocumentsRibbonTab() {
         </>
       )}
 
-      <RibbonGroup label="Library">
+      <RibbonGroup label={t('aimFork.library.group')}>
         <RibbonCommandLargeButton
           commandId="panel:documents"
           icon={Files}
@@ -169,11 +169,11 @@ export function DocumentsRibbonTab() {
         {/* Knižnica požiadaviek (D-182): karta s IDS z knižnice a z projektu; záložky sú lenivé. */}
         <RibbonContentLargeButton
           icon={BookCheck}
-          contentLabel="Requirements library"
+          contentLabel={t('aimFork.library.requirements')}
           contentSource="extension"
           contentId="aim-requirements-library"
           data-ribbon-extension="aim-requirements-library"
-          tooltip="Requirements library: IDS from the library, assigned to the project, into IDS Studio and Data validation"
+          tooltip={t('aimFork.library.requirementsHint')}
           active={reqTabActive}
           onClick={() => void import('./reqlibTab').then((m) => m.openRequirementsLibrary())}
         />

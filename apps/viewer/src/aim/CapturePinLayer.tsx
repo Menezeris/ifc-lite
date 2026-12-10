@@ -22,6 +22,7 @@ import { AimRoomFillLayer } from './AimRoomFillLayer.js';
 import { AimRouteLayer } from './AimRouteLayer.js';
 import { useAimLegendStore } from './aimLegendStore.js';
 import { AimSiteNotePlacingBanner } from './AimSiteNotePins.js';
+import { usePlacedPins, viewOutline } from './capturePinPlace.js';
 
 /** Malá legenda AIM chat lens (D-125) - modul až keď ju chat zapne. */
 const AimLensLegendCard = lazy(() => import('./AimLensLegendCard.js').then((m) => ({ default: m.AimLensLegendCard })));
@@ -36,10 +37,14 @@ interface ProjectedPin {
   name?: string;
   thumbUrl?: string;
   screen: { x: number; y: number } | null;
+  /** The view cone (photo with a heading) or ring (360) on screen, D-272. */
+  outline: string | null;
 }
 
 export function CapturePinLayer() {
-  const pins = useCapturePinsStore((s) => s.pins);
+  const placed = usePlacedPins();
+  const placedRef = useRef(placed);
+  placedRef.current = placed;
   const selectedId = useCapturePinsStore((s) => s.selectedId);
   const clickPin = useCapturePinsStore((s) => s.clickPin);
   const cameraCallbacks = useViewerStore((s) => s.cameraCallbacks);
@@ -98,16 +103,15 @@ export function CapturePinLayer() {
     let raf: number | null = null;
     let lastSerialized = '';
     const tick = () => {
-      const current = useCapturePinsStore.getState().pins;
-      const next: ProjectedPin[] = current.map((p) => ({
-        id: p.id,
-        kind: p.kind,
-        name: p.name,
-        thumbUrl: p.thumbUrl,
-        screen: project(p.world),
-      }));
+      const next: ProjectedPin[] = placedRef.current.map((p) => {
+        const points = viewOutline(p).map((w) => project(w));
+        const outline = points.length > 2 && points.every(Boolean)
+          ? points.map((q) => `${Math.round(q!.x)},${Math.round(q!.y)}`).join(' ')
+          : null;
+        return { id: p.id, kind: p.kind, name: p.name, thumbUrl: p.thumbUrl, screen: project(p.world), outline };
+      });
       const serialized = next
-        .map((p) => `${p.id}:${p.screen?.x ?? 'x'}:${p.screen?.y ?? 'y'}`)
+        .map((p) => `${p.id}:${p.screen?.x ?? 'x'}:${p.screen?.y ?? 'y'}:${p.outline ?? ''}`)
         .join(',');
       if (serialized !== lastSerialized) {
         lastSerialized = serialized;
@@ -121,7 +125,7 @@ export function CapturePinLayer() {
     };
     // Restart the loop when the camera projector changes or pins length changes
     // (new/removed pins need an immediate re-projection).
-  }, [cameraCallbacks, pins.length]);
+  }, [cameraCallbacks, placed]);
 
   // Výplň miestností (D-119, D-125), čiara trasy (D-137) a malá legenda idú v tom istom lenivom module: ViewportContainer je na strope veľkosti.
   if (!bounds) {
@@ -140,6 +144,18 @@ export function CapturePinLayer() {
       // No aria-label here: a name on a role-less div is prohibited (axe
       // aria-prohibited-attr), and every pin is a button with its own title.
     >
+      <svg className="absolute inset-0 size-full" aria-hidden>
+        {projected.map((pin) =>
+          pin.outline ? (
+            <polygon
+              key={pin.id}
+              points={pin.outline}
+              className={selectedId === pin.id ? 'fill-orange-500/25 stroke-orange-500' : 'fill-sky-500/20 stroke-sky-500'}
+              strokeWidth={1.5}
+            />
+          ) : null,
+        )}
+      </svg>
       {projected.map((pin) => {
         if (!pin.screen) return null;
         const isSelected = selectedId === pin.id;

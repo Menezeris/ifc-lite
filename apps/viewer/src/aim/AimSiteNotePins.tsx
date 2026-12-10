@@ -17,7 +17,8 @@ import { useViewerStore } from '@/store';
 import { totalYupOffset } from '@/lib/geo/coordinate-frame';
 import { useCapturePinsStore } from './capturePinsStore.js';
 import { placeSiteNote, useSiteNotePlace } from './siteNotePlace.js';
-import { pinOnPage, planPick } from './siteNoteGeometry.js';
+import { pageHeading, pinOnPage, planPick } from './siteNoteGeometry.js';
+import { usePlacedPins } from './capturePinPlace.js';
 
 function useModelOffset() {
   const models = useViewerStore((s) => s.models);
@@ -29,7 +30,7 @@ function useModelOffset() {
 
 export function AimPlanSiteNotePins({ docId, page }: { docId: string; page: number }) {
   const placement = useViewerStore((s) => s.underlayDrawings.get(docId)?.placement ?? null);
-  const pins = useCapturePinsStore((s) => s.pins);
+  const pins = usePlacedPins();
   const clickPin = useCapturePinsStore((s) => s.clickPin);
   const placing = useSiteNotePlace((s) => s.placing);
   const offset = useModelOffset();
@@ -39,7 +40,8 @@ export function AimPlanSiteNotePins({ docId, page }: { docId: string; page: numb
     if (!onPage || !placement) return [];
     return pins.flatMap((pin) => {
       const at = pinOnPage(placement, offset, docId, pin);
-      return at ? [{ pin, at }] : [];
+      const heading = at && pin.kind === 'photo' && typeof pin.yaw === 'number' ? pageHeading(placement, at, pin.yaw) : null;
+      return at ? [{ pin, at, heading }] : [];
     });
   }, [onPage, placement, pins, offset, docId]);
 
@@ -47,11 +49,23 @@ export function AimPlanSiteNotePins({ docId, page }: { docId: string; page: numb
 
   return (
     <>
-      {shown.map(({ pin, at }) => {
+      {shown.map(({ pin, at, heading }) => {
         const Icon = pin.kind === 'pano360' ? Orbit : Camera;
         return (
+          <div key={pin.id}>
+          {(heading !== null || pin.kind === 'pano360') && (
+            <svg
+              viewBox="-40 -40 80 80"
+              className="pointer-events-none absolute z-10 size-20"
+              style={{ left: `${at.left}%`, top: `${at.top}%`, transform: `translate(-50%, -50%) rotate(${heading ?? 0}deg)` }}
+              aria-hidden
+            >
+              {pin.kind === 'pano360'
+                ? <circle r="26" className="fill-sky-500/15 stroke-sky-600" strokeWidth="1.5" />
+                : <path d="M0 0 L36 -24 A43 43 0 0 1 36 24 Z" className="fill-sky-500/25 stroke-sky-600" strokeWidth="1.5" />}
+            </svg>
+          )}
           <button
-            key={pin.id}
             type="button"
             title={pin.name}
             data-aim-plan-site-note={pin.id}
@@ -64,6 +78,7 @@ export function AimPlanSiteNotePins({ docId, page }: { docId: string; page: numb
           >
             <Icon className="size-3.5" aria-hidden />
           </button>
+          </div>
         );
       })}
       {placing && (
