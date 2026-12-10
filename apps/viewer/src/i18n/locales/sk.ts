@@ -14,6 +14,7 @@ import { commandsSk } from './sk/commands';
 import { documentMenuSk } from './sk/document-menu';
 import { hierarchySk } from './sk/hierarchy';
 import { keyboardShortcutsSk } from './sk/keyboard-shortcuts';
+import { listsSk } from './sk/lists';
 import { measureSk } from './sk/measure';
 import { modelWorkspaceSk } from './sk/model-workspace';
 import { panelNoModelSk } from './sk/panel-no-model';
@@ -22,6 +23,8 @@ import { propertiesPanelSk } from './sk/properties-panel';
 import { propertiesSelectionSk } from './sk/properties-selection';
 import { ribbonToolbarSk } from './sk/ribbon-toolbar';
 import { sceneActionsSk } from './sk/scene-actions';
+import { searchFiltersSk } from './sk/search-filters';
+import { searchModalSk } from './sk/search-modal';
 import { sectionPlanesSk } from './sk/section-planes';
 import { sectionToolSk } from './sk/section-tool';
 import { settingsSk } from './sk/settings';
@@ -38,6 +41,7 @@ export default {
   ...documentMenuSk,
   ...hierarchySk,
   ...keyboardShortcutsSk,
+  ...listsSk,
   ...measureSk,
   ...modelWorkspaceSk,
   ...panelNoModelSk,
@@ -46,6 +50,8 @@ export default {
   ...propertiesSelectionSk,
   ...ribbonToolbarSk,
   ...sceneActionsSk,
+  ...searchFiltersSk,
+  ...searchModalSk,
   ...sectionPlanesSk,
   ...sectionToolSk,
   ...settingsSk,

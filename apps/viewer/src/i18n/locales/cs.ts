@@ -14,6 +14,7 @@ import { commandsCs } from './cs/commands';
 import { documentMenuCs } from './cs/document-menu';
 import { hierarchyCs } from './cs/hierarchy';
 import { keyboardShortcutsCs } from './cs/keyboard-shortcuts';
+import { listsCs } from './cs/lists';
 import { measureCs } from './cs/measure';
 import { modelWorkspaceCs } from './cs/model-workspace';
 import { panelNoModelCs } from './cs/panel-no-model';
@@ -22,6 +23,8 @@ import { propertiesPanelCs } from './cs/properties-panel';
 import { propertiesSelectionCs } from './cs/properties-selection';
 import { ribbonToolbarCs } from './cs/ribbon-toolbar';
 import { sceneActionsCs } from './cs/scene-actions';
+import { searchFiltersCs } from './cs/search-filters';
+import { searchModalCs } from './cs/search-modal';
 import { sectionPlanesCs } from './cs/section-planes';
 import { sectionToolCs } from './cs/section-tool';
 import { settingsCs } from './cs/settings';
@@ -38,6 +41,7 @@ export default {
   ...documentMenuCs,
   ...hierarchyCs,
   ...keyboardShortcutsCs,
+  ...listsCs,
   ...measureCs,
   ...modelWorkspaceCs,
   ...panelNoModelCs,
@@ -46,6 +50,8 @@ export default {
   ...propertiesSelectionCs,
   ...ribbonToolbarCs,
   ...sceneActionsCs,
+  ...searchFiltersCs,
+  ...searchModalCs,
   ...sectionPlanesCs,
   ...sectionToolCs,
   ...settingsCs,
