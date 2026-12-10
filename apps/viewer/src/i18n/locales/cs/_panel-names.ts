@@ -7,7 +7,6 @@ import type { Catalogue } from '../../registry';
 /** Picks (AIM D-269): single visible messages, such as panel names, from features not translated as a whole yet. */
 export const panelNamesCs = {
   "appearance.panelView.heading": "Vzhled",
-  "bcf.panel.title": "BCF témata",
   "changeSets.panel.title": "Sady změn",
   "changesPanel.title": "Změny",
   "assistant.title": "Asistent",
@@ -19,7 +18,6 @@ export const panelNamesCs = {
   "idsStudio.title": "IDS Studio",
   "influx.title": "InfluxDB 2",
   "lensPanel.title": "Čočka",
-  "lists.panel.title": "Seznamy",
   "pointCloudPanel.title": "Mračno bodů",
   "loadReportPanel.title": "Zpráva o načtení",
   "modelInspector.panel.title": "Inspektor modelu",
