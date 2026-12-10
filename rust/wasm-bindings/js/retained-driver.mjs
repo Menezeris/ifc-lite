@@ -160,7 +160,7 @@ export class RetainedDriver {
   async evaluate(bytes, format, loops, segments, qualification, chord, angle, maxBytes) {
     // Own every coefficient before awaiting initialization or asset loading.
     const recipe = new Uint8Array(bytes);
-    if (![0, 1, 2].includes(qualification)) throw new Error('invalid retained qualification');
+    if (![0, 1, 2, 3].includes(qualification)) throw new Error('invalid retained qualification');
     if (!Number.isFinite(chord) || chord <= 0 || !Number.isFinite(angle) || angle <= 0 || angle > 180 ||
         !Number.isSafeInteger(maxBytes) || maxBytes <= 0) throw new Error('invalid retained evaluation limits');
     await this.#acquire();
@@ -366,3 +366,10 @@ function knownRefusal(error) {
   return error.resourceLimit === true ||
     (Number.isInteger(error.kernelStatus) && error.kernelStatus >= 1 && error.kernelStatus <= 7);
 }
+
+// Construction parks the driver for takeRetainedDriver instead of returning it
+// from a caught constructor import, whose throw would leak an externref slot
+// (wasm-bindgen/wasm-bindgen#5493).
+let constructed;
+export function constructRetainedDriver(observeForTests) { constructed = new RetainedDriver(observeForTests); }
+export function takeRetainedDriver() { const driver = constructed; constructed = undefined; return driver; }

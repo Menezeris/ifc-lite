@@ -51,6 +51,9 @@ export interface ClashElement {
 export interface ClashElementRef {
   key: string;
   ref: number;
+  /** This run found distinct source objects with this key in the same model.
+   * Review/exclusion identity must include ref rather than trust the repeated key. */
+  keyAmbiguous?: true;
   model: string;
   tag: string;
   name?: string;
@@ -232,7 +235,17 @@ export interface ClashReview {
   comment?: string;
   /** Epoch-ms of the last edit — lets a merge keep the newest entry. */
   updatedAt?: number;
+  /**
+   * Why an `accepted` clash was accepted, when that is more than "accepted":
+   * `'ignored'` marks a clash the team decided is not a real clash. Optional
+   * and additive: a reader that does not know it still sees `accepted`, which
+   * is what the decision means for every status-based rule (aggregation, BCF).
+   */
+  disposition?: ClashReviewDisposition;
 }
+
+/** The kinds of acceptance a review can record (see {@link ClashReview.disposition}). */
+export type ClashReviewDisposition = 'ignored';
 
 export interface ClashSummary {
   total: number;
@@ -277,6 +290,9 @@ export interface ClashRuleCoverage {
    */
   matchedKeysA?: readonly string[];
   matchedKeysB?: readonly string[] | null;
+  /** Model-qualified union of both matched sides, for object-based quality gates (#9259).
+   * The per-load ref distinguishes objects even when GlobalIds are repeated. */
+  matchedElements?: readonly { model: string; key: string; ref: number }[];
   /**
    * Broad-phase candidate pairs the geometry kernel actually narrow-phase
    * tested for THIS rule (`RuleDetection.candidatesProcessed` in

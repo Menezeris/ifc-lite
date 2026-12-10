@@ -2,26 +2,16 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import { MutablePropertyView } from '@ifc-lite/mutations';
+import { createModelMutationView } from '@/utils/model-mutation-view';
+import type { MutablePropertyView } from '@ifc-lite/mutations';
 import { getAttributeNamesForSchema, normalizeIfcTypeName } from '@ifc-lite/parser';
 import type { EntityAttributeData, EntityData } from '@ifc-lite/sdk';
-import type { ViewerState } from '../../store/index.js';
-import { configureMutationView } from '../../utils/configureMutationView.js';
-import { getModelForRef, LEGACY_MODEL_ID, LEGACY_MUTATION_MODEL_ID } from './model-compat.js';
+import { getModelForRef, normalizeMutationModelId, LEGACY_MUTATION_MODEL_ID } from './model-compat.js';
 import type { StoreApi } from './types.js';
 
 export { LEGACY_MUTATION_MODEL_ID };
 
-export function isLegacyMutationRef(state: ViewerState, modelId: string): boolean {
-  return state.models.size === 0 && (modelId === 'legacy' || modelId === LEGACY_MODEL_ID || modelId === LEGACY_MUTATION_MODEL_ID);
-}
-
-export function normalizeMutationModelId(state: ViewerState, modelId: string): string {
-  if (isLegacyMutationRef(state, modelId)) {
-    return LEGACY_MUTATION_MODEL_ID;
-  }
-  return modelId;
-}
+export { isLegacyMutationRef, normalizeMutationModelId } from './model-compat.js';
 
 export function getMutationViewForModel(store: StoreApi, modelId: string): MutablePropertyView | null {
   const state = store.getState();
@@ -34,16 +24,11 @@ export function getOrCreateMutationView(store: StoreApi, modelId: string): Mutab
   const existing = state.getMutationView?.(normalizedModelId);
   if (existing) return existing;
 
-  const modelRefId = isLegacyMutationRef(state, modelId) ? LEGACY_MODEL_ID : modelId;
-  const model = getModelForRef(state, modelRefId);
+  const model = getModelForRef(state, modelId);
   const dataStore = model?.ifcDataStore;
   if (!dataStore) return null;
 
-  const mutationView = new MutablePropertyView(dataStore.properties || null, normalizedModelId);
-  // The same configuration every other viewer view gets: a hand-rolled copy
-  // here had drifted (no type-entity branch), and only views configured this
-  // way are re-pointed when the model's store is swapped (#5672).
-  configureMutationView(mutationView, dataStore);
+  const mutationView = createModelMutationView(dataStore, normalizedModelId);
 
   state.registerMutationView?.(normalizedModelId, mutationView);
   return mutationView;

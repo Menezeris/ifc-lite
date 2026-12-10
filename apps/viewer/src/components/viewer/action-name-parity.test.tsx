@@ -13,7 +13,8 @@ import { registerLocale, setLocale } from '@/i18n';
 import { ACTION_NAME_KEYS } from '@/lib/commands/action-names';
 import { BimReactContext } from '@/sdk/BimProvider.js';
 import { useViewerStore } from '@/store';
-import { cleanup, render, type as typeInto } from '@/test/render.js';
+import { toast } from '@/components/ui/toast';
+import { advance, cleanup, click, press, render, type as typeInto } from '@/test/render.js';
 import { parseFixtureModel, FIXTURE_WALL_A } from './anonymized-export/anonymized-export-fixture.test-support.js';
 import { CommandPalette } from './CommandPalette.js';
 import { EntityContextMenu } from './EntityContextMenu.js';
@@ -41,7 +42,7 @@ afterEach(() => {
 });
 
 describe('one action name across viewer surfaces (#5858)', () => {
-  it('shows the same localized Show all name in ribbon, mobile, palette and canvas menu', () => {
+  it('shows the same localized Show all name in ribbon, mobile, palette and canvas menu', async () => {
     registerLocale('action-name-parity-5858', { [ACTION_NAME_KEYS.showAll]: SHOW_ALL });
     setLocale('action-name-parity-5858');
 
@@ -49,8 +50,14 @@ describe('one action name across viewer surfaces (#5858)', () => {
     assert.ok(findNamedButton(SHOW_ALL), 'ribbon uses the canonical action name');
     cleanup();
 
+    // On the phone Show all lives in More actions since the 44px targets (#8802).
     render(<MobileToolbar />);
-    assert.ok(findNamedButton(SHOW_ALL), 'mobile toolbar uses the canonical action name');
+    const more = [...document.body.querySelectorAll('[data-command-disclosure="mobile:more"]')];
+    assert.equal(more.length, 1, 'the mobile toolbar has one More actions button');
+    press(more[0] as HTMLElement, 'ArrowDown');
+    await advance(10);
+    assert.ok([...document.body.querySelectorAll('[role="menuitem"]')].some((item) => item.textContent?.trim() === SHOW_ALL),
+      'mobile More actions uses the canonical action name');
     cleanup();
 
     render(
@@ -70,7 +77,7 @@ describe('one action name across viewer surfaces (#5858)', () => {
     assert.ok(menuItem(SHOW_ALL), 'canvas context menu uses the canonical action name');
   });
 
-  it('shows Copy GlobalId with EXPRESS spelling in ribbon, Properties and entity menu', async () => {
+  it('shows Copy GlobalId with EXPRESS spelling in ribbon, Properties and entity menu', async (context) => {
     registerLocale('copy-global-id-parity-5858', { [ACTION_NAME_KEYS.copyGlobalId]: COPY_GLOBAL_ID });
     setLocale('copy-global-id-parity-5858');
     const store = await parseFixtureModel();
@@ -85,8 +92,18 @@ describe('one action name across viewer surfaces (#5858)', () => {
       selectedEntityId: FIXTURE_WALL_A, selectedEntityIds: new Set(),
     });
 
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+    context.after(() => {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    });
+    const errors = context.mock.method(toast, 'error', () => undefined);
     render(<ElementsTab />);
-    assert.ok(findNamedButton(COPY_GLOBAL_ID), 'ribbon uses the canonical EXPRESS name');
+    const ribbonCopy = findNamedButton(COPY_GLOBAL_ID);
+    assert.ok(ribbonCopy, 'ribbon uses the canonical EXPRESS name');
+    click(ribbonCopy);
+    assert.equal(errors.mock.calls.at(-1)?.arguments[0], 'Could not copy to the clipboard');
     cleanup();
 
     render(<PropertiesPanel />);
@@ -95,6 +112,27 @@ describe('one action name across viewer surfaces (#5858)', () => {
 
     act(() => useViewerStore.getState().openContextMenu(FIXTURE_WALL_A, 10, 10));
     render(<EntityContextMenu />);
-    assert.ok(menuItem(COPY_GLOBAL_ID), 'entity context menu uses the canonical EXPRESS name');
+    const menuCopy = menuItem(COPY_GLOBAL_ID);
+    assert.ok(menuCopy, 'entity context menu uses the canonical EXPRESS name');
+    click(menuCopy);
+    assert.equal(errors.mock.callCount(), 2);
+    cleanup();
+
+    // A renderer selection can arrive before its model's IFC store hydrates.
+    act(() => useViewerStore.setState({ models: new Map(), ifcDataStore: null }));
+    render(<ElementsTab />);
+    const unresolvedRibbon = findNamedButton(COPY_GLOBAL_ID);
+    assert.ok(unresolvedRibbon);
+    click(unresolvedRibbon);
+    assert.equal(errors.mock.calls.at(-1)?.arguments[0], 'GlobalId is unavailable for this element');
+    cleanup();
+
+    act(() => useViewerStore.getState().openContextMenu(FIXTURE_WALL_A, 10, 10));
+    render(<EntityContextMenu />);
+    const unresolvedMenu = menuItem(COPY_GLOBAL_ID);
+    assert.ok(unresolvedMenu);
+    click(unresolvedMenu);
+    assert.equal(errors.mock.callCount(), 4);
+    assert.equal(errors.mock.calls.at(-1)?.arguments[0], 'GlobalId is unavailable for this element');
   });
 });

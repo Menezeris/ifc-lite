@@ -12,14 +12,14 @@ Building corner at: (487234.567, 5234891.234, 0.0)
 
 **Important**: Large coordinates do NOT mean a model is georeferenced! Proper georeferencing in IFC is done via `IfcMapConversion` and `IfcProjectedCRS`, which store transformation parameters separately while keeping geometry in a local coordinate system with small values.
 
-IFC4X3 adds `IfcRigidOperation`, a pure translation (no rotation or scale) whose source coordinates already are target-CRS coordinates, often with large values like the example above. ifc-lite reads it like a map conversion with an identity axis (`source: 'rigidOperation'`). The target CRS may be an `IfcProjectedCRS` or an `IfcGeographicCRS`, and either can carry an `IfcWellKnownText` definition (WKT1 or WKT2) in place of an EPSG code. The viewer reads that WKT through proj4's parser, prefers an EPSG identifier the WKT names, and refuses a position outside the WKT's declared `BBOX`. On the globe the model is placed by one anchor point and its local east/north/up frame in Anchor mode, or when Auto resolves to Anchor (Auto is the default and picks Exact once the anchor's estimated error exceeds 1 cm). That placement does not apply Earth curvature or the change of projection scale across the model's extent; the Exact globe placement below applies them.
+IFC4X3 adds `IfcRigidOperation`, a pure translation (no rotation or scale) whose source coordinates already are target-CRS coordinates, often with large values like the example above. ifc-lite reads it like a map conversion with an identity axis (`source: 'rigidOperation'`). The target CRS may be an `IfcProjectedCRS` or an `IfcGeographicCRS`, and either can carry an `IfcWellKnownText` definition (WKT1 or WKT2) in place of an EPSG code. The viewer reads that WKT through proj4's parser, prefers an EPSG identifier the WKT names, and refuses a position outside the WKT's declared `BBOX`. Because its coordinates are map coordinates, Auto (the default) always places an `IfcRigidOperation` into a projected CRS with the Exact globe placement below, which takes every point through the projection. Anchor mode, if chosen explicitly, places it by one anchor point and its local east/north/up frame; that does not apply Earth curvature or the change of projection scale across the model's extent, and the Georeferencing panel warns about it.
 
 ### Globe anchor: grid north and grid scale
 
-The anchor frame corrects two properties of the projected CRS at the anchor, both measured through proj4 on the WGS84 ellipsoid (`computeGridPointFactors` in `apps/viewer/src/lib/geo/proj4-utils.ts`, checked against PROJ in `__fixtures__/proj-oracle.json`, which `scripts/geo/generate-proj-oracle.py` writes):
+The anchor frame corrects two properties of the projected CRS at the anchor, both measured through proj4 on the WGS84 ellipsoid (`computeGridPointFactors` in `packages/geo/src/proj4-utils.ts`, checked against PROJ in `packages/geo/src/__fixtures__/proj-oracle.json`, which `scripts/geo/generate-proj-oracle.py` writes):
 
 - **Meridian convergence** rotates grid north onto true north.
-- **The combined scale factor** k_c = k · R/(R+h) relates grid lengths to ground lengths (`ground-scale.ts`). Here k is the projection's point scale and R/(R+h) the height reduction. Map (grid) coordinates are k_c times ground lengths: 0.9996 on a UTM central meridian, which is 40 mm per 100 m.
+- **The combined scale factor** k_c = k · R/(R+h) relates grid lengths to ground lengths (`apps/viewer/src/lib/geo/ground-scale.ts`). Here k is the projection's point scale and R/(R+h) the height reduction. Map (grid) coordinates are k_c times ground lengths. On a UTM central meridian at the ellipsoid (h = 0) k_c equals the point scale 0.9996, a difference of 40 mm per 100 m. Positive ellipsoidal height lowers k_c.
 
 Whether to divide by k_c depends on what the model's coordinates are:
 
@@ -41,11 +41,11 @@ One anchor cannot represent Earth curvature (r²/2R at distance r from the ancho
 - **Speed.** A lattice of 100 m cells with two height levels is sampled once over the visible meshes and interpolated per vertex. The warp is exactly linear in height, and the bilinear residual is about c²/(8R). Against PROJ along a 20 km line this measures 0.38 mm.
 - **Baking.** The warp is baked into the Cesium GLB (`globe-glb.ts`), and the model matrix becomes `eastNorthUpToFixedFrame(anchor)`. Meshes are grouped into 2 km tiles whose centre travels as the glTF node translation, so float32 positions stay at about 0.1 mm. Normals are rotated by the cofactor of the local Jacobian.
 - **Camera.** In Exact mode the camera frame is the warp linearised at the camera target. It is re-linearised after the target moves 250 m, and agrees with the model to d²/2R (5 mm at 250 m).
-- **Terrain clip.** The flat viewer-space clip plane is off in Exact mode.
+- **Terrain clip.** The flat viewer-space clip plane is off in Exact mode, unless the estimated anchor error is within 1 cm.
 - **Picks.** `viewerToGeodetic` goes through the same mapping in Exact mode and keeps the anchor formula in Anchor mode, so a pick is always where the point is drawn.
 - **Unchanged.** The WebGPU viewport, picking and measurement stay in Cartesian viewer space. The KMZ export still places by one anchor.
 
-**Auto** (the default) picks Exact when the estimated anchor error exceeds 1 cm (`globe-placement.ts`). The estimate is the sum of curvature, plumb, geoid slope and, for grid-coordinate sources, scale variation, all at the model's farthest corner. The Georeferencing panel shows the estimate and which placement was used. An Anchor-mode GLB is byte-identical to the one built before Exact existed.
+**Auto** (the default) follows the georeference first: an `IfcRigidOperation` into a projected CRS is always Exact (`prescribedGlobePlacement`). The schema itself says its coordinates are map coordinates, and only the projection places those faithfully. Every other source keeps the estimate: an `IfcMapConversion` or `IfcMapConversionScaled` maps a local engineering CRS, which Anchor draws as authored, and map-absolute geometry or a Scale·Factor equal to k_c are map coordinates by inference, not by an authored operation. For them Auto picks Exact only when the estimated anchor error exceeds 1 cm (`globe-placement.ts`). The rigid operation falls back to the anchor when the model has no bounds or a lattice node cannot be placed, since a failed Exact bake would show nothing. A small Exact model whose estimate stays within 1 cm keeps the flat terrain clip. An explicit Anchor on a rigid operation is taken as asked, with a warning in the panel. The estimate is the sum of curvature, plumb, geoid slope and, for grid-coordinate sources, scale variation, all at the model's farthest corner. The Georeferencing panel shows the estimate and which placement was used. An Anchor-mode GLB is byte-identical to the one built before Exact existed.
 
 ### Large coordinates and rendering problems
 
@@ -92,10 +92,29 @@ Shifted:   (234.567, -108.766, 0.0)  ← GPU-friendly!
 | Constant | Value | Purpose |
 |----------|-------|---------|
 | `LARGE_COORD_THRESHOLD_METERS` | 1,000m (1km, was 10km before #4934) | Triggers RTC shift detection. Rust-side; ask `coord_is_large` rather than comparing against it, so the comparison (strictly greater, any axis, absolute value) stays in one place. One live exception, `ModelBounds::has_large_coordinates`, compares the six scaled bbox extents directly; it uses the same `>` so it agrees today, and routing it through the predicate is the obvious follow-up |
-| `NORMAL_COORD_THRESHOLD` | 10,000m | Max expected coordinate after RTC |
-| `MAX_REASONABLE_COORD` | 10,000,000m | Reject obviously corrupt values |
+| `NORMAL_COORD_THRESHOLD_M` | 10,000m | Max expected coordinate after RTC (TS, `packages/geometry/src/coordinate-handler.ts`) |
+| `MAX_REASONABLE_COORD` | 10,000,000m | Reject obviously corrupt values (TS, `CoordinateHandler`) |
 
 ## Architecture Overview
+
+Native `process(content, request, sink)` publishes exactly one
+`ProcessingSink::on_frame(&FrameEvent)` before any meshes, including zero-job
+files (`rust/processing/src/processor/resolve/frame.rs`). `FrameEvent.baked_basis`
+is a total `[f64; 16]` column-major native-to-baked basis, not an optional value;
+it and `frame` derive from the same producer decision. The `OnceLock` out-slot
+in `processor/sink.rs::ClosureSink` serves deprecated wrappers only, until C10.
+
+`MeshFrame::select` (`rust/processing/src/mesh_frame.rs`) chooses `SiteLocal`
+when a valid site placement has non-identity translation, otherwise `ModelRtc`
+for a detected nonzero large-coordinate anchor, otherwise `RawIfc`. Native
+production removes site rotation in `processor/site_local.rs`; the browser
+prepass deliberately passes no site placement and keeps world axes. Consumers
+of native `process` output use the emitted frame, never select a site tier
+again: widen positions before adding their f64 origin, then restore through
+`MeshFrame::to_world` or `world_matrix` in f64. See [the Rust sink API](../api/rust.md).
+Exception: `MeshFrame::for_overlay` still recomputes a whole-file frame for the
+overlay APIs, which can differ from a streaming prepass frame sampled from the
+indexed head (#4611).
 
 RTC is applied at different layers depending on the parsing path:
 
@@ -190,10 +209,15 @@ same issue, for the reason on `detect_rtc_offset_for_file` above.
 ### Direct, element and mapped-source frames
 
 `ItemControl` (`rust/geometry/src/program/item.rs`) receives the offset in the
-item's frame. `raw_item_rtc_file_units` in `router/processing.rs` enables early
-f64 rebasing only with active model RTC and a raw-coordinate first-vertex probe
-that is beyond the large-coordinate threshold and becomes smaller after the
-shift. The processor receives that offset in file units, before f32 narrowing.
+item's frame. `raw_item_rebase` in `router/processing/raw_rebase.rs` decides
+early f64 rebasing before f32 narrowing, and only with an active model RTC. It
+probes one raw point: the item's first vertex, or, with the per-mesh local frame
+on (default in wasm, `IFC_LITE_LOCAL_FRAME=1` natively), the referenced-point
+centre of a raw face set. The model RTC is used when the original probe is large and subtraction
+reduces its largest absolute component. That rebase marks the mesh `rtc_applied`. With the local
+frame on, an item whose probe is large both before and after the model RTC is
+instead rebased by its own metre-rounded anchor, carried in the mesh's f64
+`origin` (#10835).
 `finish_item_mesh` validates indices, scales to metres and publishes
 object-frame `local_bounds`, reconstructed in f64 and rounded outward to f32.
 The processor's `rtc_applied` flag prevents final placement subtracting twice.
@@ -477,36 +501,29 @@ for await (const event of geometry.processStreaming(buffer)) {
 }
 ```
 
-### Pattern 2: Server Streaming
+### Pattern 2: Server parsing
 
-When using server-side parsing:
+When using server-side parsing through `@ifc-lite/server-client`:
 
 ```typescript
-const response = await fetch('/api/parse', { body: file });
+const client = new IfcServerClient({ baseUrl });
 
-// Server applies RTC and returns shifted meshes + offset
-const { meshes, coordinateInfo } = await response.json();
+// POST /api/v1/parse (multipart upload). The server applies RTC and returns
+// shifted meshes plus the offset in the metadata.
+const result = await client.parse(file);
 
-// coordinateInfo.origin_shift contains RTC offset
-const rtcOffset = {
-    x: coordinateInfo.origin_shift[0],
-    y: coordinateInfo.origin_shift[1],
-    z: coordinateInfo.origin_shift[2]
-};
+// metadata.coordinate_info.origin_shift is the RTC offset (snake_case wire names)
+const [x, y, z] = result.metadata.coordinate_info.origin_shift;
+const rtcOffset = { x, y, z };
 
-// Original bounds = shifted bounds + offset
-const originalBounds = {
-    min: {
-        x: meshes.bounds.min.x + rtcOffset.x,
-        y: meshes.bounds.min.y + rtcOffset.y,
-        z: meshes.bounds.min.z + rtcOffset.z
-    },
-    max: {
-        x: meshes.bounds.max.x + rtcOffset.x,
-        y: meshes.bounds.max.y + rtcOffset.y,
-        z: meshes.bounds.max.z + rtcOffset.z
-    }
-};
+// The wire maps IFC Z-up positions, normals and mesh origins to (x, z, -y).
+// origin_shift stays in IFC Z-up.
+// To reconstruct an IFC world point, add the mesh origin to the wire position,
+// map the resulting (x, y, z) to (x, -z, y), then undo the frame named by
+// result.mesh_coordinate_space.
+// model_rtc / raw_ifc: add origin_shift. site_local: the site rotation was
+// removed too, so rotate by result.site_transform's rotation first, then add
+// origin_shift (which is the site translation in that tier).
 ```
 
 ### Pattern 3: Converting Back to World Coordinates
@@ -573,7 +590,7 @@ When adding a new geometry processing path:
 - [ ] Detect large coordinates using `detect_rtc_offset_for_file` - never re-derive the window from your own job list - and read the answer through `RtcVerdict` rather than re-judging the offset's magnitude. A path that starts on a PARTIAL entity index needs `resolve_partial_rtc`'s extra rung instead, or it drops to the bounds scan where a full-index re-detect would have found the offset
 - [ ] Hand the verdict to `MeshFrame::select` rather than choosing a frame yourself; that is the one place the site tier, the anchor and the wire tag are decided together
 - [ ] Apply RTC uniformly to entire mesh (not per-vertex decisions)
-- [ ] Use consistent thresholds (10km normal, 10M max)
+- [ ] Use consistent thresholds (`NORMAL_COORD_THRESHOLD_M` 10 km, `MAX_REASONABLE_COORD` 10,000 km)
 - [ ] Surface RTC offset to callers via callbacks/return values
 - [ ] Include RTC offset in completion stats
 - [ ] Document which layer applies RTC (Rust vs TypeScript)

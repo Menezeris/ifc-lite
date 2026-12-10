@@ -3,6 +3,7 @@
 use super::bspline::tessellate_bspline_surface;
 use super::bspline_budget::{MAX_BSPLINE_DEGREE, MAX_BSPLINE_SURFACE_SAMPLE_WORK};
 use super::bspline_parse::{check_weights_match, parse_control_points, parse_knot_vectors};
+use super::bspline_span::SpanSurface;
 use crate::{scale_segments, Error, Point3, Result, TessellationQuality};
 use ifc_lite_core::{slot, DecodedEntity, EntityDecoder};
 #[derive(Debug, Clone)]
@@ -42,6 +43,89 @@ impl BSplinePlan {
             Some((positions, indices)) => Ok((positions, indices)),
             None => Ok((Vec::new(), Vec::new())),
         }
+    }
+
+    /// Whether the evaluator would draw this surface at all: its knot vectors
+    /// cover its control net ([`super::bspline::knots_cover_net`]). One it
+    /// would not draw stays a B-spline plan and evaluates empty, as before
+    /// #10590, rather than being drawn by its bounds.
+    pub(crate) fn is_evaluable(&self) -> bool {
+        super::bspline::knots_cover_net(
+            self.u_degree,
+            self.v_degree,
+            &self.control_points,
+            &self.u_knots,
+            &self.v_knots,
+        )
+    }
+
+    /// The parameter domain `(u_min, u_max, v_min, v_max)` the grid spans;
+    /// `None` when [`Self::is_evaluable`] is false.
+    pub(super) fn domain(&self) -> Option<(f64, f64, f64, f64)> {
+        self.is_evaluable().then(|| {
+            let (u, v) = (&self.u_knots, &self.v_knots);
+            (u[self.u_degree], u[u.len() - self.u_degree - 1], v[self.v_degree], v[v.len() - self.v_degree - 1])
+        })
+    }
+
+    /// The grid's `(u_segments, v_segments)`, which the work bound admitted.
+    pub(super) fn segments(&self) -> (usize, usize) {
+        (self.u_segments, self.v_segments)
+    }
+
+    /// The control data for the span evaluator that the trim inverts and
+    /// samples with (`bspline_span.rs`), or `None` when the net does not have
+    /// the shape it indexes by: every row as long as the first, and knots
+    /// covering the net on both axes. [`Self::is_evaluable`] checks the first
+    /// row only, which the untrimmed grid reads by; a ragged net is drawn
+    /// by that grid instead.
+    pub(super) fn net(&self) -> Option<SpanSurface<'_>> {
+        let columns = self.control_points.first().map_or(0, Vec::len);
+        let rectangular = columns > 0 && self.control_points.iter().all(|row| row.len() == columns);
+        (rectangular && self.is_evaluable()).then(|| SpanSurface {
+            degrees: (self.u_degree, self.v_degree),
+            control_points: &self.control_points,
+            columns,
+            knots: (&self.u_knots, &self.v_knots),
+            weights: self.weights.as_deref(),
+        })
+    }
+
+    /// Whether every point of the admitted control net lies on one plane,
+    /// within a millionth of the net's size (#10590). A B-spline surface lies
+    /// in the convex hull of its control points (weights are positive once
+    /// admitted), so such a surface is that plane, and its face can be
+    /// trimmed by its bounds like an `IfcPlane` face. The net was already
+    /// bounded by [`lower_bspline`]'s work check, so these scans are too.
+    pub(crate) fn is_planar(&self) -> bool {
+        let points = || self.control_points.iter().flatten();
+        let Some(&origin) = points().next() else {
+            return false;
+        };
+        // The plane through the first point, the point farthest from it and
+        // the point farthest from that line: the widest triangle the net offers.
+        let Some(far) = points().max_by(|a, b| (*a - origin).norm().total_cmp(&(*b - origin).norm()))
+        else {
+            return false;
+        };
+        let axis = far - origin;
+        let size = axis.norm();
+        if !size.is_finite() || size == 0.0 {
+            return false;
+        }
+        let Some(normal) = points()
+            .map(|p| axis.cross(&(p - origin)))
+            .max_by(|a, b| a.norm().total_cmp(&b.norm()))
+        else {
+            return false;
+        };
+        let normal_length = normal.norm();
+        if normal_length <= size * size * 1e-9 {
+            return false;
+        }
+        let normal = normal / normal_length;
+        let tolerance = size * 1e-6;
+        points().all(|p| normal.dot(&(p - origin)).abs() <= tolerance)
     }
 }
 pub(crate) fn lower_bspline(

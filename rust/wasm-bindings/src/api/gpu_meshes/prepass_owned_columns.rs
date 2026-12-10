@@ -48,7 +48,7 @@ impl<'a> ShardedColumns<'a> {
     }
 
     pub(super) fn discover_and_build(
-        self, content: &[u8], disabled_types: &rustc_hash::FxHashSet<String>,
+        self, content: &[u8], disabled_types: &rustc_hash::FxHashSet<String>, collect_sparse_facts: bool,
     ) -> Result<(ColumnarEntityIndex, ColumnsDiscovery), String> {
         let (ids, starts, lengths, classes) = match &self {
             Self::Borrowed { columns, .. } => *columns,
@@ -56,7 +56,10 @@ impl<'a> ShardedColumns<'a> {
         };
         // The class column describes FILE ORDER. Sorting/deduplication must wait
         // until this sole discovery walk has retained all jobs/support spans.
-        let discovery = discover_from_columns(content, ids, starts, lengths, classes, disabled_types);
+        let mut discovery = discover_from_columns(content, ids, starts, lengths, classes, disabled_types);
+        if collect_sparse_facts {
+            discovery.observe_sparse_columns(content, ids, starts, lengths, classes);
+        }
         let index = match self {
             Self::Borrowed { index, .. } => index,
             Self::Owned { ids, starts, lengths, .. } =>
@@ -91,7 +94,7 @@ impl IfcAPI {
         let columns = ShardedColumns::owned(index_ids, index_starts, index_lengths, index_classes)
             .map_err(|message| JsValue::from_str(&message))?;
         self.pre_pass_streaming_impl(data, on_event, chunk_size, disabled_type_names,
-            skip_type_geometry, Some(columns), true, false)
+            skip_type_geometry, super::prepass_mode::PrepassOptions::sharded(columns, false))
     }
 
     /// Existing sharded prepass plus an exact full-source key in complete.
@@ -105,7 +108,7 @@ impl IfcAPI {
         let columns = ShardedColumns::owned(index_ids, index_starts, index_lengths, index_classes)
             .map_err(|message| JsValue::from_str(&message))?;
         self.pre_pass_streaming_impl(data, on_event, chunk_size, disabled_type_names,
-            skip_type_geometry, Some(columns), true, true)
+            skip_type_geometry, super::prepass_mode::PrepassOptions::sharded(columns, true))
     }
 }
 
@@ -142,7 +145,7 @@ impl IfcAPI {
         let columns = ShardedColumns::borrowed(index_ids, index_starts, index_lengths, index_classes)
             .map_err(|message| JsValue::from_str(&message))?;
         self.pre_pass_streaming_impl(data, on_event, chunk_size, disabled_type_names,
-            skip_type_geometry, Some(columns), true, compute_source_fingerprint)
+            skip_type_geometry, super::prepass_mode::PrepassOptions::sharded(columns, compute_source_fingerprint))
     }
 }
 

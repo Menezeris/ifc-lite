@@ -23,7 +23,7 @@ import { useViewerStore } from '@/store/index.js';
 import { resolveEntityRef } from '@/store/resolveEntityRef.js';
 import { pathForEntity, pathForGuid, registerEntityPath, registerStoreSlot } from '@/lib/collab/entity-paths.js';
 import { fixtureModel, fixtureModels } from '@/test/store-fixture.js';
-import { cleanup, click, render, type as typeInput } from '@/test/render.js';
+import { cleanup, click, render, settle, type as typeInput } from '@/test/render.js';
 import { AddMaterialDialog } from '@/components/viewer/PropertyEditor.js';
 import { PropertiesPanel } from '@/components/viewer/PropertiesPanel.js';
 
@@ -48,7 +48,10 @@ ENDSEC;
 END-ISO-10303-21;
 `;
 
-const IFC4 = step('IFC4', `#1=IFCPROJECT('0Project0000000000000a',$,'P',$,$,$,$,$,$);
+const IFC4 = step('IFC4', `#1=IFCPROJECT('0Project0000000000000a',$,'P',$,$,$,$,(#40),$);
+#40=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-5,#41,$);
+#41=IFCAXIS2PLACEMENT3D(#42,$,$);
+#42=IFCCARTESIANPOINT((0.,0.,0.));
 #10=IFCWALL('0Wall00000000000000010',$,'Wall A',$,$,$,$,$,$);
 #11=IFCWALL('0Wall00000000000000011',$,'Wall B',$,$,$,$,$,$);
 #12=IFCWALL('0Wall00000000000000012',$,'Wall C',$,$,$,$,$,$);
@@ -232,13 +235,14 @@ describe('Add Classification / Add Material create real IFC entities (#5876)', (
       assert.deepEqual(extractAllMaterialsOnDemand(undone.reparsed, 11).map((m) => m.name), ['Concrete']);
     });
 
-    it('the mounted Properties panel shows source-reused classification and material associations', () => {
+    it('the mounted Properties panel shows source-reused classification and material associations', async () => {
       assert.deepEqual(api().addClassificationAssociation('m', 10, { system: 'OmniClass', identification: '23-11' }), { ok: true });
       assert.deepEqual(api().addMaterialAssociation('m', 10, { name: 'Concrete' }), { ok: true });
       useViewerStore.setState({
         selectedEntity: { modelId: 'm', expressId: 10 }, selectedEntityId: 10,
         selectedModelId: null, selectedEntities: [], selectedEntityIds: new Set([10]),
       });
+      await settle();
       const panel = render(<PropertiesPanel />);
       assert.match(panel.textContent ?? '', /OmniClass/);
       assert.match(panel.textContent ?? '', /23-11/);
@@ -296,10 +300,10 @@ describe('Add Classification / Add Material create real IFC entities (#5876)', (
       assert.equal(extractAllMaterialsOnDemand(store, 99, view()).length, 1);
     });
 
-    it('refuses a conflicting material association on an element that already has one', () => {
-      assert.deepEqual(api().addMaterialAssociation('m', 11, { name: 'Steel' }), { ok: false, reasonKey: 'propertyEditor.association.hasMaterial' });
+    it('replaces a material association on an element that already has one (#9296)', () => {
+      assert.deepEqual(api().addMaterialAssociation('m', 11, { name: 'Steel' }), { ok: true });
       api().addMaterialAssociation('m', 10, { name: 'Steel' });
-      assert.deepEqual(api().addMaterialAssociation('m', 10, { name: 'Wood' }), { ok: false, reasonKey: 'propertyEditor.association.hasMaterial' });
+      assert.deepEqual(api().addMaterialAssociation('m', 10, { name: 'Wood' }), { ok: true });
     });
 
     it('refuses text the STEP writer would read as a token', () => {

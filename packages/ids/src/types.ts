@@ -332,7 +332,11 @@ export type IDSSpecificationResult = Omit<SpecificationResult, 'specification' |
 export interface IDSFailureDetail {
   /** Failure type */
   type: FailureType;
-  /** Field that failed (e.g., "Name", "Pset_WallCommon.FireRating") */
+  /**
+   * Field that failed, as a bare name (e.g., "Name", "Pset_WallCommon.FireRating").
+   * When a missing-name facet names a pattern or enumeration rather than one
+   * value, this is the constraint's description and equals `expected`.
+   */
   field?: string;
   /** Actual value found */
   actual?: string;
@@ -417,6 +421,8 @@ export interface IFCDataAccessor {
    * candidate, not just the small list of standard attribute names.
    */
   getAttributeNames?(expressId: number): string[];
+  /** Whether the attribute is declared as a reference to an IFC entity. */
+  isEntityReferenceAttribute?(expressId: number, attrName: string): boolean;
   /**
    * Get the XSD primitive types (`xs:integer`, `xs:double`, `xs:string`,
    * `xs:boolean`, `xs:date`, `xs:dateTime`, `xs:duration`) that the IFC

@@ -36,7 +36,7 @@ Run checks through root `pnpm typecheck` and `pnpm test --filter=@ifc-lite/repor
 
 Supply the GitHub App signing key through exactly one protected secret source: a PEM file path or the inline PEM with actual newlines. The environment option supports Railway without a startup file wrapper; never configure both or print/commit the key.
 
-Approved NDA signing requires an explicit `REPORT_AGREEMENT_VERSION` matching the exact text’s declaration. Missing, blank, draft, placeholder, mismatched or undeclared versions fail startup when approval is configured. Owner approval of v2 is complete; leave the runtime approval unset until complete-source, private access, provider disclosure, custody, retention, deletion, backup and restore qualification passes. The historical [v1-era draft](../../legal/model-report-confidentiality-draft.md) remains unchanged as evidence and is not the approved runtime asset.
+Approved NDA signing requires an explicit `REPORT_AGREEMENT_VERSION` matching the exact text’s declaration. Missing, blank, draft, placeholder, mismatched or undeclared versions fail startup when approval is configured. Owner approval of v2 is complete; leave the runtime approval unset until complete-source, private access, provider disclosure, custody, retention, deletion, backup and restore qualification passes.
 
 Verification distinguishes proven byte-integrity failures from provider/network errors. Transient reads and verification deadlines remain unpublished and retry with a PostgreSQL-persisted exponential delay from 10 seconds to 15 minutes; the original pending-upload expiry still applies. Shutdown cancellation leaves the work pending. A successful retry must read and hash the actual object before it becomes ready.
 
@@ -70,7 +70,7 @@ submissions, NDA signing and public model sharing remain disabled until their
 launch gates are complete.
 ### Verified existing-issue destination
 
-Optional `REPORT_POSTHOG_HOST` (exact PostHog Cloud app origin), `REPORT_POSTHOG_PROJECT_ID` and server-only `REPORT_POSTHOG_API_KEY` enable an explicit lookup of the exact captured exception. Grant only the read scopes needed for event queries and error-tracking issue details. No lookup runs until the user asks. The service verifies the event UUID, session, build, recent timestamp, resolved PostHog issue and its sole linked open GitHub issue in the configured repository. Generic error categories are never deduplication keys. Unavailable, ambiguous or unmatched lookups leave the user an explicit choice to retry or create a separate issue.
+Optional `REPORT_POSTHOG_HOST` (exact PostHog Cloud app origin), `REPORT_POSTHOG_PROJECT_ID` and server-only `REPORT_POSTHOG_API_KEY` enable an explicit lookup of the exact captured exception. Grant only the read scopes needed for event queries and error-tracking issue details. No lookup runs until the user asks. The service verifies the event UUID, build, recent timestamp, that the event is an exception, the resolved PostHog issue and its sole linked open GitHub issue in the configured repository. The analytics session ID is not part of the correlation: a value an older viewer or an older signed receipt still carries is checked and discarded, and startup removes it from stored bindings. Backups taken before that change keep it until they expire; a restored database is cleaned when the service starts. Generic error categories are never deduplication keys. Unavailable, ambiguous or unmatched lookups leave the user an explicit choice to retry or create a separate issue. An error the viewer held before its first-visit privacy notice has no captured event yet, so it carries no correlation: the dialog offers no existing-issue check for it, and the report can still be created as a new issue. The viewer deliberately does not preset event IDs for held errors, so they still pass through PostHog's exception suppression rules and rate limiter.
 
 The reviewed destination has a one-hour, session-bound signed receipt; its correlation is stored privately and erased with report deletion/retention. Public diagnostics never include event/session IDs. A bound submission publishes the reviewed text as a comment on that issue. Lost comment responses reconcile against a terminal per-report marker authored by the configured GitHub App. A closed/moved/unavailable issue or an incomplete reconciliation window holds the outbox; it never silently creates another issue. Existing comments remain public after private-data deletion. Issue and comment reconciliation follows the response `Link` next relation within a ten-page budget. A short page with another page remains incomplete; a full final page without a next relation is complete. An incomplete budget window refuses publication, while a prior committed intent always prevents another POST.
 
@@ -78,7 +78,7 @@ Before enabling, qualify the configured PostHog query shape/read scopes with a r
 
 The resolver uses PostHog’s dynamically added `events.issue_id`, not the historical `properties.$exception_issue_id`. The [pinned upstream database mapping](https://github.com/PostHog/posthog/blob/8c409d41eb190b96d4e0eaaef5fae11a2009c1cc/posthog/hogql/database/database.py#L3091) resolves current fingerprint ownership and is installed for ordinary project queries; the base `EventsTable` declaration alone omits these dynamic fields. Issue retrieval requires [`error_tracking:read`](https://posthog.com/docs/api/error-tracking-3). These source checks still require live verification against the configured project.
 
-Operational routing, historical hosted receipts and activation gaps are tracked in the [deployment runbook](../../deploy/reports/railway.md). Before restoring a production snapshot, stop the entire API and all workers and complete the [independent deletion/outbox reconciliation procedure](../../deploy/reports/recovery.md). The admission flag alone does not pause workers; restore acceptance remains outstanding.
+Before restoring a production snapshot, stop the entire API and all workers and reconcile deletions and the outbox independently. The admission flag alone does not pause workers; restore acceptance remains outstanding.
 
 ### Public model quarantine foundation (not enabled)
 
@@ -98,7 +98,13 @@ After canonical actual-byte verification, submission binds a private quarantine
 job to the full SHA-256, byte count, consent, policy and expiry. Only a trusted
 scanner worker can lease the job; leases expire after 20 minutes and stop after
 three attempts. A clean result must name the qualified immutable scanner image,
-fresh signatures (at most 24 hours old), STEP format, exact bytes and complete scan. Infection,
+fresh signatures, STEP format, exact bytes and a complete scan. The worker checks
+`daily.cvd` against ClamAV's published daily version in the
+`current.cvd.clamav.net` TXT record and caps signature age at seven days.
+If the record is unavailable, the database must be at most 24 hours old.
+A clean scan remains usable for up to 24 hours after completion. Review and
+publication recheck the published version when the database is over 24 hours old.
+Infection,
 inconclusive/limited scans, changed bytes, stale signatures and stale worker
 leases cannot advance it. A second maintainer review must explicitly approve
 redistribution and confidentiality of the same hash. Malware clearance alone
@@ -136,8 +142,14 @@ Deletion/expiry also revoke access; cleanup retries provider
 failures without releasing storage quota early. Restores must keep public workers
 and delivery disabled until deletion/withdrawal tombstones are reconciled.
 
-A dormant [isolated scanner runner](../../deploy/reports/scanner.md) now supplies
+A dormant isolated scanner runner now supplies
 the real-engine adapter and qualification entrypoint. It is not started by the API.
+Run `pnpm exec tsx apps/report-service/scripts/scan-public-once.ts update-signatures`,
+then the same script with `scan-once`, with `REPORT_SCANNER_SIGNATURE_DIRECTORY` and
+`REPORT_SCANNER_SCRATCH_DIRECTORY` set. Do not update signatures during a scan in a
+constrained runtime. Use one dedicated private scratch root per database, never a shared
+directory such as `/tmp`: before claiming work the worker recursively deletes `job-*`
+directories there, and its database lock cannot protect a scanner using another database.
 Still required before enabling: qualification and deployment of that runner with
 fresh signatures and measured resource limits, real clean IFC and EICAR refusal evidence,
 actual deployment-provider immutable-copy and bounded-download qualification,

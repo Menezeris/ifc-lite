@@ -48,9 +48,11 @@
 use crate::style::{FullIndexedColourMap, GeometryStyleInfo};
 use crate::types::mesh::{MeshData, MeshTextureData, RawInstanceOccurrence};
 use ifc_lite_core::{DecodedEntity, EntityDecoder, IfcType};
+#[cfg(test)]
+use ifc_lite_geometry::SubMeshCollection;
 use ifc_lite_geometry::{
     calculate_normals, orient_mesh_outward_verdict, BoolFailure,
-    GeometryHasher, GeometryRouter, Mesh, ResolvedTextureMap, SubMeshCollection,
+    GeometryHasher, GeometryRouter, Mesh, ResolvedTextureMap,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::BTreeMap;
@@ -60,12 +62,25 @@ use std::collections::BTreeMap;
 /// serve this file's produce/emit cycle.
 #[path = "element_degenerate.rs"]
 mod degenerate;
+/// `IFC_LITE_DISABLE_DEGENERATE_BACKSTOP` as the backstop reads it; the result
+/// cache keys on the same value. Gated like that cache: on wasm32 or without
+/// the feature nothing else reads it, and the retained wasm clippy lane
+/// rejects the unused import.
+#[cfg(all(feature = "native-result-cache", not(target_arch = "wasm32")))]
+pub(crate) use degenerate::disabled as degenerate_backstop_disabled;
+mod boolean_operand_styles;
+pub(crate) use boolean_operand_styles::BooleanOperandStyles;
 mod element_color;
 use element_color::{find_indexed_colour_for_element, infer_opening_subpart_material_name};
 // Re-exported because they have callers outside this module: the colour
 // resolvers from processor/, the style-source walks from style::finish_join.
-pub(crate) use element_color::{find_geometry_item_color, resolve_color_for_representation_map};
-pub(crate) use element_color::{find_geometry_item_style_source, product_shape_style_source, representation_map_style_source};
+#[cfg(test)]
+pub(crate) use element_color::find_geometry_item_color;
+pub(crate) use element_color::resolve_color_for_representation_map;
+pub(crate) use element_color::{
+    drawn_items_color, find_geometry_item_style_source, product_shape_style_source,
+    representation_map_style_source,
+};
 
 mod types;
 pub use types::*;
@@ -94,7 +109,10 @@ mod session_canonical;
 #[cfg(test)]
 mod session_resumable;
 mod owned_session;
-pub use owned_session::produce_element_meshes_owned;
+pub use owned_session::{produce_element_meshes_owned, produce_element_meshes_owned_styled};
+mod styled_output;
+pub use styled_output::{StyleSource, StyledElementMeshes};
+pub(crate) use styled_output::{ProducedMesh, ProducedOccurrence, StyledProduction};
 
 /// THE canonical per-element mesh producer.
 ///
@@ -206,10 +224,12 @@ pub mod retained_runtime {
     };
     pub use super::session_retained::refusal::{RetainedProductRefusal, RefusalOrigin};
     pub use super::session_retained::error::RetainedExecutionError;
-    pub use super::session_retained::publication::{ShapeOnlyProduct, ShapePart, PresentationObligationsUnmet, PartAppearance, PartFaces, FaceKey};
+    pub use super::session_retained::publication::{NO_PALETTE_ENTRY, PartPalette, PartSurface, PartTexture, ShapeOnlyProduct, ShapePart, PresentationObligationsUnmet, PartAppearance, PartFaces, FaceKey};
+    pub use super::session_retained::affine_final::{bake_mesh, affine_chord_admissible, affine_sweep_surfaces_certifiable, effective_radius_through_affine};
+    pub use super::session_retained::clip_sliver::{volume_beyond, within_clip_limit};
     pub use super::session_retained::presentation::resolve_appearances;
     pub use super::session_retained::witness::RuntimeProductWitness;
     pub use super::session_retained::model::{run_model, run_model_with_worker, ModelOptions, ModelSummary, ProductOutcome, ProductBudgetSpec};
-    pub use crate::processor::entry_points::{canonical_element_jobs, canonical_type_maps};
+    pub use crate::processor::entry_points::{canonical_element_jobs, canonical_element_jobs_and_styled_items, canonical_type_maps};
     pub use super::session_retained::admission::{admit_product, RetainedAdmissionError};
 }

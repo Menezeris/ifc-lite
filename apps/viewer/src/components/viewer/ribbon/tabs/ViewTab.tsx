@@ -4,10 +4,11 @@
 
 /**
  * Ribbon · View tab — camera presets and projection, world context
- * (Cesium / sun / SpaceMouse), and interface options.
+ * (Cesium / sun / SpaceMouse), the structural view, and interface options.
  */
 
-import { Orthographic, Viewpoint, SpaceMouse, Lighting, World, Move, FollowWork, Spatial } from '@/icons';
+import { useSyncExternalStore } from 'react';
+import { Orthographic, Viewpoint, SpaceMouse, Lighting, World, Move, FollowWork, Spatial, SiteContext, FloodCheck } from '@/icons';
 import { useViewerStore } from '@/store';
 import { useEffectiveSkyEnabled } from '@/hooks/useEffectiveSkyEnabled';
 import { TOUR_ANCHORS, tourAnchor } from '@/lib/tours/anchors';
@@ -21,12 +22,16 @@ import {
   RibbonSmallStack,
 } from '../primitives';
 import { RibbonCommandLargeButton, RibbonCommandSmallButton } from '../command-button';
+import { StructuralRibbonGroup } from './StructuralRibbonGroup';
+import { hostViewSaveAvailable, subscribeHostViewSave } from '@/lib/host-view/host-view-bridge';
 
 export function ViewTab() {
   const { t } = useTranslation();
   // Camera, preset views and the 90° rotations use the shared
   // command list (see toolbar/CameraCommands).
   const cameraCommands = useCameraCommands();
+  // "Save view" exists only while the embedding host listens for views.
+  const canSaveHostView = useSyncExternalStore(subscribeHostViewSave, hostViewSaveAvailable, hostViewSaveAvailable);
   const projectionMode = useViewerStore((state) => state.projectionMode);
   const ribbonContextualTabs = useViewerStore((state) => state.ribbonContextualTabs);
   const centrelineOverlayEnabled = useViewerStore((state) => state.centrelineOverlayEnabled);
@@ -80,6 +85,9 @@ export function ViewTab() {
               tooltip={t(command.tooltipKey)}
             />
           ))}
+        {canSaveHostView && (
+          <RibbonCommandLargeButton commandId="view:save-host-view" icon={Viewpoint} disabled={!hasModels} />
+        )}
       </RibbonGroup>
 
       <RibbonGroupDivider />
@@ -133,14 +141,17 @@ export function ViewTab() {
             icon={World}
             tooltip={cesiumEnabled ? t('ribbon.view.worldHideTooltip') : t('ribbon.view.worldShowTooltip')}
             active={cesiumEnabled}
-            activeClassName="bg-teal-600/20 text-foreground ring-1 ring-inset ring-teal-600/50"
           />
         )}
+        {/* Swiss site context and the surface runoff check open their sections
+            of the model's Georeference panel, which say what a model still
+            needs when it cannot host them yet (#10603). */}
+        <RibbonCommandLargeButton commandId="view:site-context" icon={SiteContext} disabled={!hasModels} />
+        <RibbonCommandLargeButton commandId="view:flood-check" icon={FloodCheck} disabled={!hasModels} />
         <RibbonCommandLargeButton
           commandId="view:lighting"
           icon={Lighting}
           active={activeWorkspacePanels.has('environment') || solarEnabled || envSkyEnabled || envPreset !== 'default'}
-          activeClassName="bg-amber-500/20 text-foreground ring-1 ring-inset ring-amber-500/50"
         />
         <RibbonSmallStack>
           {cesiumAvailable && cesiumEnabled && (
@@ -156,10 +167,13 @@ export function ViewTab() {
             commandId="view:spacemouse"
             icon={SpaceMouse}
             active={spaceMouseConnected}
-            activeClassName="bg-primary/20 text-foreground ring-1 ring-inset ring-primary/50"
           />
         </RibbonSmallStack>
       </RibbonGroup>
+
+      <RibbonGroupDivider />
+
+      <StructuralRibbonGroup />
 
       <RibbonGroupDivider />
 
@@ -172,7 +186,7 @@ export function ViewTab() {
           disabled={!hasModels}
           commandContext={{ activateBottomPanel: handleToggleBottomPanel }}
           badge={(basketViewCount > 0 || pinboardEntities.size > 0) ? (
-            <span className="absolute -top-0.5 right-0.5 flex h-[14px] min-w-[14px] items-center justify-center rounded-full border border-background bg-primary px-0.5 text-2xs font-bold text-primary-foreground">
+            <span className="absolute -top-0.5 right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full border border-background bg-primary px-0.5 text-2xs font-bold text-primary-foreground">
               {basketViewCount > 0 ? `${basketViewCount}/${pinboardEntities.size}` : pinboardEntities.size}
             </span>
           ) : undefined}

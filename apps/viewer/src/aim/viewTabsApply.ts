@@ -3,31 +3,28 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Vykonanie záložiek viewera (AIM D-132), lenivo z lišty a z mosta. Od D-161 sú
- * záložky len 3D a dokumenty (PDF); pôdorys a uložený pohľad záložku nemajú:
- * pohľad zhora je kamera a rez na bežnom 3D canvase (`runTopView`), uložený pohľad
- * je pohľad z Presentation (`viewsBridge.ts`). Viewer má jeden 3D canvas, jeho
- * jediná scéna je záložka 3D, preto sa stav canvasu pri prepínaní nikam neodkladá.
- * Staršie správy hosta (`VIEW_TABS open` pre pôdorys a uložený pohľad, dlaždica
- * `{plan}`) sa preložia: pôdorys na pohľad zhora, uložený pohľad na záložku 3D,
- * dlaždica podlažia na výkres PDF toho podlažia. Nič nové nepočíta (D-098).
+ * Vykonanie záložiek viewera (AIM D-132), lenivo z lišty a z mosta. Od D-161 sú záložky len 3D a dokumenty (PDF);
+ * pôdorys a uložený pohľad záložku nemajú: pohľad zhora je kamera a rez na bežnom 3D canvase (`runTopView`), uložený
+ * pohľad je pohľad z Presentation (`viewsBridge.ts`). Viewer má jeden 3D canvas, jeho jediná scéna je záložka 3D,
+ * preto sa stav canvasu pri prepínaní nikam neodkladá. Staršie správy hosta (`VIEW_TABS open` pre pôdorys a uložený
+ * pohľad, dlaždica `{plan}`) sa preložia: pôdorys na pohľad zhora, uložený pohľad na záložku 3D, dlaždica podlažia
+ * na výkres PDF toho podlažia. Nič nové nepočíta (D-098).
  *
- * Pohľad z Presentation v dlaždici (D-161, krok Fork B) je záložka `view:<id>`: žije len v dlaždici
- * (bez dlaždíc zanikne), živá je jedna, ostatné ukazujú snímku. Stav canvasu na dlaždicu odkladá
- * `viewTilesScene.ts`.
+ * Pohľad z Presentation v dlaždici (D-161, krok Fork B) je záložka `view:<id>`: žije len v dlaždici (bez dlaždíc
+ * zanikne), živá je jedna, ostatné ukazujú snímku. Stav canvasu na dlaždicu odkladá `viewTilesScene.ts`.
  */
 
 import { useViewerStore } from '@/store';
 import {
-  activateTab, besideRefusal, closeAll, closeTab, docTabId, dropViewTabs, isSceneTab, resolveTabRef, setBeside, syncDocTabs,
-  syncViewTabs, viewTabId, type ViewTabsState,
+  activateTab, besideRefusal, closeAll, closeTab, docTabId, dropViewTabs, isSceneTab, resolveTabRef, setBeside,
+  syncDocTabs, syncViewTabs, viewTabId, type ViewTabsState,
 } from './viewTabsPlan.js';
 import { runTopView, useAimViewTabs } from './viewTabsStore.js';
 import { isTabsMessage, type TabsMessage } from './tabs-protocol.js';
 import { isTilesMessage, type TilesMessage } from './tiles-protocol.js';
 import {
-  SIZE_COUNT, addTile, isTiled, layoutTiles, liveTile, normalizeSizes, reconcileTiles, setTile, singleTiles, tileFrameStyle, tileRects, tileScene, type TileLayout,
-  type TilesState,
+  SIZE_COUNT, addTile, isTiled, layoutTiles, liveTile, normalizeSizes, reconcileTiles, setTile, singleTiles, tileFrameStyle,
+  tileRects, tileScene, type TileLayout, type TilesState,
 } from './viewTilesPlan.js';
 import { enterScene, forgetStash, leaveScene } from './viewTilesScene.js';
 import { hasShot, pruneShots } from './tileShots.js';
@@ -89,6 +86,8 @@ const current = (): ViewTabsState => {
 
 /** Lišta a most: prepnúť, dať vedľa, zavrieť (zavretie dokumentu zavrie aj kartu D-075). */
 export function activate(id: string): void {
+  const tab = current().tabs.find((t) => t.id === id); // úzke rozloženie (D-259): 3D navrch aj pri otvorených dokumentoch
+  if (tab) useAimViewTabs.setState({ mobileScene: isSceneTab(tab) });
   commit(activateTab(current(), id));
 }
 
@@ -282,10 +281,11 @@ export function showDoc(docId: string, layout: 'tab' | 'split', note: Note = () 
   let next = syncDocTabs(current(), openDocs(), null);
   const id = docTabId(docId);
   if (!next.tabs.some((t) => t.id === id)) return note('DOCUMENT_OPEN: dokument nie je v knižnici viewera');
-  if (layout === 'tab') next = { ...activateTab(next, id), besideId: null };
-  else {
-    const active = next.tabs.find((t) => t.id === next.activeId);
-    const scene = isSceneTab(active) ? next.activeId : useAimViewTabs.getState().sceneId;
+  if (layout === 'tab') {
+    next = { ...activateTab(next, id), besideId: null };
+    useAimViewTabs.setState({ mobileScene: false }); // D-259: dokument na celú plochu prekryje 3D, `split` nie
+  } else {
+    const scene = isSceneTab(next.tabs.find((t) => t.id === next.activeId)) ? next.activeId : useAimViewTabs.getState().sceneId;
     next = setBeside({ ...activateTab(next, scene), besideId: null }, id);
   }
   commit(next);

@@ -34,7 +34,7 @@ function storedAuthor(): string {
   // Blocked storage throws (e.g. a SecurityError); an unreadable author name
   // must not fail the whole publish.
   try {
-    return window.localStorage.getItem(AUTHOR_STORAGE_KEY) || 'viewer-user';
+    return window.localStorage.getItem(AUTHOR_STORAGE_KEY)?.trim() || 'viewer-user';
   } catch {
     return 'viewer-user';
   }
@@ -115,7 +115,12 @@ export function FlowPublishButton({ registry, lastRun, lastError }: FlowPublishB
       // neither their edits nor the layer showing them.
       const json = JSON.stringify(result.file);
       const fileName = `${doc.name.slice(0, 40).replace(/[^\w-]+/g, '-') || 'flow'}.ifcx`;
-      await addIfcxOverlays([new File([json], fileName, { type: 'application/json' })]);
+      // A failed or cancelled recomposition resolves too; a failure's error card says why (#12335).
+      // The edits are not cleared here, though a failure after the scene reset has dropped them (#12340).
+      if (await addIfcxOverlays([new File([json], fileName, { type: 'application/json' })], { offerRetry: false }) !== 'loaded') {
+        toast.error(t('flowPanel.publish.notLoaded', { ref: DEFAULT_LOCAL_REF }));
+        return;
+      }
       if (outsideNow() > 0) {
         // Someone edited during the load. Clearing now would destroy that
         // edit, so keep everything pending and say why.

@@ -6,6 +6,7 @@ import '@/test/setup-dom.js';
 import { afterEach, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, useState } from 'react';
+import { QuantityType } from '@ifc-lite/data';
 import { IfcParser, buildMaterialUsageIndex, type IfcDataStore } from '@ifc-lite/parser';
 import { MutablePropertyView } from '@ifc-lite/mutations';
 import { federationRegistry } from '@ifc-lite/renderer';
@@ -94,7 +95,9 @@ it('refreshes material usage after each live revision without showing the stale 
     view.setPositionalAttribute(30, 4, [`#${created.expressId}`]);
     useViewerStore.setState({ mutationVersion: 2 });
   });
-  assert.equal(shown(), '', 'the previous revision is hidden while the new STEP snapshot loads');
+  // While the edit is held the panel is still on revision 1 and shows revision 1 (#10535);
+  // it never pairs a revision with another revision's index.
+  assert.equal(shown(), `11,${created.expressId}`, 'the held panel still shows the revision it is on');
   await waitForUsage(shown, String(created.expressId));
 });
 
@@ -130,7 +133,7 @@ it('material totals count reflects a deleted user and an overlay-created user (#
     ['0Wall00000000000000031', null, 'Wall C', null, null, null, null, null, null]);
   view.setPositionalAttribute(30, 4, ['#11', `#${created.expressId}`]);
   act(() => useViewerStore.setState({ mutationVersion: 2 }));
-  assert.equal(count(), undefined, 'stale totals are hidden while the edited snapshot reloads');
+  assert.equal(count(), '1', 'the held panel still shows the revision it is on (#10535)');
   await waitForUsage(count, '2');
 });
 
@@ -163,7 +166,8 @@ it('material tree sees live delete/create while a second model stays isolated (#
   view.deleteEntity(11);
   view.setPositionalAttribute(30, 4, [`#${created.expressId}`]);
   act(() => useViewerStore.setState({ mutationVersion: 2 }));
-  assert.equal(shown(), '', 'the previous federation snapshot is hidden while the next one loads');
+  assert.equal(shown(), [global('a', 11), global('a', created.expressId), global('b', 10), global('b', 11)].join(','),
+    'the held panel still shows the federation snapshot it is on (#10535)');
   await waitForUsage(shown, [global('a', created.expressId), global('b', 10), global('b', 11)].join(','));
 });
 
@@ -194,4 +198,18 @@ it('material tree includes a new wall and material association before save (#789
   click(reveal);
   assert.equal(ui.querySelector('[data-testid="revealed"]')?.textContent, 'missing',
     'reveal must not retain the previous edited material membership');
+});
+
+it('a pending edit the exporter refuses leaves the material panel open and says so (#8407)', async () => {
+  const source = await parse();
+  const view = new MutablePropertyView(null, '__legacy__');
+  view.setQuantity(10, 'Qto_WallBaseQuantities', 'Length', Number.NaN, QuantityType.Length);
+  useViewerStore.setState({ ifcDataStore: source, models: new Map(),
+    mutationViews: new Map([['__legacy__', view]]), mutationVersion: 1 });
+
+  const ui = render(<MaterialTotalsPanel materialId={20} modelId="legacy" />);
+  const count = () => [...ui.querySelectorAll('span')]
+    .find((span) => span.textContent === 'Elements')?.parentElement?.lastElementChild?.textContent;
+  await waitForUsage(count, '2');
+  assert.match(ui.querySelector('output')?.textContent ?? '', /pending edits could not be included/);
 });

@@ -1,0 +1,45 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/**
+ * Czech (AIM D-269). Partial for now: the most visible features are translated and every other
+ * message falls back to English per key, which the viewer supports for any locale file (README "Adding a locale").
+ * One file per feature catalogue under `cs/`, like the shipped locales.
+ */
+import type { Catalogue } from '../registry';
+import { aimForkCs } from './cs/aim-fork'; // AIM-FORK: this line, fork-only strings (catalogues/aim-fork.en.ts)
+import { documentMenuCs } from './cs/document-menu';
+import { hierarchyCs } from './cs/hierarchy';
+import { keyboardShortcutsCs } from './cs/keyboard-shortcuts';
+import { modelWorkspaceCs } from './cs/model-workspace';
+import { panelNoModelCs } from './cs/panel-no-model';
+import { propertiesPanelCs } from './cs/properties-panel';
+import { propertiesSelectionCs } from './cs/properties-selection';
+import { ribbonToolbarCs } from './cs/ribbon-toolbar';
+import { sceneActionsCs } from './cs/scene-actions';
+import { sectionPlanesCs } from './cs/section-planes';
+import { sectionToolCs } from './cs/section-tool';
+import { settingsCs } from './cs/settings';
+import { storeyContextCs } from './cs/storey-context';
+import { viewerShellCs } from './cs/viewer-shell';
+import { visibilityReasonsCs } from './cs/visibility-reasons';
+
+export default {
+  ...documentMenuCs,
+  ...hierarchyCs,
+  ...keyboardShortcutsCs,
+  ...modelWorkspaceCs,
+  ...panelNoModelCs,
+  ...propertiesPanelCs,
+  ...propertiesSelectionCs,
+  ...ribbonToolbarCs,
+  ...sceneActionsCs,
+  ...sectionPlanesCs,
+  ...sectionToolCs,
+  ...settingsCs,
+  ...storeyContextCs,
+  ...viewerShellCs,
+  ...visibilityReasonsCs,
+  ...aimForkCs, // AIM-FORK: this line
+} satisfies Catalogue;

@@ -17,7 +17,7 @@
  */
 
 import type { SOURCE } from './bridge-core.js';
-import { aimModelFile, aimModelFileName, aimModelLastModified } from './modelFile.js';
+import { aimModelFile, aimModelFileName, aimModelLastModified, streamToBlob } from './modelFile.js';
 import { pruneModelCache, type PruneTarget } from './cachePrune.js';
 import { rememberModelUrl } from './modelUrls.js';
 
@@ -38,27 +38,26 @@ export interface AutoloadDeps {
   /** Priebeh načítania z viewera (store `progress`); vráti odhlásenie. */
   watchProgress: (fn: (percent: number) => void) => () => void;
   fetch?: (url: string) => Promise<Response>;
+  /** Supersession (L9): a load the user starts while the models download wins; the autoload then drops out quietly. */
+  signal?: AbortSignal;
+  /** Called right before the autoload's first own load, which must not count as the user's (stops the supersession watch). */
+  ownLoadStarts?: () => void;
   post?: (msg: LoadProgressMessage) => void;
   nextFrame?: () => Promise<void>;
   /** Po autoloade: staré revízie načítaných modelov z cache preč (cachePrune.ts). */
   prune?: (targets: PruneTarget[]) => Promise<unknown>;
 }
 
-/** Telo odpovede ako Blob, s priebehom podľa Content-Length (bez neho len 0 a 100). */
+/** Telo odpovede ako Blob, s priebehom podľa Content-Length (bez neho len 0 a 100); po kúskoch (streamToBlob). */
 export async function readBody(res: Response, onPercent: (percent: number) => void): Promise<Blob> {
   const total = Number(res.headers.get('content-length')) || 0;
-  if (!res.body || total <= 0) return res.blob();
-  const reader = res.body.getReader();
-  const parts: Uint8Array[] = [];
+  const type = res.headers.get('content-type') ?? '';
+  if (!res.body) return res.blob();
   let received = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value);
-    received += value.byteLength;
-    onPercent(Math.min(99, Math.floor((received / total) * 100)));
-  }
-  return new Blob(parts as BlobPart[], { type: res.headers.get('content-type') ?? '' });
+  return streamToBlob(res.body, type, (bytes) => {
+    received += bytes;
+    if (total > 0) onPercent(Math.min(99, Math.floor((received / total) * 100)));
+  });
 }
 
 /**
@@ -107,7 +106,7 @@ export function nextFrameOrTimeout(): Promise<void> {
 
 /** Načíta `urls` (absolútne, overené) do federácie; skončí, keď prešli všetky. */
 export async function autoloadModels(urls: string[], deps: AutoloadDeps): Promise<void> {
-  const doFetch = deps.fetch ?? ((u: string) => fetch(u));
+  const doFetch = deps.fetch ?? ((u: string) => fetch(u, { signal: deps.signal }));
   const post = deps.post ?? postToHost;
   const nextFrame = deps.nextFrame ?? nextFrameOrTimeout;
   const total = urls.length;
@@ -122,6 +121,8 @@ export async function autoloadModels(urls: string[], deps: AutoloadDeps): Promis
     let unwatch: (() => void) | null = null;
     try {
       const ready = await file;
+      if (deps.signal?.aborted) return; // superseded by the user's own load: nothing to report
+      deps.ownLoadStarts?.();
       report('process', 0);
       unwatch = deps.watchProgress((p) => report('process', p));
       const id = await deps.addModel(ready, { federatedCache: { minSize: AIM_CACHE_MIN_SIZE } });
@@ -139,6 +140,7 @@ export async function autoloadModels(urls: string[], deps: AutoloadDeps): Promis
       }
     } catch (err) {
       unwatch?.();
+      if (deps.signal?.aborted) return; // the aborted download of a superseded autoload is no failure
       report('error', 0);
       deps.fail(err, () => {
         const again = reporter(index);

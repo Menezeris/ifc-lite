@@ -140,12 +140,14 @@ pub(crate) mod instancing;
 /// Pure-Rust exact mesh-arrangement CSG kernel — the only CSG kernel, on
 /// every target (see docs/architecture/geometry-pipeline.md).
 pub mod kernel;
+pub mod output_policy;
 pub mod material_layer_index;
 /// Vector, matrix, frame and AABB math over arrays: the one cross-crate home
 /// (`nalgebra` stays geometry's interior type). See the module docs for the
 /// op-order and FMA contract.
 pub mod math;
 pub mod mesh;
+mod styled_parts;
 // Closure / pairing / volume checks over triangle soups; `pub` only for the shared test oracles.
 #[cfg(feature = "test-support")]
 pub mod mesh_check;
@@ -156,6 +158,7 @@ pub(crate) mod mesh_check;
 pub mod progress;
 pub mod representation;
 pub(crate) mod mesh_orient;
+pub(crate) mod scratch_map;
 pub mod placement;
 pub(crate) mod processors;
 pub(crate) mod profile;
@@ -206,6 +209,7 @@ pub mod space_dcel;
 pub(crate) mod triangulation;
 mod union_find;
 pub(crate) mod void_index;
+mod void_rels;
 /// World-frame test fixture corpus: far-from-origin placements whose offset
 /// axis differs from the axis under test, plus the normal-projected f32
 /// noise bound they demand (the #2598/#2600/#2529 defect class).
@@ -240,7 +244,7 @@ pub use extrusion::{extrude_profile, extrude_profile_lofted, extrude_profile_wit
 pub use instancing::{
     bake_source_at_world, collate_and_encode, collate_instances, collate_refs,
     collate_refs_in_basis, collate_refs_verified_in, compose_instance_world_row_major, decode_instance_finishes, decode_instanced,
-    encode_instanced, encode_refs, encode_refs_with_finishes, instance_rel_row_major_f32, verify_recomposition, Collated,
+    encode_instanced, encode_refs, encode_refs_with_finishes, instance_rel_row_major_f32, recomposes, verify_recomposition, Collated,
     DecodedInstance, DecodedInstanced, DecodedTemplate, InstanceMeshRef, InstanceOccurrence,
     InstanceTemplate, INSTANCED_MAGIC, INSTANCED_VERSION,
 };
@@ -248,11 +252,12 @@ pub use material_layer_index::{
     LayerAxis, LayerBuildup, LayerInfo, MaterialLayerFlat, MaterialLayerIndex,
 };
 pub use mesh::{InstanceMeta, Mesh, SubMesh, SubMeshCollection};
+pub use styled_parts::StyledSubMeshes;
 pub use mesh_orient::{orient_mesh_outward, orient_mesh_outward_verdict, OrientVerdict};
 pub use processors::{
     AdvancedBrepProcessor, BooleanClippingProcessor, ExtrudedAreaSolidProcessor,
     ExtrudedAreaSolidTaperedProcessor, FaceBasedSurfaceModelProcessor, FacetedBrepProcessor,
-    binary_textures_refused, build_texture_index, embedded_raster_dimensions, MAX_TEXTURE_DIMENSION, ImageTextureRef, MeshTexture, PolygonalFaceSetProcessor,
+    binary_textures_refused, build_texture_index, build_texture_index_with_vertex_lists, embedded_raster_dimensions, MAX_TEXTURE_DIMENSION, ImageTextureRef, MeshTexture, PolygonalFaceSetProcessor,
     ResolvedTextureMap, RevolvedAreaSolidProcessor, TextureAttachment, TextureSource, SurfaceOfLinearExtrusionProcessor,
     SweptDiskSolidProcessor, TriangulatedFaceSetProcessor,
 };
@@ -284,7 +289,7 @@ pub use router::{
     aggregate_diagnostics, count_attributed_products, format_unsupported_breakdown,
     local_frame_set_enabled_override, meshed_representations, ClassificationStats, UNATTRIBUTED_PRODUCT_ID,
     GEOMETRY_DIAGNOSTICS_SCHEMA_VERSION, FACETED_BREP_DEDUP_FACE_LIMIT,
-    ClassificationSummary, GeometryDiagnostics, GeometryProcessor, GeometryRouter,
+    BudgetRefusal, ClassificationSummary, GeometryDiagnostics, GeometryProcessor, GeometryRouter, HostBbox,
     HostOpeningDiagnostic, ItemDedupCache, MappedInstancePlan, OpeningDiagnostic, OpeningKindDiag,
     ReasonCount, RectFastSummary, RectParam, RouterConfig, SharedMappedItemCache, AccountedMappedItemCache, SharedBrepSignatureCache, WorstHost,
 };
@@ -304,6 +309,7 @@ pub use void_index::{
     build_aggregate_children_index, compute_parts_to_skip, propagate_voids_to_parts,
     propagate_voids_via_aggregates, VoidIndex,
 };
+pub use void_rels::{compute_parts_to_skip_with_index, resolve_void_index, void_index_from_content};
 
 mod exact_topology;
 

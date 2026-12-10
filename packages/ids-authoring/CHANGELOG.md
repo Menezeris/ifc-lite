@@ -1,5 +1,104 @@
 # @ifc-lite/ids-authoring
 
+## 0.3.15
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @ifc-lite/ids@4.0.7
+
+## 0.3.14
+
+### Patch Changes
+
+- Updated dependencies [[`37b1b19`](https://github.com/LTplus-AG/ifc-lite/commit/37b1b19008d5d8bc7c5d9b960278f685610705f1)]:
+  - @ifc-lite/data@7.2.0
+  - @ifc-lite/ids@4.0.6
+
+## 0.3.13
+
+### Patch Changes
+
+- Updated dependencies [[`de44ef4`](https://github.com/LTplus-AG/ifc-lite/commit/de44ef4ee5e9aaee8452261029452bbd7e5217c8), [`282fc7d`](https://github.com/LTplus-AG/ifc-lite/commit/282fc7da4fd238969c25b5b39791d1495432c242)]:
+  - @ifc-lite/ids@4.0.5
+
+## 0.3.12
+
+### Patch Changes
+
+- Updated dependencies [[`136e57c`](https://github.com/LTplus-AG/ifc-lite/commit/136e57c5344406699a0ae715cf34ecf1b85c4c37), [`475783a`](https://github.com/LTplus-AG/ifc-lite/commit/475783a7941d4cf0b656214c8d702565e5de1b9d)]:
+  - @ifc-lite/ids@4.0.4
+
+## 0.3.11
+
+### Patch Changes
+
+- [#11229](https://github.com/LTplus-AG/ifc-lite/pull/11229) [`8121dc1`](https://github.com/LTplus-AG/ifc-lite/commit/8121dc1f7a72090ac32f03f02cbf1e7643381007) Thanks [@louistrue](https://github.com/louistrue)! - Match IDS entity-name patterns and enumerations case-sensitively against uppercase IFC class names. This applies to entity facets, their IFC2X3 occurrence/type aliases, and the entity within a partOf facet. ([#10544](https://github.com/LTplus-AG/ifc-lite/issues/10544))
+- Updated dependencies [[`8121dc1`](https://github.com/LTplus-AG/ifc-lite/commit/8121dc1f7a72090ac32f03f02cbf1e7643381007)]:
+  - @ifc-lite/ids@4.0.3
+
+## 0.3.10
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @ifc-lite/ids@4.0.2
+
+## 0.3.9
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @ifc-lite/ids@4.0.1
+
+## 0.3.8
+
+### Patch Changes
+
+- [#11812](https://github.com/LTplus-AG/ifc-lite/pull/11812) [`b8a0d0f`](https://github.com/LTplus-AG/ifc-lite/commit/b8a0d0f47c152ed38d057d304afef94ddd43c24f) Thanks [@louistrue](https://github.com/louistrue)! - The IDSL-SPEC-006 lint rule's rationale no longer refers to an `IDSL-SPEC-004` rule that does not exist. It now says that no lint rule checks partially overlapping specifications.
+- Updated dependencies [[`740054e`](https://github.com/LTplus-AG/ifc-lite/commit/740054e2e8c4a4671cbe341e881c8db2205270f9), [`8d1fbf1`](https://github.com/LTplus-AG/ifc-lite/commit/8d1fbf13e6a7b5182113139b401f4df8c937bae0), [`7f1c9e9`](https://github.com/LTplus-AG/ifc-lite/commit/7f1c9e9e528a6eeab0c17014253a1eaea9697b16)]:
+  - @ifc-lite/ids@4.0.0
+  - @ifc-lite/data@7.1.0
+
+## 0.3.7
+
+### Patch Changes
+
+- Updated dependencies [[`d5f096a`](https://github.com/LTplus-AG/ifc-lite/commit/d5f096a1bb97139e68fd9a35a9cc2f8d92c8e165), [`b899ebb`](https://github.com/LTplus-AG/ifc-lite/commit/b899ebbcd2e5d8f4a048bcb129448ba1ecd06c7e)]:
+  - @ifc-lite/ids@3.5.2
+
+## 0.3.6
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @ifc-lite/ids@3.5.1
+
+## 0.3.5
+
+### Patch Changes
+
+- [#9865](https://github.com/LTplus-AG/ifc-lite/pull/9865) [`a6a6331`](https://github.com/LTplus-AG/ifc-lite/commit/a6a63314fa4c5da2696e394c727e57dee461ba66) Thanks [@louistrue](https://github.com/louistrue)! - The IDS gate builds its defined-type name set on first use from `getIfcDataTypes()`, instead of from `IFC_DATA_TYPES` when the module loads. Same set.
+
+- [#9663](https://github.com/LTplus-AG/ifc-lite/pull/9663) [`23f2f05`](https://github.com/LTplus-AG/ifc-lite/commit/23f2f0562aa2c60d7114769b39431d73d5661f02) Thanks [@louistrue](https://github.com/louistrue)! - IDS Studio: picking a property's data type after entering its value now saves the value with the data type's XSD base. A list of 1 to 5 typed before choosing IFCINTEGER was saved as `xs:restriction base="xs:string"`; it is now `xs:integer`. Some values keep their old base, for example text under an integer type or a pattern. A list like this already saved as `xs:string` under IFCINTEGER shows the IDSL-VAL-002 warning, and its quick fix sets `xs:integer`. `@ifc-lite/ids-authoring` exports the check as `rebaseRestriction`.
+- Updated dependencies [[`a6a6331`](https://github.com/LTplus-AG/ifc-lite/commit/a6a63314fa4c5da2696e394c727e57dee461ba66), [`a6a6331`](https://github.com/LTplus-AG/ifc-lite/commit/a6a63314fa4c5da2696e394c727e57dee461ba66), [`6cbd92c`](https://github.com/LTplus-AG/ifc-lite/commit/6cbd92c9cd0dc6669c2429c80c9fed354ecee192), [`e15f582`](https://github.com/LTplus-AG/ifc-lite/commit/e15f5824cb0747471e0f2dc15c16ef47972fcb89), [`13ab690`](https://github.com/LTplus-AG/ifc-lite/commit/13ab690f111eeebe7dd2ac28a944feadc98fd5c4), [`9505c27`](https://github.com/LTplus-AG/ifc-lite/commit/9505c2734a8061b62277f034a1bb87ba822a025f), [`358d4bf`](https://github.com/LTplus-AG/ifc-lite/commit/358d4bf05c9a723b169fb93b250c59f7366f0ea9), [`a3fc186`](https://github.com/LTplus-AG/ifc-lite/commit/a3fc1869c457a2262033cb42f72a5157f173fe49), [`6c8cdee`](https://github.com/LTplus-AG/ifc-lite/commit/6c8cdee71b36d120f17bbb2907715695f4952ff8), [`dded228`](https://github.com/LTplus-AG/ifc-lite/commit/dded228fd11fa6a7c514be1f6525f9b3906a0a7c), [`53730fd`](https://github.com/LTplus-AG/ifc-lite/commit/53730fdab891c3463e18680f4a84f0c5674a25b0), [`ef74836`](https://github.com/LTplus-AG/ifc-lite/commit/ef748363a34f40ea69805973372e1476f590218b), [`3a08e6c`](https://github.com/LTplus-AG/ifc-lite/commit/3a08e6c2ee182a6e45741e7d1773a2e4bdc5b986)]:
+  - @ifc-lite/data@7.0.0
+  - @ifc-lite/ids@3.5.0
+
+## 0.3.4
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @ifc-lite/ids@3.4.4
+
+## 0.3.3
+
+### Patch Changes
+
+- Updated dependencies [[`2986934`](https://github.com/LTplus-AG/ifc-lite/commit/298693424041c38f0a44433e770e0b3e75b101ec)]:
+  - @ifc-lite/ids@3.4.3
+
 ## 0.3.2
 
 ### Patch Changes

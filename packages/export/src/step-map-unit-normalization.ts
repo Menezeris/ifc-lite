@@ -2,7 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import { SCHEMA_REGISTRY, SI_PREFIX_MULTIPLIERS } from '@ifc-lite/parser';
+import { withoutComments } from './step-comment-skip.js';
+import { SI_PREFIX_MULTIPLIERS } from '@ifc-lite/parser';
+import { ifc4Registry } from './ifc4-registry.js';
 import { readStepSlots, splitTopLevelListItems, type StepRecordSlots } from './step-argument-parser.js';
 import { attrIndex, stepSourceSchema } from './subset-entity-reader.js';
 import { resolveExpressBase, toStepReal } from './step-serialization.js';
@@ -15,7 +17,12 @@ const ref = (token: string | undefined): number | undefined => token?.match(/^#(
 // Slots keep authored whitespace: `IFCSIUNIT(*, .LENGTHUNIT., $, .METRE.)` is valid STEP.
 const enumeration = (token: string | undefined): string => token?.trim().replaceAll('.', '').toUpperCase() ?? '';
 const real = (token: string | undefined): number => token !== undefined && /^[+-]?[0-9]+\.[0-9]*(?:E[+-]?[0-9]+)?$/i.test(token) ? Number(token) : NaN;
-const definedTypes = new Map(Object.keys(SCHEMA_REGISTRY.types).map(name => [name.toUpperCase(), name]));
+// Built on first use: loading this module must not decode the IFC4 registry.
+let definedTypes: Map<string, string> | undefined;
+function getDefinedTypes(): Map<string, string> {
+  if (definedTypes === undefined) definedTypes = new Map(Object.keys(ifc4Registry().types).map(name => [name.toUpperCase(), name]));
+  return definedTypes;
+}
 const maps = new Set(['IFCMAPCONVERSION', 'IFCMAPCONVERSIONSCALED']);
 
 /** Opt-in coordinate metadata phases on the emitted model, before Rust planning. */
@@ -53,7 +60,7 @@ function normalizeMapUnitsToMetres(pass: ExportPass, allocateId: () => number): 
     }
   }
   let metreId = [...records.values()].find(({ record }) => record.type === 'IFCSIUNIT'
-    && enumeration(record.slots[1]) === 'LENGTHUNIT' && record.slots[2]?.trim() === '$'
+    && enumeration(record.slots[1]) === 'LENGTHUNIT' && withoutComments(record.slots[2] ?? '') === '$'
     && enumeration(record.slots[3]) === 'METRE')?.id;
   const warn = (id: number, reason: string): void => {
     const message = `Cannot normalize IfcProjectedCRS #${id} map units to metres: ${reason}. Its map units and coordinate operations were preserved.`;
@@ -75,7 +82,7 @@ function normalizeMapUnitsToMetres(pass: ExportPass, allocateId: () => number): 
       warn(crs.id, 'a retained WKT definition may declare its own coordinate units'); continue;
     }
     const authoredUnit = crs.record.slots[6]?.trim();
-    const unitId = authoredUnit === '$' ? projectUnitForContexts(consumers, records, schema) : ref(authoredUnit);
+    const unitId = withoutComments(authoredUnit ?? '') === '$' ? projectUnitForContexts(consumers, records, schema) : ref(authoredUnit);
     const factor = unitId === undefined ? undefined : lengthUnitFactor(unitId, records);
     if (factor === undefined) { warn(crs.id, 'the applicable length unit is missing, ambiguous, or unsupported'); continue; }
     if (factor === 1) continue;
@@ -85,7 +92,7 @@ function normalizeMapUnitsToMetres(pass: ExportPass, allocateId: () => number): 
     const replacements = new Map<RecordEntry, string[]>();
     for (const operation of consumers) {
       const slots = operation.record.slots.map(token => token.trim());
-      const values = [2, 3, 4, 7].map(index => index === 7 && slots[index] === '$' ? 1 : real(slots[index]));
+      const values = [2, 3, 4, 7].map(index => index === 7 && withoutComments(slots[index] ?? '') === '$' ? 1 : real(slots[index]));
       if (slots.length < 8 || values.some(value => !Number.isFinite(value))
         || values[3] <= 0 || values.some(value => !Number.isFinite(value * factor))
         || values[3] * factor <= 0) break;
@@ -120,7 +127,7 @@ function lengthUnitFactor(id: number, records: Map<number, RecordEntry>): number
     if (record.type === 'IFCSIUNIT') {
       if (enumeration(record.slots[3]) !== 'METRE') return undefined;
       const prefix = record.slots[2]?.trim();
-      const multiplier = prefix === '$' ? 1 : SI_PREFIX_MULTIPLIERS[enumeration(prefix)];
+      const multiplier = withoutComments(prefix ?? '') === '$' ? 1 : SI_PREFIX_MULTIPLIERS[enumeration(prefix)];
       const result = factor * multiplier;
       return Number.isFinite(result) && result > 0 ? result : undefined;
     }
@@ -129,7 +136,7 @@ function lengthUnitFactor(id: number, records: Map<number, RecordEntry>): number
     if (measure?.type !== 'IFCMEASUREWITHUNIT') return undefined;
     const value = measure.slots[0]?.trim();
     const typed = /^([A-Z][A-Z0-9_]*)\(([^()]+)\)$/i.exec(value ?? '');
-    const base = typed ? resolveExpressBase(definedTypes.get(typed[1].toUpperCase()) ?? typed[1]) : 'REAL';
+    const base = typed ? resolveExpressBase(getDefinedTypes().get(typed[1].toUpperCase()) ?? typed[1]) : 'REAL';
     const token = typed ? typed[2] : value;
     const scale = base === 'REAL' || base === 'NUMBER' ? real(token)
       : base === 'INTEGER' && token !== undefined && /^[+-]?[0-9]+$/.test(token) ? Number(token) : NaN;

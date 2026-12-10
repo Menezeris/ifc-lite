@@ -2,10 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import { describe, it } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
-import { aimModelFile, aimModelFileName, aimModelLastModified, isGzip } from './modelFile.js';
+import { aimModelFile, aimModelFileName, aimModelLastModified, isGzip, streamToBlob } from './modelFile.js';
 
 const BASE = 'https://x.supabase.co/storage/v1/object/public/ifc';
 const IFC = 'ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n';
@@ -70,4 +70,19 @@ describe('aimModelLastModified (AIM #308)', () => {
     assert.equal((await aimModelFile(new URL(`${BASE}/archive/ASR/v078.ifc.gz`), gz, 78)).lastModified, 78);
     assert.equal((await aimModelFile(new URL(`${BASE}/VZT.ifc`), new Blob([IFC]), 0)).lastModified, 0);
   });
+});
+
+test('streamToBlob collects every chunk of a stream and reports the bytes', async () => {
+  const chunks = [new Uint8Array([1, 2]), new Uint8Array([3])];
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(chunk);
+      controller.close();
+    },
+  });
+  const seen: number[] = [];
+  const blob = await streamToBlob(stream, 'application/x-step', (bytes) => seen.push(bytes));
+  assert.equal(blob.type, 'application/x-step');
+  assert.deepEqual([...new Uint8Array(await blob.arrayBuffer())], [1, 2, 3]);
+  assert.deepEqual(seen, [2, 1]);
 });

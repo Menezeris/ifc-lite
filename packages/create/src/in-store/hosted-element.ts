@@ -6,7 +6,7 @@
  * editor and history/remesh policy; the IFC graph and refusal rules live here. */
 import type { StoreEditor, MutablePropertyView } from '@ifc-lite/mutations';
 import type { IfcDataStore } from '@ifc-lite/parser';
-import { toNativeLength, type HostAnchor, type HostBounds } from './anchor.js';
+import { toNativeLength, type AuthoringGuidOptions, type HostAnchor, type HostBounds } from './anchor.js';
 import { assertPositiveFinite } from './_emit-helpers.js';
 import { addOpeningToStore, type OpeningInStoreParams } from './opening.js';
 import {
@@ -14,9 +14,11 @@ import {
   type HostedDoorInStoreParams, type HostedWindowInStoreParams,
 } from './hosted-fill.js';
 import { readHostedFill, type HostedFillRead } from './hosted-fill-read.js';
+import { hostOpeningCandidates, smallVoidClass } from './host-opening-candidates.js';
 import { AnchorEntityReader } from './resolve-anchor.js';
 import { placedBodyExtent, resolveHostAnchor } from './resolve-host.js';
 import { assertHostedGlobalIdAvailable } from './hosted-global-id.js';
+import { typeHostedFillInStore } from './hosted-fill-type.js';
 
 export type HostedElementInStoreSpec =
   | { readonly kind: 'opening'; readonly params: OpeningInStoreParams }
@@ -44,7 +46,7 @@ export function readHostOpeningExtents(
   const reader = new AnchorEntityReader(store, view);
   const cuts: HostedOpeningExtent[] = [];
   const unreadable: number[] = [];
-  for (const id of reader.ids('IFCRELVOIDSELEMENT')) {
+  for (const id of smallVoidClass(reader, view) ?? hostOpeningCandidates(store, hostId, view)) {
     const rel = reader.entity(id);
     if (!rel) { unreadable.push(id); continue; }
     const relatingHost = refId(rel.attributes[4]);
@@ -123,6 +125,7 @@ export function addHostedElementInStore(
   editor: StoreEditor,
   hostId: number,
   spec: HostedElementInStoreSpec,
+  options: AuthoringGuidOptions = {},
 ): HostedElementInStoreResult {
   const schema = store.schemaVersion ?? 'IFC4';
   if (!['IFC2X3', 'IFC4', 'IFC4X3'].includes(schema)) {
@@ -133,7 +136,7 @@ export function addHostedElementInStore(
     if (spec.params.GlobalId !== undefined) {
       assertHostedGlobalIdAvailable(store, view, spec.params.GlobalId);
     }
-    const host = resolveHostAnchor(store, hostId, view);
+    const host = { ...resolveHostAnchor(store, hostId, view), guidRandom: options.guidRandom };
     validateWallCut(store, view, host, spec);
     if (spec.kind === 'opening') {
       const opening = addOpeningToStore(draft, host, spec.params);
@@ -142,6 +145,7 @@ export function addHostedElementInStore(
     const fill = spec.kind === 'door'
       ? addHostedDoorToStore(draft, host, spec.params)
       : addHostedWindowToStore(draft, host, spec.params);
+    typeHostedFillInStore(draft, store, view, host, spec.kind, fill.fillingId, spec.params);
     return { expressId: fill.fillingId, openingId: fill.opening.openingId, hostId };
   });
 }

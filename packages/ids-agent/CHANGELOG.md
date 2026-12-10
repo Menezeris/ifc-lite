@@ -1,5 +1,125 @@
 # @ifc-lite/ids-agent
 
+## 0.3.10
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @ifc-lite/ids@4.0.7
+  - @ifc-lite/ids-authoring@0.3.15
+
+## 0.3.9
+
+### Patch Changes
+
+- Updated dependencies [[`37b1b19`](https://github.com/LTplus-AG/ifc-lite/commit/37b1b19008d5d8bc7c5d9b960278f685610705f1)]:
+  - @ifc-lite/data@7.2.0
+  - @ifc-lite/ids@4.0.6
+  - @ifc-lite/ids-authoring@0.3.14
+
+## 0.3.8
+
+### Patch Changes
+
+- Updated dependencies [[`de44ef4`](https://github.com/LTplus-AG/ifc-lite/commit/de44ef4ee5e9aaee8452261029452bbd7e5217c8), [`282fc7d`](https://github.com/LTplus-AG/ifc-lite/commit/282fc7da4fd238969c25b5b39791d1495432c242)]:
+  - @ifc-lite/ids@4.0.5
+  - @ifc-lite/ids-authoring@0.3.13
+
+## 0.3.7
+
+### Patch Changes
+
+- Updated dependencies [[`136e57c`](https://github.com/LTplus-AG/ifc-lite/commit/136e57c5344406699a0ae715cf34ecf1b85c4c37), [`475783a`](https://github.com/LTplus-AG/ifc-lite/commit/475783a7941d4cf0b656214c8d702565e5de1b9d)]:
+  - @ifc-lite/ids@4.0.4
+  - @ifc-lite/ids-authoring@0.3.12
+
+## 0.3.6
+
+### Patch Changes
+
+- Updated dependencies [[`8121dc1`](https://github.com/LTplus-AG/ifc-lite/commit/8121dc1f7a72090ac32f03f02cbf1e7643381007)]:
+  - @ifc-lite/ids@4.0.3
+  - @ifc-lite/ids-authoring@0.3.11
+
+## 0.3.5
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @ifc-lite/ids@4.0.2
+  - @ifc-lite/ids-authoring@0.3.10
+
+## 0.3.4
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @ifc-lite/ids@4.0.1
+  - @ifc-lite/ids-authoring@0.3.9
+
+## 0.3.3
+
+### Patch Changes
+
+- Updated dependencies [[`b8a0d0f`](https://github.com/LTplus-AG/ifc-lite/commit/b8a0d0f47c152ed38d057d304afef94ddd43c24f), [`740054e`](https://github.com/LTplus-AG/ifc-lite/commit/740054e2e8c4a4671cbe341e881c8db2205270f9), [`8d1fbf1`](https://github.com/LTplus-AG/ifc-lite/commit/8d1fbf13e6a7b5182113139b401f4df8c937bae0), [`7f1c9e9`](https://github.com/LTplus-AG/ifc-lite/commit/7f1c9e9e528a6eeab0c17014253a1eaea9697b16)]:
+  - @ifc-lite/ids-authoring@0.3.8
+  - @ifc-lite/ids@4.0.0
+  - @ifc-lite/data@7.1.0
+  - @ifc-lite/ai@0.2.4
+
+## 0.3.2
+
+### Patch Changes
+
+- Updated dependencies [[`d5f096a`](https://github.com/LTplus-AG/ifc-lite/commit/d5f096a1bb97139e68fd9a35a9cc2f8d92c8e165), [`b899ebb`](https://github.com/LTplus-AG/ifc-lite/commit/b899ebbcd2e5d8f4a048bcb129448ba1ecd06c7e)]:
+  - @ifc-lite/ids@3.5.2
+  - @ifc-lite/ai@0.2.3
+  - @ifc-lite/ids-authoring@0.3.7
+
+## 0.3.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @ifc-lite/ai@0.2.2
+  - @ifc-lite/ids@3.5.1
+  - @ifc-lite/ids-authoring@0.3.6
+
+## 0.3.0
+
+### Minor Changes
+
+- [#8610](https://github.com/LTplus-AG/ifc-lite/pull/8610) [`9f36b04`](https://github.com/LTplus-AG/ifc-lite/commit/9f36b04474104146fb79b68836c2407408802171) Thanks [@dependabot](https://github.com/apps/dependabot)! - Require Anthropic SDK ^1.6.0 for the optional Anthropic adapter, matching its built and tested SDK types. Hosts using the adapter with a pre-1.x SDK must upgrade; other transports do not require this optional peer.
+
+- [#9534](https://github.com/LTplus-AG/ifc-lite/pull/9534) [`67519f8`](https://github.com/LTplus-AG/ifc-lite/commit/67519f89ef51b53ae6bd1677bec9fd0ef29773f4) Thanks [@louistrue](https://github.com/louistrue)! - Add `createWorkerRpc` to `@ifc-lite/wasm-lifecycle`: one request/response client with a dead latch (the first worker `error`, `messageerror`, missed deadline, failed start or `dispose()` rejects everything pending and every later call), cleanup when a `postMessage` throws, clamped deadlines, abort support and an init handshake. The point-cloud decode worker, the re-mesh client, the IDS agent's worker model bridge and the embed SDK now use it instead of their own copies.
+  
+  `createWorkerModelBridge` no longer leaves a call made after `dispose()` waiting forever: it rejects at once. Its new `watchErrors` option makes a worker crash or an unreadable message reject every pending and later call. A model-bridge or embed command whose `postMessage` throws no longer leaves a timer and a pending entry behind.
+
+### Patch Changes
+
+- Updated dependencies [[`a6a6331`](https://github.com/LTplus-AG/ifc-lite/commit/a6a63314fa4c5da2696e394c727e57dee461ba66), [`a6a6331`](https://github.com/LTplus-AG/ifc-lite/commit/a6a63314fa4c5da2696e394c727e57dee461ba66), [`a6a6331`](https://github.com/LTplus-AG/ifc-lite/commit/a6a63314fa4c5da2696e394c727e57dee461ba66), [`6cbd92c`](https://github.com/LTplus-AG/ifc-lite/commit/6cbd92c9cd0dc6669c2429c80c9fed354ecee192), [`e15f582`](https://github.com/LTplus-AG/ifc-lite/commit/e15f5824cb0747471e0f2dc15c16ef47972fcb89), [`13ab690`](https://github.com/LTplus-AG/ifc-lite/commit/13ab690f111eeebe7dd2ac28a944feadc98fd5c4), [`9505c27`](https://github.com/LTplus-AG/ifc-lite/commit/9505c2734a8061b62277f034a1bb87ba822a025f), [`358d4bf`](https://github.com/LTplus-AG/ifc-lite/commit/358d4bf05c9a723b169fb93b250c59f7366f0ea9), [`a3fc186`](https://github.com/LTplus-AG/ifc-lite/commit/a3fc1869c457a2262033cb42f72a5157f173fe49), [`d23dc72`](https://github.com/LTplus-AG/ifc-lite/commit/d23dc7247717cda9a2cd357ab052a7fa742d3ddd), [`23f2f05`](https://github.com/LTplus-AG/ifc-lite/commit/23f2f0562aa2c60d7114769b39431d73d5661f02), [`6c8cdee`](https://github.com/LTplus-AG/ifc-lite/commit/6c8cdee71b36d120f17bbb2907715695f4952ff8), [`dded228`](https://github.com/LTplus-AG/ifc-lite/commit/dded228fd11fa6a7c514be1f6525f9b3906a0a7c), [`353d056`](https://github.com/LTplus-AG/ifc-lite/commit/353d0569469242c92b709c7ee21a10d3de342e4b), [`67519f8`](https://github.com/LTplus-AG/ifc-lite/commit/67519f89ef51b53ae6bd1677bec9fd0ef29773f4), [`53730fd`](https://github.com/LTplus-AG/ifc-lite/commit/53730fdab891c3463e18680f4a84f0c5674a25b0), [`ef74836`](https://github.com/LTplus-AG/ifc-lite/commit/ef748363a34f40ea69805973372e1476f590218b), [`3a08e6c`](https://github.com/LTplus-AG/ifc-lite/commit/3a08e6c2ee182a6e45741e7d1773a2e4bdc5b986)]:
+  - @ifc-lite/data@7.0.0
+  - @ifc-lite/ids-authoring@0.3.5
+  - @ifc-lite/ids@3.5.0
+  - @ifc-lite/ai@0.2.1
+  - @ifc-lite/wasm-lifecycle@0.3.0
+
+## 0.2.11
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @ifc-lite/ids@3.4.4
+  - @ifc-lite/ids-authoring@0.3.4
+
+## 0.2.10
+
+### Patch Changes
+
+- Updated dependencies [[`2986934`](https://github.com/LTplus-AG/ifc-lite/commit/298693424041c38f0a44433e770e0b3e75b101ec)]:
+  - @ifc-lite/ids@3.4.3
+  - @ifc-lite/ids-authoring@0.3.3
+
 ## 0.2.9
 
 ### Patch Changes

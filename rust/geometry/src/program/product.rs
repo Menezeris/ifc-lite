@@ -18,7 +18,7 @@ use crate::representation::product_budget::{AdmittedProduct, ProductItems};
 use crate::router::annotation::{admit_fill, AnnotationRings};
 use crate::router::processing::SourceHygiene;
 use crate::router::transforms::ObjectPlacement;
-use crate::{GeometryRouter, Mesh, Result, SubMeshCollection};
+use crate::{GeometryRouter, Mesh, Result, styled_parts::StyledParts};
 use ifc_lite_core::{DecodedEntity, EntityDecoder, IfcType};
 use rustc_hash::FxHashMap;
 
@@ -30,6 +30,8 @@ use super::item::{ItemControl, ItemStep};
 use super::retained::{RetainedSelection, LogicalRetainedValue};
 mod merged;
 mod run;
+#[cfg(test)]
+mod mapping_budget_tests;
 use merged::{Merged, Prepared};
 
 type Textures<'a> = Option<&'a FxHashMap<u32, ResolvedTextureMap>>;
@@ -39,7 +41,7 @@ enum Sink {
     /// Boxed with `Prepared`: the accumulators are two meshes and more, and
     /// would otherwise size every program and move with every step.
     Merged(Box<Merged>),
-    Styled(SubMeshCollection),
+    Styled(StyledParts),
     // RetainedSelection is uninhabited on default wasm; the common walk stays shared.
     #[cfg_attr(not(any(all(test, any(not(target_arch = "wasm32"), feature = "wasm_source_capture")), feature = "retained-runtime")), allow(dead_code))]
     Retained(Vec<LogicalRetainedValue>, RetainedSelection),
@@ -58,7 +60,7 @@ enum Body {
 /// A completed product walk's output.
 pub(super) enum ProductOutput {
     Parts(Vec<Mesh>),
-    Styled(SubMeshCollection),
+    Styled(StyledParts),
     Retained(Vec<LogicalRetainedValue>, RetainedSelection),
 }
 
@@ -175,6 +177,7 @@ pub(super) struct ProductControl<'a> {
     styled: Option<Styled<'a>>,
     plan: Option<AdmittedProduct>,
     allowance: u32,
+    fallback: Option<Box<crate::representation::ProductFallback>>,
     /// The next representation index the cursor examines.
     next_rep: usize,
     items: std::vec::IntoIter<DecodedEntity>,
@@ -188,7 +191,7 @@ impl<'a> ProductControl<'a> {
     fn new(element: &'a DecodedEntity, hygiene: SourceHygiene, styled: Option<Styled<'a>>) -> Self {
         let sink = match styled {
             None => Sink::Merged(Box::default()),
-            Some(_) => Sink::Styled(SubMeshCollection::new()),
+            Some(_) => Sink::Styled(StyledParts::new()),
         };
         // IfcAlignment carries its directrix curve in a dedicated `Axis`
         // attribute (IFC4X1) instead of (or in addition to) a normal
@@ -206,6 +209,7 @@ impl<'a> ProductControl<'a> {
             styled,
             plan: None,
             allowance: crate::representation::MAX_WALK_LEVELS,
+            fallback: None,
             next_rep: 0,
             items: Vec::new().into_iter(),
             fill_only: false,
@@ -285,7 +289,10 @@ impl<'a> ProductControl<'a> {
             }
             Action::Mapping { .. } => {
                 let Child::Mapping(control) = &mut self.child else { return Err(ProgramError::StaleRequest) };
-                return control.execute(router, decoder).map(ProductReply::Mapping);
+                return match control.execute(router, decoder) {
+                    Ok(reply) => Ok(ProductReply::Mapping(reply)),
+                    Err(error) => error.recover(Some(self.element)).map(ProductReply::Mapping),
+                };
             }
             Action::Placement => {
                 return Ok(ProductReply::Placement(router.resolve_object_placement(element, decoder)));

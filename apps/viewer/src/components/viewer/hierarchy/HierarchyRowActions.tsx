@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+import type { TreeNode } from './types';
+import { isLayerSubgroup } from './nodeVisibility';
 import { Eye, ListFilter, MoreHorizontal, SquareStack } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -25,7 +27,7 @@ export function HierarchyRowActions({ name, actions, open, onOpenChange, onActio
   const label = (action: HierarchyRowAction) => t(`hierarchy.node.action.${action}`);
 
   return (
-    <div className="absolute right-1 top-1/2 z-10 flex -translate-y-1/2 items-center bg-white/95 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto dark:bg-zinc-950/95 [@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto">
+    <div className="absolute right-1 top-1/2 z-10 flex -translate-y-1/2 items-center bg-card/95 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto [@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto">
       {actions.map((action) => {
         const Icon = ICONS[action];
         return (
@@ -61,4 +63,18 @@ export function HierarchyRowActions({ name, actions, open, onOpenChange, onActio
       </DropdownMenu>
     </div>
   );
+}
+
+/** Layer subgroups offer the same bounded actions as their layer (#9272). */
+// Shared arrays: a row's actions compare by identity, so a memoized row does not re-render for an equal list (#10535).
+const STOREY_ACTIONS: readonly HierarchyRowAction[] = ['solo', 'filter'];
+/** Indexed by (has elements ? 1 : 0) + (filterable ? 2 : 0). */
+const ROW_ACTIONS: readonly (readonly HierarchyRowAction[])[] = [[], ['isolate'], ['filter'], ['isolate', 'filter']];
+
+export function hierarchyRowActions(node: TreeNode, hasElements: boolean): readonly HierarchyRowAction[] {
+  if (node.type === 'model-header' || node.type === 'model-tag-group') return ROW_ACTIONS[0];
+  if (node.type === 'unified-storey' || node.type === 'IfcBuildingStorey') return STOREY_ACTIONS;
+  const filter = (node.type === 'type-group' && !isLayerSubgroup(node)) || node.type === 'ifc-type' ||
+    node.type === 'material-group' || node.type === 'group';
+  return ROW_ACTIONS[(hasElements ? 1 : 0) + (filter ? 2 : 0)];
 }

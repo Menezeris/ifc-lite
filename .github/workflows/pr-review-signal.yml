@@ -68,8 +68,6 @@ name: PR review signal
 # its required-lane list from test.yml at read time regardless of which event
 # fired it.
 on:
-  merge_group:
-    types: [checks_requested]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
@@ -95,7 +93,12 @@ jobs:
     # lane from the rollup. It is `in_progress` for as long as it is asking the
     # question, and leaving it in would mean the rollup never reads as settled.
     name: PR review signal
-    if: github.event_name == 'pull_request'
+    # A queue batch PR is a temporary test branch with no reviews of its own.
+    # Batch PRs only: the exemption also requires the PR to be Mergify's own draft.
+    # A skipped required job reads as passed, and a branch name proves nothing
+    # (any fork or write-access contributor can name a branch `queue/...`). The
+    # queue bot pushes `queue/**` refs without opening PRs, so it needs no entry.
+    if: "!((startsWith(github.head_ref, 'mergify/merge-queue/') || startsWith(github.head_ref, 'queue/')) && github.event.pull_request.user.login == 'mergify[bot]')"
     # Free runner: two API reads and a poll, not compute-bound.
     runs-on: ubuntu-latest
     # Above the poll budget below, so a run that exhausts the budget still gets
@@ -103,6 +106,8 @@ jobs:
     # 20 min against a 900 s budget leaves the >= 300 s of slack the budget
     # tests in scripts/lib/pr-review-signal.test.mjs require.
     timeout-minutes: 20
+    env:
+      HAS_MERGIFY_TOKEN: ${{ secrets.MERGIFY_TOKEN != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -196,11 +201,20 @@ jobs:
       # NO_HEAD_COMMIT_TIME refusal live there, so a change that breaks it
       # breaks this gate's verdict, and this step must be the thing that says so.
       - name: Unit-test the gate itself
+        id: gate_tests
         run: |
-          node --test \
+          node --test --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=mergify-junit.xml \
             scripts/check-pr-review-signal.test.mjs \
             scripts/lib/pr-review-signal.test.mjs \
             scripts/lib/review-provenance.test.mjs
+      - name: Mergify CI Upload
+        if: (success() || failure()) && env.HAS_MERGIFY_TOKEN == 'true' && hashFiles('mergify-junit.xml') != ''
+        continue-on-error: true
+        uses: ./.github/actions/mergify-upload
+        with:
+          token: ${{ secrets.MERGIFY_TOKEN }}
+          report_path: mergify-junit.xml
+          test_step_outcome: ${{ steps.gate_tests.outcome }}
 
       - name: Check required lanes ran and reviews produced a verdict
         env:
@@ -212,14 +226,3 @@ jobs:
             --self-name 'PR review signal' \
             --timeout-seconds 900 \
             --poll-seconds 30
-
-  # Merge-queue batches have no PR to inspect; the PR-level run already gated
-  # entry to the queue. This reports the required 'PR review signal' check so a
-  # batch can complete, instead of waiting forever on a check that never runs.
-  review-signal-merge-group:
-    name: PR review signal
-    if: github.event_name == 'merge_group'
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - run: echo 'PR review signal - satisfied at PR level; nothing to check on a merge-queue batch'

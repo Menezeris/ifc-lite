@@ -1,10 +1,13 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+import { nativeAppearanceScanSources } from '@/lib/appearance/appearance-native-scan-sources';
+import { appendNativeScanPair, registerNativeScanSession, refreshNativeScanBinding, changeNativeScanPartition } from '@/lib/appearance/appearance-native-scan';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useAsyncRun } from '@/hooks/useAsyncRun';
 import { useViewerStore } from '@/store';
 import { getGlobalRenderer } from '@/hooks/useBCF';
-import { getPointCloudScanSample } from '@/hooks/ingest/pointCloudScanCache';
 import { createAppearancePlanner } from '@/lib/appearance/planner-worker-client';
 import { prepareScanSession, type ScanSession, type ScanSourceSelector } from '@/lib/appearance/scan/session';
 import { targetLandmark } from '@/lib/appearance/scan/landmarks';
@@ -34,19 +37,17 @@ export function useScanWorkbench() {
   const section = useViewerStore(s => s.sectionPlane), terrain = useViewerStore(s => s.cesiumTerrainClipY), cesium = useViewerStore(s => s.cesiumEnabled);
   const placement = useViewerStore(s => s.modelPlacement), room = useViewerStore(s => s.collabRoomId);
   // Textured GLB surfaces, then completely streamed point clouds whose retained sample can be aligned (#4381).
-  const sources = useMemo((): ScanSourceOption[] => [...models.values()].flatMap(model => {
-    if (/\.glb$/i.test(model.sourceFile?.name ?? '')) return (model.geometryResult?.meshes ?? []).flatMap((mesh, index): ScanSourceOption[] => mesh.textureRef && mesh.uvs ? [{ id: `${model.id}:${index}`, modelId: model.id, selector: index, modelName: model.name, kind: 'surface', surfaceNumber: index + 1 }] : []);
-    const retained = model.pointCloudHandleId === undefined || model.loadState === 'error' ? null : getPointCloudScanSample(model.pointCloudHandleId);
-    return retained && retained.count >= 4 ? [{ id: `${model.id}:points`, modelId: model.id, selector: 'points', modelName: model.name, kind: 'points', retainedCount: retained.count, seenCount: retained.seen }] : [];
-  }), [models]);
+  const sources = useMemo(() => nativeAppearanceScanSources(models), [models]);
   const targets = useMemo(() => [...models.values()].filter(model => model.ifcDataStore && !/\.glb$/i.test(model.sourceFile?.name ?? '')), [models]);
   const [sourceId, setSourceId] = useState(''), [targetId, setTargetId] = useState(''), [restart, setRestart] = useState(0);
   const [session, setSession] = useState<ScanSession | null>(null), [pairs, setPairs] = useState<ScanPair[]>([]);
   const [partition, setPartition] = useState<'fit' | 'check'>('fit');
   const [pending, setPending] = useState<{ point: ScanLandmark; partition: 'fit' | 'check' } | null>(null);
   const [result, setResult] = useState<{ request: ScanRegistrationRequest; report: ScanRegistrationReport } | null>(null);
-  const [busy, setBusy] = useState(false), [stale, setStale] = useState(false), [previewReady, setPreviewReady] = useState(false);
+  const [taskBusy, setBusy] = useState(false), [stale, setStale] = useState(false), [previewReady, setPreviewReady] = useState(false);
   const [status, setStatus] = useState<ScanWorkflowMessage>(() => translated('appearance.scan.status.openModels')), [error, setError] = useState(false), [aligned, setAligned] = useState(false);
+  const appearanceRun = useAsyncRun();
+  const busy = taskBusy || appearanceRun.busy;
   const planner = useRef<ReturnType<typeof createAppearancePlanner> | null>(null), operation = useRef<AbortController | null>(null);
   const ownAppearance = useRef(false);
   const recovery = useRef<{ request: ScanRegistrationRequest; rebind: (next: ScanSession) => void } | null>(null);
@@ -54,6 +55,7 @@ export function useScanWorkbench() {
   useEffect(() => { const p = createAppearancePlanner(); planner.current = p; return () => { operation.current?.abort(); p.dispose(); planner.current = null; }; }, []);
   useEffect(() => { if (!sourceId && sources[0]) setSourceId(sources[0].id); if (!targetId && targets[0]) setTargetId(targets[0].id); }, [sources, targets, sourceId, targetId]);
   useEffect(() => {
+    appearanceRun.reset(); ownAppearance.current = false;
     const source = sources.find(item => item.id === sourceId);
     const controller = new AbortController(); operation.current?.abort(); planner.current?.cancel(); operation.current = controller;
     recovery.current = null; setSession(null); setPending(null); setPairs([]); setResult(null); setAligned(false); setStale(false); setError(false);
@@ -64,11 +66,11 @@ export function useScanWorkbench() {
     }).catch(failure => { if (!controller.signal.aborted) { setError(true); setStatus(raw(message(failure))); } }).finally(() => { if (!controller.signal.aborted) setBusy(false); if (operation.current === controller) operation.current = null; });
     return () => controller.abort();
     // Model/frame changes invalidate the pinned session below; they never replace its source silently.
-  }, [sourceId, targetId, restart]);
+  }, [sourceId, targetId, restart, appearanceRun.reset]);
   useEffect(() => {
-    if (!session || ownAppearance.current) return;
+    if (!session || ownAppearance.current || appearanceRun.busy) return;
     try { session.validate(); } catch (failure) { operation.current?.abort(); planner.current?.cancel(); setBusy(false); setStale(true); setPending(null); setResult(null); setAligned(false); setError(true); setStatus(raw(message(failure))); }
-  }, [session, models, mutationViews, mutationVersion, placement, room, section, terrain, cesium]);
+  }, [session, models, mutationViews, mutationVersion, placement, room, section, terrain, cesium, appearanceRun.busy]);
   useEffect(() => {
     if (!pending || !session || stale) return;
     const renderer = getGlobalRenderer(); if (!renderer) { setError(true); setStatus(translated('appearance.scan.status.viewNotReady')); return; }
@@ -80,11 +82,8 @@ export function useScanWorkbench() {
       down = null; event.preventDefault(); event.stopImmediatePropagation();
       try {
         const rect = canvas.getBoundingClientRect(), target = targetLandmark(session, renderer, event.clientX - rect.left, event.clientY - rect.top);
-        const existing = rows.current;
-        if (existing.some(row => row.correspondence.sourceObservation === pending.point.observation || row.correspondence.targetFeature === target.feature)) throw new ScanValidationError('appearance.scan.error.duplicateLandmark');
-        if (existing.filter(row => row.partition === pending.partition).length >= 256) throw new ScanValidationError('appearance.scan.error.pairLimit');
-        const row: ScanPair = { source: pending.point, partition: pending.partition, correspondence: { id: crypto.randomUUID(), sourceObservation: pending.point.observation, targetFeature: target.feature, source: pending.point.point, target: target.point } };
-        setPairs(previous => [...previous, row]); setPending(null); setResult(null); setAligned(false); setError(false); setStatus(translated('appearance.scan.status.pairAdded'));
+        if (!target) return;
+        setPairs(appendNativeScanPair(rows.current,pending,target)); setPending(null); setResult(null); setAligned(false); setError(false); setStatus(translated('appearance.scan.status.pairAdded'));
       } catch (failure) { setError(true); setStatus(scanFailureMessage(failure)); }
     };
     canvas.addEventListener('pointerdown', start, true); canvas.addEventListener('pointerup', pick, true);
@@ -101,57 +100,67 @@ export function useScanWorkbench() {
     const controller = new AbortController(); operation.current = controller;
     setBusy(true); setError(false); setStatus(translated('appearance.scan.status.calculating')); setPending(null);
     try {
-      session.validate();
-      const request: ScanRegistrationRequest = structuredClone({ sourceFrame: session.sourceFrame, targetFrame: session.targetFrame, fit: pairs.filter(p => p.partition === 'fit').map(p => p.correspondence), heldOut: pairs.filter(p => p.partition === 'check').map(p => p.correspondence) });
-      const report = await planner.current.registerScan(request, { signal: controller.signal });
-      controller.signal.throwIfAborted(); session.validate(); setResult({ request, report }); setStatus(translated('appearance.scan.status.reviewFit'));
+      const registered=await registerNativeScanSession(session,pairs,planner.current,controller.signal);
+      setResult(registered); setStatus(translated('appearance.scan.status.reviewFit'));
     } catch (failure) { if (!controller.signal.aborted) { setError(true); setStatus(raw(message(failure))); } }
     finally { if (operation.current === controller) { operation.current = null; setBusy(false); } }
   }
-  async function refreshAppearanceBinding(controller: AbortController) {
+  async function refreshAppearanceBinding(signal: AbortSignal) {
     const saved = recovery.current;
     if (!session || !saved || !planner.current) throw new ScanValidationError('appearance.scan.error.noRetainedBinding');
     setResult(null); setAligned(false); setStatus(translated('appearance.scan.status.refreshing'));
-    const next = await prepareScanSession(session.sourceModelId, session.selector, session.targetModelId, controller.signal);
-    saved.rebind(next);
-    const request: ScanRegistrationRequest = { ...structuredClone(saved.request), sourceFrame: next.sourceFrame, targetFrame: next.targetFrame };
-    const report = await planner.current.registerScan(request, { signal: controller.signal });
-    next.validate(); controller.signal.throwIfAborted();
-    recovery.current = { request, rebind: next.afterAppearance() }; setSession(next); setResult({ request, report }); setStale(false); setError(false);
+    const refreshed=await refreshNativeScanBinding(session,saved,planner.current,signal);
+    recovery.current=refreshed.recovery;setSession(refreshed.session);setResult(refreshed.result);setStale(false);setError(false);
     setStatus(translated('appearance.scan.status.refreshed'));
   }
   async function revalidateAppearance() {
     if (!recovery.current || busy) return;
     const controller = new AbortController(); operation.current = controller; ownAppearance.current = true; setBusy(true);
-    try { await refreshAppearanceBinding(controller); }
+    try { await refreshAppearanceBinding(controller.signal); }
     catch (failure) { setStale(true); setError(true); setStatus(controller.signal.aborted
       ? translated('appearance.scan.status.revalidationCancelled') : scanFailureMessage(failure)); }
     finally { ownAppearance.current = false; if (operation.current === controller) { operation.current = null; setBusy(false); } }
   }
   async function applyAppearance(action: (signal: AbortSignal) => Promise<void>) {
-    if (!session || !result || busy || stale || !planner.current) return;
-    recovery.current = { rebind: session.afterAppearance(), request: result.request };
-    const controller = new AbortController(); operation.current = controller; ownAppearance.current = true;
-    let applied = false; setBusy(true); setError(false); setStatus(translated('appearance.scan.status.applying'));
-    try {
-      await action(controller.signal); applied = true;
-      await refreshAppearanceBinding(controller);
-    } catch (failure) {
-      let valid = false;
-      if (!applied) try { session.validate(); valid = true; recovery.current = null; } catch (invalid) { console.info('The previous scan binding needs explicit revalidation after appearance rollback.', invalid); }
-      if (!valid) { setResult(null); setAligned(false); setStale(true); }
-      setError(true); setStatus(controller.signal.aborted ? translated('appearance.scan.status.appearanceCancelled') : raw(message(failure)));
-    } finally {
-      ownAppearance.current = false;
-      if (operation.current === controller) { operation.current = null; setBusy(false); }
-    }
+    if (!session || !result || taskBusy || stale || !planner.current) return;
+    await appearanceRun.start(async ({ signal, isCurrent }) => {
+      recovery.current = { rebind: session.afterAppearance(), request: result.request };
+      let applied = false; setError(false); setStatus(translated('appearance.scan.status.applying'));
+      try {
+        await action(signal); applied = true;
+        signal.throwIfAborted();
+        await refreshAppearanceBinding(signal);
+      } catch (failure) {
+        if (!isCurrent()) return;
+        let valid = false;
+        if (!applied) try { session.validate(); valid = true; recovery.current = null; } catch (invalid) { console.info('The previous scan binding needs explicit revalidation after appearance rollback.', invalid); }
+        if (!valid) { setResult(null); setAligned(false); setStale(true); }
+        setError(true); setStatus(raw(message(failure)));
+      }
+    });
   }
-  function cancel() { if (!session) setStale(true); operation.current?.abort(); planner.current?.cancel(); setPending(null); if (!ownAppearance.current) setBusy(false); setStatus(translated(ownAppearance.current ? 'appearance.scan.status.cancellingAppearance' : 'appearance.scan.status.alignmentCancelled')); }
+  function cancel() {
+    const applying = appearanceRun.busy;
+    appearanceRun.cancel();
+    if (applying) { setResult(null); setAligned(false); setStale(true); }
+    if (!session) setStale(true);
+    operation.current?.abort(); planner.current?.cancel(); setPending(null);
+    if (!ownAppearance.current) setBusy(false);
+    setStatus(translated(applying ? 'appearance.scan.status.appearanceCancelled'
+      : ownAppearance.current ? 'appearance.scan.status.cancellingAppearance' : 'appearance.scan.status.alignmentCancelled'));
+  }
+
   return { sources, targets, sourceId, targetId, setSourceId, setTargetId, session, pairs, partition, setPartition, pending, result,
     busy, stale, applyAppearance, revalidateAppearance, canRevalidateAppearance: stale && recovery.current !== null, previewReady, setPreviewReady, status, error, aligned, setAligned, pickSource, calculate, cancel,
     restart() { setRestart(value => value + 1); },
     remove(id: string) { setPairs(previous => previous.filter(p => p.correspondence.id !== id)); setResult(null); setAligned(false); },
-    changePartition(id: string, value: 'fit' | 'check') { setPairs(previous => previous.map(p => p.correspondence.id === id ? { ...p, partition: value } : p)); setResult(null); setAligned(false); },
+    changePartition(id: string, value: 'fit' | 'check') {
+      try { setPairs(changeNativeScanPartition(pairs, id, value)); setResult(null); setAligned(false); }
+      catch (error) {
+        if (!(error instanceof ScanValidationError)) throw error;
+        setError(true); setStatus(translated(error.key));
+      }
+    },
     previewError(value: string) { setError(true); setStatus(raw(value)); setPreviewReady(false); },
   };
 }

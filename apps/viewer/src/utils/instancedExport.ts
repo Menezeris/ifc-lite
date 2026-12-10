@@ -37,7 +37,19 @@
  */
 import { getGlobalRenderer } from '../hooks/useBCF.js';
 import { placedViewGeometry } from '@/lib/model-placement/view-geometry';
+import { modelIndices } from '@/lib/model-placement/model-indices';
 import type { GeometryResult } from '@ifc-lite/geometry';
+import { hasRetainedShapeOnlyModel, type RetainedGeometrySummary } from '@/store/retainedGeometry';
+import { meshIsResident } from '@/lib/geometry-backing/geometry-readback';
+import { sceneGeometryReleased } from '@/lib/geometry-backing/scene-released';
+import { getViewerState } from '@/store/viewerStoreHandle';
+import { GeometryUnavailableError } from '@/lib/geometry-backing/geometry-readback';
+import { geometryOwnerNeedsReadback } from '@/lib/geometry-backing/geometry-owner-residency';
+import { storeGeometryOwners } from '@/lib/geometry-backing/store-geometry-owners';
+import { releasedCopyFrom } from '@/lib/geometry-backing/store-mesh-readback';
+import type { ReleasedExportGeometry } from '@/lib/geometry-backing/export-readback';
+import type { MeshData } from '@ifc-lite/geometry';
+import { localIdInParseRange } from '@/store/globalId';
 
 /** This model's global-id bracket, for scoping `getAllInstancedMeshData()`'s
  *  unfiltered (all-models) output down to just this model's occurrences. */
@@ -64,17 +76,136 @@ export interface InstancedModelRange {
   rendererModelIndex?: number;
 }
 
+/** Whether `id` is one of `range`'s parse-time renderer ids. Local id 0 is never an entity. */
+function inParseRange(range: InstancedModelRange, id: number): boolean {
+  const local = localIdInParseRange(range, id);
+  return local !== null && local > 0;
+}
+
+/**
+ * One export operation's read-back geometry (#10264, #10887), handed to its `run` by
+ * {@link withReleasedExportGeometry} and passed explicitly to the collectors that operation calls.
+ * There is no ambient context: a collector called without one sees only resident geometry, so
+ * unrelated code can never read (or be scoped by) another operation's preparation.
+ */
+export interface ReleasedExportContext {
+  readonly prepared: ReleasedExportGeometry | null;
+  /** The models this operation was prepared for (#10887 r4647377537); absent: every model. The collector judges
+   * release over exactly these, so a released model outside them cannot refuse or skew the operation. */
+  readonly scope?: readonly string[];
+}
+
+type InstancedScene = {
+  getAllInstancedMeshData(): MeshData[];
+  getInstancedEntityIds?(): Iterable<number>;
+  getInstancedMeshDataPieces?(expressId: number): MeshData[] | undefined;
+  getInstancedEntityBounds?(expressId: number): { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } } | null;
+  getInstancedTemplatesOf?(expressId: number, modelIndex?: number): readonly unknown[];
+};
+
+/** One instanced entity as a world box, the shape a spatial index takes (`MeshWithBounds`). */
+export interface InstancedEntityBox { expressId: number; bounds: { min: [number, number, number]; max: [number, number, number] } }
+
+/**
+ * `modelRange`'s instanced entities as world boxes, for a consumer that needs only bounds (the placed spatial
+ * index). The scene keeps each entity's box from its occurrences' current matrices, so nothing is
+ * materialized: building every occurrence as a full mesh just to take its AABB allocated the whole
+ * model's instanced geometry again after every load, and on a federation of large instanced models the
+ * collections that followed kept the page busy for minutes.
+ *
+ * `fallbackIds` lists the entities the boxes cannot answer for alone: an id whose occurrences also
+ * belong to another model (overlapping-id collab models share a global-id range), whose owner the
+ * scene cannot show, or that has no cached box (a suppressed entity, which materialization then
+ * skips as before, or one whose template boxes are not finite). Pass them to {@link withInstancedMeshes} as `instancedIds` to materialize just those.
+ * `null` when the scene has no per-entity bounds (callers materialize as before).
+ */
+export function instancedEntityBoxes(modelRange: InstancedModelRange): { boxes: InstancedEntityBox[]; fallbackIds: Set<number> } | null {
+  const scene = getGlobalRenderer()?.getScene() as InstancedScene | undefined;
+  if (!scene?.getInstancedEntityIds || !scene.getInstancedEntityBounds || !scene.getInstancedTemplatesOf) return null;
+  const owner = modelRange.rendererModelIndex ?? (modelRange.modelId ? modelIndices(getViewerState().models).get(modelRange.modelId) : undefined);
+  const boxes: InstancedEntityBox[] = [];
+  const fallbackIds = new Set<number>();
+  for (const id of scene.getInstancedEntityIds()) {
+    if (!inParseRange(modelRange, id)) continue;
+    const all = scene.getInstancedTemplatesOf(id).length;
+    const own = owner === undefined ? all : scene.getInstancedTemplatesOf(id, owner).length;
+    if (own === 0 && all > 0) continue; // another model's entity in the shared range
+    const box = scene.getInstancedEntityBounds(id);
+    // No cached box (suppressed, or no occurrence with a finite template box): materialization decides, as before.
+    if (!box || all === 0 || own !== all) { fallbackIds.add(id); continue; }
+    boxes.push({ expressId: id, bounds: { min: [box.min.x, box.min.y, box.min.z], max: [box.max.x, box.max.y, box.max.z] } });
+  }
+  return { boxes, fallbackIds };
+}
+
+/**
+ * The scene's instanced occurrences a caller may keep. With a model range, only the
+ * entities inside that range are materialized: `getAllInstancedMeshData()` builds every
+ * loaded model's occurrences, and the placement index calls this once per model, so a
+ * federation of N models built N copies of all of them (the 4- and 5-model local
+ * federations then spent minutes in back-to-back major GCs after the load). The id
+ * filter below is unchanged; this only skips building what it would drop.
+ */
+function liveInstancedMeshes(scene: InstancedScene, modelRange: InstancedModelRange | null, only?: ReadonlySet<number>): MeshData[] {
+  if (!modelRange || !scene.getInstancedEntityIds || !scene.getInstancedMeshDataPieces) {
+    const all = scene.getAllInstancedMeshData();
+    return only ? all.filter((m) => only.has(m.expressId)) : all;
+  }
+  const out: MeshData[] = [];
+  for (const id of only ?? scene.getInstancedEntityIds()) {
+    if (!inParseRange(modelRange, id)) continue;
+    const pieces = scene.getInstancedMeshDataPieces(id);
+    if (pieces) for (const piece of pieces) out.push(piece);
+  }
+  return out;
+}
+
 export function withInstancedMeshes(
   geometryResult: GeometryResult,
   modelRange: InstancedModelRange | null,
+  context?: ReleasedExportContext,
+  /** Materialize only these instanced entities (the rest are taken as boxes, {@link instancedEntityBoxes}). */
+  instancedIds?: ReadonlySet<number>,
 ): GeometryResult {
+  // Released CPU geometry (#10264): substitute what this operation read back; without its
+  // context, fail rather than export empty arrays and no occurrences.
+  const prepared = context?.prepared ?? null;
+  if (!prepared && geometryReleased(geometryResult, modelRange?.modelId ? [modelRange.modelId] : context?.scope)) {
+    throw new GeometryUnavailableError('Released geometry must be exported inside withReleasedExportGeometry');
+  }
+  if (prepared) {
+    geometryResult = { ...geometryResult, meshes: geometryResult.meshes.map((mesh) => {
+      if (meshIsResident(mesh)) return mesh;
+      // Consumers pass copies (federation modelIndex, placement): resolve by provenance, keep their scalars.
+      const copy = releasedCopyFrom(prepared.flat, mesh);
+      if (!copy) throw new GeometryUnavailableError(`Mesh of entity ${mesh.expressId} was not read back for export`);
+      return copy;
+    }) };
+  }
   geometryResult = placedViewGeometry(geometryResult, undefined, modelRange?.modelId);
   const scene = getGlobalRenderer()?.getScene();
-  const all = scene?.getAllInstancedMeshData() ?? [];
+  const live = scene ? liveInstancedMeshes(scene, modelRange, instancedIds) : [];
+  // An occurrence without a modelIndex belongs to the sole model (canonical index 0); in a
+  // federation it is ambiguous, and an owner-scoped export must not guess.
+  const singleModel = getViewerState().models.size <= 1;
+  const occurrenceIndex = (mesh: MeshData) => mesh.modelIndex ?? (singleModel ? 0 : undefined);
+  const residentInstances = prepared ? live.filter((mesh) => {
+    const index = occurrenceIndex(mesh);
+    if (index === undefined) throw new GeometryUnavailableError('A resident instanced export has no model owner');
+    return prepared.scopeModelIndices.has(index) && !prepared.instancedModelIndices.has(index);
+  }) : live;
+  const readBack = prepared && instancedIds ? prepared.instanced.filter((m) => instancedIds.has(m.expressId)) : prepared?.instanced ?? [];
+  const all = prepared ? [...readBack, ...residentInstances] : residentInstances;
+  const ownerIndex = modelRange?.rendererModelIndex ?? (modelRange?.modelId
+    ? modelIndices(getViewerState().models).get(modelRange.modelId) : undefined);
+  const ownedBy = (m: MeshData, owner: number) => {
+    const index = occurrenceIndex(m);
+    if (index === undefined) throw new GeometryUnavailableError(`Instanced entity ${m.expressId} has no model owner in a federation`);
+    return index === owner;
+  };
   const instanced = modelRange
     ? all.filter(
-        (m) => m.expressId > modelRange.idOffset && m.expressId <= modelRange.idOffset + modelRange.maxExpressId
-          && (modelRange.rendererModelIndex === undefined || m.modelIndex === modelRange.rendererModelIndex),
+        (m) => inParseRange(modelRange, m.expressId) && (ownerIndex === undefined || ownedBy(m, ownerIndex)),
       )
     : all;
   if (instanced.length === 0) return geometryResult;
@@ -93,6 +224,16 @@ export function withInstancedMeshes(
   };
 }
 
+/**
+ * `modelId`'s instanced range, owner index included: an overlapping-id collab model's occurrences fall inside the id
+ * bracket too, and only the renderer index tells them apart (#10695). `models` must be the store's whole map: the
+ * index allocator releases any id missing from the map it is given.
+ */
+export function instancedModelRangeOf(modelId: string, models: ReadonlyMap<string, { idOffset?: number; maxExpressId?: number }>): InstancedModelRange | null {
+  const model = models.get(modelId);
+  return model ? { modelId, idOffset: model.idOffset ?? 0, maxExpressId: model.maxExpressId ?? 0, rendererModelIndex: modelIndices(models).get(modelId) } : null;
+}
+
 /** Resolves a single panel's `InstancedModelRange` (see the module doc above)
  *  from its own `modelId` plus the currently loaded models, AND whether an
  *  instanced-geometry export may proceed at all.
@@ -108,12 +249,57 @@ export function withInstancedMeshes(
  * export instead of falling through to that unfiltered case. */
 export function resolveInstancedExportGate(
   modelId: string | undefined,
-  models: ReadonlyMap<string, { idOffset?: number; maxExpressId?: number }>,
+  models: ReadonlyMap<string, { idOffset?: number; maxExpressId?: number; retainedGeometry?: RetainedGeometrySummary }>,
 ): { instancedModelRange: InstancedModelRange | null; canExport: boolean } {
   const model = modelId ? models.get(modelId) : undefined;
-  const instancedModelRange: InstancedModelRange | null = model
-    ? { modelId, idOffset: model.idOffset ?? 0, maxExpressId: model.maxExpressId ?? 0 }
-    : null;
-  const canExport = models.size <= 1 || instancedModelRange !== null;
+  const instancedModelRange = modelId ? instancedModelRangeOf(modelId, models) : null;
+  // An incomplete or shape-only retained model would export its partial meshes as the model (#7955).
+  const canExport = (models.size <= 1 || instancedModelRange !== null) && !hasRetainedShapeOnlyModel(model && modelId ? new Map([[modelId, model]]) : models);
   return { instancedModelRange, canExport };
+}
+
+// One preparation in memory at a time: operations run one after another (bounded readback).
+let exportTail: Promise<void> = Promise.resolve();
+
+/** Whether any loaded CPU geometry (or this result's) was released (#10264). */
+export function geometryReleased(geometryResult?: GeometryResult, modelIds?: Iterable<string>): boolean {
+  if (geometryResult && !geometryResult.meshes.every(meshIsResident)) return true;
+  const state = getViewerState();
+  const scope = modelIds === undefined ? undefined : new Set(modelIds);
+  const owners = storeGeometryOwners(state);
+  const renderer = getGlobalRenderer();
+  // An owner the store does not know: with resident geometry supplied, only a released scene
+  // (its instancing must be read back) makes the export released; with none, fail closed.
+  if (scope && [...scope].some((id) => !owners.some((owner) => owner.modelId === id))) {
+    return geometryResult ? !!renderer && sceneGeometryReleased(renderer) : true;
+  }
+  const scene = renderer?.getScene();
+  if (!scope && renderer && sceneGeometryReleased(renderer)) return true;
+  if (geometryResult && !scope) return false;
+  const indices = modelIndices(state.models);
+  return owners.some((owner) => (!scope || scope.has(owner.modelId))
+    && geometryOwnerNeedsReadback(owner.geometryResult?.meshes ?? [], scene, indices.get(owner.modelId) ?? 0));
+}
+
+/**
+ * Run an export so it also works once CPU geometry was released (#10264): released store meshes
+ * and instanced occurrences are read back first, and `run` receives the operation's context to
+ * pass to its `withInstancedMeshes` calls. Resident geometry gets an empty context, unchanged.
+ */
+export async function withReleasedExportGeometry<T>(run: (context: ReleasedExportContext) => T | Promise<T>, modelIds?: Iterable<string>,
+  /** The resident geometry the export supplies, so an owner the store does not know is judged as the collector judges it. */
+  residentGeometry?: GeometryResult): Promise<T> {
+  const scope = modelIds === undefined ? undefined : [...modelIds];
+  const previous = exportTail;
+  let finish!: () => void;
+  exportTail = new Promise<void>((resolve) => { finish = resolve; });
+  await previous;
+  try {
+    if (!geometryReleased(residentGeometry, scope)) return await run({ prepared: null, scope });
+    const { prepareReleasedExport } = await import('@/lib/geometry-backing/export-readback');
+    const renderer = getGlobalRenderer();
+    return await run({ prepared: await prepareReleasedExport(getViewerState(), renderer?.getScene(), scope), scope });
+  } finally {
+    finish();
+  }
 }

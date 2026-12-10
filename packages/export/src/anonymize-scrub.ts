@@ -35,10 +35,11 @@ import type { IfcSourceBytes } from '@ifc-lite/parser';
 import { getAttributeNamesAcrossSchemas, normalizeIfcTypeName } from '@ifc-lite/parser';
 import { decodeStepStringLiteral, generateIfcGuid } from '@ifc-lite/encoding';
 import type { MutablePropertyView } from '@ifc-lite/mutations';
+import { scrubApplicationVersions } from './anonymize-application.js';
 import type { EffectiveEntityIndex } from './effective-index.js';
 import type { AnonymizeOptions } from './anonymize-types.js';
 import { attrIndex, readEntityArgs, stepSourceSchema } from './subset-entity-reader.js';
-import { IFC_ROOT_TYPES } from './subset-roots.js';
+import { getIfcRootTypes } from './subset-roots.js';
 import { HAS_PROPERTY_SETS_SLOT, isTypeClass } from './type-owned-psets.js';
 
 /** `Name`/`LongName`/`Description`/`Tag` — the `IfcRoot`-declared text
@@ -141,7 +142,7 @@ export function applyScrub(
   // expressId order") — determinism depends on this sort, not on Set
   // insertion order, which `includedIds` makes no promise about.
   const rootIds = [...includedIds]
-    .filter((id) => IFC_ROOT_TYPES.has(index.typeOf(id) ?? ''))
+    .filter((id) => getIfcRootTypes().has(index.typeOf(id) ?? ''))
     .sort((a, b) => a - b);
   const pseudonymCounters = new Map<string, number>();
 
@@ -205,6 +206,7 @@ export function applyScrub(
   }
 
   if (scrubOwnerHistory || neutralizeCurrency) {
+    const applicationIds: number[] = [];
     for (const [id, ref] of index) {
       const type = index.typeOf(id) ?? ref.type.toUpperCase();
       if (type === 'IFCMONETARYUNIT') {
@@ -241,18 +243,15 @@ export function applyScrub(
           scrubbedCount += 1;
           break;
         }
-        case 'IFCAPPLICATION': {
-          // Keep ApplicationFullName/ApplicationIdentifier (the tool), drop
-          // Version (a vendor build string can carry the licence region).
-          const versionIdx = attrIndex('IFCAPPLICATION', 'Version');
-          if (versionIdx !== -1) view.setPositionalAttribute(id, versionIdx, null);
-          scrubbedCount += 1;
+        case 'IFCAPPLICATION':
+          applicationIds.push(id); // written below, once every id is known
           break;
-        }
         default:
           break;
       }
     }
+
+    scrubbedCount += scrubApplicationVersions(view, applicationIds);
   }
 
   return { guidMap, scrubbedCount, warnings };
@@ -317,7 +316,7 @@ function pseudonymizeNonRootNames(
   const slotsFor = (typeUpper: string) => {
     let slots = slotsByType.get(typeUpper);
     if (slots === undefined) {
-      slots = IFC_ROOT_TYPES.has(typeUpper) || isNonRootNameExempt(typeUpper)
+      slots = getIfcRootTypes().has(typeUpper) || isNonRootNameExempt(typeUpper)
         ? []
         : NON_ROOT_NAME_ATTRIBUTES
           .map((name) => [name, attrIndex(typeUpper, name, schema)] as const)

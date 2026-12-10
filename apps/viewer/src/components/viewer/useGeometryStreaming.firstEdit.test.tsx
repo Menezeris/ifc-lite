@@ -15,7 +15,8 @@ import { requestRemesh } from '@/lib/remesh/remesh-service.js';
 import { modelIndices } from '@/lib/model-placement/model-indices.js';
 import { appearanceInstanceScene } from '@/test/appearance-instance-scene.js';
 import { blankFile, load, wallMeshes, skip, installRealRemesh } from '@/test/blank-ifc-loader-harness.js';
-import { render, cleanup, waitFor } from '@/test/render.js';
+import { cleanup, waitFor } from '@/test/render.js';
+import { renderInViewport } from '@/test/viewport-scope';
 import { useFederatedGeometry } from './useFederatedGeometry.js';
 import { useGeometryStreaming } from './useGeometryStreaming.js';
 import { useFilteredGeometry } from './useFilteredGeometry.js';
@@ -30,7 +31,7 @@ function Viewport({ renderer }: { renderer: Renderer }) {
   const rendererRef = useRef<Renderer | null>(renderer);
   const geometryBoundsRef = useRef({ min: { x: -100, y: -100, z: -100 }, max: { x: 100, y: 100, z: 100 } });
   const clearColorRef = useRef<[number, number, number, number]>([0, 0, 0, 1]);
-  useGeometryStreaming({ rendererRef, geometry: filtered.filteredGeometry,
+  useGeometryStreaming({ rendererRef, geometry: filtered.sceneGeometry,
     appearanceSourceGeometry: geometry?.meshes, coordinateInfo: geometry?.coordinateInfo,
     geometryVersion: filtered.geometryVersion, geometryContentVersion: s.geometryContentVersion,
     geometryReplacementVersion: filtered.geometryReplacementVersion,
@@ -38,11 +39,10 @@ function Viewport({ renderer }: { renderer: Renderer }) {
     presentInstancedModelIndices: new Set(indices.values()), isInitialized: true, isStreaming: false,
     geometryBoundsRef, clearColorRef, pendingMeshColorUpdates: null, pendingColorUpdates: null,
     pendingMeshRemovals: s.pendingMeshRemovals, pendingMeshTranslations: null,
-    pendingMeshRotations: null, pendingInstancedShards: null,
+    pendingMeshRotations: null,
     clearPendingMeshColorUpdates: s.clearPendingMeshColorUpdates, clearPendingColorUpdates: s.clearPendingColorUpdates,
     clearPendingMeshRemovals: s.clearPendingMeshRemovals, pruneGeometryMeshes: s.pruneGeometryMeshes,
-    clearPendingMeshTranslations: s.clearPendingMeshTranslations, clearPendingMeshRotations: s.clearPendingMeshRotations,
-    clearInstancedShards: s.clearInstancedShards });
+    clearPendingMeshTranslations: s.clearPendingMeshTranslations, clearPendingMeshRotations: s.clearPendingMeshRotations });
   return null;
 }
 
@@ -52,7 +52,7 @@ function mountViewport() {
   const renderer = { getScene: () => native.scene, getGPUDevice: () => native.device, getPipeline: () => native.pipeline,
     getCamera: () => camera, getCanvas: () => ({ clientWidth: 800, clientHeight: 600 }),
     clearCaches() {}, requestRender() {} } as unknown as Renderer;
-  render(<Viewport renderer={renderer} />);
+  renderInViewport(<Viewport renderer={renderer} />);
   return { ...native, camera };
 }
 
@@ -95,15 +95,18 @@ describe('first authored mesh resident ownership (#6232)', () => {
 
   for (const unit of ['METRE', 'MILLIMETRE'] as const) {
     for (const count of [1, 2]) {
-      it(`${unit}, ${count} models: first real wall occupies its Scene once and still fits the camera`, { skip }, async () => {
+      it(`${unit}, ${count} models: first real wall occupies its Scene once without moving the camera (#9296)`, { skip }, async () => {
         const primary = await load(blankFile(unit));
         if (count === 2) await load(blankFile(unit), 'blank-peer');
         const { scene, device, pipeline } = appearanceInstanceScene([]);
         const camera = new Camera();
+        camera.setPosition(12, 15, 20);
+        camera.setTarget(-2, 1, 3);
+        const pose = { position: { ...camera.getPosition() }, target: { ...camera.getTarget() } };
         const renderer = { getScene: () => scene, getGPUDevice: () => device, getPipeline: () => pipeline,
           getCamera: () => camera, getCanvas: () => ({ clientWidth: 800, clientHeight: 600 }),
           clearCaches() {}, requestRender() {} } as unknown as Renderer;
-        render(<Viewport renderer={renderer} />);
+        renderInViewport(<Viewport renderer={renderer} />);
         try {
           const storey = primary.ifcDataStore?.entityIndex.byType.get('IFCBUILDINGSTOREY')?.[0];
           assert.ok(storey);
@@ -121,8 +124,9 @@ describe('first authored mesh resident ownership (#6232)', () => {
           const resident = scene.getMeshDataPieces(globalId) ?? [];
           assert.equal(resident.length, cpu.length, 'each actual WASM part has exactly one resident Scene part');
           assert.equal(resident.reduce((n, mesh) => n + mesh.indices.length, 0),
-            cpu.reduce((n, mesh) => n + mesh.indices.length, 0), 'first camera fitting must not upload triangles twice');
-          assert.notDeepEqual(camera.getTarget(), { x: 0, y: 0, z: 0 }, 'first geometry still fits the camera');
+            cpu.reduce((n, mesh) => n + mesh.indices.length, 0), 'first geometry must not upload triangles twice');
+          assert.deepEqual({ position: { ...camera.getPosition() }, target: { ...camera.getTarget() } }, pose,
+            '#9296: committing the first authored geometry preserves the user camera pose');
         } finally {
           cleanup();
           scene.clear();

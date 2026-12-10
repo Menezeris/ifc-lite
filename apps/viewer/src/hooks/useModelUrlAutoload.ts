@@ -22,12 +22,15 @@ import { useEffect, useRef } from 'react';
 import { useIfcLoader } from './useIfcLoader.js';
 import { useIfcFederation } from './useIfcFederation.js';
 import { useWebGpuOpenGuard } from './useWebGpuOpenGuard';
+import { watchLoadSupersession } from './modelLoadCanceller.js';
 import { showLoadError } from '@/lib/analytics';
 import { useViewerStore } from '@/store';
 import { useTranslation, type TranslationKey } from '@/i18n';
 // >>> AIM-FORK: `?models=` federation autoload + cross-origin allowlist (D-049 / AIM host)
 import { AUTOLOAD_COMPLETE_EVENT, parseAutoloadUrls } from '@/lib/autoload';
 // <<< AIM-FORK
+import { markLoadIntent } from '@/lib/load-intent';
+import { pageUrlModelAllowed } from '@/lib/processed-model';
 
 export function useModelUrlAutoload(): void {
   // The loader and federation hooks subscribe to actions only; `useIfc()` also
@@ -50,8 +53,9 @@ export function useModelUrlAutoload(): void {
     // adapter probe must not move a relative source, nor may a Retry.
     const baseUrl = window.location.href;
     sourceRef.current = {
-      urls: parseAutoloadUrls(window.location.search, baseUrl).map((entry) => new URL(entry, baseUrl).href),
-      requested: params.has('model') || params.has('models'),
+      // AIM-FORK: `?processed=` owns the page request (upstream), so it loads no `?model(s)=`
+      urls: params.has('processed') ? [] : parseAutoloadUrls(window.location.search, baseUrl).map((entry) => new URL(entry, baseUrl).href),
+      requested: !params.has('processed') && (params.has('model') || params.has('models')),
     };
   }
   // <<< AIM-FORK
@@ -92,20 +96,28 @@ export function useModelUrlAutoload(): void {
       fail('viewportLighting.container.modelUrlAutoload.fetchFailed', 'model_url_fetch_failed', retry, { reason });
     };
     const attempt = async () => {
-      if (!guardWebGpu(() => { void attempt(); })) return;
+      if (!pageUrlModelAllowed('model')) return; // a host asked for its own model; checked again on Retry
+      markLoadIntent(); // the model is fetched before the load starts
+      if (!guardWebGpu(() => { void attempt(); }, { replay: 'free' })) return;
+      // A load the user starts while the models download is what they want
+      // to see; the autoload then drops out quietly (L9).
+      const supersession = watchLoadSupersession('any');
       try {
         // Lazy: nothing of it is needed at boot (entry chunk stays as it was).
         const { autoloadModels } = await import('@/aim/autoloadModels');
         await autoloadModels(source.urls, {
           addModel,
           fail: failFetch,
+          signal: supersession.signal,
+          ownLoadStarts: () => supersession.stop(), // the adds below are this autoload's own loads
           watchProgress: (fn) => useViewerStore.subscribe((s, prev) => {
             if (s.progress !== prev.progress && s.progress) fn(s.progress.percent);
           }),
         });
       } catch (err) {
-        failFetch(err, () => { void attempt(); });
+        if (!supersession.signal.aborted) failFetch(err, () => { void attempt(); });
       } finally {
+        supersession.stop();
         window.dispatchEvent(new Event(AUTOLOAD_COMPLETE_EVENT));
       }
     };

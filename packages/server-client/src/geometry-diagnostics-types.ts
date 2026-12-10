@@ -39,13 +39,17 @@
 export interface GeometryDiagnostics {
   /**
    * Contract version handshake (mirrors Rust
-   * `GEOMETRY_DIAGNOSTICS_SCHEMA_VERSION`, currently 3). Bumped on field
+   * `GEOMETRY_DIAGNOSTICS_SCHEMA_VERSION`, currently 6). Bumped on field
    * renames/removals and count-semantics changes; also on an additive field
-   * whose absence a consumer must tell apart from a real zero, which is why 3
-   * (added `totalUnsupportedItems`) bumped. A purely additive optional field
-   * that no consumer gates on does not bump. Kept worded the same as the
-   * canonical copy in `@ifc-lite/geometry`: the structural contract test cannot
-   * see comments, so a rule stated two ways here is drift nothing catches.
+   * whose absence a consumer must tell apart from a real zero. A purely
+   * additive optional field that no consumer gates on does not bump.
+   *
+   * - 2: removed the permanently dead `guardSaved` signal.
+   * - 3: added `totalUnsupportedItems` / `unsupportedItemsByType`.
+   * - 4: unsupported counts also include unmeshable openings.
+   * - 5: work-budget refusals carry budget, demand and product/source identity
+   *   separately from unsupported items.
+   * - 6: `silentNoOps` measures area and volume instead of triangle counts.
    *
    * REQUIRED, not optional: the Rust field is a plain `u32` serialized
    * unconditionally, so every producer since #1514 writes the key. A value of
@@ -70,9 +74,11 @@ export interface GeometryDiagnostics {
   /** Failure counts by stable reason label, sorted desc by count. */
   failuresByReason: Array<{ reason: string; count: number }>;
   /**
-   * Hosts where rectangular cutters ran, the triangle count was unchanged, and NO
-   * failure was recorded (cut attempted, geometry not modified). Batch-summed
-   * upper bound.
+   * Hosts where rectangular cutters ran without a recorded failure and left
+   * area and volume within 0.1% of the original (schema 6 onward). Older
+   * payloads compared triangle counts. Batch-summed upper bound over the
+   * contributing batches. When mixed versions are folded, only measured
+   * batches contribute to a schema 6 count.
    */
   silentNoOps: number;
   /** rect_fast fast-path engagement (perf observability). */
@@ -112,8 +118,23 @@ export interface GeometryDiagnostics {
    * Representation items dropped from the mesh output because no processor is
    * registered for the item's type, or the registered processor errored (#3691).
    * Optional: absent on payloads from producers predating the counter.
+   * From schemaVersion 4 it also counts an opening that cut nothing because
+   * its id did not decode (reason `IfcFeatureElementSubtraction`) or its own
+   * body failed or meshed empty (reason: the opening's type), once per opening
+   * per router (ROUTER-37, #8385).
    */
   totalUnsupportedItems?: number;
   /** `totalUnsupportedItems` broken down by IFC type, sorted desc by count. */
   unsupportedItemsByType?: Array<{ reason: string; count: number }>;
+  /** Complete safety-policy refusal count (v5); details are capped at sixteen. */
+  totalBudgetRefusals?: number;
+  budgetRefusals?: Array<{
+    budget: string;
+    limit: number;
+    reached: number;
+    sourceId: number;
+    productId: number | null;
+    productType: string | null;
+    GlobalId: string | null;
+  }>;
 }

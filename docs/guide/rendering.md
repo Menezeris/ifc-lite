@@ -82,6 +82,14 @@ function animate() {
 animate();
 ```
 
+Renderer integrations can opt into the experimental floating-point scene target
+with `new Renderer(canvas, { rasterHdr: true })`. It resolves scene colour to
+the SDR canvas before screen-space effects. The scene retains its current
+display-encoded shading, and the built-in viewer uses the direct canvas path.
+The floating-point target adds approximately 24 bytes per drawing-buffer pixel
+with 4× MSAA, or 8 bytes per pixel with single-sample rendering. See
+`renderer.getRenderTargetBytes()` for the allocation estimate.
+
 The viewer renders navigation frames at CSS resolution and restores HiDPI
 sharpness when movement settles. This reduces fill work on dense displays;
 CPU-bound scenes may see little improvement. The renderer's persistent
@@ -104,6 +112,39 @@ the navigation loop resumes afterward. Rendering another frame during those
 asynchronous waits can replace the image being exported, even at DPR1.
 Captures reject a refused render before waiting for completion or reading the
 canvas, so an earlier frame cannot stand in for the requested capture.
+
+### Mesh-only pages: `@ifc-lite/renderer/core`
+
+`@ifc-lite/renderer/core` exports the same `Renderer` and the same surface
+without point-cloud rendering and BIM ↔ scan deviation. Import from it when a
+page never loads a point cloud, and the bundler leaves out the point splat
+pipeline and its shader, the per-asset spatial index, the point picker,
+eye-dome lighting and the deviation compute pipeline:
+
+```typescript
+import { Renderer } from '@ifc-lite/renderer/core';
+
+const canvas = document.getElementById('viewer') as HTMLCanvasElement;
+const renderer = new Renderer(canvas);
+await renderer.init();
+```
+
+On a renderer from this entry, `setPointClouds`, `addPointClouds`,
+`beginPointCloudStream`, `computeDeviations`, `readDeviationAssetStats` and
+`readDeviationDistances` throw an error that names `@ifc-lite/renderer`;
+`getPointCloudAssetCount()` and `getPointCloudPointCount()` return 0. The
+`PointCloudRenderer`, `PointRenderPipeline` and deviation-statistics exports
+are only on the package root. Importing `@ifc-lite/renderer` anywhere in the
+same program installs point-cloud support for every `Renderer`, including
+ones built from the core entry.
+
+An inline cloud's optional f64 `origin` must be three finite coordinates in
+float32 range. `setPointClouds` and `addPointClouds` skip a cloud whose origin
+is not, with a warning, and it does not count toward picking (`setPointClouds`
+also skips a cloud with no points, a streamed scan's descriptor);
+`PointCloudRenderer.addAsset` throws for it. `isRenderablePointCloud(asset)`, from the
+package root, says whether a cloud renders (it has points and a renderable origin),
+for code that counts the clouds that will.
 
 ## Appearance triangle mapping
 
@@ -216,11 +257,14 @@ Interactive model slicing with semantic axis names.
 
 ### Section Plane Types
 
-| Axis | Direction | Color | Use Case |
-|------|-----------|-------|----------|
-| `down` | Y-axis | Light Blue | Floor plans |
-| `front` | Z-axis | Green | Elevation views |
-| `side` | X-axis | Orange | Cross sections |
+| Axis | Direction | Use Case |
+|------|-----------|----------|
+| `down` | Y-axis | Floor plans |
+| `front` | Z-axis | Elevation views |
+| `side` | X-axis | Cross sections |
+
+Every axis, and a face-picked plane, draws its preview in one accent colour
+(`#03A9F4` until `renderer.setOverlayTheme(...)` sets another).
 
 ### Creating Section Planes
 
@@ -259,6 +303,9 @@ sectionPlane.max = storeyElevation + storeyHeight;
 // Cut-surface rendering (both default true)
 sectionPlane.showCap = true;       // filled cap surfaces with screen-space hatch
 sectionPlane.showOutlines = true;  // polygon outlines on the cut surfaces
+// Cap look: fill/stroke RGBA, pattern ('solid', 'diagonal', 'crossHatch', 'horizontal',
+// 'vertical', 'concrete', 'brick', 'insulation'), spacingPx, angleRad, widthPx, secondaryAngleRad
+sectionPlane.capStyle = { pattern: 'concrete', spacingPx: 8 };
 
 // Arbitrary slice plane: providing a world-space unit normal + distance
 // bypasses axis/position/min/max entirely (face-pick section planes)
@@ -287,7 +334,7 @@ const frames = renderer.getSectionPlaneFrames();
 
 The set can change from frame to frame (seven planes, then two, then none) without re-creating anything: the planes travel in each mesh's uniform, and a mesh drawn with no extra plane takes the same path it took before the option existed.
 
-A plane's cap comes from the cut polygons you upload for it: `renderer.uploadSection2DOverlay(polygons, lines, axis, position, range, flipped, customPlane, 'wing')`, and `renderer.clearSection2DOverlay('wing')` or `renderer.clearSection2DExtraOverlays(['face'])` to release caps. A cap is clipped by every other plane, never by its own. `sectionPlane.showGizmo = false` hides only the primary plane's preview quad.
+A plane's cap comes from the cut polygons you upload for it: `renderer.uploadSection2DOverlay(polygons, lines, axis, position, range, flipped, customPlane, 'wing')`, and `renderer.clearSection2DOverlay('wing')` to release one cap. `renderer.clearSection2DExtraOverlays(keep)` releases the cap of every extra plane whose id is not in `keep`, so `clearSection2DExtraOverlays(['face'])` keeps only `face`. A cap is clipped by every other plane, never by its own. `sectionPlane.showGizmo = false` hides only the primary plane's preview quad.
 
 To keep chosen entities whole, pass `sectionExcludedIds`. The set uses the same full scene IDs as `hiddenIds` (federated global IDs in the viewer), and exempts those entities from both the primary and every extra section plane. Flat, colour-batched, textured and instanced meshes, their shadows, GPU picking, CPU raycasting and selection outlines agree. Hidden/isolation filtering and `clipBox` still apply. Point clouds have no IFC entity IDs and keep their existing clipping behavior.
 
@@ -300,18 +347,29 @@ renderer.render({
 
 Omit the set or pass an empty set to restore clipping. In-place set edits take effect on the next render; picking uses a snapshot of that frame. Already-uploaded cap polygons and their outlines are filtered by `expressId`, including extra-plane caps. Standalone cap lines need `ownerId` to identify the excluded entity; unowned lines remain visible. Pass the same set in `SectionPlaneConfig.sectionExcludedIds` when generating drawings with `SectionCutter`, `cutMeshesStreaming` or `GPUSectionCutter`, so excluded entities generate no cut segments or polygons in the first place. Recompute standalone drawings after changing the set.
 
+### Section box
+
+`clipBox` crops the model to an axis-aligned world-space box from all six sides. It is independent of `sectionPlane` and combines with it. A box with `enabled: false` has no effect. GPU picking uses the clip box of the last render, so cropped-away geometry cannot be picked.
+
+```typescript
+renderer.render({
+  clipBox: { min: [0, 0, 0], max: [20, 6, 12], enabled: true, showCap: true },
+});
+```
+
+`showCap`, `showOutlines` and `capStyle` work as on a section plane, but a face's cap is drawn only where you uploaded its cut polygons under `sectionBoxCapKey(face)` (`face` is one of `SECTION_BOX_CAP_FACES`: `minX`, `maxX`, `minY`, `maxY`, `minZ`, `maxZ`). Each face's cap is clipped by the four faces around it.
+
 ### Section Plane Visualization
 
 ```mermaid
 graph TD
     subgraph SectionPlane["Section Plane Rendering"]
         Preview["Preview Pipeline"]
-        Cut["Cut Pipeline"]
         Grid["Grid Visualization"]
     end
 
     Preview -->|"Respects depth"| Behind["Behind geometry"]
-    Cut -->|"Always visible"| Front["In front"]
+    Preview -->|"Preview mode only"| Hidden["Plane hidden while cutting"]
     Grid --> Minor["100 divisions"]
     Grid --> Major["10 major cells"]
     Grid --> Edge["Soft edge fade"]
@@ -364,9 +422,21 @@ Advanced "magnetic" edge snapping for precision measurement and interaction.
 |------|-------------|----------|
 | `vertex` | Snap to mesh vertices | Highest |
 | `edge` | Snap to edge lines | High |
-| `face` | Snap to face surfaces | Medium |
+| `face` | Snap to face surfaces | Low |
 | `face_center` | Snap to face centroids | Medium |
 | `point_cloud` | Snap to a point-cloud scan point | See below |
+
+### Screen-space corner and edge snapping
+
+To pick a feature just outside its silhouette, pass `screenCornerSnap: {}` in the `snapOptions` argument to `Renderer.raycastSceneMagnetic`. This opt-in search covers flat geometry and GPU-instanced occurrences. It looks for a feature corner within 10 CSS pixels first, then a feature edge within 6 CSS pixels. An existing ray-based vertex or edge takes priority over a screen-space edge. Set `cornerRadiusPx` and `edgeRadiusPx` independently. A nonpositive or nonfinite radius disables that part of the screen search. The corresponding `snapToVertices` and `snapToEdges` switches also apply.
+
+Hidden entities, entities outside the current isolation, and clipped geometry are excluded. To restrict the search to particular models, pass their numeric renderer indices in `eligibleModelIndices`. Omitting the set includes all models. A piece without a model index belongs to index 0. By default, when the ray hits a surface, the search excludes candidates farther along the ray than that hit plus `occlusionTolerance` (default 0.05 world units plus 1% of the hit distance). Negative or nonfinite tolerance values use that default. Set `ignoreOcclusion: true` to search behind the hit surface as well.
+
+The search builds its screen grid during idle time after the view settles (`settleMs`, default 120 ms), in slices with a default budget of 6 ms (`maxSliceMs`). Picks keep the ordinary ray-based result until a matching screen candidate is available. As pieces enter the grid, their corners and edges become pickable without waiting for the entire scene.
+
+For CAD-style corner markers, pass `screenCornerSnap: { markers: true }` in the magnetic pick's `snapOptions`. Read `renderer.cornerMarkers.get()` after the pick or subscribe with `renderer.cornerMarkers.subscribe(listener)`. The settled view supplies up to `markerLimit` corners (default 12) within `markerRadiusPx` CSS pixels (default 48). Draw each candidate at its `screen` coordinates and highlight `candidates[activeIndex]` when the index is nonnegative. Hide the markers when their `viewKey` differs from `renderer.readbackRaycastViewKey()`.
+
+### Point-cloud snapping
 
 Point-cloud snapping is produced by `raycastSceneMagnetic` (not
 `SnapDetector` itself) whenever point-cloud assets are loaded: the nearest
@@ -459,6 +529,119 @@ canvas.addEventListener('mousemove', (e) => {
 });
 ```
 
+
+### Snapping on released geometry
+
+`raycastScene` and `raycastSceneMagnetic` test CPU mesh pieces. A host that
+releases them after GPU upload (to fit a very large model) can still measure and
+snap. It reads the pieces under the pointer back from its own storage, places
+them in the current model frame, and hands them over before the raycast:
+
+```typescript
+import type { MeshData } from '@ifc-lite/geometry';
+
+declare const pieces: MeshData[];            // read back from the host's own storage
+declare const x: number, y: number;          // canvas CSS pixels under the pointer
+const edgeLock = { edge: null, meshExpressId: null, lockStrength: 0 };
+
+const placed = pieces.map((mesh) => renderer.getScene().placeAppearanceSource!(mesh));
+renderer.setReadbackRaycastMeshes(placed, { x, y }); // tested beside resident pieces, for this ray only
+const result = renderer.raycastSceneMagnetic(x, y, edgeLock, {
+  snapOptions: { snapToVertices: true, snapToEdges: true, snapToFaces: true },
+});
+renderer.setReadbackRaycastMeshes(null);     // clear when the tool moves on
+console.log(result.snapTarget?.type);
+```
+
+The pieces follow the same hide/isolate and section-clip rules as resident ones.
+The renderer does not copy them, so the host keeps them alive while they are set.
+
+Pass the canvas point they were prepared for, `setReadbackRaycastMeshes(placed, { x, y })`.
+Then they answer only that ray under the current view, because a neighbourhood
+is not the whole scene. Check `readbackRaycastCovers(x, y)` before a raycast at a
+new point, and prepare again when it is false. Instanced occurrences read back as
+decoded shards are expanded with `materializeShardOccurrences(shard, modelIndex, keyPrefix)`,
+the same preparation an upload uses, then placed like flat pieces.
+
+### Rebuilding a released scene
+
+When the scene must be rebuilt (a content reload: realign, rebase, collaboration),
+a host that released CPU geometry cannot upload the arrays again. It first removes
+the old flat geometry with `scene.clearFlatGeometry()` (not `clear()`, which also
+destroys the instanced templates the rebuild keeps), then streams the arrays back
+from its own storage, one bounded batch at a time. A replay that rejects (a read
+failed) has already rolled back, so the host retries it like a non-complete one,
+if that reload is still current:
+
+```typescript
+import { replayReleasedGeometry } from '@ifc-lite/renderer';
+import type { MeshData } from '@ifc-lite/geometry';
+
+declare const storedSlices: string[];                            // the host's own stored batch keys
+declare function readBack(slice: string): Promise<MeshData[]>;  // reads one stored batch back
+declare const token: number, latest: () => number;               // the host's reload generation
+declare function retryLater(): void;
+
+async function* batches() {
+  for (const slice of storedSlices) yield await readBack(slice); // model-local, as stored
+}
+renderer.getScene().clearFlatGeometry(); // the old flat draw goes first; instanced templates stay
+try {
+  const result = await replayReleasedGeometry(renderer, batches(), { isCurrent: () => token === latest() });
+  if (result.status !== 'complete' && token === latest()) retryLater(); // cancelled or unavailable
+} catch {
+  if (token === latest()) retryLater(); // a read failed: the replay rolled back before rethrowing
+}
+```
+
+Each batch is uploaded through the ephemeral streaming path (GPU fragments only,
+no CPU pieces); the scene's bucket lookup still references each batch's meshes
+until the pass finalizes. The scene keeps per-entity
+bounds, so picking and framing still work, and it ends in the released state it
+started from. Replays of one scene run one at a time, each in its own pass:
+starting a newer replay does not supersede an earlier one by itself. The host
+makes the earlier replay's `isCurrent` return `false` when it starts the newer
+one; an earlier replay without `isCurrent` runs on and can still complete. A
+replay is all or nothing. Its entity bounds reach the scene only when it
+completes. One that errors, is cancelled, is superseded (its `isCurrent` turned false), fails to
+finalize or is interrupted by a device loss removes the fragments it uploaded
+and drops its bounds before returning, so replaying again never draws a batch
+twice. Picking and framing see a replay's bounds once it completes.
+
+### Device recovery of a released scene
+
+`recoverDevice()` restores an ordinary scene from its CPU pieces. A released
+scene has none, so it is refused with `cpu-geometry-released` unless the host
+registers a rebuild that puts the geometry back from its own storage:
+
+```typescript
+import { replayReleasedGeometry } from '@ifc-lite/renderer';
+import type { DecodedInstancedShard, MeshData } from '@ifc-lite/geometry';
+
+declare function storedFlatBatches(): AsyncIterable<MeshData[]>;            // the host's stored flat meshes
+declare function storedInstancedShards(): AsyncIterable<DecodedInstancedShard>; // and its stored instanced shards
+declare function modelIndexOf(shard: DecodedInstancedShard): number;          // the model each shard belongs to
+
+renderer.setReleasedSceneRebuild(async ({ device, pipeline, scene, instancedModelIndices, isCurrent, requestRender }) => {
+  const flat = await replayReleasedGeometry(
+    { getScene: () => scene, getGPUDevice: () => (isCurrent() ? device : null), getPipeline: () => pipeline, requestRender },
+    storedFlatBatches(), { isCurrent });
+  if (flat.status !== 'complete') return false;
+  for await (const shard of storedInstancedShards()) {
+    if (!instancedModelIndices.has(modelIndexOf(shard))) continue; // only templates the scene held
+    if (!isCurrent()) return false;
+    scene.addInstancedShard(device, shard, modelIndexOf(shard));
+  }
+  return true; // readiness is published only now
+});
+```
+
+The rebuild runs against the replacement device before the renderer reports
+ready. Model placements are kept; flat and instanced GPU state is reset first.
+Return `false` (or let `isCurrent()` go false) and the renderer stays lost with
+`scene-restore-failed`, so the host's recovery may retry. Pass `null` to refuse
+released scenes again.
+
 ### Magnetic Snap Configuration
 
 ```typescript
@@ -497,13 +680,15 @@ interface SnapTarget {
     vertices?: Vec3[];     // For edges/faces
     edgeIndex?: number;
     faceIndex?: number;
+    // Source-curve snaps only: the source identity plus these fields
+    sourceCurve?: import('@ifc-lite/renderer').SourceCurveIdentity & { kind: 'line' | 'arc'; length: number; t: number };
   };
 }
 ```
 
 ## GPU Picking
 
-Depth-aware object selection supporting 100K+ meshes.
+Depth-aware object selection that resolves each click to the nearest visible entity.
 
 ### Basic Picking
 
@@ -543,8 +728,24 @@ canvas.addEventListener('click', async (e) => {
 names the `IfcRepresentationItem` that particular surface was built from, so a host can
 drill from one pane of a curtain wall down to its own entity in the IFC source instead of
 stopping at the wall. It is the same value under the same name as `MeshData.geometryItemId`
-from `@ifc-lite/geometry`, and it is reported on both pick paths: the GPU pick pass, and
-the CPU raycast fallback that every model past the pick-mesh budget takes.
+from `@ifc-lite/geometry`, and it is reported on every pick route: the GPU pick pass over
+hydrated per-piece meshes (small models), the GPU pick pass over whole colour batches
+that models past the pick-mesh budget take, and the CPU raycast fallback. The key is
+absent (never `0`) where there is no single item to report:
+
+- the single merged-mesh fallback and a cached `IfcMappedItem` have no item identity;
+- a piece that carries several entities (per-vertex `entityIds`) withholds its item id,
+  because it belongs to none of them individually;
+- a GPU-instanced occurrence hit by the per-piece GPU pass: that shader has no
+  per-occurrence item channel (the CPU raycast and the colour-batch route do report it);
+- rectangle (marquee) picks return bare express ids, not `PickResult`s.
+
+On the batch route the GPU reads only the entity from the vertex lane, so the renderer
+raycasts that one entity's retained CPU pieces along the same texel-centre ray to name
+the model and item. If that narrow raycast misses (a silhouette texel the f32 CPU test
+rounds the other way), the item is reported only when all of the entity's pieces agree on
+it. The hit point is the GPU's own: depth unprojected under the camera-relative frame the
+pass rasterised in.
 
 ```typescript
 canvas.addEventListener('click', async (e) => {
@@ -596,7 +797,8 @@ representation item. It is absent when:
 
 Every case in that list is geometry whose item identity was merged away before the pick
 ran. GPU-instanced occurrences are **not** in it: they carry their own item id, because
-the instanced wire format was extended to hold one. See
+the instanced wire format was extended to hold one (only the per-piece GPU route above
+cannot read it back). See
 [Item ids on instanced occurrences](./geometry.md#item-ids-on-instanced-occurrences) for
 that path, including how to tell a shard that declares no ids from a piece that has none.
 
@@ -631,6 +833,38 @@ selectedIds = new Set([id1, id2, id3]);
 renderer.render({ selectedIds });
 ```
 
+The renderer keeps the highlight of an unchanged selection between frames, and
+past 500 highlight copies it merges them in retained hydration order. Draw
+cost follows compatible model/origin runs rather than a copy per piece. A large
+selection draws a few merged meshes on top of the model (one per run of
+selected pieces that share a model and frame origin, more for a selection that
+spans models, origins, 2^24 id pages or more than one GPU buffer, and for
+entities merged on their own), and those meshes hold a second copy of the selected
+geometry in GPU memory, about 28 bytes per vertex and 4 per index. The pool retains
+per-piece hydration insertion order when selections grow, shrink, hide or
+isolate elements. It never regroups non-adjacent frame runs to save draws:
+that changes the last highlighted surface through glazing. Model boundaries
+retain their own mesh ownership. A selection alternating
+between origins or models can require one draw per piece, the same cost as
+highlighting every piece with its own mesh; there is no hard 500-run draw cap.
+Textured pieces reuse their existing vertex and index buffers for selection.
+They still need one highlight draw per selected piece, plus the outline-mask
+draws, but selection creates no copied textured geometry. Their uniform blocks
+share pooled buffers. The untextured highlight remains after transparent
+geometry, so glass and transparent texture texels keep the same selection
+appearance. Visibility changes filter borrowed draws while retaining selected
+GPU resources. Removal, replacement and GPU-resource retirement invalidate
+borrowed draws before the next frame uses them. Releasing CPU geometry preserves
+existing highlights while their GPU sources remain live. Mixed flat and textured
+selections retain hydration order; a flat pool never crosses a textured draw.
+
+The Set is compared by content on every frame, with one lookup per id and no
+allocation, so a new Set, a Set that grew or shrank and any edit made in place
+are seen on the next frame. The exception is a frame rendered with
+`isInteracting`: it re-reads up to 32,768 ids and continues on the next one,
+so swapping ids in place at the same count in a larger Set is seen within a
+few interactive frames. Passing a new Set avoids that.
+
 ### Raycasting
 
 Scene raycasts and magnetic snapping include regular, batched, textured and
@@ -645,7 +879,10 @@ Custom `RaycastEngine` scene adapters can optionally implement
 `getTexturedMeshes()` returning owners with `expressId` and optional `modelIndex`;
 `getMeshDataPieces` supplies their retained geometry. Existing adapters without
 that capability keep their regular/batched/instanced behavior. This does not add
-texture GPU handles to the `Renderer.getScene()` interface.
+texture GPU handles to the `Renderer.getScene()` interface. An adapter that drops
+CPU pieces without bumping `getPickGeometryRevision()` can also implement
+`onHostEviction(listener)`; the raycast index then releases them at once, as it
+does for `Scene`'s host-budget eviction.
 
 ```typescript
 // Full raycast with intersection details
@@ -705,33 +942,47 @@ renderer.render({
 });
 ```
 
+A colour batch holds many entities. When only some of them are hidden or
+isolated away, the batch is still drawn whole from its own GPU buffers, and
+each fragment looks its entity up in a GPU table of the hidden and isolated
+ids, which the colour, shadow and pick passes share. No subset of the batch is
+rebuilt from CPU geometry, so a visibility change uploads one small id table
+instead of new vertex buffers. `hiddenIds` and `isolatedIds` keep the
+semantics above: hiding wins, an empty isolation set hides everything, and
+`null` isolates nothing. X-Ray (`transparencyOverrides`, `ghostExceptIds`) and
+lens colour promotion can still split a batch into per-alpha subsets; those
+subsets hold only visible entities.
+
 ### Basket Isolation (Viewer App)
 
-The viewer app provides a **basket** — an incremental isolation set that lets you build up a working set of entities interactively. Unlike simple isolation which replaces the set each time, the basket supports add/remove operations:
+The viewer app provides a **collection** (the "basket" in code) — an incremental isolation set that lets you build up a working set of entities interactively. Unlike simple isolation which replaces the set each time, the collection supports add/remove operations. Set, Add, Remove, Save view and Show All are also in the command palette:
 
-| Operation | Keyboard | Toolbar | Context Menu | Description |
-|-----------|----------|---------|--------------|-------------|
-| **Isolate** | `I` | Isolate button | Isolate selection | Replace basket with current selection and isolate it |
-| **Set** | — | Set button | Set as Basket | Replace basket with current selection |
-| **Add** | `=` or `+` | `+` button | Add to Basket | Add current selection to basket |
-| **Remove** | `-` | `-` button | Remove from Basket (-) | Remove current selection from basket |
-| **Show All** | `A` | Eye icon | Show All | Clear every filter; see below |
+| Operation | Keyboard | Ribbon | Context Menu | Description |
+|-----------|----------|--------|--------------|-------------|
+| **Isolate** | `I` | Isolate | — | Replace the collection with the current selection and isolate it |
+| **Set** | — | — | Set Collection | Replace the collection with the current selection |
+| **Add** | `=` or `+` | — | Add to Collection | Add the current selection to the collection |
+| **Remove** | `-` | — | Remove from Collection | Remove the current selection from the collection |
+| **Save view** | `B` | — | Save Collection View | Save the collection as a presentation view |
+| **Show All** | `A` | Show all (eye icon) | Show all | Clear every filter; see below |
+
+`D` toggles the presentation dock, which lists the saved collection views.
 
 **Workflow example:**
 
-1. Click a wall, press `I` — basket now contains just that wall (everything else hidden)
-2. Cmd+Click two doors to multi-select them, press `=` or `+` — doors are added to the basket
+1. Click a wall, press `I` — the collection now contains just that wall (everything else hidden)
+2. Cmd+Click two doors to multi-select them, press `=` or `+` — doors are added to the collection
 3. Click a window, press `=` or `+` — window added too
-4. Click the wall, press `-` — wall removed from basket, only doors and window remain
+4. Click the wall, press `-` — wall removed from the collection, only doors and window remain
 
-The toolbar Set button shows a badge with the current basket count when active. Multi-select (Cmd/Ctrl+Click) works with all basket operations — select multiple entities first, then press `=` / `+` or `-` to add/remove them all at once.
+The ribbon's presentation button tooltip shows the number of saved views and collected entities. Multi-select (Cmd/Ctrl+Click) works with all collection operations — select multiple entities first, then press `=` / `+` or `-` to add/remove them all at once.
 
 **Additional visibility shortcuts:**
 
 | Shortcut | Action |
 |----------|--------|
 | `Del` / `Backspace` | Hide selected entity |
-| `Space` | Hide selected entity (viewport-focused only) |
+| `Space` | Hide selected entity (unless a button or other pressable control has focus) |
 | `A` | Show all (see below for what it clears and what it keeps) |
 | `Esc` | One step per press: cancel the gesture in progress, else leave the tool, else clear the selection. Never changes visibility |
 
@@ -743,7 +994,12 @@ The toolbar Set button shows a badge with the current basket count when active. 
 - the Class filter;
 - the storey filter and Solo mode;
 - Exploded mode (levels return to Stacked);
-- hidden federated models.
+- hidden federated models;
+- a structural view mode (it returns to showing both physical and analytical elements);
+- the section cut's display;
+- the measurements' display.
+
+It also clears the selection, the basket's contents and any clash focus.
 
 It deliberately **keeps** four settings that are preferences rather than filters on this view:
 
@@ -797,6 +1053,8 @@ renderer.render({
 });
 ```
 
+The interface above is an excerpt. `RenderOptions` in `packages/renderer/src/types.ts` also carries, among others, `environment`, `extraSectionPlanes`, `clipBox`, `selectedItemId`, `hoverOutline`, `transparencyOverrides`, `ghostExceptIds`, `isInteracting`, `visualEnhancement`, `lod` and `sunShadows`.
+
 ## Materials and Colors
 
 IFClite uses colors from the IFC file. Mesh colors are determined during geometry processing based on IFC styles and material definitions.
@@ -813,9 +1071,11 @@ for (const mesh of geometryResult.meshes) {
 ```
 
 !!! note "Custom Colors"
-    Dynamic color changes per-entity are not currently supported in the public API.
-    Colors are baked into geometry at load time. For advanced use cases,
-    see the viewer app source code for how batch rendering handles colors.
+    Load-time colours are baked into the geometry. For per-entity colour changes
+    afterwards, `renderer.getScene()` exposes `setColorOverrides(overrides, device,
+    pipeline)`, `updateMeshColors(updates, device, pipeline)`, `getColorOverrides()`
+    and `clearColorOverrides()`; take `device` and `pipeline` from
+    `renderer.getGPUDevice()` and `renderer.getPipeline()`.
 
 ## Performance Optimization
 
@@ -848,19 +1108,26 @@ Builds a BVH (Bounding Volume Hierarchy) spatial index from geometry meshes for 
 import type { SpatialIndex } from '@ifc-lite/spatial';
 import type { MeshData } from '@ifc-lite/geometry';
 
+import type { BVH } from '@ifc-lite/spatial';
+
 /**
  * Builds a spatial index from an array of mesh data
  * @param meshes - Array of MeshData objects from GeometryProcessor
  * @returns BVH spatial index that implements SpatialIndex interface
  */
-declare function buildSpatialIndex(meshes: MeshData[]): SpatialIndex;
+declare function buildSpatialIndex(meshes: MeshData[]): BVH;
+
+/** Time-sliced variant: yields while computing bounds and building the BVH, using `budgetMs` as a time target (default 4 ms). */
+declare function buildSpatialIndexAsync(meshes: MeshData[], budgetMs?: number): Promise<BVH>;
+
+const index: SpatialIndex = buildSpatialIndex([]);
 ```
 
 **Parameters:**
 - `meshes: MeshData[]` - Array of mesh data objects, typically from `GeometryProcessor.process()` result
 
 **Returns:**
-- `SpatialIndex` - A BVH spatial index with methods for AABB queries, raycasting, and frustum queries
+- `BVH` - A BVH spatial index (it satisfies `SpatialIndex`) with methods for AABB queries, raycasting, and frustum queries
 
 **Usage Example:**
 
@@ -946,10 +1213,17 @@ The renderer uses a Bounding Volume Hierarchy for fast raycasting:
 
 ```typescript
 // BVH is built automatically for CPU raycasting
-// For large models (100K+ meshes), ray intersection is O(log n)
+// The BVH skips branches whose bounds miss the ray. A ray can still visit every leaf.
 
 // Clear BVH cache when geometry changes significantly
 renderer.invalidateBVHCache();
+
+// True when the flat index is warm; instances may still materialize per ray
+const raycastReady = renderer.isRaycastCacheWarm();
+
+// Moving or rotating meshes in place keeps every piece's identity, so the BVH
+// and snap caches cannot see it: clear them after the edit.
+renderer.getScene().translateMeshesForEntities(new Map([[expressId, [1, 0, 0]]]));
 renderer.clearCaches();
 ```
 
@@ -997,6 +1271,13 @@ occurrences; the renderer mirrors `selectedIds`, `hiddenIds`, and
 `isolatedIds` onto the instanced pass automatically. Instancing is
 primary-model only: disable it (`enableInstancing: false` on the
 `GeometryProcessor`) for federated multi-model loads.
+
+Consumers that cache the IDs from `SceneContents.getInstancedEntityIds()` can
+read `getInstancedEntityRevision?.()` when `onGeometryChange` fires. Model
+translation and rotation leave the membership revision stable. Uploads,
+removals, and occurrence suppression can change it. Pass `true` to
+`getInstancedEntityIds` to enumerate only while the instanced pass is drawn.
+Switching to Types view hides those occurrences from ray picks and screen snaps.
 
 ## Annotation Overlays
 
@@ -1063,6 +1344,15 @@ selected element's analytic directrix, and clearing it with
 The centreline drawing remains visible as x-ray context through section and
 crop cuts. Magnetic snapping to its exact source curve still follows the active
 pick clipping, so a clipped-out part of that drawing is not a snap target.
+Of the six channels, `annotation`, `alignment` and `terrain` grow the bounds;
+`grid`, `dxf` and `centreline` do not.
+
+Overlays are drawn through the section plane, the extra cutting planes and the
+clip box unless you opt in to clipping. Set `sectionClipped: true` on a
+`SymbolicFillInput` to discard what the cut removes, on a `SymbolicTextInput` to
+hide the label while its anchor is cut away, or pass `{ sectionClipped: true }`
+as the third argument of `setLineOverlay`. The flag belongs to that upload: a
+later upload without it draws unclipped again.
 
 ## Complete Example
 
@@ -1161,6 +1451,26 @@ async function createViewer() {
 }
 ```
 
+## Lifecycle and other renderer methods
+
+The example above renders every animation frame. These `Renderer` methods cover
+the rest of a host's lifecycle:
+
+| Method | Purpose |
+|--------|---------|
+| `whenReady()`, `isReady()` | Wait for, or test, the end of `init()` |
+| `resize(width, height)` | Resize the canvas and the camera's viewport |
+| `requestRender()`, `peekRenderRequest()`, `consumeRenderRequest()` | A dirty flag for an on-demand loop: set it when something changes, and render only when `consumeRenderRequest()` returns `true` |
+| `onDeviceLost(listener)`, `isDeviceLost()` | Observe a lost GPU device (the listener receives `{ message, reason }`; the call returns an unsubscribe function) |
+| `onPersistentRenderDegradation(listener)` | Observe rendering that stays degraded |
+| `captureScreenshot()`, `captureColorFrame()` | Capture the canvas as a data URL, or the rendered colour frame |
+| `probeSurface(x, y)` | The world point of the surface under a canvas pixel, or `null` |
+| `setOverlayTheme(theme)` | Overlay colours, including the section-plane accent |
+| `setPointCloudOptions(options)`, `setEdlOptions(options)` | Point-cloud display and Eye-Dome Lighting |
+| `getFrameStats()`, `getDiagnostics()` | Statistics of the last frame and renderer diagnostics |
+| `setGpuInstancing(enabled)` | Turn GPU instancing on or off; returns `false` when refused because instanced geometry is already loaded |
+| `destroy()` | Release GPU resources |
+
 ## Next Steps
 
 - [Geometry Guide](geometry.md) - Geometry processing
@@ -1183,15 +1493,15 @@ translation in **renderer Y-up metres**. It applies to flat, textured, instanced
 and embedded pointcloud geometry assigned that model index, including later
 uploads. Pass `[0, 0, 0]` to reset. Keep each loaded model's index stable until
 it is removed; do not compact indices while its geometry remains on the GPU.
-`renderer.getScene().getModelTranslation(modelIndex)` reads the current offset
-in the same Y-up metre frame. It defaults to zero before a placement is set.
+The public renderer API has no getter for the offset: keep the value you passed.
+A model without a placement has a zero offset.
 The scene retains occurrence records and bounds after releasing CPU vertices,
 so whole-model movement remains available in GPU-resident mode.
 
 `Renderer.setModelRotation(modelIndex, angle, [px, py, pz])` turns a model's
 GPU-instanced occurrences about the vertical (+Y) axis through the render-frame
 pivot `(px, pz)` (`py` is unused — the axis is always vertical); `angle === 0`
-clears it. It is the instanced-geometry counterpart to `setModelTranslation`
+clears it. It returns `false` when nothing changed. It is the instanced-geometry counterpart to `setModelTranslation`
 and composes with it (rotate about the pivot, then translate). It does not
 touch flat, authored, batched or point-cloud geometry — an instanced-only
 model's flat pieces, if any, must be rotated separately (e.g. by the caller's
@@ -1202,9 +1512,15 @@ For a separately streamed scan, call
 composes after the matrix passed to `setPointCloudTransform`, which accepts
 `Float64Array` as well as `Float32Array`. Pass coarse alignment matrices in
 float64 so cancellation with a manual correction happens before GPU rounding.
-`getPointCloudTransform(handle)` returns the final draw matrix for CPU spatial
-consumers. `getModelPlacementBounds(modelIndex, handle?)` returns placed bounds
-for framing a model and its streamed scan.
+`getPointCloudTransform(handle)` returns the final draw matrix (`Float32Array`) for CPU spatial
+consumers. `getPointCloudPlacement(handle)` returns an exact `Float64Array` copy because the
+float32 matrix rounds map-grid origins. `setPointCloudVisibility(handle, visible)` shows or hides
+one streamed scan without releasing its GPU buffers.
+
+`getModelPlacementBounds(modelIndex, handle?)` returns placed bounds for framing a model and its
+streamed scan. An optional third argument reads both at a requested Y-up workspace translation
+while the renderer is synchronizing placement. `PointCloudRenderer.getAssetTranslation(handle)`
+returns the scan’s applied workspace translation in Y-up metres.
 
 These APIs move workspace geometry; they do not rewrite source IFC placements
 or point records. The web viewer supplies transactions, undo, persistence and
@@ -1243,3 +1559,150 @@ The World view and WebGPU renderer use `DEFAULT_MIN_CAST_ALPHA` from
 casting. Geometry below this floor receives shadows without blocking direct
 sunlight. Opaque window frames and walls still cast; X-Ray ghost styling does
 not change a material’s shadow-casting classification.
+
+### Gaussian preparation and readiness
+
+`Renderer.getGaussianReadiness()` reports `initializing`, `blocked`, `lost`, or
+`disposed`, with the renderer's lifetime generation. A ready IFC renderer still
+reports Gaussian `blocked`, listing its release blockers in `reasons` and what the
+internal adapter implements in `capabilities`. There is no `ready` state: exact
+mixed transparency, scalable global ordering and the qualified native-viewer
+contract are outstanding. No flag, decode or successful upload changes that. The
+capability `nearest-glass-split` means splats compose exactly with one transparent
+layer; `exact-mixed-transparency` stays in `reasons` because splats between two
+transparent layers, and splats in X-ray, remain approximate. The reasons describe
+what the adapter does not prove; since the 2026-11-03 release decision they are
+disclosed limitations, not launch gates.
+`upstream` is `missing` once the backend has loaded and found that the installed
+upstream renderer cannot order reverse-Z depth or sort by camera distance, normally on the first valid
+`add()`. Before that check it is `unknown`.
+
+`normalizeGaussianAttributes({ count, shDegree, columns })` converts upstream
+PLY-space float32 columns to source-local render arrays. It exponentiates
+`scale_0..2`, applies the sigmoid to `opacity`, normalizes WXYZ `rot_0..3`, and
+converts `f_dc_0..2` to unclamped float RGBA radiance. The alpha channel is one;
+opacity remains separate. Non-DC `f_rest_*` columns are repacked from PLY
+channel-major order to row-major, basis-major RGB triplets. Missing, non-finite,
+degenerate, or non-representable covariance data throws. No coordinate flip,
+reconstruction scale, placement, or RTC translation is inferred.
+
+Normalization allocates independent CPU arrays and borrows the raw inputs without
+mutation or detachment. Successful normalization is not render readiness.
+
+### Internal Gaussian adapter (unqualified)
+
+`Renderer.gaussianSplats` is an internal adapter for qualification work, not a
+public feature. Every call to `add()` must pass
+`{ qualification: 'internal-unqualified' }`; it never changes readiness.
+
+<!-- docs-check: skip -->
+```ts
+const handle = await renderer.gaussianSplats.add(
+  { attributes, placement: { matrix }, modelIndex },
+  { qualification: 'internal-unqualified', signal },
+);
+// After a successful add() the renderer owns `attributes` and reads them again on
+// setPlacement(): keep them unchanged during add() and do not touch them afterwards.
+renderer.gaussianSplats.setVisible(handle, false);
+await renderer.gaussianSplats.setPlacement(handle, { matrix: next });
+renderer.gaussianSplats.remove(handle);
+```
+
+- **Rendering.** Upstream luma.gl `SplatRenderer` draws on the renderer's own
+  `GPUDevice` inside its frame: one extra pass after the main pass loads the
+  colour target, tests the shared reverse-Z depth read-only and performs the MSAA
+  resolve. There is no second canvas or device. The adapter never destroys the
+  device, command encoder or attachments it borrows.
+- **Composition with transparent IFC (nearest-glass split).** When a frame draws
+  splats and transparent IFC (glass, X-Ray ghosts, translucent overrides), the main
+  pass holds back every draw from its first transparent one to its end (transparent
+  IFC, the selection highlight, then points, reference images and overlays), recorded
+  as issued. After the main pass:
+  1. the held transparent draws replay depth-only (same vertex stage and depth
+     nudge, same fragment discards, no colour) into P1, the nearest transparent
+     depth per sample (far where there is none);
+  2. splats whose depth is at or behind P1 draw, testing opaque depth as before;
+  3. the held draws replay exactly as recorded, in their established order;
+  4. splats in front of P1 draw and the MSAA resolve runs.
+
+  Each splat sample is drawn exactly once: both splat passes compare the same
+  depth with the same P1 value, with complementary tests. The result is exact
+  where a sample has at most one transparent layer in front of opaque geometry, and
+  for splats behind or in front of every layer. Splats lying between two
+  transparent layers are drawn before all of them (approximate). Frames without
+  transparent IFC keep the single splat pass, unchanged, and frames without visible
+  splats record nothing extra. Perspective and orthographic views, 1x and 4x MSAA,
+  batched, instanced, individual, quantized and X-Ray ghost draws, and section
+  clipping all take part.
+
+  `getStats().compositionReport` describes the last splat frame: `composition` is
+  `nearest-glass-split`, `no-transparent`, or `over-transparent-approximate` with a
+  `fallback` (`single-pass-mode`, `pipelines-compiling` while the depth-only
+  variants compile, `unsupported-draw`, `upstream-interval-missing`, `split-failed`
+  after a split failure). A failing frame reports `composition: 'split-failed'` and
+  may be incomplete: already recorded draws cannot be retracted, so no further splat
+  pass is attempted. A redraw requests a clean single pass; this stays sticky until
+  device recovery or a renderer rebuild (`GaussianGlassComposer.release()`), or a new
+  device. Changing composition mode does not reset the failure.
+  `transparentLayers` is `multiple` when an occlusion query found a sample with two
+  or more transparent surfaces in front of opaque geometry: a closed glass solid
+  counts as two, and X-Ray ghosts report `multiple` almost always. It describes only
+  the frame that issued the query: `unknown` until that frame's own result reads back
+  (the report then updates without another frame), and a later frame starts `unknown`
+  again. Only zero versus non-zero is portable, so no sample count is reported.
+  `setCompositionMode('single-pass')` keeps the single pass over transparent IFC.
+
+  Rules in split frames: the selection highlight still draws over transparent IFC,
+  so it also covers splats behind the nearest transparent layer on the highlighted
+  surface (`highlightOverSplats`). Points, reference images and overlays keep their
+  place after transparent IFC, so the IFC look never depends on splats; they draw after
+  the splats behind the nearest layer, covering those where they lie behind them, and
+  before the splats in front of it (`laterOverBehindSplats`). Only transparent IFC
+  meshes define P1: translucent overlays and reference images draw over behind-glass
+  splats, while front-glass splats draw over them.
+  The split costs a depth32float target at the drawing-buffer size and sample count
+  (about 33 MB at 1920x1080 with 4x MSAA), two depth-only replays of the transparent
+  draws, one more transparent-pass load/store and two splat draws over one sort.
+- **Ordering.** All assets are packed into one upstream source, so upstream sorts
+  and draws them globally without a draw-run limit. Equal depths draw the earlier
+  added asset first, then source row order. The CPU sort runs per camera change.
+- **Placement.** `matrix` is a column-major 4×4 (translation at indices 12–14,
+  like the renderer's other matrices) mapping source-local coordinates to renderer
+  world space (Y-up metres) before the model's translation. Only similarity transforms are
+  accepted; reflections, shear and non-uniform scale are rejected. Covariances and
+  spherical-harmonic bands 1–3 are rotated with the placement. `placement.matrix`
+  is required; pass an explicit identity matrix for raw source coordinates. Nothing
+  is inferred: no axis flip, units, metric scale or alignment.
+- **Bounds.** `getBounds()` returns Gaussian centres in world space, for framing
+  only. It ignores Gaussian extent; never use it for geometry or measurement, and
+  frame an explicit Fit All with it. Gaussian centres never enter
+  `Renderer.getModelBounds()`, so hidden or removed captures cannot widen fits that
+  read it; the current visible centres only widen the camera's orthographic depth
+  range and, while a section or clip plane is active, its slider range. Section
+  rendering never writes that transient union back into model or camera scene
+  bounds, and preserves annotation extents.
+- **Lifecycle.** Handles are validated by identity and ids are never reused.
+  `getState()` reports `resident` only after upload on the current device;
+  during a device loss and recovery assets are `pending`, and a failed re-upload
+  reports `failed` with `reload-required`.
+- **Limitations (internal demo semantics).** Splats between two transparent layers
+  are approximate (see above). Section planes, extra planes
+  and the clip box keep or remove whole Gaussians by centre; footprints are not
+  cut and no caps are drawn. Splats write no depth or object ids: they are not
+  pickable, picks pass through them, and post-effects that read depth or ids
+  (edges, ambient occlusion, outlines) see only IFC and point geometry and are
+  drawn over splats.
+
+The workspace applies luma.gl #3619 (`depthConvention`) to `@luma.gl/splats@9.4.2`
+through `patches/@luma.gl__splats@9.4.2.patch` until an upstream release includes it.
+The same patch adds `sortMetric: 'camera-distance'`, which sorts splats back to front
+by distance from `cameraPosition`, KHR_gaussian_splatting's `cameraDistance` method.
+The adapter uses it for perspective views and reports `upstream: 'missing'` without it.
+Orthographic views keep projected depth: they have no eye point, and their near plane
+can sit behind `cameraPosition`.
+The same patch adds an opt-in depth-interval hook (a proposal for upstream): a
+renderer built with `depthIntervalSamples` writes only the samples whose depth
+compares to a bound depth texture as requested (`greater`, or its complement
+`less-equal`). The split reaches it only through `GaussianBackendScene.encode(…,
+interval)`, so another backend (for example a GPU-sorting one) can implement the
+same hook.

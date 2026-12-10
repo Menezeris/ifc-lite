@@ -27,7 +27,10 @@ impl EntityDecoder<'_> {
         }
         self.build_index();
         let (start, end) = self.entity_index.as_ref().and_then(|index| index.lookup(id))
-            .ok_or_else(|| crate::Error::parse(0, format!("Entity #{} not found", id)))?;
+            .ok_or_else(|| {
+                self.note_missing(id);
+                crate::Error::parse(0, format!("Entity #{} not found", id))
+            })?;
         // The SAME parser checks unused fields too. A malformed tail must fail
         // even when Name was already readable or the parsed id is memoized.
         let (parsed_id, _, tokens) = self.parse_at(start, end, "decode_at_uncached")?;
@@ -50,6 +53,7 @@ impl EntityDecoder<'_> {
     pub fn drain_cache(&mut self) -> FxHashMap<u32, Arc<DecodedEntity>> {
         self.execution_owner.cache_changed();
         self.execution_owner.changed();
+        self.clear_derived_state();
         std::mem::take(&mut self.cache)
     }
 
@@ -60,6 +64,7 @@ impl EntityDecoder<'_> {
         self.cache.clear();
         self.point_cache.clear();
         self.placement_transform_cache.clear();
+        self.clear_derived_state();
     }
 
     /// Clear only the decoded-entity cache, keeping the placement memo.
@@ -76,6 +81,7 @@ impl EntityDecoder<'_> {
         self.execution_owner.cache_changed();
         self.execution_owner.changed();
         self.cache.clear();
+        self.clear_derived_state();
     }
 
     /// Clear only the point coordinate cache (used after BREP preprocessing).

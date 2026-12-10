@@ -60,7 +60,7 @@ impl MappingControl<'_> {
             return Event::Advance;
         }
         let published = value.and_then(|parts| {
-            if !self.logical_stopped {
+            if !self.logical_stopped && self.shares_sources() {
                 router.publish_mapped_source(source_id, &parts, truncated)?;
             }
             Ok(parts)
@@ -93,6 +93,8 @@ impl MappingControl<'_> {
 
     /// Record a failed plain item as dropped beneath the innermost source, or
     /// return the program stop it carried.
+    /// A Body probe drops it too: any failure short of a stop leaves the item
+    /// meshless, exactly as the occurrence's own walk would treat it.
     pub(super) fn drop_item(&self, item: &DecodedEntity, error: Error, router: &GeometryRouter) -> Result<()> {
         let policy = self.levels.last().is_none_or(|level| level.policy);
         let walk = match self.levels.last().map(|level| &level.sink) {
@@ -104,9 +106,10 @@ impl MappingControl<'_> {
         Self::record_drop(item, error, policy, walk, router)
     }
 
-    /// A styled product walk's failed plain item (`ProductControl`, run in
-    /// place without a mapping walk): recorded like the styled walk's own root
-    /// drop, or the program stop it carried.
+    /// A product walk's failed plain item (`ProductControl`, run in place
+    /// without a mapping walk), in the styled walk or while a later body tier
+    /// remains: recorded like the styled walk's own root drop, or the program
+    /// stop it carried.
     #[cold]
     #[inline(never)]
     pub(in crate::program) fn drop_styled_root(item: &DecodedEntity, error: Error, router: &GeometryRouter)
@@ -267,7 +270,7 @@ impl MappingControl<'_> {
                     // first holds the source geometry (meshed once model-wide),
                     // so the finalize can recover it even if the template never
                     // materialized; then the instance-only placeholder.
-                    let placeholder = Placeholder { solid_id, source_id, transform };
+                    let placeholder = Placeholder { item_id, solid_id, source_id, transform };
                     self.action = match router.shared_mapped_source_needed(source_id) {
                         Err(error) => return Event::Deliver { item_id, truncated: false, value: Err(error) },
                         Ok(true) => Action::SharedItems(Reached::Nested(representation), source_id, Some(placeholder)),
@@ -344,6 +347,9 @@ impl MappingControl<'_> {
             }
             Err(error) => error,
         };
+        if self.probe && !error.is_meshless() {
+            return Some(self.fail_level(error, router));
+        }
         match GeometryRouter::recoverable_source_error(error) {
             Ok(_e) => {
                 // The nested source's geometry is gone, so this source is short.

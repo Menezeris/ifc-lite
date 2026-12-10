@@ -45,6 +45,44 @@ for (const entry of diff.entries) {
 
 Entities are matched across revisions by a stable `key`, typically the IFC `GlobalId`. The result carries every entry, a `byKey` map for O(1) lookup (picking in a viewer), and the aggregate `counts`.
 
+### Resident model handles
+
+For repeated comparisons, prepare each model once. `DiffModelHandle<TRef>` owns
+an immutable snapshot in Rust; `compare` only sends options across the boundary.
+Opaque refs retain their identity, and source edits require preparing a new
+handle. There is no hidden identity cache.
+
+```ts
+import { prepareDiffModel } from '@ifc-lite/diff';
+
+const baseHandle = prepareDiffModel(baseFingerprints);
+try {
+  const headHandle = prepareDiffModel(headFingerprints);
+  try {
+    const data = baseHandle.compare(headHandle, { scope: 'data' });
+    const both = baseHandle.compare(headHandle, { scope: 'both' });
+  } finally { headHandle.dispose(); }
+} finally { baseHandle.dispose(); }
+```
+
+Release with `dispose()` or `Symbol.dispose` (`using` where supported). Release
+is idempotent, use after release throws, and returned results remain valid.
+`diffModels` remains a one-shot wrapper that transfers and frees both models on
+every call; handles avoid that repeated cost.
+
+`stripPlacementGeometry: true` ignores `p:` placement hashes on both sides and
+returns those fingerprints with `geometryHash: undefined`, exactly like JS
+stripping before comparison. It keeps mesh hashes, boxes, volumes and refs.
+Set it when exactly one full input has mesh hashes (judged before your
+exclusions or key deduplication), so placements cannot defeat geometry
+capability abstention. The comparison's own capability check still ignores
+excluded types.
+Keep its default `false` for symmetric pairs (including two placement-only
+models) so placement moves remain detectable. Changing the option leaves the
+resident snapshots intact. Each handle lazily owns a frozen stripped view;
+placement rows alone are shallow-copied and reused across comparisons, while
+other rows and opaque refs retain their identity. Disposal releases both views.
+
 ### Classification
 
 - `added` — present in head, absent from base.
@@ -75,6 +113,8 @@ Each `EntityFingerprint` carries two independent hashes, so data and geometry ch
 - type assignments — **by the assigned type's name and IFC class only**
 
 Property sets, quantity sets, their members, and type assignments are all sorted before hashing, so collection ordering never produces a spurious "modified", and two semantically equal entities in the base and head hash identically. The sort is **total**: records are ordered by name and then by their own serialized content, because sorting on name alone leaves same-named records in whatever order the adapter walked them (`Array.prototype.sort` is stable), which would put the adapter's iteration order into the hash. Same-named property sets are ordinary in IFC (a type pset and an occurrence pset of one name), so this is a reachable case rather than a theoretical one.
+
+The opt-in per-component sub-hashes (`buildComponentFingerprints`) keep both sets too. The first set of a name is keyed `pset:<Name>`, and each later one gets an ordinal in the prefix, `pset#2:<Name>`, `pset#3:<Name>` (likewise `qset#2:<Name>`), numbered in the same name-then-content order. Earlier versions keyed by name alone, so the last set overwrote the others, and an entity could come back `modified` with an empty `changedComponents` ([#8136](https://github.com/LTplus-AG/ifc-lite/issues/8136)). The ordinal goes in the prefix rather than after the name because a set name may itself contain `#` or `:`; everything after the first `:` is the name. The numbering follows content order, so editing one of two same-named sets can swap which of them is `#2`, and both keys then show as changed.
 
 Both the viewer and CLI fingerprint a type object's own property and quantity sets attached directly through `HasPropertySets`, as well as relationship-attached definitions. Editing those values is a data change even when the type has no occurrences or geometry.
 
@@ -718,16 +758,24 @@ Five things to know about this path:
 - **It compares data only.** The MCP server has no geometry pipeline, so there is no world geometry hash and no bounding box; it passes `scope: 'data'` and reports it back in `contentDiff.scope`. Every unambiguous 1:1 content match therefore reports as `renamed`, and a `moved`/`reshaped` distinction is not available. `split_merge` and `successors` (booleans, both default off) are accepted and threaded through to the engine, but on this server they currently produce no claims either way — `contentDiff.splitMerges` / `contentDiff.successors` stay absent, the engine's abstention for a geometry-only stage run at `scope: 'data'` (issue #4956). The CLI's `--geometry` flag has no MCP equivalent yet.
 - **Groups are reported as groups.** `duplicated`, `deduplicated`, and `ambiguous` matches list every candidate on each side. Collapsing "we could not tell" into a number is the one thing an unsupervised agent cannot recover from.
 - **Both caps report whole totals.** `max_matches` (default 200) bounds how many matches are listed and `truncatedMatches` says how many were left out; `max_group_members` (default 20) bounds how many GlobalIds each *side of one match* lists, with `baseCount` / `headCount` reporting the whole group size and `baseTruncated` / `headTruncated` saying whether the list was cut. Both are computed before the cap, and `contentMatchCounts` always reports whole per-kind totals — so no truncation can make a model look cleanly matched. Unresolved kinds are listed first, so the cap can never be what drops an ambiguous group.
-- **Queued mutations count.** A `model_id` names a session, not a file: whatever `entity_create`, `entity_delete`, `entity_set_property` and `entity_set_attribute` have queued but not yet saved is folded into all three passes, and `contentDiff.pendingMutations` reports how many are in play on each side (the field is absent when neither model has any). Without this, an agent that had just edited a model and asked what changed was told nothing had.
+- **Queued mutations count.** A `model_id` names a session, not a file: whatever `entity_create`, `entity_delete`, `entity_set_property` and `entity_set_attribute` have queued but not yet saved is folded into all three passes, and `contentDiff.pendingMutations` reports how many are in play in total, with `contentDiff.pendingMutationsBySide` (`{ base, head }`) giving the split; both fields are absent when neither model has any. Without this, an agent that had just edited a model and asked what changed was told nothing had.
 
 The comparison covers every `IfcObjectDefinition` in the model, read through the inheritance chain of whichever bundled schema declares the class (IFC2X3, IFC4 or IFC4X3) rather than through the columnar parser's entity table — the same rule the CLI's `diff` uses, so non-product objects like `IfcTask` and `IfcActor` participate, IFC2X3-only and IFC4X3-only classes like `IfcMove` and `IfcRoad` are classified as what they are, and name-keyed resource entities like `IfcMaterial` stay out. See [what gets compared](cli.md#what-gets-compared) for the full rule.
 
-!!! note "`model_diff` is the only overlay-aware read tool"
-    The rest of the MCP read surface (`entity_get`, `entity_query`, …) answers
-    from the model as parsed, and pending edits materialise on `export_ifc` /
-    `model_save`. `model_diff` folds them in because "what is different" is its
-    whole question and a pre-edit answer to it is not recoverable; use
-    `mutation_diff` to see the queued edits themselves.
+!!! note "Pending edits and the other read tools"
+    `model_diff` is not alone in reading a session's unsaved edits: the
+    headless backend folds them into its query adapter, so read tools such as
+    `get_entity`, `query_entities`, `count_entities`, `spatial_hierarchy` and
+    `georeferencing_check` answer from the edited session too. All but
+    `georeferencing_check` also report a `pendingMutations` count when edits
+    are queued. Not every read folds:
+    `relationships`, `units` and the geometry, clash and viewer tools still
+    answer from the parsed file. `georeferencing` returns both: the session
+    state (including a `georeferencing_write`) in `georef`, and the parsed
+    file's state in `georeferencing` (see the
+    [MCP guide](mcp.md)). The edits reach a file only
+    on `export_ifc` / `model_save`. Use `mutation_diff` to see the queued edits
+    themselves.
 
 ## Viewer Compare mode
 

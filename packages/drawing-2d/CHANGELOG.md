@@ -1,5 +1,116 @@
 # @ifc-lite/drawing-2d
 
+## 5.3.1
+
+### Patch Changes
+
+- [#12284](https://github.com/LTplus-AG/ifc-lite/pull/12284) [`37b1b19`](https://github.com/LTplus-AG/ifc-lite/commit/37b1b19008d5d8bc7c5d9b960278f685610705f1) Thanks [@louistrue](https://github.com/louistrue)! - `@ifc-lite/data` now exports the one way to yield to the event loop:
+  `yieldForPaint()` (a `setTimeout(0)` timer while the tab is visible or there
+  is no document, `yieldToTask` while hidden), `yieldToEventLoop()`
+  (`scheduler.yield()` where available, else a MessageChannel task or the
+  fallback passed in), `yieldToTask()` (a MessageChannel task
+  that lets queued React renders run first) and `yieldToTimer()` (a plain
+  `setTimeout(0)`, for steps that must run after a queued timer). The local
+  copies and inline `setTimeout(0)` yields across these packages now call them.
+  
+  Yields that used `setTimeout(0)` and now call `yieldForPaint` behave as before
+  in a visible tab, in Node and in workers, but no longer slow to one yield per
+  second in a hidden tab. The clash kernel and the viewer's model-open check keep
+  a plain timer (`yieldToTimer`) because they depend on timer order, so their
+  hidden-tab pace is unchanged. The native geometry stream and
+  `buildSpatialIndexAsync` keep their exact previous yields (the stream still
+  falls back to a timer where `scheduler.yield` is missing, as in WebKit Tauri
+  shells). The native Tauri bridge no longer leaks a MessagePort per yield.
+  `@ifc-lite/rules`' `yieldToEventLoop` export is now a re-export of the shared
+  helper; in Node it uses a MessageChannel instead of `setImmediate`.
+- Updated dependencies [[`1266f4d`](https://github.com/LTplus-AG/ifc-lite/commit/1266f4dbd392ba7a5f374d3ae6d2c82497fe37a6), [`37b1b19`](https://github.com/LTplus-AG/ifc-lite/commit/37b1b19008d5d8bc7c5d9b960278f685610705f1)]:
+  - @ifc-lite/geometry@9.1.0
+  - @ifc-lite/data@7.2.0
+
+## 5.3.0
+
+### Minor Changes
+
+- [#11582](https://github.com/LTplus-AG/ifc-lite/pull/11582) [`73eadc1`](https://github.com/LTplus-AG/ifc-lite/commit/73eadc197f89a65ddc5294ead467005eebc4dc19) Thanks [@louistrue](https://github.com/louistrue)! - With `openingSymbols: true`, `generateFloorPlan` draws doors and windows crossing the cut as plan symbols instead of cutting their bodies: one swing per `IfcDoor` (hinge and side from its `OperationType`) and a window symbol per `IfcWindow`, framed by the element's placement (`MeshData.localToWorld`). They come back as `Drawing2D.planSymbols` and `exportToSVG` renders them in a `plan-symbols` layer. Doors use the element's overall height, including gaps between the leaf and transom. Windows require a section segment. Elements without a symbol retain their body linework. Pass `openings` (operation type, partitioning, `OverallWidth`, host wall thickness, keyed by `makeEntityKey(modelIndex, expressId)` so federated models stay apart) for the authored values; without them a door swings `SINGLE_SWING_LEFT` at its mesh width. The default floor-plan output continues to include the cut bodies. Door operation and window partitioning strings are now checked against the IFC4 enumerations instead of cast.
+
+- [#11570](https://github.com/LTplus-AG/ifc-lite/pull/11570) [`119ddd5`](https://github.com/LTplus-AG/ifc-lite/commit/119ddd5031763af313c8e3823fbb3c1f949feded) Thanks [@louistrue](https://github.com/louistrue)! - `generateFloorPlan` also takes a `StoreyCut` (`{ storeyElevation, cutHeight?, frame? }`) for a cut a given height above a storey floor, and `storeyCutElevation(storeyElevation, cutHeight?, frame?)` returns the same render-frame Y as a number. A plain number is still a render-frame Y. Meshes are moved by the wasm RTC offset and the JS origin shift, so passing `Elevation + 1.2` cut at the wrong height on a re-based model. `IfcBuildingStorey.Elevation` is relative to the building placement, so the site placement's Z and the building's local placement Z (`buildingOrigin.z` in the frame) are added and both offsets are taken off. The cut height defaults to 1.2 m.
+
+- [#11489](https://github.com/LTplus-AG/ifc-lite/pull/11489) [`a0deb78`](https://github.com/LTplus-AG/ifc-lite/commit/a0deb780706db0b3bc9487ab93df2650a5b9d632) Thanks [@petruconduraru](https://github.com/petruconduraru)! - SVG exports no longer produce ill-formed XML when an IFC string contains a control character. A single shared `escapeXml` now replaces every character XML 1.0 forbids (U+0000-U+001F except TAB/LF/CR, U+FFFE, U+FFFF, lone surrogates) with U+FFFD, and `SVGExporter` and the title-block renderer use it for every text node and attribute. A non-finite entity id omits `data-entity-id`, and the title block routes its layout coordinates through the same non-finite guard as the exporter (`svgNum`). `escapeXml`, `entityIdAttr` and `svgNum` are now exported.
+
+### Patch Changes
+
+- [#11555](https://github.com/LTplus-AG/ifc-lite/pull/11555) [`744b12f`](https://github.com/LTplus-AG/ifc-lite/commit/744b12f65168be8052a9ecc7b7e988ddf3a8ed1b) Thanks [@louistrue](https://github.com/louistrue)! - Fix DXF export merging layers whose names differ only by case. DXF symbol names are case-insensitive, so `Walls`, `walls` and `WALLS` were written as three LAYER records that CAD readers collapse into one, silently dropping the other layers' colour and linetype. The writer now disambiguates layer names case-insensitively (the existing numeric suffix) and keeps `Defpoints`, AutoCAD's non-plotting layer, out of user layers.
+
+- [#11558](https://github.com/LTplus-AG/ifc-lite/pull/11558) [`cfd0ee6`](https://github.com/LTplus-AG/ifc-lite/commit/cfd0ee610409a57ac328cbc580364f2667148427) Thanks [@louistrue](https://github.com/louistrue)! - Write characters outside windows-1252 in DXF text (Romanian, Czech, Polish and other BMP letters) as `\U+XXXX` escapes instead of `?`, and spell a literal backslash before `U+` as `\U+005C`. `encodeDxfCp1252` gains `hadEscaped`; `hadUnmappable` now reports only what is still lost (astral code points such as emoji).
+
+- [#9710](https://github.com/LTplus-AG/ifc-lite/pull/9710) [`da206d3`](https://github.com/LTplus-AG/ifc-lite/commit/da206d3c1269d00d476492ed4ed48b54c944ba2d) Thanks [@petruconduraru](https://github.com/petruconduraru)! - Hidden-line classification now finds where a line goes from hidden to visible by bisecting between the two disagreeing samples, instead of guessing the midpoint. A hidden stretch now ends at the occluder's edge, to within one depth-raster pixel, rather than up to half a sample spacing past it, so wall corners and door frame edges no longer show far over the slab in front of them.
+- Updated dependencies [[`8b794d8`](https://github.com/LTplus-AG/ifc-lite/commit/8b794d852d7dafe16eacbd5509c38c145582140d), [`8b794d8`](https://github.com/LTplus-AG/ifc-lite/commit/8b794d852d7dafe16eacbd5509c38c145582140d), [`bfd1425`](https://github.com/LTplus-AG/ifc-lite/commit/bfd142593721305eb6ad2485350c8d6b07321782), [`001b137`](https://github.com/LTplus-AG/ifc-lite/commit/001b137c5ebcef02d7653d3a97df718e392716a9), [`067f438`](https://github.com/LTplus-AG/ifc-lite/commit/067f43899c99d80373a11d5b61ebfa74cba43595), [`4a3cc54`](https://github.com/LTplus-AG/ifc-lite/commit/4a3cc54080f81d1ddd6e291661d4ae503e013f4d), [`5b10823`](https://github.com/LTplus-AG/ifc-lite/commit/5b108238fd16733b401dc080b744fc51e522ca6a), [`3dfc9d0`](https://github.com/LTplus-AG/ifc-lite/commit/3dfc9d0be7fb8c0c4fdd639afdfbd0d1252af092)]:
+  - @ifc-lite/geometry@9.0.0
+
+## 5.2.0
+
+### Minor Changes
+
+- [#10892](https://github.com/LTplus-AG/ifc-lite/pull/10892) [`700ac23`](https://github.com/LTplus-AG/ifc-lite/commit/700ac231eff8d013de92136c6c10296f0d3acc5f) Thanks [@louistrue](https://github.com/louistrue)! - Draw from streamed geometry ([#10264](https://github.com/LTplus-AG/ifc-lite/issues/10264)):
+  
+  - `Drawing2DGenerator.generateFromSource(source, config, options, profiles?)` draws from a `DrawingMeshSource`, a replayable source of mesh batches. It reads at most two passes: `'geometry'`, and `'occlusion'` only when hidden lines or an open surface need it. It keeps no mesh between batches, so a source can lease each batch from storage and release it when the generator moves on. The drawing equals `generate` over the same meshes, and `generate` now runs on the same code. `GeneratorOptions.signal` aborts between batches.
+  - `Drawing2DGenerator.beginDrawing(config, options, profiles?)` returns a `DrawingSession` for callers that push leased chunks instead of being pulled: `addGeometry(batch)`, `endGeometry()` (which returns `DrawingOcclusionNeeds`: whether to feed everything again for the hidden-line raster, or only the open-surface entities), `addOcclusion(batch)`, `finish()` and `cancel()`. No batch is kept, so each lease can be released before the next one. `generate` and `generateFromSource` are drivers over this session.
+  - `StoreyFloorLevels` computes `storeyFloorsFromMeshes` one batch at a time.
+
+### Patch Changes
+
+- [#11161](https://github.com/LTplus-AG/ifc-lite/pull/11161) [`0a30e5f`](https://github.com/LTplus-AG/ifc-lite/commit/0a30e5f97446b06068b9f80fbff7bc4484e0d708) Thanks [@quotentiroler](https://github.com/quotentiroler)! - `Drawing2DGenerator.generate`, and with it `generateFloorPlan` and `generateSection`, no longer cuts type-library geometry: `IfcWallType`, `IfcDoorType` and other representation maps meshed at the origin (`geometryClass` 1 and 2) are left out by the rule the viewer's Model view applies. A file with no placed elements still draws its orphan type geometry. The rule now lives in `@ifc-lite/geometry/geometry-class` as `selectModelMeshes` and `isModelViewGeometryClass`, and the viewer uses it from there.
+- Updated dependencies [[`2ae4a57`](https://github.com/LTplus-AG/ifc-lite/commit/2ae4a57762b360271a295b6be4bd6ecbfbf59104), [`c1eeb86`](https://github.com/LTplus-AG/ifc-lite/commit/c1eeb86bbda4adbd17ffb6de6758ef5e90085af9), [`690dc7d`](https://github.com/LTplus-AG/ifc-lite/commit/690dc7d0b19bac9104d11402a5ca95f6e2462011), [`21fc7f9`](https://github.com/LTplus-AG/ifc-lite/commit/21fc7f9f521356b7e5ec4fc02aed75a1f4af1ec6), [`0a30e5f`](https://github.com/LTplus-AG/ifc-lite/commit/0a30e5f97446b06068b9f80fbff7bc4484e0d708)]:
+  - @ifc-lite/geometry@8.4.0
+
+## 5.1.1
+
+### Patch Changes
+
+- [#11160](https://github.com/LTplus-AG/ifc-lite/pull/11160) [`0c71074`](https://github.com/LTplus-AG/ifc-lite/commit/0c71074c8a337aa164c0ff5618c1f407742b92b2) Thanks [@quotentiroler](https://github.com/quotentiroler)! - `exportToSVG` draws cardinal floor plans north-up. It flipped paper Y for every view, but a plan cut projects render Z, which already points south, so plans came out mirrored with north at the bottom. Vertical sections and custom-plane cuts still flip, so model up stays at the top of the sheet.
+
+- [#11159](https://github.com/LTplus-AG/ifc-lite/pull/11159) [`19a96f3`](https://github.com/LTplus-AG/ifc-lite/commit/19a96f3594fb3e16c47b6d49f93119e8974bf7ec) Thanks [@quotentiroler](https://github.com/quotentiroler)! - `exportToSVG` defines a `<pattern>` for every hatch type a cut can be filled with. A cut `IfcRoof` filled with `url(#hatch-cross-hatch)` while the defs only carried `hatch-cross`, and `vertical`, `brick`, `insulation`, `earth` and `wood` had no definition at all, so those fills silently rendered empty.
+- Updated dependencies [[`b95d529`](https://github.com/LTplus-AG/ifc-lite/commit/b95d529e4fe1fcc2cf25dd75809ef79bd57b7d20), [`469ec7d`](https://github.com/LTplus-AG/ifc-lite/commit/469ec7d4750c1c47290aa7f6c8ffaba0d929751e), [`8c30d45`](https://github.com/LTplus-AG/ifc-lite/commit/8c30d455cf70cbfb45a83a813d9d3c40e92bcdef)]:
+  - @ifc-lite/geometry@8.3.0
+
+## 5.1.0
+
+### Minor Changes
+
+- [#10020](https://github.com/LTplus-AG/ifc-lite/pull/10020) [`977535b`](https://github.com/LTplus-AG/ifc-lite/commit/977535ba8f8607ce3cafc96a51bfccb059b02fee) Thanks [@louistrue](https://github.com/louistrue)! - Accept shared dimension graphics in DXF exports, with one segment/text writer and the exported `isDxfDimensionExportable` rule. The viewer routes Distance measurements and current-cut linear dimensions through the same geometry and validity checks for SVG, DXF, PDF and omission warnings.
+
+- [#9464](https://github.com/LTplus-AG/ifc-lite/pull/9464) [`8873f74`](https://github.com/LTplus-AG/ifc-lite/commit/8873f74607966a9b6be451ac8c7bc7f711b092d4) Thanks [@louistrue](https://github.com/louistrue)! - Section cut polygons now carry the `IfcMaterial` of the layer they cut (`DrawingPolygon.materialId`, from `MeshData.materialId`), so a consumer can hatch or fill a cut by material. Two layers of the same colour but different materials now reconstruct as separate polygons, each with its material, and get the opaque layer base like any multi-layer cut. `materialId` shares the express-id space with `entityId`, so in a federated session it resolves the same way.
+
+- [#10077](https://github.com/LTplus-AG/ifc-lite/pull/10077) [`975113c`](https://github.com/LTplus-AG/ifc-lite/commit/975113cecbcfd828f64632cbf0bdf4ab916e35c4) Thanks [@louistrue](https://github.com/louistrue)! - Drawing exports now include linear dimensions. The 2D drawing panel's SVG (direct and sheet, and so print and the sheet PDF), DXF and vector PDF exports draw each dimension on the cut now shown with the same geometry as the canvas: dimension and extension lines, architectural 45° ticks and a 2.5 mm value (on paper, at the export scale), upright in every section direction. DXF puts them on an `IFC-DIMENSIONS` layer. Dimensions drawn on another cut are left out of every export, and the PDF and DXF notices now say so; dimensions on the current cut no longer count as omitted markup.
+  
+  `exportToDXF` takes a new `textLayers` option (`DXFTextLayer`, `DXFText`): single-line TEXT on named layers, positioned in drawing space through `coordinateTransform`, with the angle measured after it and an optional `keepUpright`.
+
+- [#10195](https://github.com/LTplus-AG/ifc-lite/pull/10195) [`c853606`](https://github.com/LTplus-AG/ifc-lite/commit/c853606353a910b8bce0e32eaa12462fc6e23c1b) Thanks [@louistrue](https://github.com/louistrue)! - DXF reference-underlay text now lands where the DXF puts it. A multiline MTEXT block is anchored at its insertion point by its attachment (group code 71): top attachment grows down from the point, middle attachment is centred on it, and bottom attachment grows up from it with the last line on the point. Before, every renderer justified the first line and stacked the rest below, so bottom-attached labels hung below their point onto the geometry. The canvas, SVG, PDF and DXF exports and the fit bounds now share one block-offset helper, exported as `dxfTextLineOffset(index, lineCount, valign, height)` with `DXF_TEXT_LINE_HEIGHT_FACTOR` (1.3). The DXF exporter also stacks lines across the text's own direction, so rotated multiline labels no longer step straight down.
+  
+  TEXT justification is fixed in the parser: Aligned (72 = 3) and Fit (72 = 5) stay left-aligned at their start point 10 instead of starting at the end point 11 (stretching the text to fit between the points is still not implemented), and Middle (72 = 4) is centred vertically as well as horizontally.
+
+### Patch Changes
+
+- [#10146](https://github.com/LTplus-AG/ifc-lite/pull/10146) [`95eceb1`](https://github.com/LTplus-AG/ifc-lite/commit/95eceb1b1615681ef04a8358708a4369759d8f14) Thanks [@louistrue](https://github.com/louistrue)! - Section cut rings now also drop tessellation split points on sloped faces of elements stored far from the model origin without a per-element origin. The collinear-vertex tolerance is floored at the float32 rounding noise of the element's coordinates (about 24 µm at 100 m), which stays far below real corners, short chamfers and arc tessellation.
+
+- [#9927](https://github.com/LTplus-AG/ifc-lite/pull/9927) [`0d704c7`](https://github.com/LTplus-AG/ifc-lite/commit/0d704c7195ff5cc7b6e08f326abc795023200b32) Thanks [@louistrue](https://github.com/louistrue)! - Section cut polygons no longer keep tessellation split points on straight faces. A planar cut through a triangulated face returns one segment per triangle, so a straight wall face used to reach the cut ring as two or more collinear edges, split where a triangle diagonal crossed the plane. The 2D measure tool snapped to those invisible points (a 6 m wall measured 4.26 m between "endpoints"). The polygon builder now drops ring vertices that lie on the chord between their neighbours, within 1% of the weld tolerance, so corners, fine arcs and backtracking spikes keep their vertices and the cut lines are unchanged.
+
+- [#9458](https://github.com/LTplus-AG/ifc-lite/pull/9458) [`679df97`](https://github.com/LTplus-AG/ifc-lite/commit/679df97a0e8fc21997eac93c065797a93bee6b62) Thanks [@louistrue](https://github.com/louistrue)! - Keep valid elevation projection lines when the section plane cuts only a small part of the model. Projection depth and visibility determine the lines shown; the extent of the cut no longer rejects longer facade edges.
+
+- [#10253](https://github.com/LTplus-AG/ifc-lite/pull/10253) [`83ddb9f`](https://github.com/LTplus-AG/ifc-lite/commit/83ddb9f479057970ddd7c9759f029ed67387b202) Thanks [@louistrue](https://github.com/louistrue)! - DXF underlay text now matches AutoCAD more closely. Multi-line MTEXT honours its line-spacing factor (group 44, default 1, clamped 0.25–4) on AutoCAD's 5/3 × height pitch, instead of a fixed 1.3 × height. TEXT set to Aligned or Fit now stretches between its two alignment points: Aligned scales height and width together, Fit stretches only along the baseline. The relative X scale (group 41) on plain TEXT is honoured too. This applies on the canvas and in SVG, PDF and DXF exports. Aligned and Fit text carries its exact span: the canvas and PDF renderers measure the real glyphs and stretch to the span (Aligned scaling both axes), and the DXF export re-emits Aligned (72=3) or Fit (72=5) with its second point so CAD readers fit it exactly. SVG cannot measure glyphs, so it uses `textLength` for the exact span while Aligned text keeps a height estimated from an average 0.6 em advance; drawing bounds use the same estimate, with extra room for narrow Aligned glyphs.
+- Updated dependencies [[`d4b54b4`](https://github.com/LTplus-AG/ifc-lite/commit/d4b54b4a2a71e54a2aaf281db127a5c96507966c), [`4cdd5b7`](https://github.com/LTplus-AG/ifc-lite/commit/4cdd5b731a363bda133530ce40614987614fa07d), [`aca42e7`](https://github.com/LTplus-AG/ifc-lite/commit/aca42e7780691e2b6325e77ada6736233a739b1e), [`28d08de`](https://github.com/LTplus-AG/ifc-lite/commit/28d08de68add73c94d99f57879cd3e1f0c2827b3), [`c8fb366`](https://github.com/LTplus-AG/ifc-lite/commit/c8fb36659a84574f83240abaa2e61dfe967fdaa3), [`05c5553`](https://github.com/LTplus-AG/ifc-lite/commit/05c55534daaad7d96265e7cfc5fa246f81aa8b73), [`0d85a69`](https://github.com/LTplus-AG/ifc-lite/commit/0d85a693a5245da8f05a7e257fa44de94158f2c5), [`41b84b0`](https://github.com/LTplus-AG/ifc-lite/commit/41b84b0e834b0fe52b5fa9f85ec739e20270f50a), [`354a85d`](https://github.com/LTplus-AG/ifc-lite/commit/354a85d6cf4182c874bbd302bb6329dbf31f70ca), [`6ec3730`](https://github.com/LTplus-AG/ifc-lite/commit/6ec373081daff0b0455a596e0c3d49c6058bb331), [`cc09e65`](https://github.com/LTplus-AG/ifc-lite/commit/cc09e65d6c747b100bc48239f22ebe14c3327b00), [`cde9160`](https://github.com/LTplus-AG/ifc-lite/commit/cde9160046c5c91437d4865c70a51b64fda5f12b), [`8ec8262`](https://github.com/LTplus-AG/ifc-lite/commit/8ec82628d0563497ee09aba60a0f961c66c241d6), [`281bd10`](https://github.com/LTplus-AG/ifc-lite/commit/281bd10fb6b687f342c2bff3561e81f3b595ed8b), [`019d9b2`](https://github.com/LTplus-AG/ifc-lite/commit/019d9b2e398d0172c44f07a391918ae26708b1cf), [`353d056`](https://github.com/LTplus-AG/ifc-lite/commit/353d0569469242c92b709c7ee21a10d3de342e4b), [`67519f8`](https://github.com/LTplus-AG/ifc-lite/commit/67519f89ef51b53ae6bd1677bec9fd0ef29773f4), [`efbe5f0`](https://github.com/LTplus-AG/ifc-lite/commit/efbe5f0178ff432df384bf045fa561267fc9cfb1), [`a7552b1`](https://github.com/LTplus-AG/ifc-lite/commit/a7552b1dc1b0f699e69a1464824ee65d9915219e), [`1ba591b`](https://github.com/LTplus-AG/ifc-lite/commit/1ba591b8b8ca2e232a49c000e285dca154749432)]:
+  - @ifc-lite/geometry@8.2.0
+
+## 5.0.0
+
+### Major Changes
+
+- [#8722](https://github.com/LTplus-AG/ifc-lite/pull/8722) [`a75b717`](https://github.com/LTplus-AG/ifc-lite/commit/a75b71705172edb0cc1b04e595ad3d274bc257c5) Thanks [@louistrue](https://github.com/louistrue)! - Release the open-surface section result contract as a major version. `SectionCutResult` now requires `openSurfaceSegments`; callers constructing results must provide that set. Consumers of `polygons` must also handle open-surface segments, which no longer produce an artificial closing polygon. Use `openSurfaceSegments` for those cuts and `isPolygonCutLine` when deciding which drawing lines a polygon already covers.
+
+### Minor Changes
+
+- [#8670](https://github.com/LTplus-AG/ifc-lite/pull/8670) [`2fa7dc6`](https://github.com/LTplus-AG/ifc-lite/commit/2fa7dc6d2640cd62dc212d40976ace7721e0f566) Thanks [@louistrue](https://github.com/louistrue)! - Sections through open surfaces (such as an `IfcShellBasedSurfaceModel` with an `IfcOpenShell`) now produce cut lines instead of filled `cutPolygons`. Open chains on an entity whose mesh has free edges no longer get closed by an invented chord; those segments carry the new `DrawingLine.openSurfaceCut` flag so renderers draw them (`isPolygonCutLine` tells them apart from polygon-covered cut lines), and `SectionCutter`/`cutMeshesStreaming` results report them as `openSurfaceSegments`. Solids keep their fill, including ones with hairline mesh cracks.
+
 ## 4.4.0
 
 ### Minor Changes

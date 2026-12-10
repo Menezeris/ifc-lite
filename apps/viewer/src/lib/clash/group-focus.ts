@@ -54,6 +54,7 @@ export interface FocusedClashGroup {
     levelDisplayMode: ViewerState['levelDisplayMode'];
     classFilter: ViewerState['classFilter'];
     typeVisibility: ViewerState['typeVisibility'];
+    structuralViewMode: ViewerState['structuralViewMode'];
     typeViewMode: ViewerState['typeViewMode'];
   };
 }
@@ -66,6 +67,7 @@ const ALL_TYPES_VISIBLE: ViewerState['typeVisibility'] = {
   site: true,
   ifcAnnotations: true,
   ifcGrid: true,
+  structuralGlyphs: true,
 };
 
 function resolvedGuids(state: ReturnType<typeof useViewerStore.getState>, refs: Iterable<SelectionRef>): string[] {
@@ -117,6 +119,7 @@ export function focusedSceneRevisionIsCurrent(focused: FocusedClashGroup): boole
     && state.levelDisplayMode === revision.levelDisplayMode
     && state.classFilter === revision.classFilter
     && state.typeVisibility === revision.typeVisibility
+    && state.structuralViewMode === revision.structuralViewMode
     && state.typeViewMode === revision.typeViewMode;
 }
 
@@ -126,6 +129,7 @@ export function focusClashGroup(
   resolve: (element: ClashElementRef) => SelectionRef | null,
   applyFocusMode: (globalIds: number[], mode: ClashFocusMode) => void,
   mode: ClashFocusMode,
+  signal?: AbortSignal,
 ): FocusedClashGroup | null {
   const state = useViewerStore.getState();
   const selectionKeys = new Set<string>();
@@ -177,6 +181,7 @@ export function focusClashGroup(
   // represent it. Clear it before composing the clash focus/capture state.
   const waitForPresentationReset = hiddenParticipatingModelIds.length > 0
     || state.classFilter !== null
+    || state.structuralViewMode !== 'both'
     || !Object.values(state.typeVisibility).every(Boolean)
     || state.typeViewMode !== 'model';
   // BCF cannot serialize a viewer-only whole-model visibility toggle. Reveal
@@ -191,10 +196,11 @@ export function focusClashGroup(
   // Normalize them in one render before framing so the PNG and reopened
   // viewpoint agree. This deliberately leaves the user's persisted defaults
   // alone; the capture transition is presentation state, not a preference.
-  if (!Object.values(state.typeVisibility).every(Boolean) || state.typeViewMode !== 'model') {
+  if (state.structuralViewMode !== 'both'
+    || !Object.values(state.typeVisibility).every(Boolean) || state.typeViewMode !== 'model') {
     useViewerStore.setState({
       typeVisibility: { ...ALL_TYPES_VISIBLE },
-      typeViewMode: 'model',
+      typeViewMode: 'model', structuralViewMode: 'both',
     });
   }
   // Renderer presentation channels match mesh ids. A geometry-less aggregate
@@ -215,7 +221,7 @@ export function focusClashGroup(
   state.addEntitiesToSelection(refs);
   applyFocusMode(presentationGlobalIds, mode);
   const frameReady = new Promise<FramedCamera | null>((resolve) => {
-    scheduleClashFrame(waitForLevelDisplayReset, waitForPresentationReset, resolve);
+    scheduleClashFrame(waitForLevelDisplayReset, waitForPresentationReset, resolve, signal);
   });
   const presentationState = useViewerStore.getState();
   // BCF colors are keyed only by IFC GlobalId. If two loaded revisions expose
@@ -300,7 +306,7 @@ export function focusClashGroup(
       selectedStoreys: focusedState.selectedStoreys,
       levelDisplayMode: focusedState.levelDisplayMode,
       classFilter: focusedState.classFilter,
-      typeVisibility: focusedState.typeVisibility,
+      typeVisibility: focusedState.typeVisibility, structuralViewMode: focusedState.structuralViewMode,
       typeViewMode: focusedState.typeViewMode,
     },
   };

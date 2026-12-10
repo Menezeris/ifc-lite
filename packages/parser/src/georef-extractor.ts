@@ -102,8 +102,16 @@ export interface ProjectedCRS {
    */
   mapUnitScale?: number;
   /**
-   * `IfcWellKnownText.WellKnownText` attached to this CRS (WKT1 or WKT2,
-   * ISO 19125-1 / ISO 19162). When present it is the authoritative definition;
+   * Whether `mapUnit` was read from the file. `false` when MapUnit is set but
+   * could not be resolved (an unknown unit class, prefix or name), in which
+   * case `mapUnit`/`mapUnitScale` hold the METRE/1 default; absent when
+   * MapUnit is absent. Never carry a unit forward unless this is `true`.
+   */
+  mapUnitResolved?: boolean;
+  /**
+   * CRS definition in WKT1 or WKT2 (ISO 19125-1 / ISO 19162), from
+   * `IfcWellKnownText.WellKnownText` or `ePSet_ProjectedCRS.Description` with
+   * `Name = WKT`. When present it is the authoritative definition;
    * `name` may then be a placeholder (WHERE NameOrWKT).
    */
   wellKnownText?: string;
@@ -281,7 +289,8 @@ function compoundPlaneAngleToDecimalDegrees(value: unknown): number | undefined 
   return sign * (degrees + (minutes / 60) + ((seconds + (millionths / 1_000_000)) / 3600));
 }
 
-function extractLegacySiteGeoreference(
+/** The IfcSite RefLatitude/RefLongitude reading; exported for `georef-candidates.ts`, not from the package. */
+export function extractLegacySiteGeoreference(
   entities: Map<number, IfcEntity>,
   entitiesByType: Map<string, number[]>,
 ): GeoreferenceInfo | null {

@@ -10,6 +10,7 @@
  */
 
 import '@/lib/placement-edit.boot'; // the app's source-attribute reader for placement chains
+import { sourceWatermark } from '@/utils/source-watermark';
 import type { GeometryResult, MeshData } from '@ifc-lite/geometry';
 import { IfcParser } from '@ifc-lite/parser';
 import { MutablePropertyView } from '@ifc-lite/mutations';
@@ -76,12 +77,16 @@ function geometryResult(): GeometryResult {
   } as unknown as GeometryResult;
 }
 
-/** Seed the store with the wall written in `unit` (`scale` native units per metre). */
-export async function seedRectangleWall(unit: string, scale: number): Promise<void> {
-  const bytes = new TextEncoder().encode(stepFile(unit, scale));
+/**
+ * Seed the store with the wall written in `unit` (`scale` native units per
+ * metre). `rewrite` edits the STEP text first (e.g. an implicit placement).
+ */
+export async function seedRectangleWall(unit: string, scale: number, rewrite?: (step: string) => string): Promise<void> {
+  const step = stepFile(unit, scale);
+  const bytes = new TextEncoder().encode(rewrite ? rewrite(step) : step);
   const dataStore = await new IfcParser().parseColumnar(bytes.buffer as ArrayBuffer, { disableWorkerScan: true });
   const geometry = geometryResult();
-  const model = { ...fixtureModel(WALL_MODEL), ifcDataStore: dataStore, geometryResult: geometry } as unknown as FederatedModel;
+  const model = { ...fixtureModel(WALL_MODEL), maxExpressId: sourceWatermark(dataStore), ifcDataStore: dataStore, geometryResult: geometry } as unknown as FederatedModel;
   useViewerStore.setState({
     ...fixtureModels(model),
     editEnabled: true,

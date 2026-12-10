@@ -35,7 +35,18 @@ function recordingGpu() {
       return buffer;
     },
     createBindGroup() { return {}; },
+    // Finalize assembles a streamed bucket's batch from its fragments: a GPU
+    // copy into a fresh buffer, never a CPU write.
+    createCommandEncoder() {
+      return {
+        copyBufferToBuffer(from: { data: ArrayBuffer }, fromOffset: number, to: { data: ArrayBuffer }, toOffset: number, size: number) {
+          new Uint8Array(to.data, toOffset, size).set(new Uint8Array(from.data, fromOffset, size));
+        },
+        finish: () => ({}),
+      };
+    },
     queue: {
+      submit() {},
       // The ONLY write allowed is a new buffer's initial fill, issued right
       // after its allocation (`createStaticGpuBuffer`, #5429). Rewriting any
       // existing buffer is a vertex re-upload, which flat translation must
@@ -230,6 +241,7 @@ describe('whole-model renderer placement (#4226)', () => {
       assert.deepEqual(min, [3, 0, 0]); assert.deepEqual(max, [4, 1, 0]);
       return [source];
     } });
+    await scene.drainColdTier(); // The cold tier is loaded on demand.
     scene.setGpuResidencyBudget(1); scene.setHostResidencyBudget(1);
     for (let i = 0; i < 1000; i++) scene.beginResidencyFrame();
     for (let i = 0; i < 240; i++) scene.enforceGpuBudget();

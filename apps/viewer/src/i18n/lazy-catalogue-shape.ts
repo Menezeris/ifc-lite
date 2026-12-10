@@ -1,6 +1,11 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+import { retainedCatalogueShape } from './retained-catalogue-shape';
+import { agentBridgeMessageParameters } from './agent-bridge-catalogue-shape';
+import { a2uiMessageParameters } from './a2ui-catalogue-shape';
+import { registryCatalogueShape } from './registry-catalogue-shape';
+import { structuralDeriveShape, type StructuralDeriveKey } from './structural-derive-catalogue-shape';
 import type { flowReviewEn } from './catalogues/flow-review.en';
 type ReviewKey = keyof typeof flowReviewEn extends `flowReview.${infer Key}` ? Key : never;
 /** Exact lazy keys and parameters validate contributed locales before feature code loads. */
@@ -319,7 +324,35 @@ const georefAssumptionShape = {
   "assumed": [],
 } as const satisfies Record<GeorefAssumptionKey, readonly string[]>;
 
+import type { ifcFederationAssumptionsEn } from './catalogues/ifc-federation-assumptions.en';
+
+type IfcFederationKey = keyof typeof ifcFederationAssumptionsEn extends `settings.ifcFederation.${infer Key}` ? Key : never;
+const ifcFederationShape = {
+  "title": [],
+  "sharedVertical": [],
+  "hint": [],
+  "assumed": [],
+  "appliedUnresolved": [],
+  "applied": [],
+} as const satisfies Record<IfcFederationKey, readonly string[]>;
+
+/** The glyph overlay's tooltips (#9668); only the tooltip takes parameters. A regex, since this ships eagerly. */
+const STRUCTURAL_GLYPH_KEY = /^structuralGlyphs\.(support\.(fixed|pinned|roller|spring)|load\.(force|moment|temperature|displacement)|reaction)$/;
+
+/** Eager agent bridge key and parameter metadata (#9523).
+ * Checked against `agent-bridge.en.ts` in `catalogue-problems.test.ts`. */
 export function lazyMessageParameters(key: string): readonly string[] | null {
+  if (key.startsWith('agentBridge.')) {
+    return agentBridgeMessageParameters(key.slice('agentBridge.'.length));
+  }
+  if (key === 'structuralGlyphs.tooltip') return ['entity', 'kind'];
+  if (STRUCTURAL_GLYPH_KEY.test(key)) return [];
+  if (Object.hasOwn(retainedCatalogueShape, key)) {
+    return retainedCatalogueShape[key as keyof typeof retainedCatalogueShape];
+  }
+  if (Object.hasOwn(registryCatalogueShape, key)) {
+    return registryCatalogueShape[key as keyof typeof registryCatalogueShape];
+  }
   if (key.startsWith('flowReview.')) {
     const tail = key.slice('flowReview.'.length);
     return Object.hasOwn(flowReviewShape, tail) ? flowReviewShape[tail as ReviewKey] : null;
@@ -332,9 +365,17 @@ export function lazyMessageParameters(key: string): readonly string[] | null {
     const tail = key.slice('landXmlGeorefAssumptions.'.length);
     return Object.hasOwn(georefAssumptionShape, tail) ? georefAssumptionShape[tail as GeorefAssumptionKey] : null;
   }
+  if (key.startsWith('settings.ifcFederation.')) {
+    const tail = key.slice('settings.ifcFederation.'.length);
+    return Object.hasOwn(ifcFederationShape, tail) ? ifcFederationShape[tail as IfcFederationKey] : null;
+  }
+  if (key.startsWith('structuralDerive.')) {
+    const tail = key.slice('structuralDerive.'.length);
+    return Object.hasOwn(structuralDeriveShape, tail) ? structuralDeriveShape[tail as StructuralDeriveKey] : null;
+  }
   if (key.startsWith('reviewWorkspace.')) {
     const tail = key.slice('reviewWorkspace.'.length);
     return Object.hasOwn(reviewMessageShape, tail) ? reviewMessageShape[tail as WorkspaceReviewKey] : null;
   }
-  return null;
+  return a2uiMessageParameters(key);
 }

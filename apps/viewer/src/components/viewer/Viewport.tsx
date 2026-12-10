@@ -16,6 +16,7 @@ import type { MeshData, CoordinateInfo, PointCloudAsset } from '@ifc-lite/geomet
 import { useViewerStore, resolveEntityRef, type CameraViewpoint } from '@/store';
 import { LIGHTING_PRESETS } from '@/lib/lighting-presets';
 import { presetViewRotation } from '@/lib/preset-view-orientation';
+import { rotateAboutVertical } from '@/lib/viewpoint-rotate-vertical';
 import { isGeometryLoadStreaming } from '@/lib/pick-gating';
 import { isTextEntryElement } from '@/lib/keyboard-event';
 import { effectiveIsolatedIds } from '@/lib/effective-isolation';
@@ -37,17 +38,21 @@ import { useModelSelection } from '../../hooks/useModelSelection.js';
 import { useLatestRef } from '../../hooks/useLatestRef.js';
 import { useHoverOutline } from './useHoverOutline.js';
 import { frameSelectionBounds } from '@/lib/clash/capture-framing';
-import { fitAllBounds, instancedPassDrawn } from '@/lib/visibility/visible-bounds';
+import { fitAllBounds, hiddenModelIds, instancedPassDrawn, noModelShown } from '@/lib/visibility/visible-bounds';
+import { gaussianFitBox } from '@/hooks/ingest/gaussianAssets';
 import { typeNameOfGlobalId } from '@/store/globalId';
 import { projectToCssScreen } from '../../utils/projectScreen.js';
 import { getSpatialChunkingConfig } from '../../utils/spatialChunkConfig.js';
 import { getGpuResidencyBudgetBytes, getHostResidencyBudgetBytes } from '../../utils/gpuBudgetConfig.js';
 import { getLodScreenPx } from '../../utils/lodConfig.js';
 import { isQuantizedEnabled } from '../../utils/quantizedConfig.js';
+import { configureDrawStream } from '../../utils/drawStreamConfig.js';
+import { configureGpuInstancing, configureKeyedInstancing } from '../../utils/gpuInstancingConfig.js';
+import { forgetAppliedRenderPaths } from '../../utils/hugeGeometryConfig.js';
 import { unionEntityBounds, getThemeClearColor, hasPendingMeasurementState, type BoundingBox3D } from '../../utils/viewportUtils.js';
+import { registerAgentViewportHost } from '@/lib/agent-bridge/viewport-host';
 import { setGlobalCanvasRef, setGlobalRendererRef, clearGlobalRefs } from '../../hooks/useBCF.js';
 import { installViewportDebugHooks, clearViewportDebugHooks } from '@/lib/viewport-debug-hooks';
-import { COLORFUL_CANVAS_GRADIENT } from '@/lib/viewport-ui/overlay-theme';
 import { expandToGeometryBearingIds } from '../../utils/aggregation.js';
 import { hasNoRenderableTarget } from '@/lib/presentation/resolvePresentationIds';
 import { toGlobalIdFromModels } from '@/store/globalId';
@@ -83,14 +88,20 @@ import { useAuthoringOverlay } from './useAuthoringOverlay.js';
 import { useClashRendererOverlays } from './useClashRendererOverlays';
 import { useTranslation } from '@/i18n';
 import { createCentreSurfaceZoom } from './zoomSurface.js';
+import type { MeasureCameraState } from './measureCameraState';
+import type { TypeHiddenIds } from './type-hidden-index.js';
+import { observeViewportCanvas } from './viewportCanvasObserver';
+import { useViewportCursor } from './useViewportCursor.js';
+import { deferSelectionFrameWhileHeld } from './heldSelection.js';
 
 interface ViewportProps {
   geometry: MeshData[] | null;
+  /** Ids type visibility hides; every mesh is uploaded whatever they say (#10264). */
+  typeHidden?: TypeHiddenIds;
   /** Reused-array updates and changes to existing mesh uploads (#7047). */
   geometryVersion?: number;
   geometryReplacementVersion?: number;
-  /** Bumps when existing mesh vertex/normal data has been mutated in place
-   *  (e.g. realignFederation). Forces the streaming hook to re-upload buffers. */
+  /** Bumps when mesh data was mutated in place (realignFederation): the streaming hook re-uploads. */
   geometryContentVersion?: number;
   /** Point cloud assets aggregated across visible federated models. */
   pointClouds?: ReadonlyArray<PointCloudAsset> | null;
@@ -98,24 +109,21 @@ interface ViewportProps {
   sectionCoordinateInfo?: CoordinateInfo;
   computedIsolatedIds?: Set<number> | null;
   modelIdToIndex?: Map<string, number>;
-  /** When true, the WebGPU canvas uses a transparent clear color so the
-   *  CesiumJS globe behind it is visible. */
+  /** When true, the WebGPU canvas clears transparent so the CesiumJS globe behind it is visible. */
   cesiumActive?: boolean;
   releaseGeometryAfterStream?: boolean;
   onGeometryReleased?: () => void;
 }
 
 export function Viewport({
-  geometry,
+  geometry, typeHidden,
   geometryVersion, geometryReplacementVersion, geometryContentVersion,
   pointClouds,
-  coordinateInfo,
-  sectionCoordinateInfo,
+  coordinateInfo, sectionCoordinateInfo,
   computedIsolatedIds,
   modelIdToIndex,
   cesiumActive,
-  releaseGeometryAfterStream = false,
-  onGeometryReleased,
+  releaseGeometryAfterStream = false, onGeometryReleased,
 }: ViewportProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
@@ -205,7 +213,7 @@ export function Viewport({
 
   // Visibility state - use computedIsolatedIds from parent (includes storey selection)
   // Fall back to store isolation if computedIsolatedIds is not provided
-  const { hiddenEntities, isolatedEntities: storeIsolatedEntities, ghostExceptEntities } = useVisibilityState();
+  const { hiddenEntities, isolatedEntities: storeIsolatedEntities, ghostExceptEntities } = useVisibilityState(typeHidden);
   const isolatedEntities = effectiveIsolatedIds(computedIsolatedIds, storeIsolatedEntities);
 
   // Tool state — `sectionPickMode` arms a face-pick on the next click for
@@ -249,7 +257,6 @@ export function Viewport({
     startMeasurement,
     updateMeasurement,
     finalizeMeasurement,
-    cancelMeasurement,
     updateMeasurementScreenCoords,
     snapEnabled,
     setSnapTarget,
@@ -271,13 +278,11 @@ export function Viewport({
     pendingMeshRemovals,
     pendingMeshTranslations,
     pendingMeshRotations,
-    pendingInstancedShards,
     clearPendingColorUpdates,
     clearPendingMeshColorUpdates,
     clearPendingMeshRemovals, pruneGeometryMeshes,
     clearPendingMeshTranslations,
     clearPendingMeshRotations,
-    clearInstancedShards,
   } = useColorUpdateState();
 
   // IFC data state
@@ -297,9 +302,9 @@ export function Viewport({
     return Number.isFinite(min) && Number.isFinite(max) ? { min, max } : null;
   }, [coordinateInfo, sectionCoordinateInfo, sectionPlane.axis]);
 
-  // Theme-aware clear color ref (updated when theme changes)
-  // Tokyo Night storm: #1a1b26 = rgb(26, 27, 38)
-  const clearColorRef = useRef<[number, number, number, number]>([0.102, 0.106, 0.149, 1]);
+  // Theme-aware clear color ref (updated when theme changes); starts on the
+  // dark canvas shell token until the theme effect runs.
+  const clearColorRef = useRef<[number, number, number, number]>(getThemeClearColor('dark'));
   const visualEnhancement = useMemo<VisualEnhancementOptions>(() => ({
     enabled: isMobile ? false : visualEnhancementsEnabled,
     contactShading: {
@@ -330,7 +335,7 @@ export function Viewport({
     if (cesiumActive) {
       clearColorRef.current = [0, 0, 0, 0]; // fully transparent
     } else {
-      clearColorRef.current = getThemeClearColor(theme as 'light' | 'dark' | 'colorful');
+      clearColorRef.current = getThemeClearColor(theme);
     }
     rendererRef.current?.requestRender();
   }, [cesiumActive, theme]);
@@ -511,6 +516,7 @@ export function Viewport({
   const fastZoomRef = useLatestRef(!!cesiumActive);
   const terrainClipYRef = useLatestRef(cesiumActive ? cesiumTerrainClipY : null);
   const geometryRef = useLatestRef(geometry);
+  const typeHiddenRef = useLatestRef(typeHidden);
 
   // Hover throttling
   const lastHoverCheckRef = useRef<number>(0);
@@ -527,22 +533,8 @@ export function Viewport({
   // Skip visualization updates if raycast was slow (prevents UI freezes)
   const SLOW_RAYCAST_THRESHOLD_MS = 50;
 
-  // Render throttling during orbit/pan
-  // Adaptive: 16ms (60fps) for small models, up to 33ms (30fps) for very large models
-  const lastRenderTimeRef = useRef<number>(0);
-  const renderPendingRef = useRef<boolean>(false);
-  const RENDER_THROTTLE_MS_SMALL = 16;  // ~60fps for models < 10K meshes
-  const RENDER_THROTTLE_MS_LARGE = 25;  // ~40fps for models 10K-50K meshes
-  const RENDER_THROTTLE_MS_HUGE = 33;   // ~30fps for models > 50K meshes
-
   // Camera state tracking for measurement updates (only update when camera actually moved)
-  const lastCameraStateRef = useRef<{
-    position: { x: number; y: number; z: number };
-    rotation: { azimuth: number; elevation: number };
-    distance: number;
-    canvasWidth: number;
-    canvasHeight: number;
-  } | null>(null);
+  const lastCameraStateRef = useRef<MeasureCameraState | null>(null);
 
   // activeTool has a side effect (first-person mode), so keep as useEffect.
   //
@@ -562,40 +554,7 @@ export function Viewport({
     }
   }, [activeTool, isInitialized]);
 
-  // Cleanup measurement state when tool changes + set cursor
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    if (activeTool !== 'measure') {
-      // Cancel any active measurement
-      if (activeMeasurement) {
-        cancelMeasurement();
-      }
-      // Clear pending raycast requests
-      if (measureRaycastFrameRef.current !== null) {
-        cancelAnimationFrame(measureRaycastFrameRef.current);
-        measureRaycastFrameRef.current = null;
-        measureRaycastPendingRef.current = false;
-      }
-    }
-
-    // Leaving the section tool disarms face-pick so it doesn't ambush the
-    // user on re-entry to a different tool (issue #243).
-    if (activeTool !== 'section' && sectionPickMode) {
-      setSectionPickMode(false);
-    }
-
-    // Set cursor based on active tool. Section + pick-armed gets a
-    // crosshair to telegraph "click a face".
-    if (activeTool === 'measure' || activeTool === 'annotate') {
-      canvas.style.cursor = 'crosshair';
-    } else if (activeTool === 'section' && sectionPickMode) {
-      canvas.style.cursor = 'crosshair';
-    } else {
-      canvas.style.cursor = 'default';
-    }
-  }, [activeTool, activeMeasurement, cancelMeasurement, sectionPickMode, setSectionPickMode]);
+  useViewportCursor(canvasRef, activeTool, sectionPickMode, setSectionPickMode);
 
   // Helper: calculate scale bar value (world-space size for 96px scale bar)
   const calculateScale = () => {
@@ -658,9 +617,12 @@ export function Viewport({
     // Register refs for BCF hook access (snapshot capture, camera control)
     setGlobalCanvasRef(canvasRef);
     setGlobalRendererRef(rendererRef);
+    const unregisterAgentViewport = registerAgentViewportHost({ canvas, renderer, getPickOptions });
 
     renderer.init().then(() => {
       if (aborted) return;
+      configureDrawStream(renderer); // draw stream tuning (m6.* debug params, perf.huge); the stream itself is always on
+      configureGpuInstancing(renderer); configureKeyedInstancing(renderer.getScene()); // GPU-driven instancing OFF by default; keyed joins ON
       // Spatial chunk bucketing (issue #1682 phase 2) — must be configured
       // before any geometry streams into the scene. ON by default since the
       // flip sweep; kill switch __IFC_LITE_CHUNKS = 0.
@@ -708,7 +670,8 @@ export function Viewport({
       };
       const applyViewpoint = (viewpoint: CameraViewpoint, animate = true, durationMs = 300) => {
         camera.setProjectionMode(viewpoint.projectionMode);
-        useViewerStore.setState({ projectionMode: viewpoint.projectionMode });
+        // Unchanged mode: skip the store write, which notifies every subscriber.
+        if (useViewerStore.getState().projectionMode !== viewpoint.projectionMode) useViewerStore.setState({ projectionMode: viewpoint.projectionMode });
         camera.setFOV(viewpoint.fov);
         if (
           viewpoint.projectionMode === 'orthographic' &&
@@ -737,25 +700,12 @@ export function Viewport({
         calculateScale();
       };
       const animateHorizontalRotation = (angle: number) => {
-        const position = camera.getPosition();
-        const target = camera.getTarget();
-        const offsetX = position.x - target.x;
-        const offsetZ = position.z - target.z;
-        const cosine = Math.cos(angle);
-        const sine = Math.sin(angle);
         const projectionMode = camera.getProjectionMode();
-
         // Keep CameraControls' spherical-orbit convention, then use the
         // shared viewpoint path so the ViewCube's animator interpolates it.
         applyViewpoint(
           {
-            position: {
-              x: target.x + offsetX * cosine + offsetZ * sine,
-              y: position.y,
-              z: target.z - offsetX * sine + offsetZ * cosine,
-            },
-            target,
-            up: camera.getUp(),
+            ...rotateAboutVertical({ position: camera.getPosition(), target: camera.getTarget(), up: camera.getUp() }, angle),
             fov: camera.getFOV(),
             projectionMode,
             orthoSize: projectionMode === 'orthographic' ? camera.getOrthoSize() : undefined,
@@ -797,7 +747,7 @@ export function Viewport({
         return (id: number): BoundingBox3D | null => {
           const hit = cache.get(id);
           if (hit !== undefined) return hit;
-          const b = meshBounds(id) ?? scene?.getInstancedEntityBounds(id) ?? null;
+          const b = (typeHiddenRef.current?.ids.has(id) ? null : meshBounds(id)) ?? scene?.getInstancedEntityBounds(id) ?? null; // type-hidden reads as absent
           cache.set(id, b);
           return b;
         };
@@ -840,6 +790,13 @@ export function Viewport({
       // The toolbar zoom-in stops short of the surface at the viewport centre (#5924).
       const centreZoom = createCentreSurfaceZoom(renderer, camera, canvas, getPickOptions);
       const zoomStep = (delta: number) => { centreZoom(delta); renderCurrent(); calculateScale(); };
+      // Fit All: visible elements of shown models. Home (`elementVisibility` false): every element of shown models, untrimmed; hidden models never, flat or instanced.
+      const sceneFit = (elementVisibility: boolean) => fitAllBounds({ meshes: geometryRef.current ?? [], wholeScene: geometryBoundsRef.current,
+        typeOf: (id) => typeNameOfGlobalId(useViewerStore.getState(), id, ifcDataStoreRef.current),
+        instancedIds: rendererRef.current?.getScene().getInstancedEntityIds() ?? [], instancedDrawn: instancedPassDrawn(useViewerStore.getState()),
+        boundsOf: createRenderableBoundsLookup(), visibility: elementVisibility ? { hidden: hiddenEntitiesRef.current, isolated: isolatedEntitiesRef.current } : { hidden: new Set(), isolated: null },
+        captures: gaussianFitBox(rendererRef.current?.gaussianSplats.getBounds() ?? null),
+        inHiddenModel: hiddenModelIds(useViewerStore.getState().models.values()), untrimmed: !elementVisibility, noModelShown: noModelShown(useViewerStore.getState().models.values()) });
       // Register camera callbacks for ViewCube and other controls
       setCameraCallbacks({
         setPresetView: (view) => {
@@ -870,24 +827,18 @@ export function Viewport({
           calculateScale();
         },
         fitAll: () => { // Zoom to fit without changing view direction, framing what is VISIBLE (#5884)
-          const target = fitAllBounds({ meshes: geometryRef.current ?? [], wholeScene: geometryBoundsRef.current,
-            typeOf: (id) => typeNameOfGlobalId(useViewerStore.getState(), id, ifcDataStoreRef.current),
-            instancedIds: rendererRef.current?.getScene().getInstancedEntityIds() ?? [], instancedDrawn: instancedPassDrawn(useViewerStore.getState()),
-            boundsOf: createRenderableBoundsLookup(), visibility: { hidden: hiddenEntitiesRef.current, isolated: isolatedEntitiesRef.current } });
-          camera.zoomExtent(target.min, target.max, 300); calculateScale();
+          const target = sceneFit(true); if (target) camera.zoomExtent(target.min, target.max, 300); calculateScale(); // null: only hidden models
         },
         home: () => {
-          // Adaptive home: compact buildings get the historical SE isometric
-          // pose (1:1 with the old behaviour), linear infrastructure gets a
-          // side-on view at a distance where signals / referents are visible
-          // instead of receding to sub-pixel. The policy is computed from
-          // the current bbox shape so a federation that swaps from one
-          // building to a railway picks the right pose on Home press.
-          // See packages/renderer/src/camera-fit-policy.ts.
+          // Adaptive home: compact buildings get the historical SE isometric pose, linear infrastructure a
+          // side-on view where signals / referents stay visible (packages/renderer/src/camera-fit-policy.ts).
+          // A federation is framed whole, hidden elements included but hidden models never (all hidden: the camera stays).
+          // The load-time box is fitted once, to the first model only; a single model keeps it, so its Home is unchanged.
+          const models = useViewerStore.getState().models, box = noModelShown(models.values()) ? null : models.size > 1 ? sceneFit(false) : geometryBoundsRef.current; if (!box) return; // all hidden: stay
           const canvas = rendererRef.current?.getCanvas();
           const canvasShort = Math.min(canvas?.clientHeight ?? 0, canvas?.clientWidth ?? 0); // CSS px (#5383)
           camera.fitBoundsAdaptive(
-            { min: geometryBoundsRef.current.min, max: geometryBoundsRef.current.max },
+            { min: box.min, max: box.max },
             { animate: true, duration: 500, viewportShortPx: canvasShort > 0 ? canvasShort : undefined },
           );
           calculateScale();
@@ -955,6 +906,7 @@ export function Viewport({
           return bounds;
         },
         frameSelection: (durationMs = 300) => {
+          if (deferSelectionFrameWhileHeld(durationMs)) return false;
           const bounds = useViewerStore.getState().cameraCallbacks.selectionBounds?.();
           if (!bounds) return false;
           return frameSelectionBounds(camera, renderer, bounds.min, bounds.max, durationMs, calculateScale);
@@ -1007,7 +959,7 @@ export function Viewport({
           const geom = geometryRef.current;
           const scene = rendererRef.current?.getScene();
           const EXCLUDE = new Set(['IfcSite', 'IfcSpace']);
-          let bounds = geom ? placedBoundsExcludingTypes(geom, EXCLUDE) : null;
+          let bounds = geom ? placedBoundsExcludingTypes(geom, EXCLUDE, typeHiddenRef.current?.ids) : null;
           // Merge in instanced occurrences (not present in flat meshes), skipping
           // excluded types via each id's OWN model store — instanced ids are
           // federated global ids, so resolve them through the registry instead
@@ -1121,6 +1073,7 @@ export function Viewport({
           projectionMode: camera.getProjectionMode(),
           orthoSize: camera.getProjectionMode() === 'orthographic' ? camera.getOrthoSize() : undefined,
         }),
+        isCameraTweening: () => camera.isTweening(),
         applyViewpoint,
       });
 
@@ -1133,19 +1086,10 @@ export function Viewport({
         if (!aborted) setGpuRecoveryEpoch((epoch) => epoch + 1);
       });
 
-      // ResizeObserver — re-render; the frame re-sizes the drawing buffer itself.
-      resizeObserver = new ResizeObserver(() => {
-        if (aborted) return;
-        renderCurrent();
+      // Re-render on resize; a resize also ends Point mode's Live (#8886).
+      resizeObserver = observeViewportCanvas(canvas, lastCameraStateRef, () => {
+        if (!aborted) renderCurrent();
       });
-      // The device-pixel box also fires when only the pixel ratio changes (window
-      // moved to another display, browser zoom), which the CSS box does not.
-      try {
-        resizeObserver.observe(canvas, { box: 'device-pixel-content-box' });
-      } catch (err) {
-        console.debug('[Viewport] device-pixel-content-box unsupported; observing the CSS box', err);
-        resizeObserver.observe(canvas);
-      }
 
       // Initial render
       renderCurrent();
@@ -1158,6 +1102,7 @@ export function Viewport({
 
     return () => {
       aborted = true;
+      unregisterAgentViewport();
       if (animationFrameRef.current !== null) {
         cancelAnimationFrame(animationFrameRef.current);
       }
@@ -1169,7 +1114,7 @@ export function Viewport({
       rendererRef.current = null;
       // Free all WebGPU resources held by this renderer instance.
       // destroy() is idempotent, so this is safe even if init() rejected.
-      renderer.destroy();
+      renderer.destroy(); forgetAppliedRenderPaths(); // telemetry stops reporting this renderer's paths
       // Clear BCF global refs to prevent memory leaks
       clearGlobalRefs();
       clearViewportDebugHooks();
@@ -1229,17 +1174,20 @@ export function Viewport({
     };
   }, [sectionPlane.enabled, sectionPlane.axis, sectionPlane.position, sectionRange]);
 
+  const symbolicVisibility = useMemo(() => ({ hidden: hiddenEntities, isolated: isolatedEntities }), [hiddenEntities, isolatedEntities]);
   const symbolicLineChannels = useSymbolicAnnotations({ // two buffers, not one (issue #3359)
     enabled: ifcAnnotationsVisible,
     gridEnabled: ifcGridVisible,
     gridSectionClip,
     fallbackY: annotationFallbackY,
+    visibility: symbolicVisibility,
   });
   const { texts: annotationTexts3D, fills: annotationFills3D } = useSymbolicAnnotationsRichData({
     enabled: ifcAnnotationsVisible,
     gridEnabled: ifcGridVisible,
     gridSectionClip,
     fallbackY: annotationFallbackY,
+    visibility: symbolicVisibility,
   });
   // Each independent symbolic upload is contained and replayed on device recovery.
   const alignmentVertices3D = useAlignmentLines3D();
@@ -1307,8 +1255,6 @@ export function Viewport({
     lastHoverSnapTimeRef,
     lastHoverCheckRef,
     hoverTooltipsEnabledRef,
-    lastRenderTimeRef,
-    renderPendingRef,
     isInteractingRef,
     lastClickTimeRef,
     lastClickPosRef,
@@ -1341,9 +1287,6 @@ export function Viewport({
     HOVER_SNAP_THROTTLE_MS,
     SLOW_RAYCAST_THRESHOLD_MS,
     hoverThrottleMs,
-    RENDER_THROTTLE_MS_SMALL,
-    RENDER_THROTTLE_MS_LARGE,
-    RENDER_THROTTLE_MS_HUGE,
     fastZoomRef,
   });
 
@@ -1398,6 +1341,7 @@ export function Viewport({
     lastFrameTimeRef,
     mouseIsDraggingRef,
     activeToolRef,
+    snapEnabledRef,
     terrainClipYRef,
     hiddenEntitiesRef,
     isolatedEntitiesRef,
@@ -1429,7 +1373,7 @@ export function Viewport({
     isInitialized,
     geometry,
     geometryVersion, geometryReplacementVersion, geometryContentVersion, gpuRecoveryEpoch,
-    appearanceSourceGeometry,
+    appearanceSourceGeometry, fitExcludedIds: typeHidden?.ids,
     coordinateInfo,
     isStreaming,
     modelCount: modelIdToIndex?.size ?? 0,
@@ -1439,7 +1383,6 @@ export function Viewport({
     pendingMeshRemovals,
     pendingMeshTranslations,
     pendingMeshRotations,
-    pendingInstancedShards,
     currentLevelY,
     modelIdToIndex,
     modelIdToOffset,
@@ -1449,7 +1392,6 @@ export function Viewport({
     clearPendingMeshRemovals, pruneGeometryMeshes,
     clearPendingMeshTranslations,
     clearPendingMeshRotations,
-    clearInstancedShards,
     clearColorRef,
     releaseGeometryAfterFinalize: releaseGeometryAfterStream,
     onGeometryReleased,
@@ -1501,15 +1443,7 @@ export function Viewport({
   // The model will be rendered by Cesium (as GLB) for correct positioning.
   // Canvas stays in the DOM for picking/interaction.
 
-  // Colorful mode: transparent WebGPU clear colour + CSS gradient on the
-  // canvas element.  The gradient is the *CSS background* of the <canvas>;
-  // premultiplied-alpha compositing shows it through transparent clear-colour
-  // regions while opaque model fragments (alpha=1) stay fully visible.
-  const canvasStyle = cesiumActive
-    ? { opacity: 0 }
-    : theme === 'colorful'
-      ? { background: COLORFUL_CANVAS_GRADIENT }
-      : undefined;
+  const canvasStyle = cesiumActive ? { opacity: 0 } : undefined;
 
   return (
     <div className="relative w-full h-full">

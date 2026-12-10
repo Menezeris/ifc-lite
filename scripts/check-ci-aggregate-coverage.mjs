@@ -120,11 +120,27 @@ export function unreachable({ needs, judged }) {
  * failure cannot stop a merge.
  */
 export const UNJUDGED_BY_DESIGN = {
-  // Empty since the CI redesign (step 5): `csg-accept-gates`, the one entry,
-  // moved off the PR lane into the merge queue and INTO the aggregate's
-  // `needs:` there, where a moved pin dequeues the batch. Keep this list empty
-  // unless a lane genuinely must not block; the default has to be "blocking"
-  // for the aggregate to mean anything.
+  // Keep this list short: the default has to be "blocking" for the aggregate
+  // to mean anything.
+  //
+  // Not a gate on the RUN: it runs a budget-capped SAMPLE of the viewer tests
+  // a fast-lane PR can reach, and a red job would make the Test run fail,
+  // which ci-push-replay.mjs never replays. Its verdict gates QUEUE ENTRY
+  // instead, as the `PR viewer selection` commit status that .mergify.yml's
+  // auto_merge_conditions read (scripts/ci-viewer-select-status.mjs). The
+  // merge queue still runs every viewer shard.
+  'node-tests-selected': 'advisory package selection and timing sample; the full Node shards remain authoritative',
+  'viewer-tests-selected': 'sample of the viewer suite; gates queue entry through the PR viewer selection status, not the run',
+  'viewer-e2e-selected': 'advisory fast-PR smoke sample; the full E2E matrix remains in the aggregate',
+  // Posts the full-lane verdict of that status from the shards' result. It
+  // tests nothing: the shards it reads are already in the aggregate's `needs`.
+  'viewer-shards-status': 'posts the full-lane PR viewer selection status from viewer-tests; tests nothing',
+  // NATIVE_ADAPTER_REUSE=shadow only (#12012): logs whether an earlier verdict
+  // would have been reused. The native-adapter job it shadows stays judged.
+  'native-adapter-reuse-dry': 'shadow-only dry run of the native-adapter reuse decision; gates nothing, the native adapter itself stays in the aggregate',
+  'native-adapter-reuse-shadow': 'report-only shadow of native-adapter verdict reuse; the native adapter itself stays in the aggregate',
+  // TS7 shadow typecheck: compares diagnostics, gates nothing. Typecheck (TS6) stays judged.
+  'typecheck-native': 'report-only TypeScript 7 shadow of the Typecheck lane; the TS6 typecheck itself stays in the aggregate',
 };
 
 /**

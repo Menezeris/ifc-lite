@@ -27,6 +27,11 @@ import { completeIdsBcfViewpoints } from './idsBcfViewpoints';
 import type { IDSBCFExportSettings, IDSExportProgress } from '@/components/viewer/IDSExportDialog';
 
 export interface RunIdsBcfExportParams {
+  /** Host-owned artifact sink; browser callers retain the native download default. */
+  emit?: (blob: Blob, filename: string) => void | Promise<void>;
+  signal?: AbortSignal;
+  /** Honor the supplied snapshot setting for every grouping when called by an operation. */
+  explicitSnapshots?: boolean;
   report: ValidationReport;
   settings: IDSBCFExportSettings;
   models: Map<string, FederatedModel>;
@@ -56,7 +61,11 @@ export async function runIdsBcfExport({
   setBcfExportProgress,
   setBcfProject,
   setBcfPanelVisible,
+  emit,
+  signal,
+  explicitSnapshots = false,
 }: RunIdsBcfExportParams): Promise<void> {
+  signal?.throwIfAborted();
   const {
     topicGrouping,
     includePassingEntities,
@@ -64,12 +73,11 @@ export async function runIdsBcfExport({
     includeSnapshots,
     loadIntoBcfPanel,
   } = settings;
-  // BCF tools such as BIMcollab ignore viewpoints without a snapshot (#7974).
-  // Grouped topics are few, so they always try a real capture regardless of the
-  // (hidden) switch; if one can't be taken, the reporter's placeholder image
-  // keeps the viewpoint usable.
+  // The panel offers automatic capture for grouped topics, whose snapshot
+  // switch is hidden. Native callers can explicitly opt out of that capture.
+  const captureGroupedSnapshots = (!explicitSnapshots || includeSnapshots) && getGlobalRenderer() !== null;
   const snapshots = topicGrouping === 'per-specification'
-    ? (getGlobalRenderer() ? 'best-effort' : 'off')
+    ? (captureGroupedSnapshots ? 'best-effort' : 'off')
     : includeSnapshots ? 'required' : 'off';
 
   // Phase 1: Collect entity bounds (needed for both camera and snapshots)
@@ -111,7 +119,7 @@ export async function runIdsBcfExport({
 
   const exportOptions: IDSBCFExportOptions = {
     author: bcfAuthor || document?.info.author || 'ids-validator@ifc-lite',
-    projectName: `IDS Report - ${document?.info.title ?? 'Untitled'}`,
+    projectName: `IDS Report${report.targetScope ? ` (filtered, ${report.targetScope.entityCount} candidates)` : ''} - ${document?.info.title ?? 'Untitled'}`,
     topicGrouping,
     includePassingEntities,
     maxTopics: IDS_BCF_MAX_TOPICS,
@@ -127,20 +135,30 @@ export async function runIdsBcfExport({
     },
     exportOptions,
   );
+  if (report.targetScope) {
+    const note = `Filtered population: ${report.targetScope.entityCount} candidates. This is not a whole-model validation.`;
+    for (const topic of bcfProject.topics.values()) topic.description = [note, topic.description].filter(Boolean).join('\n\n');
+  }
   await completeIdsBcfViewpoints(
     bcfProject, report, entityBounds, getGlobalRenderer(), toViewerGlobalId,
     useViewerStore.getState().cameraCallbacks.resolveHighlightIds,
-    { includeCamera, snapshots }, setBcfExportProgress,
+    { includeCamera, snapshots }, setBcfExportProgress, signal,
   );
   // Entity bounds (and so the framing cameras) are in the render frame; BCF is world (#4806).
   projectViewpointsToWorld(bcfProject, bcfWorldOffset(models, legacyGeometryResult));
 
+  signal?.throwIfAborted();
   // Phase 4: Write BCF and download
   setBcfExportProgress({ phase: 'writing', current: 1, total: 2, message: 'Writing BCF file...' });
 
   const blob = await writeBCF(bcfProject);
-  downloadBlob(blob, bcfExportFilename(`ids-report-${new Date().toISOString().split('T')[0]}`));
-  trackExportCompleted({ format: 'bcfzip', surface: 'ids_panel' });
+  signal?.throwIfAborted();
+  const filename = bcfExportFilename(`ids-report-${new Date().toISOString().split('T')[0]}`);
+  if (emit) await emit(blob, filename);
+  else {
+    downloadBlob(blob, filename);
+    trackExportCompleted({ format: 'bcfzip', surface: 'ids_panel' });
+  }
 
   // Phase 5: Load into BCF panel if requested
   if (loadIntoBcfPanel) {
@@ -148,8 +166,7 @@ export async function runIdsBcfExport({
     setBcfPanelVisible(true);
   }
 
+  // The caller owns clearing this after a delay: it knows whether a newer
+  // export has started since.
   setBcfExportProgress({ phase: 'done', current: 1, total: 1, message: 'Export complete!' });
-
-  // Clear progress after a delay
-  setTimeout(() => setBcfExportProgress(null), 2000);
 }

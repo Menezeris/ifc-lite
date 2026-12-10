@@ -21,7 +21,7 @@ import type { PanelImperativeHandle } from 'react-resizable-panels';
 import { useViewerStore } from '@/store';
 import { useFloorplanView } from '@/hooks/useFloorplanView';
 import { useAimCalibrationExit } from './useAimCalibrationExit.js';
-import { centerLayout, isTiled } from './viewTabsLayout.js';
+import { centerLayout, docCoversScene, isTiled } from './viewTabsLayout.js';
 import { useAimViewTabs } from './viewTabsStore.js';
 import { useAimPlanRefit } from './useAimPlanRefit.js';
 
@@ -67,8 +67,20 @@ export function useAimCenterPanes(isMobile: boolean) {
   // Panel dokumentu: otvorené karty mimo 2D na celú plochu a (D-132) aktívna alebo vedľa.
   // D-182: záložka knižnice požiadaviek používa ten istý panel.
   // Na mobile záložky nie sú (prekrytie D-075 je len pre dokumenty).
-  const docPaneOpen = useViewerStore((s) => s.docTabs.length > 0) || (!isMobile && tabs.some((t) => t.kind === 'req'));
-  const docPaneVisible = docPaneOpen && (isMobile || layout.docPane);
+  const docCount = useViewerStore((s) => s.docTabs.length);
+  const docPaneOpen = docCount > 0 || (!isMobile && tabs.some((t) => t.kind === 'req'));
+  // AIM D-259: na mobile dokument prekrýva 3D, kým si 3D nevyžiada host (`VIEW_TABS activate`) alebo používateľ.
+  const mobileScene = useAimViewTabs((s) => s.mobileScene);
+  const mobileDocOnTop = isMobile && docCoversScene(docCount, mobileScene);
+  // Iná aktívna karta (otvorenie alebo prepnutie dokumentu) ho vráti navrch; bez kariet príznak zaniká.
+  const activeDocTabId = useViewerStore((s) => s.activeDocTabId);
+  const seenDocRef = useRef(activeDocTabId);
+  useEffect(() => {
+    const changed = activeDocTabId !== seenDocRef.current;
+    seenDocRef.current = activeDocTabId;
+    if ((changed || docCount === 0) && useAimViewTabs.getState().mobileScene) useAimViewTabs.setState({ mobileScene: false });
+  }, [activeDocTabId, docCount]);
+  const docPaneVisible = docPaneOpen && (isMobile ? mobileDocOnTop : layout.docPane);
   const docPaneVisibleRef = useRef(docPaneVisible);
   docPaneVisibleRef.current = docPaneVisible;
   const docPanelRef = useRef<PanelImperativeHandle>(null);
@@ -95,5 +107,6 @@ export function useAimCenterPanes(isMobile: boolean) {
   return {
     viewport3dPanelRef, onViewport3dResize,
     docPaneOpen, docPaneVisible, docPanelRef, onDocPaneResize, tileFrame,
+    mobileDocOnTop, mobileDocBehind: isMobile && docCount > 0 && mobileScene,
   };
 }

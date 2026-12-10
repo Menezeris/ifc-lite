@@ -90,11 +90,13 @@ const EMPTY_SELECTION: ScanBandSelection = {
  * Gather every currently-loaded point cloud, each paired with the GPU
  * transform it is currently drawn through (#1804) so the 2D overlay can
  * place raw cached points where the 3D view actually shows them. Inline
- * assets are already in the viewer frame and receive their model placement.
+ * assets are already in the viewer frame (relative to their `origin`) and
+ * receive their model placement.
  */
-type ScanSource = ScanPointSample & { model?: Float32Array; modelOutputsRenderFrame?: boolean; revision?: number };
+type ScanSource = ScanPointSample & { model?: Float32Array | Float64Array; modelOutputsRenderFrame?: boolean; revision?: number };
 
-function collectScanSources(
+/** Exported for the #10029 test. */
+export function collectScanSources(
   models: ReadonlyMap<string, FederatedModel>,
   legacyPointClouds: readonly PointCloudAsset[] | undefined,
 ): ScanSource[] {
@@ -108,7 +110,8 @@ function collectScanSources(
         colors: asset.chunk.colors,
         classifications: asset.chunk.classifications,
         count: asset.chunk.pointCount,
-        model: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...translation, 1]),
+        // f64: the asset's origin can sit at map coordinates (#10029).
+        model: new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...translation.map((t, axis) => t + (asset.origin?.[axis] ?? 0)), 1]),
         modelOutputsRenderFrame: true,
       });
     }
@@ -129,8 +132,10 @@ function collectScanSources(
             // whenever it does, so the outline worker re-reads the points.
             revision: cached.seen,
             ...(() => {
-              const matrix = getGlobalRenderer()?.getPointCloudTransform({ id: model.pointCloudHandleId });
-              // Exact GPU world coordinates, even with alignment disabled.
+              // The exact f64 placement, not the f32 GPU copy, so an aligned scan at
+              // map scale keeps its millimetres into the outline (#10094 item 2).
+              const matrix = getGlobalRenderer()?.getPointCloudPlacement({ id: model.pointCloudHandleId });
+              // GPU world coordinates, even with alignment disabled.
               // Subtracting the reference IFC RTC here would shift only 2D.
               return { model: matrix, modelOutputsRenderFrame: true };
             })(),
@@ -150,7 +155,7 @@ function collectScanSources(
   return sources;
 }
 
-function toScanSectionPlane(
+export function toScanSectionPlane(
   sectionPlane: UseScanSectionLayerParams['sectionPlane'],
   coordinateInfo: UseScanSectionLayerParams['coordinateInfo'],
 ): ScanSectionPlane {
@@ -178,6 +183,15 @@ function toScanSectionPlane(
   };
 }
 
+export function prepareNativeScanBand(params: UseScanSectionLayerParams) {
+  const sources = collectScanSources(params.models, params.legacyPointClouds);
+  const plane = toScanSectionPlane(params.sectionPlane, params.coordinateInfo);
+  const maxRendered = params.maxRendered ?? DEFAULT_SCAN_RENDER_CAP;
+  const selections = sources.map(sample => selectScanBand({ sample, coordinateInfo: params.coordinateInfo, plane,
+    thickness: params.thickness, classMask: params.classMask, maxRendered, model: sample.model, modelOutputsRenderFrame: sample.modelOutputsRenderFrame }));
+  return { sources, plane, merged: mergeScanBandSelections(selections, maxRendered) };
+}
+
 export function useScanSectionLayer(params: UseScanSectionLayerParams): UseScanSectionLayerResult {
   const {
     enabled, sectionPlane, coordinateInfo, thickness, classMask,
@@ -201,6 +215,8 @@ export function useScanSectionLayer(params: UseScanSectionLayerParams): UseScanS
   // is a real dependency of the recompute below, not a one-shot read.
   const alignmentEnabled = useViewerStore((st) => st.pointCloudAlignmentEnabled);
   const placementRevision = useViewerStore((st) => st.modelPlacement.revision);
+  // The RTC re-base moves inline cloud origins in place and bumps this (#10029).
+  const geometryContentVersion = useViewerStore((st) => st.geometryContentVersion);
 
   // Fold every dependency the computation reads into one key so the
   // debounce timer restarts exactly when something relevant changed —
@@ -240,22 +256,12 @@ export function useScanSectionLayer(params: UseScanSectionLayerParams): UseScanS
     }
 
     timerRef.current = setTimeout(() => {
-      const sources = collectScanSources(models, legacyPointClouds);
+      const { sources, plane, merged } = prepareNativeScanBand({ ...params, maxRendered });
       if (sources.length === 0) {
         setSelection(EMPTY_SELECTION);
         setOutline(null);
         return;
       }
-      const plane = toScanSectionPlane(sectionPlane, coordinateInfo);
-      const selections = sources.map((sample) => selectScanBand({
-        sample, coordinateInfo, plane, thickness, classMask, maxRendered,
-        model: sample.model,
-        modelOutputsRenderFrame: sample.modelOutputsRenderFrame,
-      }));
-      // Re-apply the render cap to the MERGED result: each asset caps its
-      // own selection, but several dense scans would otherwise concatenate
-      // to sources × maxRendered points per canvas redraw.
-      const merged = mergeScanBandSelections(selections, maxRendered);
       if (!outlineEnabled) {
         setSelection(merged);
         return;
@@ -293,6 +299,7 @@ export function useScanSectionLayer(params: UseScanSectionLayerParams): UseScanS
     maxRendered,
     alignmentEnabled,
     placementRevision,
+    geometryContentVersion,
     outlineEnabled,
     outlineMaxGap,
   ]);

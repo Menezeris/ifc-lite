@@ -36,6 +36,7 @@ export type AuthoredElementKind =
   | 'member';
 
 export type WallAlign = 'left' | 'centre' | 'right';
+export type WallTop = 'storeyAbove' | 'fixed';
 export type SlabDrawMode = 'rectangle' | 'polygon';
 /** The IFC class the Slab bar writes: IfcSlab, IfcRoof or IfcPlate. */
 export type SlabClass = Extract<AuthoredElementKind, 'slab' | 'roof' | 'plate'>;
@@ -68,6 +69,11 @@ export interface AuthoringDefaults {
   readonly dims: Readonly<Record<AuthoredElementKind, Readonly<Record<string, number>>>>;
   /** Which face of a new wall the drawn line is. */
   readonly wallAlign: WallAlign;
+  /**
+   * Where a new wall's top goes (#9013): up to the storey above, recorded so
+   * the wall follows that storey when it is re-levelled, or a fixed height.
+   */
+  readonly wallTop: WallTop;
   /** Keep drawing from the last end after a commit. */
   readonly chain: boolean;
   readonly slabMode: SlabDrawMode;
@@ -111,6 +117,7 @@ const INITIAL: AuthoringDefaults = {
   dims: AUTHORING_DIM_DEFAULTS,
   roomCreation: DEFAULT_ROOM_CREATION,
   wallAlign: 'centre',
+  wallTop: 'storeyAbove',
   chain: true,
   slabMode: 'rectangle',
   spaceMode: 'rectangle',
@@ -181,8 +188,14 @@ export const authoringDefaultsTeardown = defineSliceTeardown('authoringDefaultsS
     : {}),
 });
 
+/** The kind dimensions a plain rectangle is built from: Width x Height, a column's Width x Depth. */
+export function rectangleSides(owner: ProfileOwner): readonly ['Width', 'Height' | 'Depth'] {
+  return ['Width', owner === 'column' ? 'Depth' : 'Height'];
+}
+
 /** {@link authoringSection}, with the plain rectangle (Width x Height, a column's Width x Depth) drawn as a section too: what a preview shows. */
 export function authoringShownSection(defaults: AuthoringDefaults, owner: ProfileOwner): ProfileSection {
+  const [across, up] = rectangleSides(owner);
   return authoringSection(defaults, owner)
-    ?? { Type: 'Rectangle', XDim: authoringDim(defaults, owner, 'Width'), YDim: authoringDim(defaults, owner, owner === 'column' ? 'Depth' : 'Height') };
+    ?? { Type: 'Rectangle', XDim: authoringDim(defaults, owner, across), YDim: authoringDim(defaults, owner, up) };
 }

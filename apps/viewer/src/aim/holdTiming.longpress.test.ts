@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { createTouchLongPress } from '../components/viewer/touchLongPress.js';
 
 const touch = (x: number, y: number) => ({ identifier: 1, clientX: x, clientY: y }) as Touch;
+const canvas = {} as HTMLCanvasElement;
 const realNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 
 function stubInputPending(isPending: () => boolean): void {
@@ -25,7 +26,7 @@ describe('long press vs queued touchmove', () => {
     let queued = true;
     stubInputPending(() => queued);
     const holds: Array<[number, number]> = [];
-    const press = createTouchLongPress((x, y) => holds.push([x, y]));
+    const press = createTouchLongPress(canvas, (x: number, y: number) => holds.push([x, y]));
     press.begin(touch(100, 100));
     mock.timers.tick(500); // the late timer runs first: input is queued, so the hold waits
     assert.deepEqual(holds, []);
@@ -38,7 +39,7 @@ describe('long press vs queued touchmove', () => {
   it('still holds when the finger stayed down and nothing is queued', () => {
     stubInputPending(() => false);
     const holds: Array<[number, number]> = [];
-    const press = createTouchLongPress((x, y) => holds.push([x, y]));
+    const press = createTouchLongPress(canvas, (x: number, y: number) => holds.push([x, y]));
     press.begin(touch(100, 100));
     mock.timers.tick(499);
     assert.deepEqual(holds, []);
@@ -50,7 +51,7 @@ describe('long press vs queued touchmove', () => {
   it('holds after the deferral budget even if input keeps being reported', () => {
     stubInputPending(() => true);
     const holds: Array<[number, number]> = [];
-    const press = createTouchLongPress((x, y) => holds.push([x, y]));
+    const press = createTouchLongPress(canvas, (x: number, y: number) => holds.push([x, y]));
     press.begin(touch(5, 6));
     mock.timers.tick(500);
     for (let i = 0; i < 60; i++) mock.timers.tick(1);

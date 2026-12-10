@@ -1,6 +1,6 @@
 {
   "name": "@ifc-lite/server-bin",
-  "version": "3.0.0",
+  "version": "4.2.0",
   "description": "Pre-built IFC-Lite server binary - run without Docker or Rust",
   "type": "module",
   "bin": {
@@ -25,15 +25,17 @@
   },
   "files": [
     "dist",
+    "server-env-vars.json",
     "README.md"
   ],
   "dependencies": {
-    "tar": "^7.5.20"
+    "tar": "^7.5.23"
   },
   "devDependencies": {
-    "@types/node": "^26.6.4",
+    "@mergifyio/vitest": "^2026.11.8",
+    "@types/node": "^26.6.6",
     "typescript": "^6.0.3",
-    "vitest": "^5.0.3"
+    "vitest": "^5.1.0"
   },
   "engines": {
     "node": ">=18.0.0"

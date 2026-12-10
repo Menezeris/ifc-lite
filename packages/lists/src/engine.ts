@@ -9,7 +9,7 @@
  */
 
 import type { PropertySet, Property, QuantitySet, Quantity } from '@ifc-lite/data';
-import { isWhollyNumeric, parsePropertyValue } from '@ifc-lite/encoding';
+import { isWhollyNumeric, numberUnlessBlank, parsePropertyValue } from '@ifc-lite/encoding';
 import { resolveSourceSet } from './source-set.js';
 import { compileNameMatcher } from './name-pattern.js';
 import { getWorldCoordinateValue, extractGeometryColumnValue } from './geometry-column.js';
@@ -279,14 +279,10 @@ export function matchesCondition(
       return !equalsIgnoringBooleanCase(actualValue, condition.value);
     case 'contains':
       return String(actualValue).toLowerCase().includes(String(condition.value).toLowerCase());
-    case 'gt':
-      return Number(actualValue) > Number(condition.value);
-    case 'lt':
-      return Number(actualValue) < Number(condition.value);
-    case 'gte':
-      return Number(actualValue) >= Number(condition.value);
-    case 'lte':
-      return Number(actualValue) <= Number(condition.value);
+    case 'gt': return numberUnlessBlank(actualValue) > numberUnlessBlank(condition.value);
+    case 'lt': return numberUnlessBlank(actualValue) < numberUnlessBlank(condition.value);
+    case 'gte': return numberUnlessBlank(actualValue) >= numberUnlessBlank(condition.value);
+    case 'lte': return numberUnlessBlank(actualValue) <= numberUnlessBlank(condition.value);
     default:
       return false;
   }
@@ -530,9 +526,7 @@ function extractColumnValues(
   for (let i = 0; i < columns.length; i++) {
     const col = columns[i];
     switch (col.source) {
-      case 'attribute':
-        values[i] = getAttributeValue(entityId, col.propertyName, provider);
-        break;
+      case 'attribute': values[i] = getAttributeValue(entityId, col.propertyName, provider); break;
       case 'property': {
         // Automatic Type fallback (issue #1745): instance psets win; only when
         // the instance has no matching property do we consult the type's.
@@ -571,6 +565,7 @@ function extractColumnValues(
       case 'geometry':
         values[i] = extractGeometryColumnValue(entityId, col.propertyName, provider, columnMeta[i]);
         break;
+      case 'customGrouping': values[i] = provider.getCustomGroup?.(entityId, { id: col.psetName, name: col.propertyName }) ?? null; break;
       default:
         values[i] = defaultColumnValue(col, entityId, provider); // AIM-FORK (D-174): `host` column, else null
     }
@@ -677,8 +672,9 @@ function findQuantityEntry(qsets: QuantitySet[], qsetName: string, quantName: st
 }
 
 function formatQuantityValue(value: number, _type: number): CellValue {
-  // Return raw number to preserve numeric sorting.
-  // Display formatting (locale, units) is handled by the UI layer.
+  // Non-finite (an unresolved member Unit) has no number to show; otherwise return
+  // the raw number to preserve numeric sorting (display formatting is the UI's).
+  if (!Number.isFinite(value)) return null;
   return value;
 }
 

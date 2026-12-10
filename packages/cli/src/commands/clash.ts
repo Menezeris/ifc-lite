@@ -13,10 +13,10 @@
  * flat CSV table with both elements' GlobalIds per row (--csv, #3944).
  */
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { createHeadlessContext } from '../loader.js';
-import { getFlag, hasFlag, fatal, printJson, routeConsoleDiagnosticsToStderr } from '../output.js';
+import { getFlag, hasFlag, fatal, printJson, routeConsoleDiagnosticsToStderr, positionals } from '../output.js';
 import { GeometryProcessor, type CoordinateInfo, type MeshData } from '@ifc-lite/geometry';
 import { renderFrameWorldOffset } from '@ifc-lite/geometry/world-frame';
 import type { IfcDataStore } from '@ifc-lite/parser';
@@ -84,10 +84,10 @@ async function getProcessor(): Promise<GeometryProcessor> {
 }
 
 /**
- * Mesh the whole model. Prefers the parsed `store.source` bytes; falls back to
- * reading the file path from disk when the store did not retain its source.
+ * Mesh the whole model from the parsed `store.source` bytes: the bytes the
+ * loader already read (or pulled from a registry), never a second read.
  */
-async function meshModel(store: IfcDataStore, modelId: string, filePath: string): Promise<MeshedModel> {
+async function meshModel(store: IfcDataStore, modelId: string): Promise<MeshedModel> {
   const cached = meshCache.get(modelId);
   if (cached) return cached;
 
@@ -100,13 +100,8 @@ async function meshModel(store: IfcDataStore, modelId: string, filePath: string)
   // The wasm mesher is a genuine whole-file consumer, so the source is
   // materialised — but scoped, so the buffer cannot outlive the mesh pass
   // (only the meshes are cached).
-  let meshed: MeshedModel;
-  if (store.source.byteLength > 0) {
-    meshed = await store.source.withMaterializedAsync(mesh);
-  } else {
-    const buffer = await readFile(filePath);
-    meshed = await mesh(new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength));
-  }
+  if (store.source.byteLength === 0) throw new Error(`${modelId}: the parsed model kept no source bytes to mesh`);
+  const meshed = await store.source.withMaterializedAsync(mesh);
   meshCache.set(modelId, meshed);
   return meshed;
 }
@@ -221,6 +216,12 @@ function printHumanSummary(result: ClashResult, isMatrix: boolean): void {
   process.stdout.write('\n');
 }
 
+/** Flags that take a value: the value is never the model path (`--a IfcWall m.ifc`). */
+const CLASH_VALUE_FLAGS = new Set([
+  '--a', '--b', '--bcf', '--bcf-status', '--clearance', '--csv',
+  '--group', '--max-topics', '--mode', '--tolerance',
+]);
+
 export async function clashCommand(args: string[]): Promise<void> {
   // The geometry/opening pipeline (including wasm print bindings captured at
   // module init) writes "[IFC-LITE] ..." diagnostics via console.log/info,
@@ -230,7 +231,7 @@ export async function clashCommand(args: string[]): Promise<void> {
   // document (or the human summary) and nothing else.
   routeConsoleDiagnosticsToStderr();
 
-  const filePath = args.find(a => !a.startsWith('-'));
+  const [filePath] = positionals(args, CLASH_VALUE_FLAGS);
   if (!filePath) {
     fatal('Usage: ifc-lite clash <file.ifc> [--a <selector>] [--b <selector>] [--mode hard|clearance] [--tolerance N] [--clearance N] [--matrix] [--bcf <out.bcfzip>] [--group cluster|rule|typePair|element] [--bcf-status <status>] [--max-topics N] [--csv <out.csv>] [--json]');
   }
@@ -242,9 +243,9 @@ export async function clashCommand(args: string[]): Promise<void> {
   const clearance = parseNumberFlag(getFlag(args, '--clearance'), '--clearance');
   const bcfPath = getFlag(args, '--bcf');
   const csvPath = getFlag(args, '--csv');
-  // `ifc-lite clash --csv model.ifc` (input path forgotten) selects `model.ifc`
-  // as BOTH input and output, and a successful run would replace the IFC with
-  // CSV bytes. Refuse any output that resolves to the input.
+  // `ifc-lite clash m.ifc --csv m.ifc` names the input as an output, and a
+  // successful run would replace the IFC with CSV bytes. Refuse any output that
+  // resolves to the input.
   for (const [flag, out] of [['--csv', csvPath], ['--bcf', bcfPath]] as const) {
     if (out && resolve(out) === resolve(filePath)) {
       fatal(`${flag} ${out} is the input model; pass a different output path (did you forget <file.ifc>?)`);
@@ -265,7 +266,7 @@ export async function clashCommand(args: string[]): Promise<void> {
   try {
     const modelId = basename(filePath);
     if (!jsonOutput) process.stderr.write(`  Meshing ${modelId} ...\n`);
-    const { meshes, coordinateInfo } = await meshModel(store, modelId, filePath);
+    const { meshes, coordinateInfo } = await meshModel(store, modelId);
 
     const { elements, exclusions } = elementsFromStep({ store, meshes, modelId });
 
@@ -331,7 +332,7 @@ export async function clashCommand(args: string[]): Promise<void> {
         summary: result.summary,
         truncated,
         ruleCoverageOutcome: classifyRuleCoverage(result),
-        ruleCoverage: result.ruleCoverage ?? null,
+        ruleCoverage: result.ruleCoverage?.map(({ matchedElements: _objects, ...coverage }) => coverage) ?? null,
         clashes,
       });
       return;

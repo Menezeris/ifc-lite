@@ -2,15 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/**
- * Merge section of the Layers panel (#1717 V3, 08-review.md §8.3): pick a
- * published candidate and a target ref, preview the three-way plan, work
- * the conflict queue (ours/theirs per conflict; subtree deletes carry
- * their descendants as ONE decision), and execute once the queue is
- * empty. Local refs merge in-process; registry refs merge on the server
- * where policies and approvals are enforced.
- */
-
+import { claimLayerAutomationReview, useLayerAutomationReview } from '@/lib/layers/automation-review';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, GitMerge, RefreshCw, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -27,15 +19,14 @@ import {
   candidateLabel,
   editedWithRemovals,
   executeMergeInto,
-  previewMergeInto,
   refStackFiles,
-  requiredCheckStatus,
   type MergeTarget,
   type RequiredCheckStatus,
   type ViewerMergeResult,
 } from '@/lib/layers/merge';
 import { pathTail } from '@/lib/layers/stack';
 import { LayerReviewSection } from './LayerReviewSection';
+import { useMergePreview } from './useMergePreview';
 
 type Choice = 'ours' | 'theirs' | 'edited';
 
@@ -118,16 +109,15 @@ function ConflictRow({
         <span className="truncate text-2xs text-muted-foreground">{conflict.componentKey ?? conflict.kind}</span>
         <span className="ml-auto inline-flex overflow-hidden rounded border">
           {options.map((option) => (
-            <button
+            <Button
               key={option}
-              type="button"
+              type="button" variant="toggle" size="segment"
+              aria-pressed={choice === option}
+              className="rounded-none px-1.5 py-px"
               onClick={() => onChoose(option)}
-              className={`px-1.5 py-px text-2xs font-medium transition-colors ${
-                choice === option ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted/60'
-              }`}
             >
               {t(OPTION_LABEL_KEYS[option])}
-            </button>
+            </Button>
           ))}
         </span>
       </div>
@@ -146,15 +136,15 @@ function ConflictRow({
             rows={2}
             spellCheck={false}
             aria-label={t('layersPanel.merge.replacementAriaLabel', { path: conflict.path })}
-            className={`w-full resize-y rounded border bg-background px-1.5 py-1 font-mono text-2xs ${editedValid ? '' : 'border-red-500'}`}
+            className={`w-full resize-y rounded border bg-background px-1.5 py-1 font-mono text-2xs ${editedValid ? '' : 'border-danger-border'}`}
           />
           {!editedValid && (
-            <span className="text-2xs text-red-500">{t('layersPanel.merge.replacementInvalid')}</span>
+            <span className="text-2xs text-danger">{t('layersPanel.merge.replacementInvalid')}</span>
           )}
         </div>
       )}
       {isDelete && conflict.subtree && conflict.subtree.length > 0 && (
-        <p className="pt-0.5 text-2xs text-amber-600 dark:text-amber-300">
+        <p className="pt-0.5 text-2xs text-warn">
           {t('layersPanel.merge.deleteCarries', {
             count: conflict.subtree.length,
             countDisplay: String(conflict.subtree.length),
@@ -184,7 +174,12 @@ export function LayerMergeSection() {
   const [editedTexts, setEditedTexts] = useState<Map<string, string>>(new Map());
   const [requiredChecks, setRequiredChecks] = useState<RequiredCheckStatus[]>([]);
   const [waiverReasons, setWaiverReasons] = useState<Map<string, string>>(new Map());
-  const [busy, setBusy] = useState(false);
+  const [executing, setExecuting] = useState(false);
+  const automationReview = useLayerAutomationReview(state => state.candidate);
+  useEffect(() => {
+    if (!automationReview || !claimLayerAutomationReview(automationReview, 'merge')) return;
+    setCandidateId(automationReview.candidateId); setTargetKey(`registry:${automationReview.refName}`);
+  }, [automationReview]);
 
   const registryClient = useMemo(() => LayerRegistryClient.fromCollabConfig(collabToken ?? undefined), [collabToken]);
 
@@ -231,25 +226,14 @@ export function LayerMergeSection() {
     return null;
   }, [targetKey, registryClient]);
 
-  const preview = useCallback(async () => {
-    if (!target || !candidateId) return;
-    setBusy(true);
-    setChoices(new Map());
-    setEditedTexts(new Map());
-    try {
-      const store = await getBrowserLayerStore();
-      setResult(await previewMergeInto(target, store, candidateId));
-      setRequiredChecks(await requiredCheckStatus(target, store, candidateId));
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  }, [target, candidateId]);
+  const clearChoices = useCallback(() => { setChoices(new Map()); setEditedTexts(new Map()); }, []);
+  const { preview, busy: previewing, pairKey, pairRef } = useMergePreview({ candidateId, targetKey, target, onStart: clearChoices, setResult, setRequiredChecks });
+  const busy = previewing || executing;
 
   const execute = useCallback(async () => {
     if (!target || !candidateId || !result) return;
-    setBusy(true);
+    const pair = pairKey;
+    setExecuting(true);
     try {
       const store = await getBrowserLayerStore();
       const resolutions: ResolutionInput[] = result.conflicts.map((conflict) => {
@@ -276,7 +260,8 @@ export function LayerMergeSection() {
         .filter(([, reason]) => reason.trim().length > 0)
         .map(([spec, reason]) => ({ spec, reason: reason.trim() }));
       const outcome = await executeMergeInto(target, store, candidateId, resolutions, resolver, waivers);
-      setResult(outcome);
+      // The request may have moved the ref the user has since switched away from: its toast and refresh still apply, its plan does not.
+      if (pairRef.current === pair) setResult(outcome);
       if (outcome.status === 'merged' || outcome.status === 'fast-forward') {
         toast.success(outcome.status === 'merged'
           ? t('layersPanel.merge.toastMerged', { ref: target.refName, mergeLayerId: outcome.mergeLayerId?.slice(0, 15) ?? '' })
@@ -288,24 +273,24 @@ export function LayerMergeSection() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
-      setBusy(false);
+      setExecuting(false);
     }
-  }, [target, candidateId, result, choices, editedTexts, waiverReasons, refresh]);
+  }, [target, candidateId, result, choices, editedTexts, waiverReasons, refresh, pairKey, pairRef]);
 
   const loadMergedRef = useCallback(async () => {
     if (!target || target.kind !== 'local') return;
-    setBusy(true);
+    setExecuting(true);
     try {
       const store = await getBrowserLayerStore();
       const files = refStackFiles(store, target.refName).map(
         (file, i) => new File([JSON.stringify(file)], `${target.refName}-${i}.ifcx`, { type: 'application/json' }),
       );
-      await loadFederatedIfcx(files);
-      toast.success(t('layersPanel.merge.toastLoadedRef', { ref: target.refName, count: files.length }));
+      // A failed or cancelled composition resolves too; a failure's error card says why (#12335).
+      if (await loadFederatedIfcx(files) === 'loaded') toast.success(t('layersPanel.merge.toastLoadedRef', { ref: target.refName, count: files.length }));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
-      setBusy(false);
+      setExecuting(false);
     }
   }, [target, loadFederatedIfcx]);
 
@@ -426,7 +411,7 @@ export function LayerMergeSection() {
           <div className="flex flex-col gap-1">
             <p className="text-2xs text-muted-foreground">{statusLine(t, result)}</p>
             {result.status === 'preview' && result.ancestorMatched === false && (
-              <p className="text-2xs text-amber-600 dark:text-amber-500">
+              <p className="text-2xs text-warn">
                 {t('layersPanel.merge.unrelatedBaseWarning')}
               </p>
             )}
@@ -439,9 +424,9 @@ export function LayerMergeSection() {
                   <div key={check.spec} className="flex flex-col gap-0.5">
                     <span className="flex items-center gap-1 text-2xs">
                       {check.passing ? (
-                        <CheckCircle2 className="size-3 shrink-0 text-emerald-500" aria-label={t('layersPanel.merge.checkPassAriaLabel')} />
+                        <CheckCircle2 className="size-3 shrink-0 text-ok" aria-label={t('layersPanel.merge.checkPassAriaLabel')} />
                       ) : (
-                        <XCircle className="size-3 shrink-0 text-red-500" aria-label={t('layersPanel.merge.checkFailAriaLabel')} />
+                        <XCircle className="size-3 shrink-0 text-danger" aria-label={t('layersPanel.merge.checkFailAriaLabel')} />
                       )}
                       <span className="truncate">{check.spec}</span>
                     </span>

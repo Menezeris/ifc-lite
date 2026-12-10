@@ -5,6 +5,14 @@
 /** Source-owned type groups emitted into the sandbox scripting declarations. */
 export const BIM_DERIVED_TYPE_GROUPS = [
   {
+    title: 'Script result surface types', namespace: 'BimUi',
+    sources: [
+      'packages/sandbox/src/bridge-ui.ts', 'packages/a2ui/src/builders.ts',
+      'packages/a2ui/src/query.ts', 'packages/a2ui/src/policy.ts', 'packages/sdk/src/types.ts',
+    ],
+    roots: ['ScriptUiSurface'],
+  },
+  {
     title: 'Generic group lifecycle types', namespace: 'BimGroup',
     sources: ['packages/sdk/src/store-group-types.ts', 'packages/sdk/src/types.ts',
       'packages/create/src/in-store/group.ts', 'packages/create/src/in-store/group-graph.ts'],
@@ -16,13 +24,23 @@ export const BIM_DERIVED_TYPE_GROUPS = [
       'packages/create/src/in-store/wall-join.ts', 'packages/create/src/in-store/wall-join-apply.ts',
       'packages/create/src/in-store/column.ts', 'packages/create/src/in-store/beam.ts',
       'packages/create/src/in-store/align-boxes.ts',
+      'packages/create/src/in-store/element-mirror.ts', 'packages/create/src/in-store/classification.ts',
       'packages/create/src/in-store/member.ts', 'packages/create/src/in-store/profile.ts',
+      'packages/create/src/in-store/storey/storey-model.ts', 'packages/create/src/in-store/storey/storey-add.ts',
+      'packages/create/src/in-store/storey/storey-level-plan.ts', 'packages/create/src/in-store/storey/storey-placement.ts',
+      'packages/create/src/in-store/storey/storey-validation.ts', 'packages/create/src/in-store/storey/storey-dependents.ts',
+      'packages/create/src/in-store/storey/storey-delete.ts', 'packages/create/src/in-store/storey/storey-suggest.ts',
+      'packages/create/src/in-store/storey/storey-delete-bindings.ts',
+      'packages/create/src/in-store/host-geometry-frame.ts',
+      'packages/create/src/in-store/storey/storey-attached.ts', 'packages/create/src/in-store/railing-stair-refit.ts',
     ],
     roots: [
-      'AlignMode', 'WallJoinApplyOptions', 'WallJoinOptions',
+      'AlignMode', 'WallJoinApplyOptions', 'WallJoinOptions', 'MirrorElementsParams', 'ClassificationInStoreParams',
       'ColumnInStoreParams', 'ProfiledColumnInStoreParams',
       'BeamInStoreParams', 'ProfiledBeamInStoreParams',
       'MemberInStoreParams', 'ProfiledMemberInStoreParams',
+      'StoreySummary', 'StoreySuggestion', 'AddStoreyParams', 'StoreyLevelEdit', 'StoreyLevelPlan',
+      'StoreyDeleteMode', 'StoreyDeletePlan',
     ],
   },
   {

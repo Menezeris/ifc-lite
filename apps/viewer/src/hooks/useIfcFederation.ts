@@ -10,43 +10,31 @@
  * Extracted from useIfc.ts for better separation of concerns
  */
 
-import { assertWorkflowOwner } from '@/lib/flow/run-session';
-import type { ModelLoadOptions, FederationAddModelOptions } from './modelLoadOptions.js';
+import { assertWorkflowOwner, isNativeWorkflowBusy } from '@/lib/flow/run-session';
+import type { ModelLoadOptions, FederationAddModelOptions, CompositionOutcome, IfcxOverlayAddOptions } from './modelLoadOptions.js';
 import { commitRealignmentFrame } from '@/lib/model-placement/realignment-frame';
 import { useCallback, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useViewerStore, type FederatedModel } from '../store/index.js';
-import { layerStackEntry } from '../lib/layers/stack.js';
-import { detectFormat, type IfcDataStore } from '@ifc-lite/parser';
-import type { MeshData } from '@ifc-lite/geometry';
+import { detectFormat } from '@ifc-lite/parser';
 import { chooseSharedRtcOffset } from '@ifc-lite/geometry/world-frame';
 import { IfcQuery } from '@ifc-lite/query';
-import { calculateMeshBounds, createCoordinateInfo } from '../utils/localParsingUtils.js';
-import { buildIfcxDataStore, convertIfcxMeshes } from './ingest/viewerModelIngest.js';
+import type { IfcxDataStore } from './ingest/federatedIfcxComposition.js';
 import { extractModelSpatialPlacement, findReferenceSpatialModel } from './ingest/federationAlign.js';
 import { realignFederationModels } from './ingest/federationRealign.js';
 import { withModelRotationsUnbaked } from '../components/viewer/useModelRotationSync.js';
 import { convergeFederationRtcFrame } from './ingest/federationRtcRebase.js';
 import { toast } from '../components/ui/toast.js';
 import { acquireFederationLoadSlot, releaseFederationLoadSlot } from './federationLoadGate.js';
+import { watchLoadSupersession } from './modelLoadCanceller.js';
 import { realignFederatedPointClouds } from './ingest/pointCloudFederationLifecycle.js';
+import { removeFederatedModel } from './ingest/federationRemove.js';
 import { showLoadError } from '@/lib/analytics';
+import { messageOf } from '@/lib/load-errors';
+import type { FiledProcessedModelRequest } from '@/lib/processed-model';
+import type { ModelLoadSource } from './ingest/processedModel.js';
 
-/**
- * Extended data store type for IFCX (IFC5) files.
- * IFCX uses schemaVersion 'IFC5' and may include federated composition metadata.
- */
-export interface IfcxDataStore extends IfcDataStore {
-  schemaVersion: 'IFC5';
-  /** Federated layer info for re-composition */
-  _federatedLayers?: Array<{ id: string; name: string; enabled: boolean }>;
-  /** Original buffers for re-composition when adding overlays */
-  _federatedBuffers?: Array<{ buffer: ArrayBuffer; name: string }>;
-  /** Composition statistics */
-  _compositionStats?: { layersUsed: number; inheritanceResolutions: number; crossLayerReferences: number };
-  /** Layer info for display */
-  _layerInfo?: Array<{ id: string; name: string; meshCount: number }>;
-}
+const refuseProcessedModel = async (): Promise<void> => { throw new Error('This federation was given no processed-model loader'); };
 
 /**
  * Hook providing multi-model federation operations
@@ -61,17 +49,14 @@ export function useIfcFederation(
     target?: import('./useIfcLoader.js').LoadTarget,
     options?: ModelLoadOptions,
   ) => Promise<void>,
+  // The same loader's entry for a model the processing server already holds; only `addProcessedModel` needs it.
+  loadProcessedModel?: (request: FiledProcessedModelRequest, target?: import('./useIfcLoader.js').LoadTarget, options?: ModelLoadOptions) => Promise<void>,
 ) {
   const {
     setLoading,
     setError,
     setProgress,
-    setIfcDataStore,
-    setGeometryResult,
     // Multi-model state and actions
-    addModel: storeAddModel,
-    removeModel: storeRemoveModel,
-    clearAllModels,
     getModel,
     // Federation Registry helpers
     fromGlobalId,
@@ -81,11 +66,6 @@ export function useIfcFederation(
     setLoading: s.setLoading,
     setError: s.setError,
     setProgress: s.setProgress,
-    setIfcDataStore: s.setIfcDataStore,
-    setGeometryResult: s.setGeometryResult,
-    addModel: s.addModel,
-    removeModel: s.removeModel,
-    clearAllModels: s.clearAllModels,
     getModel: s.getModel,
     fromGlobalId: s.fromGlobalId,
     findModelForGlobalId: s.findModelForGlobalId,
@@ -101,31 +81,83 @@ export function useIfcFederation(
 
   const reportError = (message: string, code: string, retry: (() => void) | null) => // #5851: retry required
     showLoadError(setError, useViewerStore.getState().setLastLoadRetry, message, code, retry);
+  // A Retry button's re-run of a composition. A rejection no other path reported (loadFile's
+  // workflow assert) gets the card back, with the same Retry, instead of vanishing.
+  const retryComposition = (run: () => Promise<unknown>): (() => void) => () => {
+    run().catch((error: unknown) => {
+      if (!useViewerStore.getState().error) reportError(messageOf(error), 'ifcx_federated_load_refused', retryComposition(run));
+      else console.warn('[useIfc] composition retry refused:', error); // the card already showing says why
+    });
+  };
+  // A composition is a primary load, which a running workflow refuses. The
+  // error card covers fire-and-forget calls; the rejection stops an awaiting
+  // caller (a draft publish) from reading the refusal as a load and clearing edits.
+  const refuseWhileWorkflowRuns = (retry: (() => Promise<unknown>) | null): void => {
+    if (!isNativeWorkflowBusy()) return;
+    const message = 'A workflow is running; wait or cancel it first';
+    reportError(message, 'workflow_busy', retry && retryComposition(retry));
+    throw new Error(message);
+  };
+  // The check loadFile runs where it commits to replacing the scene, after its own reads: a workflow may
+  // have started, or the caller's guard turned, since the hook's checks ran. A refusal there rejects the
+  // call and offers no Retry; `settle` reports it once loadFile returns. `committed` says the scene was
+  // replaced, so a Retry no longer needs the caller's guard.
+  const commitGuard = (guard?: () => void) => {
+    const seen: { refusal?: { error: unknown }; committed: boolean } = { committed: false };
+    const check = () => { try { assertWorkflowOwner(); guard?.(); seen.committed = true; } catch (error) { seen.refusal = { error }; throw error; } };
+    const settle = () => { if (seen.refusal) { useViewerStore.getState().setLastLoadRetry(null); throw seen.refusal.error; } };
+    return { check, settle, committed: () => seen.committed };
+  };
+  // A composition loaded when its model holds the layer stack; a failure (the card says why), a cancel or a newer load do not.
+  const outcomeOf = (modelId: string): CompositionOutcome => (useViewerStore.getState().layerStackModelId === modelId ? 'loaded' : 'failed');
 
   /**
    * Add a model to the federation (multi-model support)
    * Uses FederationRegistry to assign unique ID offsets - BULLETPROOF against ID collisions
-   * Returns the model ID on success, null on failure
+   *
+   * Resolves to the model id exactly when THIS add's model is registered,
+   * whether or not a newer add overlapped it; `null` when it is not (failed,
+   * cancelled, or dropped since, e.g. by a primary load clearing the
+   * federation). `options.onError` receives this add's own failure reason.
    */
-  const addModel = useCallback(async (
-    file: File,
+  const addSource = useCallback(async (
+    source: ModelLoadSource,
     options?: FederationAddModelOptions
   ): Promise<string | null> => {
     assertWorkflowOwner(options?.workflowOwner);
+    const [sourceName, sourceBytes] = source.file ? [source.file.name, source.file.size] : [source.name, source.processedModel.bytes]; // the stored model's source size
     const modelId = options?.modelId ?? crypto.randomUUID();
     // Request order, not completion order, decides the RTC anchor of overlapping loads (#4897).
     const loadedAt = options?.loadedAt ?? Date.now();
     const addStart = performance.now();
     // Bump the per-call ownership token first so that any error path
     // (including the load gate) can compare against this captured value
-    // before mutating shared loading/error/progress state.
+    // before mutating shared loading/error/progress state. It guards shared
+    // state only; the result below reports this add's own outcome.
     const currentSession = ++loadSessionRef.current;
+    const thisAdd = { registered: false }; // set by loadFile when THIS load registers the model
     // Memory-aware load gate: if a previous federation load is still in
     // flight on this tab and admitting this one would exceed the device
     // memory budget, wait until headroom frees. Single-file loads never
     // wait. See `federationLoadGate.ts` for the budget formula. (#600)
-    const fileSizeForGateMB = (typeof (file as File).size === 'number' ? (file as File).size : 0) / (1024 * 1024);
-    const gateSlot = await acquireFederationLoadSlot(fileSizeForGateMB);
+    const fileSizeForGateMB = (typeof sourceBytes === 'number' ? sourceBytes : 0) / (1024 * 1024);
+    // A primary that starts while this add waits replaces the scene it was
+    // asked for: the add leaves the queue and touches nothing (L6).
+    const supersession = watchLoadSupersession('primary');
+    let gateSlot: number;
+    try {
+      gateSlot = await acquireFederationLoadSlot(fileSizeForGateMB, supersession.signal);
+    } catch (error) {
+      if (supersession.signal.aborted) return null;
+      throw error;
+    } finally {
+      supersession.stop(); // from here this add's own load is what a primary supersedes
+    }
+    // Admitted, but a primary may have started before this add resumed.
+    if (supersession.signal.aborted) {
+      releaseFederationLoadSlot(gateSlot);
+      return null;
+    }
     try {
       // (Removed the legacy→Map migration: every model — including model #1 —
       // now registers in the FederationRegistry + models Map via loadFile's
@@ -146,24 +178,21 @@ export function useIfcFederation(
       // target is federated — finalizeModel aligns to the anchor, offsets ids,
       // builds the spatial index, and registers the model via addModel. loadFile
       // awaits that finalize, so on return the model is already in the map.
-      await loadFile(file, {
-        kind: 'federated',
-        modelId,
-        name: options?.name,
-        visible: options?.visible,
-        collapsed: options?.collapsed,
-        loadedAt,
-        sharedRtcOffset,
-      }, { sourceHandle: options?.sourceHandle, workflowOwner: options?.workflowOwner, /* >>> AIM-FORK: AIM #308 */ federatedCache: options?.federatedCache /* <<< AIM-FORK */ });
+      const target = { kind: 'federated', modelId, name: options?.name, visible: options?.visible, collapsed: options?.collapsed, loadedAt, sharedRtcOffset } as const;
+      const loadOptions: ModelLoadOptions = { siteContextArrival: options?.siteContextArrival, sourceHandle: options?.sourceHandle, retryOperation: options?.retryOperation, workflowOwner: options?.workflowOwner, gaussianPlacement: options?.gaussianPlacement, gaussianUpAxis: options?.gaussianUpAxis, gaussianAttribution: options?.gaussianAttribution, gaussianReplacingModelId: options?.gaussianReplacingModelId, onGaussianBudgetReserved: options?.onGaussianBudgetReserved, onGaussianLoadSettled: options?.onGaussianLoadSettled, onLoadError: options?.onError, onModelRegistered: () => { thisAdd.registered = true; },
+        /* >>> AIM-FORK: AIM #308 */ federatedCache: options?.federatedCache /* <<< AIM-FORK */ };
+      if (source.file) await loadFile(source.file, target, loadOptions);
+      else await (loadProcessedModel ?? refuseProcessedModel)({ name: source.name, ...source.processedModel }, target, loadOptions);
 
-      // Before the session check: a superseded load still settled a model (#4897, `federationRtcRebase.ts`).
-      if (useViewerStore.getState().models.has(modelId)) convergeFederationRtcFrame();
-      if (loadSessionRef.current !== currentSession) return null;
-      const registered = useViewerStore.getState().models.has(modelId);
-      if (registered) {
-        console.log(`[ifc-lite] Added model ${file.name} (${fileSizeForGateMB.toFixed(1)}MB) in ${(performance.now() - addStart).toFixed(0)}ms`);
-      }
-      return registered ? modelId : null;
+      // Registration is the outcome, also when a newer add overlapped this one:
+      // a superseded load still settled a model (#4897, `federationRtcRebase.ts`).
+      // THIS load must have registered it (overlapping reloads can share an
+      // explicit id), and it must still be there (a primary load clears it).
+      if (!thisAdd.registered || !useViewerStore.getState().models.has(modelId)) return null;
+      convergeFederationRtcFrame();
+      if (options?.failIfSuperseded && loadSessionRef.current !== currentSession) return null; // its caller cleans up (#8566)
+      console.log(`[ifc-lite] Added model ${sourceName} (${fileSizeForGateMB.toFixed(1)}MB) in ${(performance.now() - addStart).toFixed(0)}ms`);
+      return modelId;
 
     } catch (err) {
       // Only mutate shared loading/error/progress state if our session
@@ -184,16 +213,22 @@ export function useIfcFederation(
         return null;
       }
       console.error('[useIfc] addModel failed:', err);
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      // The caller learns why THIS add failed even when a newer add owns the shared error state.
+      options?.onError?.(message);
       if (isCurrent) {
-        reportError(err instanceof Error ? err.message : 'Unknown error', 'federated_add_failed',
-          () => { void addModel(file, options); });
+        reportError(message, 'federated_add_failed',
+          options?.retryOperation === undefined ? () => { void addSource(source, options); } : options.retryOperation);
         setLoading(false);
       }
       return null;
     } finally {
       releaseFederationLoadSlot(gateSlot);
     }
-  }, [loadFile, setLoading, setError, setProgress]);
+  }, [loadFile, loadProcessedModel, setLoading, setError, setProgress]);
+  const addModel = useCallback((file: File, options?: FederationAddModelOptions) => addSource({ file }, options), [addSource]);
+  /** Add a model the processing server already holds; the same add as {@link addModel}, by hash. */
+  const addProcessedModel = useCallback(({ name, ...processedModel }: FiledProcessedModelRequest, options?: FederationAddModelOptions) => addSource({ name, processedModel }, options), [addSource]);
 
   /**
    * Re-apply federation alignment using the currently selected anchor
@@ -235,6 +270,7 @@ export function useIfcFederation(
       anchorModelId: referenceSelection.modelId,
       anchorModel: selectedAnchor,
       anchorGeoref: referenceSelection.placement,
+      assumeIfcSharedVerticalDatum: state.ifcSharedVerticalDatum,
       resolveGeoref: (modelId, model) => (
         model.geometryResult && model.spatialReference
           ? { spatialReference: model.spatialReference, coordinateInfo: model.geometryResult.coordinateInfo }
@@ -295,13 +331,7 @@ export function useIfcFederation(
   /**
    * Remove a model from the federation
    */
-  const removeModel = useCallback((modelId: string) => {
-    // The store selects the successor and updates both active-data mirrors
-    // atomically. Re-copying the first survivor here overwrites a different
-    // active model's source and geometry under its existing ID range (#7890).
-    storeRemoveModel(modelId);
-    realignFederatedPointClouds(findReferenceSpatialModel()?.placement ?? null);
-  }, [storeRemoveModel]);
+  const removeModel = useCallback((modelId: string) => removeFederatedModel(modelId), []);
 
   /**
    * Get query instance for a specific model
@@ -330,235 +360,74 @@ export function useIfcFederation(
    * Uses IFC5's layer composition system where later files override earlier ones.
    * Properties from overlay files are merged with the base file(s).
    *
-   * @param files - Array of IFCX files (first = base/weakest, last = strongest overlay)
+   * The stack is one model loaded by the canonical `loadFile` (#12217): the
+   * base file is the loaded file and the rest ride along as `ifcxOverlays`.
+   * It replaces the scene like any primary load, which also resets viewer
+   * state: composed expressIds are synthetic and reassigned by iteration order
+   * over the composed node map, so a selection taken before a recomposition
+   * could point at a different entity afterwards.
    *
-   * @example
-   * ```typescript
-   * // Load base model with property overlay
-   * await loadFederatedIfcx([
-   *   baseFile,           // hello-wall.ifcx
-   *   fireRatingFile,     // add-fire-rating.ifcx (adds FireRating property)
-   * ]);
-   * ```
+   * @param files - Array of IFCX files (first = base/weakest, last = strongest overlay)
+   * @returns `loaded` once this stack is the scene, else `failed` (#12335); a refusal rejects.
    */
-  /**
-   * Internal: Load federated IFCX from buffers (used by both initial load and add overlay)
-   */
-  const loadFederatedIfcxFromBuffers = useCallback(async (
-    buffers: Array<{ buffer: ArrayBuffer; name: string }>,
-  ): Promise<void> => {
-    const { resetViewerState, clearAllModels } = useViewerStore.getState();
-
-    try {
-      // Reset viewer state on EVERY federated (re-)composition, including
-      // overlay-add. This used to be gated by a boolean "preserve state"
-      // option that was declared but never read (dead since #193) -
-      // `addIfcxOverlays` opted out believing it preserved selection,
-      // but the reset always ran anyway. Investigation confirmed the
-      // reset is correct, not just accidentally-always-on: expressIds in
-      // the composed IFCX entity table are synthetic and reassigned by
-      // iteration order over the composed node map, which shifts when a
-      // new overlay becomes the strongest layer - even a pure
-      // property-only overlay that adds no entities can reshuffle which
-      // expressId belongs to which entity. Since federated models share
-      // idOffset 0 (globalId === expressId), a selection/hidden/isolated
-      // set captured before recomposition can silently point at a
-      // DIFFERENT entity afterwards if left un-reset. So this reset is
-      // unconditional and there is no "preserve state" option to honour.
-      resetViewerState();
-
-      // Clear legacy geometry BEFORE clearing models to prevent stale fallback
-      // This avoids a race condition where mergedGeometryResult uses old geometry
-      // during the brief moment when storeModels.size === 0
-      setGeometryResult(null);
-      clearAllModels();
-
-      setLoading(true);
-      setError(null);
-      setProgress({ phase: 'Parsing federated IFCX', percent: 0 });
-
-      // Parse federated IFCX files
-      // Dynamic: keeps the IFCX parser and its imported-geometry kernel out of the eager chunks.
-      const { parseFederatedIfcx } = await import('@ifc-lite/ifcx');
-      const result = await parseFederatedIfcx(buffers, {
-        onProgress: (prog: { phase: string; percent: number }) => {
-          setProgress({ phase: `IFCX ${prog.phase}`, percent: prog.percent });
-        },
-      });
-
-      // Convert IFCX meshes to viewer format
-      const meshes: MeshData[] = convertIfcxMeshes(result.meshes);
-
-      // Calculate bounds
-      const { bounds, stats } = calculateMeshBounds(meshes);
-      const coordinateInfo = createCoordinateInfo(bounds);
-
-      const geometryResult = {
-        meshes,
-        totalVertices: stats.totalVertices,
-        totalTriangles: stats.totalTriangles,
-        coordinateInfo,
-      };
-
-      // NOTE: Do NOT call setGeometryResult() here!
-      // For federated loading, geometry comes from the models Map via mergedGeometryResult.
-      // Calling setGeometryResult() before models are added causes a race condition where
-      // meshes are added to the scene WITHOUT modelIndex, breaking selection highlighting.
-
-      // Get layer info with mesh counts
-      const layers = result.layerStack.getLayers();
-
-      // Layers panel (#1717): expose the stack behind this composition.
-      // getLayers() is strongest-first; the panel slice keeps composition
-      // order (weakest first). The parser retains each parsed IfcxFile, so
-      // entries reference them without re-parsing.
-      useViewerStore.getState().setLayerStack(
-        [...layers].reverse().map((layer) => layerStackEntry(layer)),
-        result.pathToId ?? null,
-      );
-      // First composed stack this browser has seen: open the Layers panel
-      // once so the feature introduces itself (#1717 exposure). Never
-      // repeats — after that the rail icon, badge, and menus carry it.
-      if (layers.length >= 2 && typeof window !== 'undefined') {
-        const INTRO_KEY = 'ifc-lite:layers:intro-shown';
-        try {
-          if (!window.localStorage.getItem(INTRO_KEY)) {
-            window.localStorage.setItem(INTRO_KEY, '1');
-            useViewerStore.getState().openWorkspacePanel('layers', 'programmatic');
-            toast.info(
-              `Composed ${layers.length} layers - inspect, diff, publish, and merge them in the Layers panel.`,
-            );
-          }
-        } catch {
-          /* private-mode storage failures must never break loading */
-        }
-      }
-
-      // Create data store from federated result. Route through the shared
-      // IFCX store factory so the lazy accessors (getEntity/getProperties/
-      // getQuantities) the query + mutation paths call exist — without
-      // them, selecting or editing an entity in a federated model threw
-      // "this.store.getProperties is not a function" (#1717 V2).
-      const accessorStore = buildIfcxDataStore(result, buffers[0].buffer);
-      const dataStore = Object.assign(accessorStore, {
-        // Federated-specific: store layer info and ORIGINAL BUFFERS for re-composition
-        _federatedLayers: layers.map((l: { id: string; name: string; enabled: boolean }) => ({
-          id: l.id,
-          name: l.name,
-          enabled: l.enabled,
-        })),
-        _federatedBuffers: buffers.map(b => ({
-          buffer: b.buffer.slice(0), // Clone buffer
-          name: b.name,
-        })),
-        _compositionStats: result.compositionStats,
-      }) as unknown as IfcxDataStore;
-
-      // IfcxDataStore extends IfcDataStore (with schemaVersion: 'IFC5'), so this is safe
-      setIfcDataStore(dataStore);
-
-      // Clear existing models and add each layer as a "model" in the Models panel
-      // This shows users all the files that contributed to the composition
-      clearAllModels();
-
-      // Find max expressId for proper ID range tracking
-      // This is needed for resolveGlobalIdFromModels to work correctly
-      let maxExpressId = 0;
-      if (result.entities?.expressId) {
-        // @raw-entity-enumeration-ok load-time ID watermark scans the newly composed IFCX table before any session overlay is installed
-        for (let i = 0; i < result.entities.count; i++) {
-          const id = result.entities.expressId[i];
-          if (id > maxExpressId) maxExpressId = id;
-        }
-      }
-
-      for (let i = 0; i < layers.length; i++) {
-        const layer = layers[i];
-        const layerBuffer = buffers.find(b => b.name === layer.name);
-
-        // Count how many meshes came from this layer
-        // For base layers: count meshes, for overlays: show as data-only
-        const isBaseLayer = i === layers.length - 1; // Last layer (weakest) is typically base
-
-        const layerModel: FederatedModel = {
-          id: layer.id,
-          name: layer.name,
-          ifcDataStore: dataStore, // Share the composed data store
-          geometryResult: isBaseLayer ? geometryResult : {
-            meshes: [],
-            totalVertices: 0,
-            totalTriangles: 0,
-            coordinateInfo,
-          },
-          visible: true,
-          collapsed: i > 0, // Collapse overlays by default
-          schemaVersion: 'IFC5',
-          loadedAt: Date.now() - (layers.length - i) * 100, // Stagger timestamps
-          fileSize: layerBuffer?.buffer.byteLength || 0,
-          // For base layer: set proper ID range for resolveGlobalIdFromModels
-          // Overlays share the same data store so they don't need their own range
-          idOffset: 0,
-          maxExpressId: isBaseLayer ? maxExpressId : 0,
-          // Mark overlay-only layers
-          _isOverlay: !isBaseLayer,
-          _layerIndex: i,
-        } as FederatedModel & { _isOverlay?: boolean; _layerIndex?: number };
-
-        storeAddModel(layerModel);
-      }
-
-      setProgress({ phase: 'Complete', percent: 100 });
-      setLoading(false);
-    } catch (err: unknown) {
-      console.error('[useIfc] Federated IFCX loading failed:', err);
-      const message = err instanceof Error ? err.message : String(err);
-      reportError(`Federated IFCX loading failed: ${message}`, 'ifcx_federated_load_failed',
-        () => { void loadFederatedIfcxFromBuffers(buffers); }); // retry re-composes the same buffers
-      setLoading(false);
-    }
-  }, [setLoading, setProgress, setGeometryResult, setIfcDataStore, storeAddModel, clearAllModels]);
-
-  const loadFederatedIfcx = useCallback(async (files: File[]): Promise<void> => {
+  const loadFederatedIfcx = useCallback(async (files: File[], beforePrimaryReset?: () => void, onLoadError?: (message: string) => void): Promise<CompositionOutcome> => {
     if (files.length === 0) {
       reportError('No files provided for federated loading', 'ifcx_federated_no_files', null); // no retry: empty list
-      return;
+      onLoadError?.('No files provided for federated loading');
+      return 'failed';
     }
 
     // Check that all files are IFCX format and read buffers.
     // IFCX is JSON; SAB streaming would force a SAB→scratch copy in
     // safeUtf8Decode on top of the JSON string (net worse peak than
     // ArrayBuffer). Keep on file.arrayBuffer(). The copy is no longer
-    // *retained* since #2183 capped the scratch, but it is still a
-    // full-file transient the ArrayBuffer path does not pay.
-    const buffers: Array<{ buffer: ArrayBuffer; name: string }> = [];
-    for (const file of files) {
+    // *retained* since #2183, but the ArrayBuffer path avoids it.
+    // The base's bytes are dropped after the check: loadFile reads the base itself.
+    const overlays: Array<{ buffer: ArrayBuffer; name: string }> = [];
+    for (const [index, file] of files.entries()) {
       const buffer = await file.arrayBuffer();
       const format = detectFormat(buffer);
       if (format !== 'ifcx') {
-        reportError(`File "${file.name}" is not an IFCX file. Federated loading only supports IFCX files.`, 'ifcx_federated_not_ifcx', null); // no retry: still not IFCX
-        return;
+        const message = `File "${file.name}" is not an IFCX file. Federated loading only supports IFCX files.`;
+        reportError(message, 'ifcx_federated_not_ifcx', null); // no retry: still not IFCX
+        onLoadError?.(message);
+        return 'failed';
       }
-      buffers.push({ buffer, name: file.name });
+      if (index > 0) overlays.push({ buffer, name: file.name });
     }
 
-    await loadFederatedIfcxFromBuffers(buffers);
-  }, [loadFederatedIfcxFromBuffers]);
+    refuseWhileWorkflowRuns(beforePrimaryReset ? null : () => loadFederatedIfcx(files)); // a guarded caller decides again, as on a guard refusal
+    // A guard refusal stays refused, so it offers no Retry; an earlier failure's Retry would replace the
+    // scene the guard protects. The guard runs again at loadFile's commit, so it must be a pure check.
+    try { beforePrimaryReset?.(); } catch (error) { useViewerStore.getState().setLastLoadRetry(null); throw error; }
+    const commit = commitGuard(beforePrimaryReset), modelId = crypto.randomUUID();
+    // A user's Retry re-composes the same files. After the load committed the guard described a scene
+    // that is gone; before that (a preflight failure) the scene is intact, so the guard still applies.
+    await loadFile(files[0], { kind: 'primary', modelId }, { ifcxOverlays: overlays, beforePrimaryReset: commit.check, onLoadError, retryOperation: retryComposition(() => loadFederatedIfcx(files, commit.committed() ? undefined : beforePrimaryReset)) });
+    commit.settle();
+    return outcomeOf(modelId);
+  }, [loadFile]);
 
   /**
    * Add IFCX overlay files to existing federated model
    * Re-composes all layers including new overlays
    * Also handles adding overlays to a single IFCX file that wasn't loaded via federated loading
    */
-  const addIfcxOverlays = useCallback(async (files: File[]): Promise<void> => {
+  const addIfcxOverlays = useCallback(async (files: File[], { offerRetry = true }: IfcxOverlayAddOptions = {}): Promise<CompositionOutcome> => {
     const currentStore = useViewerStore.getState().ifcDataStore as IfcxDataStore | null;
     const currentModels = useViewerStore.getState().models;
 
-    // Get existing buffers - either from federated loading or from single file load
-    let existingBuffers: Array<{ buffer: ArrayBuffer; name: string }> = [];
+    // The base layer and the overlays already above it, from the bytes the
+    // model retains: the file on disk may have changed or gone since it loaded.
+    const asFile = (bytes: BlobPart, name: string) => new File([bytes], name, { type: 'application/json' });
+    let base: File;
+    let existingOverlays: Array<{ buffer: ArrayBuffer; name: string }> = [];
 
     if (currentStore?._federatedBuffers) {
       // Already federated - use stored buffers
-      existingBuffers = currentStore._federatedBuffers as Array<{ buffer: ArrayBuffer; name: string }>;
+      const [stored, ...rest] = currentStore._federatedBuffers;
+      base = asFile(stored.buffer, stored.name);
+      existingOverlays = rest;
     } else if (currentStore?.source && currentStore.schemaVersion === 'IFC5') {
       // Single IFCX file loaded via loadFile() - reconstruct buffer from source
       // Get the model name from the models map
@@ -570,17 +439,11 @@ export function useIfcFederation(
           break;
         }
       }
-
-      // Whole-file consumer: the IFCX re-composition needs its own
-      // ArrayBuffer, so copy out of the source rather than aliasing it.
-      const sourceBuffer = currentStore.source
-        .withMaterialized((bytes) => bytes.slice().buffer) as ArrayBuffer;
-
-      existingBuffers = [{ buffer: sourceBuffer, name: modelName }];
+      base = currentStore.source.withMaterialized((bytes) => asFile(bytes.slice(), modelName));
     } else {
       reportError('Cannot add overlays: no IFCX model loaded', 'ifcx_overlay_no_base',
-        () => { void addIfcxOverlays(files); }); // a base model may load before a retry
-      return;
+        offerRetry ? retryComposition(() => addIfcxOverlays(files)) : null); // a base model may load before a retry
+      return 'failed';
     }
 
     // Read new overlay buffers.
@@ -595,7 +458,7 @@ export function useIfcFederation(
       const format = detectFormat(buffer);
       if (format !== 'ifcx') {
         reportError(`File "${file.name}" is not an IFCX file.`, 'ifcx_overlay_not_ifcx', null); // no retry: still not IFCX
-        return;
+        return 'failed';
       }
       newBuffers.push({ buffer, name: file.name });
     }
@@ -605,22 +468,26 @@ export function useIfcFederation(
     // overlay must trail the existing stack — leading it made every added
     // overlay the WEAKEST layer, silently shadowed by the model it was
     // meant to override (#1717 V2).
-    const allBuffers = [...existingBuffers, ...newBuffers];
-
-    // Re-composing (including this overlay add) always resets viewer
-    // state - see loadFederatedIfcxFromBuffers for why: expressIds are
-    // not stable across recomposition, so stale selection/hidden ids
-    // could point at the wrong entity afterwards.
-    await loadFederatedIfcxFromBuffers(allBuffers);
-  }, [loadFederatedIfcxFromBuffers]);
+    // Re-composing resets viewer state; see loadFederatedIfcx for why.
+    refuseWhileWorkflowRuns(null); // awaiting callers (Flow and draft publish) own what follows the add; a card Retry would skip it
+    const ifcxOverlays = [...existingOverlays, ...newBuffers];
+    // Each run, Retry included, gets its own commit check and settles it.
+    const recompose = async (): Promise<CompositionOutcome> => {
+      const commit = commitGuard(), modelId = crypto.randomUUID();
+      await loadFile(base, { kind: 'primary', modelId }, { ifcxOverlays, beforePrimaryReset: commit.check, retryOperation: offerRetry ? retryComposition(recompose) : null });
+      commit.settle();
+      return outcomeOf(modelId);
+    };
+    return recompose();
+  }, [loadFile]);
 
   // Both resolvers below go through the store's canonical
   // `resolveGlobalIdFromModels` first, falling back to the `federationRegistry`
   // singleton only for a model that has left `state.models` but is still
   // registered. Consulting the registry alone missed every model seeded
-  // without `registerModelOffset` — the federated-IFCX composition just above
-  // does exactly that (the collab room did too until #4444, when its models
-  // started registering like any added file). See `useZoneSelection.ts` for
+  // without `registerModelOffset`: the federated-IFCX composition until
+  // #12217 and the collab room until #4444, when each started registering
+  // like any added file. See `useZoneSelection.ts` for
   // the same delegation, and PR #2697 for the clash path.
 
   /**
@@ -640,7 +507,7 @@ export function useIfcFederation(
   }, [resolveGlobalIdFromModels, fromGlobalId]);
 
   return {
-    addModel,
+    addModel, addProcessedModel,
     removeModel,
     getQueryForModel,
     loadFilesSequentially,

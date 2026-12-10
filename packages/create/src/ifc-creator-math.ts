@@ -7,16 +7,22 @@
  * These have zero coupling to class state — they take inputs and return outputs.
  */
 
-import { firstProjAxis, formatStepReal } from '@ifc-lite/data';
+import { escapeStepString, firstProjAxis, formatStepReal } from '@ifc-lite/data';
 import type { Point3D, PropertyDef, QuantityDef } from './types.js';
 
 // ============================================================================
 // Internal helpers
 // ============================================================================
 
-/** Escape a string for STEP format */
+/**
+ * Escape a string for a STEP literal: `\` and `'` doubled, and every character
+ * outside printable ASCII written as a `\X2\…\X0\` / `\X4\…\X0\` directive, as
+ * ISO 10303-21 requires. Delegates to the one TS implementation,
+ * `escapeStepString` in `@ifc-lite/data`, rather than keeping a second copy
+ * that wrote raw UTF-8 (`'Gartentür'` instead of `'Gartent\X2\00FC\X0\r'`).
+ */
 export function esc(str: string): string {
-  return str.replace(/\\/g, '\\\\').replace(/'/g, "''");
+  return escapeStepString(str);
 }
 
 /** Format a STEP line: #ID=TYPE(args); */
@@ -53,15 +59,6 @@ export function num(v: number): string {
 export function vecLen(v: Point3D): number {
   return Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
 }
-
-/**
- * IFC types that do NOT follow the IfcElement attribute layout (no Tag/PredefinedType).
- * addElement/addAxisElement skip Tag+PredefinedType for these types.
- */
-export const NON_ELEMENT_TYPES = new Set([
-  'IFCBUILDING', 'IFCSITE', 'IFCBUILDINGSTOREY', 'IFCPROJECT',
-  'IFCSPACE', 'IFCZONE', 'IFCSYSTEM', 'IFCGROUP',
-]);
 
 /** Normalize vector — throws on zero-length (indicates geometry bug like Start === End) */
 export function vecNorm(v: Point3D): Point3D {

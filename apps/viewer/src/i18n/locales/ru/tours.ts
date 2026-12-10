@@ -5,6 +5,18 @@
 import type { Catalogue } from '../../registry';
 
 export const toursRu = {
+  "tours.title.welcome": "Начало работы",
+  "tours.title.ribbon": "Новая лента инструментов",
+  "tours.title.measure-section": "Измерения и сечения модели",
+  "tours.title.ids": "Проверка модели с помощью IDS",
+  "tours.title.clash": "Поиск коллизий",
+  "tours.title.compare": "Сравнение двух версий",
+  "tours.title.layers": "Слои: управление версиями модели как у кода",
+  "tours.title.lens": "Раскраска модели по правилам",
+  "tours.title.scripting": "Автоматизация с помощью скриптов",
+  "tours.title.bcf": "Создание замечаний BCF",
+  "tours.learnTab.startNamed": "Начать тур «{title}»",
+  "tours.learnTab.replayNamed": "Повторить тур «{title}»",
   "tours.learnTab.description": "Интерактивные пошаговые инструкции запускаются на вашей модели или на прилагаемом демонстрационном проекте. Каждый шаг можно пропустить.",
   "tours.learnTab.completedAriaLabel": "Завершено",
   "tours.learnTab.replay": "Повторить",
@@ -19,7 +31,6 @@ export const toursRu = {
   "tours.tourHost.cancel": "Отменить",
   "tours.tourHost.loadDemoStack": "Загрузить демонстрационный стек",
   "tours.tourHost.loadDemoProject": "Загрузить демонстрационный проект",
-  "tours.tourInvite.prompt": "Вы здесь впервые?",
   "tours.tourInvite.start": "Пройдите двухминутную экскурсию",
   "tours.tourInvite.dismissAriaLabel": "Отклонить приглашение на тур",
   "tours.tourStepCard.ariaLabel": "Этап тура {step} из {total}: {title}",

@@ -13,13 +13,14 @@
  * a user who was mid-orbit.
  */
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo } from 'react'; // AIM-FORK: `useMemo` for the storey options
 import { useViewerStore } from '@/store';
+import { usePlacedSectionStoreys } from './usePlacementCoordinateInfo';
+// >>> AIM-FORK: drawing / split / 2D views (D-072, D-075)
 import { totalYupOffset } from '@/lib/geo/coordinate-frame';
 import { useIfc } from './useIfc';
+// <<< AIM-FORK
 import {
-  collectStoreys,
-  mergedSectionBounds,
   sectionAxisRange,
   storeyCutPosition,
   type SectionStorey,
@@ -45,22 +46,11 @@ export interface StoreyOption {
 }
 
 export function useFloorplanView() {
-  const { models, ifcDataStore, geometryResult } = useIfc();
-  const setSectionPlaneAxis = useViewerStore((s) => s.setSectionPlaneAxis);
-  const setSectionPlanePosition = useViewerStore((s) => s.setSectionPlanePosition);
-  const setActiveTool = useViewerStore((s) => s.setActiveTool);
-  const openPanelInHome = useViewerStore((s) => s.openPanelInHome);
+  const { placed, storeys: availableStoreys } = usePlacedSectionStoreys();
   // >>> AIM-FORK: the D-072/D-075 drawing, split and 2D views drive projection + camera
+  const { models, ifcDataStore } = useIfc();
   const setProjectionMode = useViewerStore((s) => s.setProjectionMode);
   const cameraCallbacks = useViewerStore((s) => s.cameraCallbacks);
-  // <<< AIM-FORK
-
-  // Every storey, deduplicated and sorted top-down — the same list the
-  // Section bar's storey menu offers (#5499), from the one collector.
-  const availableStoreys = useMemo(
-    (): SectionStorey[] => collectStoreys(models, ifcDataStore),
-    [models, ifcDataStore],
-  );
 
   // Recentering offset of the shared (anchor) frame. Storey elevations are
   // IFC Z metres; the renderer works in recentered viewer-Y metres. Every
@@ -74,14 +64,15 @@ export function useFloorplanView() {
     },
     [models],
   );
-
+  // <<< AIM-FORK
   // Activate a floorplan view at the given storey elevation
   const activateFloorplan = useCallback((storey: SectionStorey) => {
+    const { setSectionPlaneAxis, setSectionPlanePosition, setActiveTool, openPanelInHome } = useViewerStore.getState();
     // The plan cut sits 1.2 m above the floor (standard architectural
     // practice), expressed as a percentage of the merged Y bounds — the
     // same helper the Section bar's storey menu uses. Above the model top
     // it stays at floor + 1.2 m (past 100 %) when the floor is in range (#8162).
-    const range = sectionAxisRange(mergedSectionBounds(models, geometryResult), 'down');
+    const range = sectionAxisRange(placed?.shiftedBounds ?? null, 'down');
     // Fallback bounds if no coordinate info available
     const percentage = range ? storeyCutPosition(storey, range) : 50;
 
@@ -93,7 +84,7 @@ export function useFloorplanView() {
     // 3. Show the cut: dock the Drawing panel (no forced 3D camera change —
     // "Match 3D" in its header does that on request, #5497).
     openPanelInHome('drawing', 'programmatic');
-  }, [models, geometryResult, setSectionPlaneAxis, setSectionPlanePosition, setActiveTool, openPanelInHome]);
+  }, [placed]);
 
   /**
    * Drawing view (D-072): level-locked ortho top-down with an always-on

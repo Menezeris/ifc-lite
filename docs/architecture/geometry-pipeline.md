@@ -10,22 +10,23 @@ The geometry pipeline transforms IFC shape representations into GPU-ready triang
 (#1080 → #1088 → #1084 → shared prepass), per-element mesh production and
 prepass resolution exist exactly once, in `ifc-lite-processing`:
 
-- **`processing::element::produce_element_meshes`** — THE per-element decision
-  tree (type-product geometry #957, submesh-aware void cuts, per-item #858
-  palette splits, single-mesh fallback chain). Run by the native rayon loop
-  (server/CLI) and by the browser's `processGeometryBatch` per job. The only
-  sanctioned behavioural fork is `TypeGeometryMode` (an export suppresses
-  instanced type geometry; the viewer emits it tagged for its Model/Types
-  switch).
-- **`processing::prepass`** — the shared post-scan resolver (styled-item
-  precedence, IfcIndexedColourMap #663/#858, the #407 material chain, voids
-  with #845 aggregate propagation) plus `resolve_unit_scales` (length AND
-  plane-angle, resolved once with a documented fallback ladder for
-  late-in-file `IFCPROJECT`) and the flat wire codecs for the JS boundary.
-  The scan loops stay per-orchestration (native scan with properties/quick
-  metadata; browser `buildPrePassOnce`/`buildPrePassStreaming` with
-  incremental job emission), but they only span-stash — all semantics resolve
-  in the shared module.
+- **`processing::element::produce_element_meshes_owned`** in
+  `rust/processing/src/element/owned_session.rs` owns the element transaction.
+  Native jobs and browser batches share `execution::build_router`, `decode_job`,
+  `job_type` and `RouterDrain` (`rust/processing/src/execution.rs`). One owned
+  transaction serves two schedulers: native per-job decode/model-wide templates
+  and browser warm decode/batch-local templates.
+- **`processing::discovery::Discovery`**, `scan::ScanClass` and
+  `core::is_geometry_job` share native and browser serial/once discovery.
+  Streaming class columns retain the accepted `gpu_meshes/prepass_discovery.rs`
+  adapter and incremental scheduler. `discovery::TypeGeometryPlan` shares
+  type-map decisions; native `SuppressInstanced` and browser `EmitTagged` are
+  explicit policies, not identical configured outputs.
+- **`processing::prepass`** resolves collected spans into styles, materials,
+  voids, aggregate propagation and unit scales. Native D66 layer slicing is
+  default-off (`ProcessingRequest::layer_slicing`); the browser keeps its
+  merge-layers toggle. Scheduler caches, frame selection and output encoding
+  remain caller-owned.
 
 The native `process(content, request, sink)` entry sequences private phases:
 `scan` discovers jobs and plans mapped sources; `resolve` installs the index,
@@ -44,8 +45,8 @@ immutable schema table. These are the same predicates exposed separately by
 `has_geometry_by_name` and `is_representationless_spatial_container_by_name`;
 the second still requires the instance's `Representation` to be present.
 
-Geometry/styling fixes belong in those two modules; re-inlining logic in
-`processor.rs` or `gpu_meshes.rs` re-creates the historic both-sides drift
+Geometry/styling fixes belong in these shared homes; re-inlining logic in
+`processor/` or browser batch adapters re-creates the historic both-sides drift
 (#858, #913, #957, #961 each had to be fixed twice before the unification).
 
 The per-representation processing below is shared by construction:
@@ -124,14 +125,15 @@ classDiagram
 ### Coverage by Type
 
 The router's processor registry (`rust/geometry/src/router/processor_registry.rs`)
-currently covers 23 distinct `IfcType` representation items across 18
-processor structs — including `IfcExtrudedAreaSolid`, `IfcFacetedBrep`,
+currently covers 30 distinct `IfcType` representation items across 21
+processor families, one processor struct each — including `IfcExtrudedAreaSolid`, `IfcFacetedBrep`,
 `IfcBooleanClippingResult`/`IfcBooleanResult`, `IfcTriangulatedFaceSet`,
 `IfcShellBasedSurfaceModel`, `IfcFaceBasedSurfaceModel` (the two concrete
 `IfcSurfaceModel` subtypes), `IfcAlignment` and more — not the six this
 section used to list by hand, which had drifted from source. `IfcMappedItem`
-is handled separately, via GPU instancing (`rust/geometry/src/router/instancing.rs`),
-not through this processor table, so it is out of scope for the per-entity
+is handled separately, by the mapping controller (`rust/geometry/src/router/mapped_item.rs`,
+`rust/geometry/src/program/mapping.rs`) and GPU instancing
+(`rust/geometry/src/router/instancing.rs`), not through this processor table, so it is out of scope for the per-entity
 ledger below.
 
 The full, generated, per-entity table (which processor is registered for
@@ -294,6 +296,13 @@ flowchart TB
 
 ### Face Triangulation
 
+`FacetedBrepProcessor::triangulate_face` (`rust/geometry/src/processors/brep/faceted.rs`)
+fans only on its fast path: a hole-free triangle, or a hole-free convex face of
+up to 8 corners. A quad takes its interior diagonal (`quad_split_3d`), so a
+concave quad is not split outside its ring. Every other face, and every face
+with holes, goes through `triangulate_planar_face`; a failed triangulation of a
+holed face refuses the face instead of filling its openings.
+
 ```mermaid
 graph LR
     subgraph Polygon["Face Polygon"]
@@ -358,7 +367,41 @@ flowchart TB
 
 ### Void Cutting
 
-Opening voids (`IfcRelVoidsElement`) go through ONE exact path: the prepass resolves the void map (including aggregate propagation), and `produce_element_meshes` cuts each host with a single exact CSG difference. All cutter prisms for a host are unioned in one arrangement (`kernel::mesh_bridge::union_many`) before the cut, cutter geometry is clamped to the host's AABB with a millimetre-scale pad, and on any kernel failure the host mesh is returned un-cut with a structured failure record. There is no approximate or AABB-clipping fallback path for voids.
+Opening voids (`IfcRelVoidsElement`, with aggregate propagation from the
+prepass) are cut by the owned opening program. `program::openings` classifies
+an element's openings ONCE into a `VoidContext` (raw and merged `CutterKind`s,
+plus parametric and 2D capture where they reconcile), and every frame part of
+the host is cut against it by `Execution::apply_void_context`
+(`rust/geometry/src/router/voids/`). That is not one exact path: it is an
+ordered chain of statically dispatched stages, and the first that accepts a
+host decides its geometry.
+
+| Stage | Steps, in order | Where |
+|---|---|---|
+| A, whole host | Partition (preserve untouched aligned wall bodies and pass the affected shell on), ParamRect (analytic box-minus-boxes in the host's placement frame), Bool2d (2D profile subtract and re-extrude, staged on a provisional child execution), Prism (analytic stepped-prism subtract). The first completed cut wins. Its residual openings run on that result. | `strategy::HOST_STAGES` |
+| Origin/frame | World host bounds captured for diagnostics; host and cutters moved into one origin-0 frame. | `apply_void_context` |
+| B, frame-local | WallLocalFrame (plan-rotated walls cut in their own frame, one retry on plane-snapped operands when the cut comes back open, or closed with slivers from an opening that only touches the host; a rejected retry restores the first run's diagnostics), facet weld, RectFast (axis-aligned box host, all-rectangular openings). | `Execution::cut_in_frame` |
+| C, exact tail | Dense-host subdivision, cutter preparation (rectangles synthesised as box meshes, malformed cutters left to the recut), coaxial union of overlapping coaxial clusters, disjoint batch cut at each group's first member, sequential exact subtract per opening, a closed-shell union and retry with the original-depth cutter after a manifold rejection, then the #635 AABB box cut when exact cutting still fails on an opening that reaches the host. | `strategy::exact::ExactTail` |
+| D, post passes | Kernel-failure drain, vertex canonicalization triggered by high-aspect cut triangles, malformed recut, flap clip to the pre-cut AABB, stray-shard sweep (only when a pass changed the host), cut-effect record. | `post::finish` |
+
+The #635 fallback is a real, deliberate approximation: it removes the opening's
+AABB from a host whose exact cut failed, and its result has an open rim. It is
+suppressed when the opening's extended box engulfs the host after an unchanged
+cut, and when the host already carries the void; it never runs on an opening the
+kernel found disjoint (#5362). Kernel failures are recorded per host as
+structured `BoolFailure` records and drained once per frame-local pass.
+
+An opening whose solid engulfs the host empties it. That ends the per-opening
+loop: no later opening is cut. The stage D post passes still run on the empty
+host (the shard sweep returns at once on it) and record the cut effect with
+zero triangles after.
+The consumed record is written in ONE place (#8125): when the cut of a host
+that had triangles comes back empty, `program::openings::execute` marks it
+consumed, so the element keeps the empty result instead of re-rendering the
+host uncut. No stage records it itself.
+
+The order of the table is frozen; see
+[mesh-determinism.md](mesh-determinism.md#frozen-void-cut-order).
 
 ## Mesh Hygiene
 
@@ -550,16 +593,18 @@ placement subtract RTC once; `M(p - rtc)` is not `M(p) - rtc` under rotation.
 Raw product items instead choose an element-frame offset through the inverse
 placement linear transform. See [Coordinate Handling](coordinate-handling.md#geometryrouter).
 
-For the primary model the engine collates
-congruent occurrences into **GPU instances**: the wasm
-`processGeometryBatchInstanced` entry point (backed by
-`rust/geometry/src/instancing` and `processors/mapped.rs`) partitions opaque
-ordinary occurrences into per-template instanced shards, and the renderer
+The browser geometry workers collate
+congruent occurrences into **GPU instances** using the partitioned WASM batch
+APIs (`processGeometryBatchPartitioned` and its `FromSource` variant, called from
+`packages/geometry/src/geometry.worker.ts`; backed by
+`rust/geometry/src/instancing/` and the mapped-item sources in
+`rust/geometry/src/router/mapped_item.rs`). These return an instanced shard
+alongside ordinary meshes, covering opaque ordinary occurrences grouped per template. The renderer
 uploads each template once as `instancedTemplates` via `addInstancedShard` (see
 the rendering guide), then draws every occurrence of a template in a single
-instanced draw call. Instancing is enabled by default for the primary model
-(`enableInstancing: target.kind === 'primary'` in the viewer loader); federated
-loads keep geometry flat. Occurrences that are not eligible for instancing
+instanced draw call. Instancing is enabled for every viewer load, primary and federated
+(`enableInstancing: true` in `apps/viewer/src/hooks/useIfcLoader.ts`); a
+federated model's shards are added with that model's `modelIndex`. Occurrences that are not eligible for instancing
 (transparent glass, or non-ordinary geometry classes) fall back to being
 tessellated per placement and grouped by colour into batched draw calls.
 
@@ -571,7 +616,7 @@ flowchart TB
     end
 
     subgraph Output["Output"]
-        Instanced["Per-template GPU instanced shard (primary model)"]
+        Instanced["Per-template GPU instanced shard"]
         Fallback["Fallback: tessellated per placement, batched by colour"]
     end
 
@@ -579,7 +624,7 @@ flowchart TB
     Definition --> Fallback
 ```
 
-### IFNS shard wire format: v2 carries the source item id
+### IFNS shard wire format: item id (v2) and finish (v3) trailing fields
 
 Each occurrence in a shard names the `IfcRepresentationItem` it was tessellated
 from, so an instanced piece drills back to source exactly like a flat mesh does
@@ -587,7 +632,11 @@ from, so an instanced piece drills back to source exactly like a flat mesh does
 Header word 7, a literal `0` nobody read in v1, now holds the **instance record
 stride in bytes**. Per-instance fields are append-only in a fixed order: the
 88-byte base record (template index, entity id, colour, transform), then the
-`itemId` u32 at offset 88 for a stride of 92.
+`itemId` u32 at offset 88 for a stride of 92, then (v3, #5984) the finish,
+`[metallic, roughness]` as two f32 at offset 92 (NaN = unauthored), for a
+stride of 100. Fields are append-only, so a v3 record also carries `itemId`.
+The layout and constants are in `rust/geometry/src/instancing/wire.rs`, mirrored
+by `packages/geometry/src/packed-instanced-decoder.ts`.
 
 The stride, not a flag word, is what buys forward compatibility. A decoder must
 reject a flag bit it does not know, because an unknown bit changes the stride
@@ -599,12 +648,12 @@ word 7 == 0) reads at the 88-byte base, and a stride below the base, off a
 4-byte multiple, or one whose instance table cannot fit the buffer, is refused —
 by both decoders, so the two statements of the format refuse the same shards.
 
-The encoder derives the stride from the data, declaring 92 only when some
-occurrence actually names an item. A model with none pays no per-occurrence
-zeros (roughly 800 KB on a 200k-occurrence model, written and cached), and a
-shard that declares the field is never all-zero, which is what lets the decoder
-expose `DecodedInstancedShard.carriesItemIds` as a real answer rather than a
-guess. The predicate is read off the occurrences the encoder actually writes,
+The encoder derives the stride from the data: 100 when some written
+occurrence authors a finish, else 92 when some occurrence names an item, else
+the 88-byte base. A model with neither pays no per-occurrence zeros. A shard
+that widens only for item ids always carries at least one nonzero id, so
+`DecodedInstancedShard.carriesItemIds` is a real answer there; a v3 shard
+widens for its finishes, so its `itemId` slots can all be the `0` sentinel. The predicate is read off the occurrences the encoder actually writes,
 not off its input slice, because `collate_refs` drops members and a dropped
 id-bearing mesh would otherwise widen the record and fill it with zeros.
 
@@ -614,8 +663,8 @@ shard and an older build can still read it. Only a widened record claims v2.
 Because the cache stores shard bytes verbatim, a v2 shard under a shared cache
 key would be handed to a pre-#2985 decoder (deploy skew, a rollback) that
 refuses every version but 1, and the streaming loader swallows that throw — all
-instanced geometry gone, silently. So cache `FORMAT_VERSION` moves 15 → 16 with
-this change: an old bundle looks for v15 and misses rather than matching, and
+instanced geometry gone, silently. So cache `FORMAT_VERSION` moved 15 → 16 with
+#2985 (it has moved on since; see `packages/cache/src/types.ts`): an old bundle looks for v15 and misses rather than matching, and
 existing v1 shards keep loading, without ids, until the model is re-parsed.
 
 ## Streaming Pipeline (Browser Worker Pool)
@@ -647,7 +696,7 @@ sequenceDiagram
     Host->>W: stream-end
 ```
 
-In one measured 1 GB file this dropped time-to-first-batch from roughly 17 s (full pre-pass, then meshing) to 3-5 s. Treat these as observed benchmark figures for that model and machine, not a guarantee for all files or hardware.
+The pre-pass streams `jobs` chunks to the host. The host queues them until the workers have started and received the resolved styles, voids and entity index, then dispatches the queued work. Measured load numbers live in [Performance](../guide/performance.md).
 
 ## CSG Kernel
 
@@ -688,23 +737,21 @@ C++ cross-toolchain (cmake, LLVM-20/libc++, emsdk on Vercel) and the
 builds with `default = []` everywhere. There is no kernel selection —
 build-time or runtime.
 
-## Performance Metrics
+## Performance
 
-| Operation | Time (typical) | Notes |
-|-----------|---------------|-------|
-| Profile extraction | 0.1 ms | Per entity |
-| Earcut triangulation | 0.5 ms | Simple profile |
-| Extrusion | 0.2 ms | Per entity |
-| Boolean operation | 5-50 ms | Complex |
-| Transform application | 0.01 ms | Per vertex |
-
-### Throughput
-
-- **Simple extrusions**: ~2000 entities/sec
-- **Complex Breps**: ~200 entities/sec
-- **Boolean operations**: ~20 entities/sec
+Measured load and size numbers live only in the generated `perf-numbers`
+region of [Performance](../guide/performance.md), stamped from
+`tests/benchmark/baseline.json`.
 
 ## Next Steps
 
 - [Rendering Pipeline](rendering-pipeline.md) - WebGPU rendering
 - [API Reference](../api/rust.md) - Geometry API
+
+The default browser batch exports adapt their positional arguments to internal
+`BatchWire` and borrowed/held `BatchSource` values. Preparation captures one owned
+production context; the serial element loop uses the shared execution decode/type
+boundary and canonical owned producer. Recovery completes batch-local occurrences
+before the flat/IFNS output adapters encode them. Held bytes stay owned through
+encoding. Native jobs use the same router builder and diagnostic drain with
+per-job policy; their persistent worker caches remain in the native scheduler.

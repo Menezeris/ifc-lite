@@ -43,8 +43,15 @@ fn entity_type_renames() {
 /// type names exists in IFC4.
 #[test]
 fn ifc2x3_only_types_are_renamed_on_upgrade() {
+    for target in ["IFC4", "IFC5"] {
+        assert_eq!(
+            convert_entity_type("IFCELECTRICDISTRIBUTIONPOINT", "IFC2X3", target),
+            "IFCELECTRICDISTRIBUTIONBOARD",
+            "2X3 → {target}",
+        );
+    }
+    // The IFC4X3 distribution board layout is covered by the shared vectors.
     for (from, want) in [
-        ("IFCELECTRICDISTRIBUTIONPOINT", "IFCELECTRICDISTRIBUTIONBOARD"),
         ("IFCGASTERMINALTYPE", "IFCBURNERTYPE"),
         ("IFCEQUIPMENTELEMENT", "IFCBUILDINGELEMENTPROXY"),
     ] {
@@ -240,13 +247,27 @@ fn ifcwindowtype_maps_to_ifcwindowstyle_preserving_globalid_and_name() {
 }
 
 #[test]
-fn ifcdoorstyle_upgrade_leg_is_a_pure_pass_through() {
-    // IfcDoorStyle is valid (deprecated) in IFC4 too, so IFC2X3 -> IFC4 was
-    // never the buggy direction: no rename entry, no attribute remap.
-    let line = "#1=IFCDOORSTYLE('1mW6gHB0W7lxCAqIKVEzia',#2,'Door Style',$,$,$,$,$,\
-                .SINGLE_SWING_LEFT.,$,.T.,$);";
-    let out = convert_step_line(line, "IFC2X3", "IFC4", 1, &mut none(), None).unwrap();
-    assert_eq!(out, line, "upgrade leg is untouched: {out}");
+fn ifc2x3_door_style_upgrades_to_an_assignable_type_11454() {
+    let record = "#1=IFCDOORSTYLE('1mW6gHB0W7lxCAqIKVEzia',#2,'Door Style',$,$,(#3),(#4),'tag',.SINGLE_SWING_LEFT.,.WOOD.,.T.,.F.);";
+    let expected = "#1=IFCDOORTYPE('1mW6gHB0W7lxCAqIKVEzia',#2,'Door Style',$,$,(#3),(#4),'tag',$,.NOTDEFINED.,.SINGLE_SWING_LEFT.,.T.,$);";
+    for target in ["IFC4", "IFC4X3"] {
+        let mut checks = crate::schema_enum::ConversionChecks::default();
+        let converted = convert_step_line(record, "IFC2X3", target, 1, &mut none(), Some(&mut checks)).unwrap();
+        assert_eq!(converted, expected, "{target}");
+        assert_eq!(checks.attribute_values_dropped, 2, "{target}");
+    }
+}
+
+#[test]
+fn ifc2x3_window_style_upgrades_to_an_assignable_type_11454() {
+    let record = "#5=IFCWINDOWSTYLE('3Vnz8SzMO$_GklsTTZo$zj',#2,'Window Style',$,$,(#3),(#4),'tag',.STEEL.,.SINGLE_PANEL.,.F.,.T.);";
+    let expected = "#5=IFCWINDOWTYPE('3Vnz8SzMO$_GklsTTZo$zj',#2,'Window Style',$,$,(#3),(#4),'tag',$,.NOTDEFINED.,.SINGLE_PANEL.,.F.,$);";
+    for target in ["IFC4", "IFC4X3"] {
+        let mut checks = crate::schema_enum::ConversionChecks::default();
+        let converted = convert_step_line(record, "IFC2X3", target, 5, &mut none(), Some(&mut checks)).unwrap();
+        assert_eq!(converted, expected, "{target}");
+        assert_eq!(checks.attribute_values_dropped, 2, "{target}");
+    }
 }
 
 #[test]
@@ -676,7 +697,7 @@ fn a_renamed_type_is_not_treated_as_unrepresented() {
 #[test]
 fn ifc4x3_to_ifc4_downgrade_counts_an_unfillable_mandatory_slot() {
     let line = "#10=IFCPROJECTEDCRS($,'A description',$,$,$,$,$);";
-    let mut check = crate::schema_enum::ConversionChecks::new();
+    let mut check = crate::schema_enum::ConversionChecks::default();
     let out = convert_step_line(line, "IFC4X3", "IFC4", 10, &mut none(), Some(&mut check)).unwrap();
     assert_eq!(out, line, "no value is fabricated: {out}");
     assert_eq!(check.ifc4_slots.required_slots_unfilled(), 1);
@@ -689,7 +710,7 @@ fn ifc4x3_to_ifc4_downgrade_counts_an_unfillable_mandatory_slot() {
 #[test]
 fn ifc4x3_to_ifc4_downgrade_never_fills_a_boolean_flag() {
     let line = "#5=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,$,#6);";
-    let mut check = crate::schema_enum::ConversionChecks::new();
+    let mut check = crate::schema_enum::ConversionChecks::default();
     let out = convert_step_line(line, "IFC5", "IFC4", 5, &mut none(), Some(&mut check)).unwrap();
     assert_eq!(out, line, "SameSense keeps its $: {out}");
     assert_eq!(check.ifc4_slots.required_slots_unfilled(), 1);
@@ -699,7 +720,7 @@ fn ifc4x3_to_ifc4_downgrade_never_fills_a_boolean_flag() {
 #[test]
 fn ifc2x3_to_ifc4_upgrade_is_not_counted() {
     let line = "#5=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,$,#6);";
-    let mut check = crate::schema_enum::ConversionChecks::new();
+    let mut check = crate::schema_enum::ConversionChecks::default();
     let out = convert_step_line(line, "IFC2X3", "IFC4", 5, &mut none(), Some(&mut check)).unwrap();
     assert_eq!(out, line, "{out}");
     assert_eq!(check.ifc4_slots.required_slots_unfilled(), 0);
@@ -710,7 +731,7 @@ fn ifc2x3_to_ifc4_upgrade_is_not_counted() {
 #[test]
 fn ifc4x3_to_ifc4_downgrade_skips_a_record_whose_arity_disagrees_with_the_table() {
     let line = "#5=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,$);"; // 2 attrs, table expects 3
-    let mut check = crate::schema_enum::ConversionChecks::new();
+    let mut check = crate::schema_enum::ConversionChecks::default();
     let out = convert_step_line(line, "IFC4X3", "IFC4", 5, &mut none(), Some(&mut check)).unwrap();
     assert_eq!(out, line, "{out}");
     assert_eq!(check.ifc4_slots.required_slots_unfilled(), 0);
@@ -771,7 +792,7 @@ fn positioning_types_become_a_full_proxy_on_downgrade_7683() {
 #[test]
 fn values_without_a_target_slot_are_counted_7683() {
     let dropped = |line: &str, from: &str, to: &str| {
-        let mut checks = crate::schema_enum::ConversionChecks::new();
+        let mut checks = crate::schema_enum::ConversionChecks::default();
         convert_step_line(line, from, to, 1, &mut none(), Some(&mut checks)).unwrap();
         checks.attribute_values_dropped
     };
@@ -783,5 +804,93 @@ fn values_without_a_target_slot_are_counted_7683() {
         "ControlElementId"
     );
     assert_eq!(dropped("#1=IFCALIGNMENT('g',$,'A',$,$,#5,#6,.ROAD.);", "IFC4X3", "IFC4"), 1, "PredefinedType");
+    assert_eq!(dropped("#1=IFCRELPOSITIONS('0YvctVUKr0kugbFTf53O9L',$,'Grid','Description',#2,(#3));", "IFC4X3", "IFC4"), 3, "#11322: only Description and the two relationships are lost");
     assert_eq!(dropped("#1=IFCWALL('g',$,$,$,$,$,$,$,$);", "IFC2X3", "IFC4"), 0, "a pad loses nothing");
+}
+
+/// #10779: a comment is not a value, so a dropped slot holding only a comment
+/// and `$` (or `*`) loses nothing, while a value with a comment beside it does.
+#[test]
+fn a_comment_beside_no_value_is_not_counted_10779() {
+    let dropped = |line: &str| {
+        let mut checks = crate::schema_enum::ConversionChecks::default();
+        convert_step_line(line, "IFC4", "IFC2X3", 1, &mut none(), Some(&mut checks)).unwrap();
+        checks.attribute_values_dropped
+    };
+    assert_eq!(dropped("#1=IFCQUANTITYLENGTH('L',$,$,2.5,/* x */$);"), 0);
+    assert_eq!(dropped("#1=IFCQUANTITYLENGTH('L',$,$,2.5,$ /* x */);"), 0);
+    assert_eq!(dropped("#1=IFCQUANTITYLENGTH('L',$,$,2.5,/* x */);"), 0);
+    assert_eq!(dropped("#1=IFCQUANTITYLENGTH('L',$,$,2.5,/* x */'=a*b');"), 1);
+    assert_eq!(dropped("#1=IFCQUANTITYLENGTH('L',$,$,2.5,'/* not a comment */');"), 1, "a literal is a value");
+}
+
+/// #9668 review: spaces around '=' are normalized before the required-slot
+/// checker sees the converted record; an unknown Axis must still be counted.
+#[test]
+fn structural_required_axis_is_counted_with_record_head_whitespace_9668() {
+    let line = "#50 = IFCSTRUCTURALCURVEMEMBER('id',#1,$,$,$,$,$,.RIGID_JOINED_MEMBER.);";
+    let mut checks = crate::schema_enum::ConversionChecks::default();
+    let out = convert_step_line(line, "IFC2X3", "IFC4", 50, &mut none(), Some(&mut checks)).unwrap();
+    assert!(out.ends_with(".RIGID_JOINED_MEMBER.,$);"));
+    assert_eq!(checks.ifc4_slots.required_slots_unfilled(), 1, "{out}");
+}
+
+/// #10758, the issue's own records: the bottom flange carries under its
+/// renamed slots, slot 11 (CentreOfGravityInY / BottomFlangeEdgeRadius) is
+/// written `$` and its value counted dropped, `$` is not counted, and a
+/// downgraded IfcTransportElement now has the arity the enum check reads.
+#[test]
+fn a_slot_replaced_in_place_is_written_dollar_and_counted_10758() {
+    let convert = |line: &str, from: &str, to: &str| {
+        let mut checks = crate::schema_enum::ConversionChecks::default();
+        let out = convert_step_line(line, from, to, 10, &mut none(), Some(&mut checks)).unwrap();
+        (out, checks.attribute_values_dropped, checks.enums.lost())
+    };
+    let up = "#10=IFCASYMMETRICISHAPEPROFILEDEF(.AREA.,'A',#9,0.3,0.4,0.01,0.02,0.015,0.2,0.012,0.01,0.05);";
+    assert_eq!(
+        convert(up, "IFC2X3", "IFC4"),
+        ("#10=IFCASYMMETRICISHAPEPROFILEDEF(.AREA.,'A',#9,0.3,0.4,0.01,0.02,0.015,0.2,0.012,0.01,$,$,$,$);".into(), 1, 0)
+    );
+    let down = "#10=IFCASYMMETRICISHAPEPROFILEDEF(.AREA.,'A',#9,0.3,0.4,0.01,0.02,0.015,0.2,0.012,0.01,0.005,$,$,$);";
+    assert_eq!(
+        convert(down, "IFC4", "IFC2X3"),
+        ("#10=IFCASYMMETRICISHAPEPROFILEDEF(.AREA.,'A',#9,0.3,0.4,0.01,0.02,0.015,0.2,0.012,0.01,$);".into(), 1, 0),
+        "only the edge radius held a value"
+    );
+    let unset = "#10=IFCASYMMETRICISHAPEPROFILEDEF(.AREA.,'A',#9,0.3,0.4,0.01,0.02,0.015,0.2,0.012,0.01,$);";
+    assert_eq!(convert(unset, "IFC2X3", "IFC4").1, 0, "`$` is not a value");
+    let crane = "#11=IFCTRANSPORTELEMENT('g',#5,'Crane',$,$,$,$,$,.CRANEWAY.);";
+    assert_eq!(
+        convert(crane, "IFC4", "IFC2X3"),
+        ("#11=IFCTRANSPORTELEMENT('g',#5,'Crane',$,$,$,$,$,.NOTDEFINED.,$,$);".into(), 0, 1),
+        "IFC2X3 has no CRANEWAY member"
+    );
+}
+
+fn structural_action_warnings_with_slots(load: &str, kind: &str) -> String {
+    let source = format!("#50=IFCSTRUCTURALCURVEACTION('id',#1,$,$,$,$,$,#22,.GLOBAL_COORDS.,{load},.TRUE_LENGTH.,{kind});");
+    let mut checks = ConversionChecks::default();
+    convert_step_line(&source, "IFC4", "IFC2X3", 50, &mut Ifc2x3SlotFill::new(None), Some(&mut checks)).unwrap();
+    checks.warnings().join("\n")
+}
+
+#[test]
+fn structural_action_notices_classify_commented_load_and_type_11001() {
+    let unknown = structural_action_warnings_with_slots("/* unknown */$", ".CONST.");
+    assert!(unknown.contains("DestabilizingLoad is unknown"), "{unknown}");
+    assert!(!structural_action_warnings_with_slots("/* value */.F.", ".CONST.").contains("DestabilizingLoad is unknown"));
+}
+
+#[test]
+fn structural_action_notices_exempt_commented_constant_type_11001() {
+    let constant = structural_action_warnings_with_slots(".F.", "/* intrinsic */.CONST.");
+    assert!(!constant.contains("PredefinedType has no slot"), "{constant}");
+    assert!(structural_action_warnings_with_slots(".F.", "/* distinct */.LINEAR.").contains("PredefinedType has no slot"));
+}
+
+#[test]
+fn by_name_remap_writes_a_commented_unset_slot_as_dollar_11001() {
+    let source = "#5=IFCDOORTYPE('id',#1,/* none */$,$,$,$,$,'tag',$,.DOOR.,.SINGLE_SWING_LEFT.,.F.,$);";
+    let out = convert_step_line(source, "IFC4", "IFC2X3", 5, &mut Ifc2x3SlotFill::new(None), None).unwrap();
+    assert!(out.starts_with("#5=IFCDOORSTYLE('id',#1,$,"), "{out}");
 }

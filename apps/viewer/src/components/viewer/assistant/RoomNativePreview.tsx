@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { roomChainInStore } from '../../../../../../packages/create/src/in-store/room-store.js';
-import { polygonArea } from '../../../../../../packages/create/src/in-store/room-footprint-offset.js';
+import { polygonArea } from '@ifc-lite/create';
 import { nativeRootName } from '@/lib/actions/native-edit-evidence';
 import type { RoomReview } from '@/lib/actions/room-review';
 import { useTranslation } from '@/i18n';
@@ -42,7 +42,6 @@ export function RoomNativePreview({ review }: { review: RoomReview }) {
   return <div className="space-y-2">
     {command.action === 'edit' && <p>{operationDescription} {' '}{t('roomReview.tolerance', { tolerance: command.tolerance ?? .01 })}</p>}
     {/* Native vector contours need SVG image semantics; an HTML img cannot contain these polygons. */}
-    {/* eslint-disable-next-line jsx-a11y/prefer-tag-over-role */}
     {command.action !== 'autoAll' && points.length > 0 && <svg role="img" aria-label={t('roomReview.plan')} className="w-full h-40 border border-border rounded"
       viewBox={`${minX - margin} ${-minY - height - margin} ${width + margin * 2} ${height + margin * 2}`}>
       <title>{t('roomReview.plan')}</title>

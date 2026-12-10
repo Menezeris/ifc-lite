@@ -24,8 +24,27 @@
  *
  * - Perspective (reverse-Z, infinite far): clip z is the constant `near` and
  *   NDC depth is `near / d`. Scaling clip z by `1 + k` divides the distance by
- *   `1 + k`, so the nudge is relative to the fragment's distance: under 3 mm
- *   at 10 m for the largest hash. Unchanged by #6729.
+ *   `1 + k`, so the nudge is relative to the fragment's distance. Scaling is
+ *   exact under interpolation, so the depth stays fixed-function: per MSAA
+ *   sample, with early depth rejection.
+ *
+ *   Ranking all 256 hashes one `1e-6` apart moved the highest hash
+ *   `2.55e-4 * d` toward the camera: 25 mm at 100 m, enough to draw a wall
+ *   over facade panels a centimetre in front of it (#7955). The hash is now
+ *   ranked into `PERSPECTIVE_DEPTH_NUDGE_LEVELS` levels instead, so no surface
+ *   moves more than `PERSPECTIVE_MAX_DEPTH_NUDGE_RELATIVE * d`: 1.6 mm at
+ *   100 m, 2.3 mm at 150 m. Depth is float, so the noise between two
+ *   triangulations of one plane is relative too (about 2e-7 on NVIDIA up to 70
+ *   degrees), and a level of `PERSPECTIVE_DEPTH_NUDGE_PER_LEVEL`, half the old
+ *   step, ranks coplanar faces at any distance. Two entities on the same level
+ *   (1 coplanar pair in 32) are left to draw order and depth noise, as two with
+ *   the same hash were before. 16 levels of the old step move surfaces as far
+ *   and tie twice as often.
+ *
+ *   Bounding the shift per fragment instead (`frag_depth`) wrote one depth per
+ *   pixel and aliased MSAA creases, or, per sample, shaded every sample: 1.5x
+ *   to 7x main-pass cost. A bound in the vertex stage is not exact under
+ *   interpolation; levels are.
  * - Orthographic: NDC depth is linear over the scene's bounding range
  *   (`computeOrthoNearFar`). Scaling clip z would shift a fragment by
  *   `k * z * range`: on a 1.5 km range about 20 cm mid-scene and nearly 40 cm
@@ -57,20 +76,69 @@
  *   left where it is, so nothing changes which side of a clip plane it is on.
  */
 
-/** Perspective: relative distance shift per hash step. */
-export const PERSPECTIVE_DEPTH_NUDGE_PER_STEP = 1e-6;
-
 /** Orthographic: NDC depth between adjacent hash levels, eight units of a 24-bit depth buffer. */
 export const ORTHOGRAPHIC_DEPTH_NUDGE_PER_LEVEL = 8 * 2 ** -24;
 
-/** Orthographic: the furthest any surface moves toward the camera, in metres. */
+/**
+ * Orthographic: the furthest an unpainted surface moves toward the camera, in
+ * metres. A painted one (`PAINTED_DEPTH_NUDGE_BIT`) may move up to a quarter
+ * further: its levels sit above these, so it wins a tie with any of them.
+ */
 export const ORTHOGRAPHIC_MAX_DEPTH_NUDGE_METRES = 0.025;
 
 /** Largest mesh hash (`zHash` is masked to 8 bits). */
 export const MAX_DEPTH_NUDGE_HASH = 255;
 
+/** Perspective: relative distance shift per hash level. */
+export const PERSPECTIVE_DEPTH_NUDGE_PER_LEVEL = 5e-7;
+
+/** Perspective: the 8-bit hash keeps its top bits, `256 >> shift` levels. */
+export const PERSPECTIVE_DEPTH_NUDGE_LEVEL_SHIFT = 3;
+
+/** Perspective: number of nudge levels. */
+export const PERSPECTIVE_DEPTH_NUDGE_LEVELS = (MAX_DEPTH_NUDGE_HASH + 1) >> PERSPECTIVE_DEPTH_NUDGE_LEVEL_SHIFT;
+
+/** Perspective: the furthest any surface moves toward the camera, relative to its distance. */
+export const PERSPECTIVE_MAX_DEPTH_NUDGE_RELATIVE = (PERSPECTIVE_DEPTH_NUDGE_LEVELS - 1) * PERSPECTIVE_DEPTH_NUDGE_PER_LEVEL;
+
 /** Perspective: NDC lift for annotation lines and text; also the orthographic minimum. */
 export const PERSPECTIVE_OVERLAY_DEPTH_LIFT = 5e-5;
+
+/**
+ * Painted (colour-overridden) surfaces rank above every other level (#11405).
+ * Two coincident copies of one element on the same level, such as a
+ * federated revision of a model, are otherwise left to draw order, so a
+ * colour override showed or hid depending on the camera. The vertex stage
+ * sets `PAINTED_DEPTH_NUDGE_BIT` in the hash for an entity in the colour
+ * table: its level becomes `levels + (hash * paintedLevels >> 8)`, every
+ * unpainted level below it. Painted surfaces keep a coarser hash among
+ * themselves (`PERSPECTIVE_PAINTED_DEPTH_NUDGE_LEVELS`, a quarter of the
+ * orthographic levels) so coplanar painted entities still rank. They move
+ * at most `PERSPECTIVE_MAX_PAINTED_DEPTH_NUDGE_RELATIVE` (1.95 mm at 100 m)
+ * and orthographically 1.25 times the metre bound: `(levels - 1) >> 2` painted
+ * levels above the `levels - 1 <= bound / level` unpainted steps. With fewer
+ * than five levels (depth ranges beyond about 4 km) the one painted level a
+ * tie needs can exceed that by up to one level. Unpainted surfaces do not
+ * move at all differently, so a scene without overrides is unchanged.
+ */
+export const PAINTED_DEPTH_NUDGE_BIT = 256;
+
+/** Orthographic: levels painted surfaces rank on, above the `levels` unpainted ones (WGSL `orthographicPaintedLevels`). */
+export function orthographicPaintedLevels(levels: number): number {
+  return Math.max((levels - 1) >> 2, 1);
+}
+
+/** Orthographic: levels the overlay lift clears, painted levels included (WGSL `overlayLiftedClipZ`; CPU picking). */
+export function orthographicOverlayLiftLevels(levels: number): number {
+  return levels + orthographicPaintedLevels(levels) + 1;
+}
+
+/** Perspective: levels painted surfaces rank on, above `PERSPECTIVE_DEPTH_NUDGE_LEVELS`. */
+export const PERSPECTIVE_PAINTED_DEPTH_NUDGE_LEVELS = PERSPECTIVE_DEPTH_NUDGE_LEVELS >> 2;
+
+/** Perspective: the furthest a painted surface moves toward the camera, relative to its distance. */
+export const PERSPECTIVE_MAX_PAINTED_DEPTH_NUDGE_RELATIVE =
+  (PERSPECTIVE_DEPTH_NUDGE_LEVELS + PERSPECTIVE_PAINTED_DEPTH_NUDGE_LEVELS - 1) * PERSPECTIVE_DEPTH_NUDGE_PER_LEVEL;
 
 /** Keep explanations above, outside the shipped WGSL literals (#7918). */
 const projectionWgsl = `
@@ -88,6 +156,11 @@ const projectionWgsl = `
           return u32(clamp(floor(steps), 0.0, MAX_DEPTH_NUDGE_HASH)) + 1u;
         }
 
+        // Levels above the unpainted ones for painted surfaces: a quarter of the unpainted steps, at least one.
+        fn orthographicPaintedLevels(levels: u32) -> u32 {
+          return max((levels - 1u) >> 2u, 1u);
+        }
+
         fn orthographicOffsetInsideDepthRange(clip: vec4<f32>, ndcOffset: f32) -> f32 {
           if (!(clip.z > 0.0 && clip.z < clip.w)) { return clip.z; }
           return min(clip.z + ndcOffset * clip.w, clip.w);
@@ -96,14 +169,23 @@ const projectionWgsl = `
 
 export const depthNudgeWgsl = `
         ${projectionWgsl}
-        const PERSPECTIVE_DEPTH_NUDGE_PER_STEP: f32 = ${PERSPECTIVE_DEPTH_NUDGE_PER_STEP};
+        const PERSPECTIVE_DEPTH_NUDGE_PER_LEVEL: f32 = ${PERSPECTIVE_DEPTH_NUDGE_PER_LEVEL};
+        const PERSPECTIVE_DEPTH_NUDGE_LEVEL_SHIFT: u32 = ${PERSPECTIVE_DEPTH_NUDGE_LEVEL_SHIFT}u;
+        const PERSPECTIVE_DEPTH_NUDGE_LEVELS: u32 = ${PERSPECTIVE_DEPTH_NUDGE_LEVELS}u;
+        const PERSPECTIVE_PAINTED_DEPTH_NUDGE_LEVELS: u32 = ${PERSPECTIVE_PAINTED_DEPTH_NUDGE_LEVELS}u;
 
+        // zHash: the 8-bit entity hash, plus PAINTED_DEPTH_NUDGE_BIT for a colour-overridden entity.
         fn nudgedClipZ(clip: vec4<f32>, zHash: u32, viewProj: mat4x4<f32>) -> f32 {
+          let hash = zHash & 255u;
+          let painted = (zHash & PAINTED_DEPTH_NUDGE_BIT) != 0u;
           if (isOrthographicProjection(viewProj)) {
-            let level = (zHash * orthographicNudgeLevels(viewProj)) >> 8u;
+            let levels = orthographicNudgeLevels(viewProj);
+            let level = select((hash * levels) >> 8u, levels + ((hash * orthographicPaintedLevels(levels)) >> 8u), painted);
             return orthographicOffsetInsideDepthRange(clip, f32(level) * ORTHOGRAPHIC_DEPTH_NUDGE_PER_LEVEL);
           }
-          return clip.z * (1.0 + f32(zHash) * PERSPECTIVE_DEPTH_NUDGE_PER_STEP);
+          let level = select(hash >> PERSPECTIVE_DEPTH_NUDGE_LEVEL_SHIFT,
+            PERSPECTIVE_DEPTH_NUDGE_LEVELS + ((hash * PERSPECTIVE_PAINTED_DEPTH_NUDGE_LEVELS) >> 8u), painted);
+          return clip.z * (1.0 + f32(level) * PERSPECTIVE_DEPTH_NUDGE_PER_LEVEL);
         }
 `;
 
@@ -113,7 +195,8 @@ export const overlayDepthLiftWgsl = `
 
         fn overlayLiftedClipZ(clip: vec4<f32>, viewProj: mat4x4<f32>) -> f32 {
           if (isOrthographicProjection(viewProj)) {
-            let levelsLift = f32(orthographicNudgeLevels(viewProj) + 1u) * ORTHOGRAPHIC_DEPTH_NUDGE_PER_LEVEL;
+            let levels = orthographicNudgeLevels(viewProj);
+            let levelsLift = f32(levels + orthographicPaintedLevels(levels) + 1u) * ORTHOGRAPHIC_DEPTH_NUDGE_PER_LEVEL;
             return orthographicOffsetInsideDepthRange(clip, max(PERSPECTIVE_OVERLAY_DEPTH_LIFT, levelsLift));
           }
           return clip.z + PERSPECTIVE_OVERLAY_DEPTH_LIFT * clip.w;

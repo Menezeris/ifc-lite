@@ -3,19 +3,15 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * AIM platform bridge — postMessage contract between the AIM Next.js app
- * (iframe host) and this viewer. Mirrors the old three.js ViewerApi /
- * onSelect contract 1:1 so the host side (components/ifc-viewer.tsx in the
- * AIM repo) is a thin iframe wrapper instead of a rewrite. Kept in its own
- * directory, mounted from a single line in App.tsx, so upstream rebases
- * touch this file's neighbourhood as little as possible.
+ * AIM platform bridge: postMessage contract between the AIM Next.js app (iframe host) and this viewer. Mirrors
+ * the old three.js ViewerApi / onSelect contract 1:1 so the host side (components/ifc-viewer.tsx in the AIM repo)
+ * is a thin iframe wrapper instead of a rewrite. Kept in its own directory, mounted from a single line in App.tsx,
+ * so upstream rebases touch this file's neighbourhood as little as possible.
  *
- * Wire format is intentionally NOT @ifc-lite/embed-protocol — that protocol
- * is scoped to the thin `viewer-embed` app (numeric expressId selection,
- * generic host). This bridge talks to one specific, trusted parent (the AIM
- * app) and only needs GUID-centric focus/filter/pick, so a small
- * self-contained protocol keeps the Fáza 2 host wrapper close to the
- * original ViewerApi shape.
+ * Wire format is intentionally NOT @ifc-lite/embed-protocol: that protocol is scoped to the thin `viewer-embed`
+ * app (numeric expressId selection, generic host). This bridge talks to one specific, trusted parent (the AIM app)
+ * and only needs GUID-centric focus/filter/pick, so a small self-contained protocol keeps the Fáza 2 host wrapper
+ * close to the original ViewerApi shape.
  */
 
 import { useEffect, useRef } from 'react';
@@ -25,6 +21,7 @@ import {
   type InboundMessage, type OutboundMessage,
 } from './bridge-protocol.js';
 import { createModelsSetHandler } from './modelsSetBridge.js';
+import { applyStartLocale, handleSetLocale } from './aimLocale.js';
 import { isCommandMessage, type AppliedMessage, type CommandInboundMessage } from './command-protocol.js';
 import { ACK_TOTAL_MS, createAckBudget, withinBudget } from './ackBudget.js';
 import { createCommandGate, noteIssue, resetCommandState, settled, takeIssues, track } from './command-gate.js';
@@ -38,6 +35,7 @@ import { isViewMessage } from './view-protocol.js';
 import { withTabs } from './viewTabsStore.js';
 import { applySectionCap, isSectionCapMessage } from './sectionCap.js';
 import { isDerivationsMessage } from './derivations-protocol.js';
+import { handleAimProperties } from './aimProperties.js';
 import { isBcfLoadMessage, loadBcfTopics } from './bcf-protocol.js';
 import { dispatchLensMessage, isLensEnvelope, lensSettled, listSettled, resetLensFromChat } from './lens-protocol.js';
 import { appliedViewState, runSectionBox, runViewsMessage, setChangesProvider, setFocusProvider, useAimViewCommands } from './useAimViewCommands.js';
@@ -224,6 +222,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
         handleIcddStatus(e.data); // Stav exportu a kontroly ICDD z hosta (D-181)
         return;
       }
+      if (handleAimProperties(e.data)) return; // AIM values as a read-only property set (D-249)
       if (isDerivationsMessage(e.data)) {
         // AIM layer over the models (D-089): rules + model revisions for the
         // AIM ribbon tab and the AIM layers panel (D-104).
@@ -234,6 +233,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
         loadBcfTopics(e.data, useViewerStore.getState); // AIM host's BCF topics, read-only (D-099)
         return;
       }
+      if (handleSetLocale(e.data)) return; // one platform language switch (AIM D-269)
       if (!isInboundMessage(e.data)) return;
       if (VISIBILITY.has(e.data.type)) {
         const msg = e.data;
@@ -275,6 +275,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
     });
 
     window.addEventListener('message', onMessage);
+    applyStartLocale(window.location.search); // the platform language at the start (AIM D-269)
     post({ source: SOURCE, type: 'READY', capabilities: VIEWER_CAPABILITIES });
     return () => {
       window.removeEventListener('message', onMessage);
@@ -346,14 +347,12 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
     // Počas autoloadu ohlasuje completion event vyššie, nie prvý nárast size.
     if (autoloadingRef.current) return;
     announceModels();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modelCount]);
 
   // Geometria dotiekla -> zaradené príkazy hosta sa vykonajú (D-101); nový prúd znova spustí odklad.
   useEffect(() => useViewerStore.subscribe((s, prev) => {
     if (!prev.geometryStreamingActive && s.geometryStreamingActive) startGrace();
     if (prev.geometryStreamingActive && !s.geometryStreamingActive) gateRef.current.flush();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }), []);
 
   // 3D -> DB: forward native selection changes to the host. The host

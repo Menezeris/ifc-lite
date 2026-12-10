@@ -8,27 +8,28 @@
 //! [`PassContext`] is everything a job reads (the shared maps and caches) and
 //! writes (the diagnostic collectors); [`super::jobs::run_job`] takes it by
 //! reference. [`run`] owns the order of the side effects: the cancel check
-//! before every chunk, the metadata step, `on_batch`, mesh retention and the
-//! one-time replay of deferred styles as `on_color_update`.
+//! before every chunk, the metadata step, `on_finishes` (when asked for),
+//! `on_batch`, mesh retention and the one-time replay of deferred styles as
+//! `on_color_update` (before the first chunk instead, with no update, when
+//! finishes need the resolved styles while meshing).
 
 use super::diagnostics::DiagnosticCollectors;
 use super::entity_index::ProcessingIndex;
 use super::job::{AppearanceResolver, EntityJob};
 use super::jobs::{
-    new_worker_placement_caches, new_worker_point_caches, run_job, WorkerPlacementCaches,
+    new_worker_decoder_caches, new_worker_point_caches, WorkerDecoderCaches,
     WorkerPointCaches,
 };
-use super::pass_metadata::{populate_metadata, replay_deferred_styles};
+use super::pass_metadata::{element_material_fallbacks, populate_metadata, replay_deferred_styles};
 use super::phase_marks::{mark, Clock, Mark};
 use super::resolve::{Facts, Resolved};
 use super::run_snapshot::{self, RunSnapshot};
 use super::{ProcessingRequest, ProcessingSink};
 use crate::mesh_frame::MeshCoordinateSpace;
-use crate::style::GeometryStyleInfo;
+use crate::style::{GeometryStyleInfo, ModelFinishes};
 use crate::types::mesh::{MeshData, RawInstanceOccurrence};
 use ifc_lite_core::EntityDecoder;
 use ifc_lite_geometry::{GeometryRouter, TessellationQuality};
-use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -47,7 +48,8 @@ pub(super) struct PassContext<'c> {
     pub(super) quality: TessellationQuality,
     pub(super) material_layers: Option<Arc<ifc_lite_geometry::MaterialLayerIndex>>,
     pub(super) skipped_entity_ids: HashSet<u32>,
-    /// Swapped once, after the first batch, when styles were deferred.
+    /// Swapped once when styles were deferred: after the first batch, or before
+    /// it when finishes are asked for.
     pub(super) geometry_style_index: Arc<FxHashMap<u32, GeometryStyleInfo>>,
     /// One owned model snapshot shared by every job, re-taken on style replay.
     pub(super) run: RunSnapshot,
@@ -68,10 +70,14 @@ pub(super) struct PassContext<'c> {
     pub(super) indexed_colour_split_ids: Option<Arc<FxHashSet<u32>>>,
     /// The don't-bake occurrences of every chunk/thread; resolved into
     /// `InstanceRecord`s against the retained template meshes after the pass.
-    pub(super) raw_instance_collector: std::sync::Mutex<Vec<RawInstanceOccurrence>>,
+    pub(super) raw_instance_collector: std::sync::Mutex<Vec<(RawInstanceOccurrence, crate::element::StyleSource)>>,
     /// One slot per rayon worker, indexed by thread index (see `jobs.rs`).
     pub(super) worker_point_caches: WorkerPointCaches,
-    pub(super) worker_placement_caches: WorkerPlacementCaches,
+    pub(super) worker_decoder_caches: WorkerDecoderCaches<'c>,
+    /// Some job of this pass started on a thread inside a resource scope
+    /// (account, source stop, terminal domain) it did not install: its output
+    /// may be refused or degraded by that scope (`jobs::run_job`).
+    pub(super) foreign_resource_scope: std::sync::atomic::AtomicBool,
 }
 
 /// What the geometry pass leaves for the finalise step.
@@ -80,6 +86,8 @@ pub(super) struct Passed<'c> {
     pub(super) decoder: EntityDecoder<'c>,
     pub(super) ctx: PassContext<'c>,
     pub(super) meshes: Vec<MeshData>,
+    pub(super) finishes: Option<ModelFinishes<'c>>,
+    pub(super) processed_jobs: usize,
     pub(super) total_jobs: usize,
     pub(super) total_meshes: usize,
     pub(super) total_vertices: usize,
@@ -190,8 +198,9 @@ impl<'c> PassContext<'c> {
             raw_instance_collector: std::sync::Mutex::new(Vec::new()),
             worker_point_caches: new_worker_point_caches(),
             // Sized identically to `worker_point_caches`: memoizes each worker's
-            // resolved placement world transforms across the whole model.
-            worker_placement_caches: new_worker_placement_caches(),
+            // resolved placements and representation contexts across the model.
+            worker_decoder_caches: new_worker_decoder_caches(),
+            foreign_resource_scope: std::sync::atomic::AtomicBool::new(false),
         }
     }
 }
@@ -207,13 +216,26 @@ struct ResolvedInputs {
     mapped_item_plan: FxHashMap<u32, (u32, u32)>,
 }
 
-/// Cooperative cancellation between chunks: the caller flipped the flag (e.g.
-/// its client disconnected), so stop meshing and emitting. The result is
-/// partial by contract; see `ProcessingRequest::cancel`.
-fn cancelled(req: &ProcessingRequest) -> bool {
+/// Whether the caller asked the pass to stop meshing and emitting. The
+/// result is partial by contract; see `ProcessingRequest::cancel`.
+pub(super) fn cancelled(req: &ProcessingRequest) -> bool {
     req.cancel
         .as_ref()
         .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// #8341 C4-13a: with `Features::finishes`, the finish join over this pass's
+/// own scan and index, so a consumer that wants finishes need not read the
+/// file a second time.
+fn finish_join<'c>(
+    content: &'c [u8],
+    req: &ProcessingRequest,
+    facts: &Facts,
+    ctx: &PassContext<'c>,
+) -> Option<ModelFinishes<'c>> {
+    req.features.finishes.then(|| {
+        ModelFinishes::from_spans(&facts.prepass_spans.styled_items, ctx.entity_index.decoder(content))
+    })
 }
 
 pub(super) fn run<'c>(
@@ -240,16 +262,7 @@ pub(super) fn run<'c>(
     } = resolved;
 
     let geometry_start = mark(Mark::GeometryStart, Clock::now());
-    // Material chain joined by the shared resolver (#407). The general-path
-    // element fallback is `style::element_material_fallback_color`, the rule
-    // the browser style wire carries too (PROCESSING-4); the full list feeds
-    // the opening sub-mesh transparent/opaque split (#913 §2.3).
-    let element_material_color: FxHashMap<u32, [f32; 4]> = element_material_colors
-        .iter()
-        .filter_map(|(&id, colors)| {
-            crate::style::element_material_fallback_color(colors).map(|c| (id, c))
-        })
-        .collect();
+    let element_material_color = element_material_fallbacks(&element_material_colors);
     let mut ctx = PassContext::new(
         content,
         req,
@@ -266,6 +279,7 @@ pub(super) fn run<'c>(
         },
         sink,
     );
+    let finishes = finish_join(content, req, &facts, &ctx);
     let mut appearance = AppearanceResolver::new(
         element_material_color,
         presentation_layer_by_assigned_id,
@@ -296,6 +310,14 @@ pub(super) fn run<'c>(
     );
     let geometry_guard = geometry_span.clone().entered();
 
+    // A finish is joined by the style source chosen while meshing, and the
+    // replay below sends colours only. So with finishes, apply the deferred
+    // styles before the first chunk (#10698).
+    if defer_style_updates && req.features.finishes && !cancelled(req) {
+        replay_deferred_styles(&mut ctx, sink, &[], &deferred_styled_item_positions, &indexed_colour_index, &mut deferred_style_refusals);
+        deferred_styles_applied = true;
+    }
+
     while chunk_start < total_jobs {
         if cancelled(req) {
             break;
@@ -303,10 +325,7 @@ pub(super) fn run<'c>(
         let chunk_end = (chunk_start + current_chunk_size).min(total_jobs);
         let jobs_chunk = &mut entity_jobs[chunk_start..chunk_end];
         populate_metadata(jobs_chunk, &ctx, &mut appearance, &mut decoder);
-        let chunk_meshes: Vec<MeshData> = super::scheduling::element_tasks(jobs_chunk)
-            .map(|job| run_job(job, &ctx))
-            .flatten_iter()
-            .collect();
+        let (chunk_meshes, chunk_styles) = super::jobs::run_chunk(jobs_chunk, &ctx);
 
         processed_jobs += jobs_chunk.len();
         total_vertices += chunk_meshes.iter().map(|m| m.vertex_count()).sum::<usize>();
@@ -318,7 +337,8 @@ pub(super) fn run<'c>(
         if !chunk_meshes.is_empty() {
             total_meshes += chunk_meshes.len();
             let emit_mesh_chunk_size = current_chunk_size.max(1);
-            for emitted_meshes in chunk_meshes.chunks(emit_mesh_chunk_size) {
+            for (emitted_meshes, emitted_styles) in chunk_meshes.chunks(emit_mesh_chunk_size).zip(chunk_styles.chunks(emit_mesh_chunk_size)) {
+                super::pass_finishes::emit_finishes(sink, finishes.as_ref(), emitted_styles);
                 sink.on_batch(emitted_meshes, processed_jobs, total_jobs);
             }
             if req.retain_meshes {
@@ -347,6 +367,8 @@ pub(super) fn run<'c>(
         decoder,
         ctx,
         meshes,
+        finishes,
+        processed_jobs,
         total_jobs,
         total_meshes,
         total_vertices,

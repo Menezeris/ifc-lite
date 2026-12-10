@@ -14,14 +14,15 @@ use super::inner::{ProgramError, ProgramStage};
 use super::OwnedConstructor;
 use super::retained::{RetainedSelection, RetainedPlanOperation, LogicalRetainedValue};
 use crate::construction::ConstructionReports;
-use crate::processors::diagnostic_capture;
+use crate::processors::{diagnostic_capture, StructuralMemberItem, StructuralMemberProcessor};
+use crate::router::processing::raw_rebase::RawRebase;
 use crate::{Error, GeometryRouter, Mesh, Result};
 use ifc_lite_core::{DecodedEntity, EntityDecoder, IfcType};
 
 #[derive(Clone, Copy)]
 pub(super) enum ItemPhase {
     LowerRtc,
-    RtcExtension((f64, f64, f64)),
+    RtcExtension(RawRebase),
     LowerPlain,
     PlainExtension,
 }
@@ -48,7 +49,7 @@ pub(super) enum ItemStep {
 pub(super) struct ReadyItem {
     plan: OwnedConstructor,
     scale: f64,
-    offset: Option<(f64, f64, f64)>,
+    rebase: Option<RawRebase>,
     reports: ConstructionReports,
 }
 
@@ -62,13 +63,33 @@ pub(super) struct ItemResult {
 pub(super) struct ItemControl {
     pub(super) retained: Option<RetainedSelection>,
     offset: (f64, f64, f64),
+    /// The item is a mapped source's: see `GeometryRouter::raw_item_rebase`.
+    own_anchor: bool,
+    /// `GeometryRouter::structural_member_item` for this item, decided by the
+    /// product walk, or by the mapping walk carried through its mapping
+    /// (`StructuralMemberItem::through_mapping`): the item takes
+    /// `StructuralMemberProcessor` (#9668). Callers must not set it any other
+    /// way; nothing here re-checks it.
+    member: Option<StructuralMemberItem>,
     step: Option<ItemStep>,
 }
 
 impl ItemControl {
     pub(super) fn new(offset: (f64, f64, f64)) -> Self {
         let reports = ConstructionReports::default();
-        Self { retained: None, offset, step: Some(ItemStep::Source { phase: ItemPhase::LowerRtc, reports }) }
+        Self { retained: None, offset, own_anchor: false, member: None, step: Some(ItemStep::Source { phase: ItemPhase::LowerRtc, reports }) }
+    }
+
+    /// A mapped source's item: see the `own_anchor` field.
+    pub(super) fn in_mapped_source(mut self) -> Self {
+        self.own_anchor = true;
+        self
+    }
+
+    /// See the `member` field.
+    pub(super) fn member(mut self, member: Option<StructuralMemberItem>) -> Self {
+        self.member = member;
+        self
     }
 
     pub(super) fn stage(&self) -> std::result::Result<Option<ProgramStage>, ProgramError> {
@@ -94,7 +115,7 @@ impl ItemControl {
             ItemStep::Source { phase, reports } => {
                 if let Some(selection) = &self.retained {
                     selection.execute(item, router, decoder)
-                } else { execute_source(item, self.offset, phase, reports, router, decoder) }
+                } else { execute_source(item, self.offset, self.own_anchor, self.member, phase, reports, router, decoder) }
             }
             ItemStep::Ready(ready) => ItemStep::Complete(ready.execute()),
             ItemStep::Boolean { machine, reports } => execute_boolean(item, machine, reports, router, decoder),
@@ -141,19 +162,26 @@ impl ItemControl {
 
 enum Lowered {
     Next(ItemPhase),
-    Plan(Result<OwnedConstructor>, bool),
-    Mesh(Result<Mesh>, bool),
+    Plan(Result<OwnedConstructor>, Option<RawRebase>),
+    Mesh(Result<Mesh>, Option<RawRebase>),
 }
 
 fn execute_source(
     item: &DecodedEntity,
     offset: (f64, f64, f64),
+    own_anchor: bool,
+    member: Option<StructuralMemberItem>,
     phase: ItemPhase,
     prior: ConstructionReports,
     router: &GeometryRouter,
     decoder: &mut EntityDecoder,
 ) -> ItemStep {
-    let Some(processor) = router.processor_for(&item.ifc_type) else {
+    let member = member.map(StructuralMemberProcessor);
+    let selected: Option<&dyn crate::router::GeometryProcessor> = match &member {
+        Some(member) => Some(member),
+        None => router.processor_for(&item.ifc_type).map(|processor| processor.as_ref()),
+    };
+    let Some(processor) = selected else {
         // No processor is registered for this type. Every `GeometryCategory`
         // with a real implementation is caught by the lookup; `MappedItem`
         // never reaches here (the gateway intercepts it first). So landing
@@ -172,7 +200,7 @@ fn execute_source(
         let mut prior = UnwindReports(Some(prior));
         let lower_plain = |decoder: &mut EntityDecoder| {
             match processor.lower_owned(item, decoder, quality, None) {
-                Some(plan) => Lowered::Plan(plan, false),
+                Some(plan) => Lowered::Plan(plan, None),
                 None => Lowered::Next(ItemPhase::PlainExtension),
             }
         };
@@ -180,30 +208,29 @@ fn execute_source(
             // Raw-coordinate items rebase by `offset` (model RTC in the item's
             // own frame) in f64 before f32 narrowing, only when that reduces
             // their coordinate magnitude (#5684, #5698).
-            ItemPhase::LowerRtc => match router.raw_item_rtc_file_units(item, decoder, offset) {
-                Some(rtc) => match processor.lower_owned(item, decoder, quality, Some(rtc)) {
-                    Some(plan) => Lowered::Plan(plan, true),
-                    None => Lowered::Next(ItemPhase::RtcExtension(rtc)),
+            ItemPhase::LowerRtc => match router.raw_item_rebase(item, decoder, offset, own_anchor) {
+                Some(rebase) => match processor.lower_owned(item, decoder, quality, Some(rebase.file_units)) {
+                    Some(plan) => Lowered::Plan(plan, Some(rebase)),
+                    None => Lowered::Next(ItemPhase::RtcExtension(rebase)),
                 },
                 // No rebase: plain lowering is the same source stage, so it
                 // runs in this step rather than costing a round trip per item.
                 None => lower_plain(decoder),
             },
-            ItemPhase::RtcExtension(rtc) => {
-                match processor.process_in_rtc_frame(item, decoder, router.schema(), quality, rtc) {
-                    Some(result) => Lowered::Mesh(result, true),
+            ItemPhase::RtcExtension(rebase) => {
+                match processor.process_in_rtc_frame(item, decoder, router.schema(), quality, rebase.file_units) {
+                    Some(result) => Lowered::Mesh(result, Some(rebase)),
                     None => Lowered::Next(ItemPhase::LowerPlain),
                 }
             }
             ItemPhase::LowerPlain => lower_plain(decoder),
             ItemPhase::PlainExtension => {
-                Lowered::Mesh(processor.process(item, decoder, router.schema(), quality), false)
+                Lowered::Mesh(processor.process(item, decoder, router.schema(), quality), None)
             }
         };
         (lowered, prior.take())
     });
     reports.merge(reached);
-    let rtc_offset = |rebased: bool| rebased.then_some(offset);
     match lowered {
         // The extension of a selected Boolean/CSG processor is its
         // continuation, run as the item's own steps.
@@ -211,16 +238,16 @@ fn execute_source(
             ItemStep::Boolean { machine: Box::new(BooleanMachine::new(item, quality)), reports }
         }
         Lowered::Next(phase) => ItemStep::Source { phase, reports },
-        Lowered::Plan(Ok(plan), rebased) => ItemStep::Ready(ReadyItem {
+        Lowered::Plan(Ok(plan), rebase) => ItemStep::Ready(ReadyItem {
             plan,
             scale: router.unit_scale(),
-            offset: rtc_offset(rebased),
+            rebase,
             reports,
         }),
         Lowered::Plan(Err(error), _) => ItemStep::Complete(ItemResult { result: Err(error), reports }),
-        Lowered::Mesh(result, rebased) => {
+        Lowered::Mesh(result, rebase) => {
             let result = result.map(|mut mesh| {
-                crate::router::processing::finish_item_mesh(&mut mesh, router.unit_scale(), rtc_offset(rebased));
+                crate::router::processing::finish_item_mesh(&mut mesh, router.unit_scale(), rebase);
                 mesh
             });
             ItemStep::Complete(ItemResult { result, reports })
@@ -275,11 +302,11 @@ fn execute_boolean(
 
 impl ReadyItem {
     fn execute(self) -> ItemResult {
-        let Self { plan, scale, offset, reports } = self;
+        let Self { plan, scale, rebase, reports } = self;
         let ((result, mut reports), numerical) = diagnostic_capture::capture(|| {
             let mut reports = UnwindReports(Some(reports));
             let result = plan.evaluate().map(|mut mesh| {
-                crate::router::processing::finish_item_mesh(&mut mesh, scale, offset);
+                crate::router::processing::finish_item_mesh(&mut mesh, scale, rebase);
                 mesh
             });
             (result, reports.take())

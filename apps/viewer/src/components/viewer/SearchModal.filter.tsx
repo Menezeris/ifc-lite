@@ -34,10 +34,8 @@ import {
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import { evaluateFilterGroupsFederated } from '@ifc-lite/rules';
+import { evaluateViewerFilter } from '@/lib/search/evaluate-viewer-filter';
 import { totalRuleCount } from '@ifc-lite/rules';
-import { definedModelTagIdsOf, evaluatorModelsFromState } from '@/lib/model-tags/evaluator-models';
-import { filterCandidates } from '@/lib/search/filter-candidates';
 import { downloadResult } from '@/lib/search/result-export';
 import {
   collectFilterResultGlobalIds,
@@ -53,8 +51,6 @@ import { RuleSummary } from './SearchModal.filter.ruleSummary';
 
 /** Rows per virtualizer page — tuned for the result table row height. */
 const RESULT_ROW_HEIGHT = 28;
-const FILTER_CHUNK_SIZE = 20_000;
-const DEFAULT_LIMIT = 5_000;
 
 export function SearchModalFilter() {
   const { t } = useTranslation();
@@ -140,42 +136,12 @@ export function SearchModalFilter() {
     setLimitHit(null);
     setProgress({ scanned: 0, total: 0 });
 
-    const start = performance.now();
     try {
-      // Tag sets are read here, once — the run's membership is a snapshot (#4215).
-      const modelArgs = evaluatorModelsFromState(useViewerStore.getState()).filter((m) => m.store);
-
-      const candidatesByModel = filterCandidates(modelArgs, searchIndexes, searchQuery, searchFilter.capturedScope);
-
-      const limit = searchFilter.limit > 0 ? searchFilter.limit : DEFAULT_LIMIT;
-      const matched = await evaluateFilterGroupsFederated(
-        modelArgs,
-        searchFilter.groups,
-        {
-          limit,
-          definedModelTagIds: definedModelTagIdsOf(useViewerStore.getState()),
-          chunkSize: FILTER_CHUNK_SIZE,
-          candidateExpressIdsByModel: candidatesByModel,
-          signal: controller.signal,
-          onProgress: (scanned, total) => setProgress({ scanned, total }),
-        },
-      );
-
-      const multi = modelArgs.length > 1;
-      const columns = multi
-        ? ['express_id', 'global_id', 'name', 'type', 'model_id']
-        : ['express_id', 'global_id', 'name', 'type'];
-      const rows: unknown[][] = matched.map((m) =>
-        multi
-          ? [m.expressId, m.globalId, m.name, m.ifcType, m.modelId]
-          : [m.expressId, m.globalId, m.name, m.ifcType],
-      );
-      setSearchFilterResult({
-        columns,
-        rows,
-        runMs: Math.round(performance.now() - start),
+      const evaluated = await evaluateViewerFilter(useViewerStore.getState(), searchFilter, searchQuery, {
+        signal: controller.signal, onProgress: (scanned, total) => setProgress({ scanned, total }),
       });
-      if (matched.length >= limit) setLimitHit(limit);
+      setSearchFilterResult(evaluated.result);
+      if (evaluated.limitHit !== null) setLimitHit(evaluated.limitHit);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       setSearchFilterError(err instanceof Error ? err.message : String(err));
@@ -300,7 +266,7 @@ export function SearchModalFilter() {
       enterVimCycle(`filter: ${filterRuleCount} rule${filterRuleCount === 1 ? '' : 's'}`, cycleResults, cycleIndex);
     }
     // Close the modal so the framing is actually visible. The dialog overlay
-    // is `fixed inset-0 bg-black/80` (ui/dialog.tsx:23), so without this the
+    // is `fixed inset-0 bg-scrim/80` (ui/dialog.tsx), so without this the
     // camera does fly to the element behind a full-screen scrim and the click
     // reads as doing nothing. The Search tab (SearchModal.text.tsx) and the
     // inline bar (SearchInline.tsx) both already close on commit; this is
@@ -364,8 +330,8 @@ export function SearchModalFilter() {
     if (resolved.length === 0) {
       // Nothing resolved: either the renderer has not registered its
       // callbacks yet, or every matched row looks geometry-less to it. The
-      // resolver checks bounds against the type-visibility-FILTERED mesh
-      // list (Viewport gets ViewportContainer's `filteredGeometry`), so an
+      // resolver checks bounds against the mesh list minus the ids type
+      // visibility hides (Viewport's `typeHidden`), so an
       // assembly whose only parts are currently hidden types (IfcSpace,
       // IfcOpeningElement, ...) lands here even though it IS renderable once
       // those toggles flip (#2660 review). Expand through the aggregation
@@ -461,7 +427,7 @@ export function SearchModalFilter() {
       window.setTimeout(() => cameraCallbacks.frameEntities?.(isolationIds), 50);
     }
     // Close the modal so the framing is actually visible — same reasoning
-    // as handleRowClick above (dialog overlay is `fixed inset-0 bg-black/80`,
+    // as handleRowClick above (dialog overlay is `fixed inset-0 bg-scrim/80`,
     // ui/dialog.tsx:23; PR #2396 is the regression this guards against).
     setSearchModalOpen(false);
   }, [
@@ -700,12 +666,12 @@ export function SearchModalFilter() {
 function FilterErrorBox({ raw }: { raw: string }) {
   const { t } = useTranslation();
   return (
-    <div className="border-b bg-red-50/50 px-4 py-3 dark:bg-red-950/20">
+    <div className="border-b bg-danger-surface px-4 py-3">
       <div className="flex items-start gap-2">
-        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
         <div className="min-w-0 flex-1 text-xs">
-          <div className="font-semibold text-red-900 dark:text-red-200">{t('searchModal.filterRun.filterFailed')}</div>
-          <div className="mt-1 break-words text-red-800 dark:text-red-300">{raw}</div>
+          <div className="font-semibold text-danger">{t('searchModal.filterRun.filterFailed')}</div>
+          <div className="mt-1 break-words text-danger">{raw}</div>
         </div>
       </div>
     </div>
@@ -770,8 +736,8 @@ function FilterResultTable({ result, selectionKeyIndex, onRowClick }: FilterResu
                   transform: `translateY(${vRow.start}px)`,
                 }}
                 className={cn(
-                  'flex w-full items-center border-b border-zinc-100 px-3 text-left text-2xs dark:border-zinc-900 focus-visible:ring-2 focus-visible:ring-ring',
-                  clickable && 'cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800',
+                  'flex w-full items-center border-b border-border px-3 text-left text-2xs focus-visible:ring-2 focus-visible:ring-ring',
+                  clickable && 'cursor-pointer hover:bg-muted',
                 )}
                 onClick={() => onRowClick(row)}
               >

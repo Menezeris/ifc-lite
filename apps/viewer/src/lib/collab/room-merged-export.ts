@@ -5,8 +5,8 @@
 import type { MergeModelInput } from '@ifc-lite/export';
 import type { MutablePropertyView } from '@ifc-lite/mutations';
 import type { IfcDataStore } from '@ifc-lite/parser';
-import { roomStepExportSource, type RoomStepExportSource } from './room-step-export';
-import { roomSymbolicSource } from './room-symbolic-source';
+import type { RoomStepExportSource } from './room-step-export';
+import { stepExportSource } from '@/lib/export/step-records';
 
 export function roomMergeInput(options: {
   id: string;
@@ -14,11 +14,9 @@ export function roomMergeInput(options: {
   store: IfcDataStore;
   roomView?: MutablePropertyView;
   applyMutations: boolean;
+  georefMutations?: MergeModelInput['georefMutations'];
 }): { input: MergeModelInput; portable?: RoomStepExportSource } {
-  const portable = roomStepExportSource(options.store, options.roomView, options.id);
-  if (roomSymbolicSource(options.store) && !portable) {
-    throw new Error(`Shared model "${options.name}" cannot be merged as STEP after its root set changed. Export it separately.`);
-  }
+  const portable = stepExportSource(options.store, options.roomView, options.id, options.name);
   if (portable?.resources?.resources.size) {
     throw new Error(`Shared model "${options.name}" carries texture resources. Export it separately as IFCZIP.`);
   }
@@ -28,6 +26,7 @@ export function roomMergeInput(options: {
       name: options.name,
       dataStore: portable?.dataStore ?? options.store,
       mutationView: options.applyMutations ? (portable?.mutationView ?? options.roomView) : undefined,
+      georefMutations: options.applyMutations ? options.georefMutations : undefined,
     },
     portable: portable ?? undefined,
   };

@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * ifc-lite view <file.ifc> [--port N] [--host H] [--no-open]
+ * ifc-lite view <file.ifc> [--port N] [--no-open]
  *
  * Thin CLI wrapper around @ifc-lite/viewer — launches the viewer server
  * and wires up arg parsing, stdin interaction, and browser opening.
@@ -16,6 +16,7 @@ import {
   VALID_ACTIONS,
   type CreateHandler,
   type ViewerServer,
+  viewerUrl,
 } from '@ifc-lite/viewer-core';
 
 export { VALID_ACTIONS };
@@ -24,16 +25,13 @@ export async function viewCommand(args: string[]): Promise<void> {
   const noOpen = hasFlag(args, '--no-open');
   const portStr = getFlag(args, '--port');
   const requestedPort = portStr ? parseInt(portStr, 10) : 0;
-  // Default loopback: the server is unauthenticated (full model download +
-  // live command API), so network exposure must be an explicit opt-in.
-  const host = getFlag(args, '--host') ?? '127.0.0.1';
 
   // Check for --send mode: send a command to an already-running viewer
   const sendPayload = getFlag(args, '--send');
   if (sendPayload && portStr) {
     const port = parseInt(portStr, 10);
     try {
-      const resp = await fetch(`http://localhost:${port}/api/command`, {
+      const resp = await fetch(viewerUrl(port, '/api/command'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: sendPayload,
@@ -54,9 +52,9 @@ export async function viewCommand(args: string[]): Promise<void> {
 
   // Find the IFC file argument (optional with --empty)
   const emptyMode = hasFlag(args, '--empty');
-  const positional = args.filter(a => !a.startsWith('-') && !['--port', '--send', '--host'].includes(args[args.indexOf(a) - 1] ?? ''));
+  const positional = args.filter(a => !a.startsWith('-') && !['--port', '--send'].includes(args[args.indexOf(a) - 1] ?? ''));
   if (positional.length === 0 && !emptyMode) {
-    fatal('Usage: ifc-lite view <file.ifc> [--port N] [--host H] [--no-open]\n       ifc-lite view --empty --port N');
+    fatal('Usage: ifc-lite view <file.ifc> [--port N] [--no-open]\n       ifc-lite view --empty --port N');
   }
   const filePath = emptyMode ? null : positional[0];
   const fileName = filePath ? basename(filePath) : 'Empty Scene';
@@ -90,15 +88,10 @@ export async function viewCommand(args: string[]): Promise<void> {
       filePath,
       fileName,
       port: requestedPort,
-      host,
       createHandler,
       onReady: (port, url) => {
         process.stderr.write(`\n  3D Viewer started → ${url}\n`);
         process.stderr.write(`  Model: ${fileName}\n`);
-        if (host !== '127.0.0.1' && host !== 'localhost' && host !== '::1') {
-          process.stderr.write(`  ⚠ Exposed on ${host} — the model and command API are\n`);
-          process.stderr.write(`    reachable by anyone on that network (no authentication).\n`);
-        }
         process.stderr.write(`\n  Send commands via REST API:\n`);
         process.stderr.write(`    curl -X POST ${url}/api/command -H 'Content-Type: application/json' \\\n`);
         process.stderr.write(`      -d '{"action":"colorize","type":"IfcWall","color":[1,0,0,1]}'\n`);
@@ -109,8 +102,6 @@ export async function viewCommand(args: string[]): Promise<void> {
         if (!noOpen) {
           openBrowser(url);
         }
-
-        setupStdinCommands(port, viewer);
       },
       onError: (err) => {
         if (err.code === 'EADDRINUSE') {
@@ -122,6 +113,8 @@ export async function viewCommand(args: string[]): Promise<void> {
   } catch (e: unknown) {
     fatal(`Failed to start viewer: ${(e as Error).message}`);
   }
+  // Not in onReady: that runs before startViewerServer resolves.
+  setupStdinCommands(viewer);
 }
 
 /** Open URL in default browser (cross-platform) */
@@ -138,7 +131,7 @@ function openBrowser(url: string): void {
 }
 
 /** Listen for interactive commands on stdin */
-function setupStdinCommands(port: number, viewer: ViewerServer): void {
+function setupStdinCommands(viewer: ViewerServer): void {
   if (!process.stdin.isTTY) return;
 
   process.stderr.write('  Interactive commands: colorize, isolate, view, showall, reset, quit\n');
@@ -250,7 +243,9 @@ function setupStdinCommands(port: number, viewer: ViewerServer): void {
         break;
       case 'clear':
       case 'clearCreated':
-        fetch(`http://localhost:${port}/api/clear-created`, { method: 'POST' }).catch(() => {});
+        // The server is in this process: clear it directly, as /api/clear-created does.
+        viewer.createdSegments.length = 0;
+        command = { action: 'removeCreated' };
         break;
       case 'showall':
         command = { action: 'showall' };

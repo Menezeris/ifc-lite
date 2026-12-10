@@ -14,13 +14,14 @@
  *     "description": "what this family measures and how",
  *     "entries": [
  *       {
- *         "id": "engine-wasm-brotli",        // unique within the family
- *         "metric": "brotli-bytes",          // what kind of number it is
- *         "unit": "bytes",                   // optional, for the report
+ *         "id": "engine-wasm-bytes",         // unique within the family
+ *         "metric": "raw-bytes",             // what kind of number it is
+ *         "unit": "bytes",                   // optional, for the report and lowering default
  *         "fixture": "tests/models/x.ifc",   // optional: the input measured
  *         "description": "...",              // optional
  *         "ceiling": 1300000,                // the committed maximum
  *         "tolerance": { "kind": "relative", "value": 0.005 },
+ *         "headroom": 0.005,                 // optional, for lowering only
  *         "provenance": { "commit": "<sha>", "measuredAt": "<ISO-8601>" }
  *       }
  *     ]
@@ -32,13 +33,17 @@
  * allowance: the ceiling does not move when a PR lands inside it, so a run of
  * small rises still fails once their sum crosses the band.
  *
+ * `headroom` is a fraction (0 <= headroom < 1), defaulting to 0.005 for
+ * `unit: "bytes"` with relative tolerance and 0 otherwise. The lowering job adds it to the
+ * measurement proportionally and rounds byte targets down to whole bytes.
+ *
  * MEASURED FILE, written by a family's `measure-<family>.mjs`:
  *
  *   {
  *     "family": "bundle",
  *     "commit": "<sha the measurement was taken at>",
  *     "measuredAt": "<ISO-8601>",
- *     "metrics": [ { "id": "engine-wasm-brotli", "value": 1290000, "detail": "..." } ],
+ *     "metrics": [ { "id": "engine-wasm-bytes", "value": 10400000, "detail": "..." } ],
  *     "informational": [ { "id": "viewer-entry-js-brotli", "value": 984000, "unit": "bytes" } ]
  *   }
  *
@@ -91,6 +96,9 @@ export function validateCeilingFile(data) {
     if (typeof e.metric !== 'string' || e.metric === '') problems.push(`${at}: \`metric\` must be a non-empty string`);
     if (e.fixture !== undefined && (typeof e.fixture !== 'string' || e.fixture === '')) problems.push(`${at}: \`fixture\`, when present, must be a non-empty string`);
     if (!isNonNegativeFinite(e.ceiling)) problems.push(`${at}: \`ceiling\` must be a finite number >= 0`);
+    if (e.headroom !== undefined && !(isNonNegativeFinite(e.headroom) && e.headroom < 1)) {
+      problems.push(`${at}: \`headroom\` must be a fraction, 0 <= headroom < 1 (0.005 = 0.5%)`);
+    }
     const t = e.tolerance;
     if (!t || typeof t !== 'object' || !TOLERANCE_KINDS.includes(t.kind)) {
       problems.push(`${at}: \`tolerance.kind\` must be one of ${TOLERANCE_KINDS.join(', ')}`);

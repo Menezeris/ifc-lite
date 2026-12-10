@@ -54,6 +54,12 @@ export interface CenterLayout {
   library: boolean;
 }
 
+/**
+ * Úzke (mobilné) rozloženie (AIM D-259): dokument prekrýva 3D, kým sú otvorené karty, okrem chvíle, keď si 3D
+ * vyžiadal host alebo používateľ (`mobileScene`). Bez kariet nie je čo prekrývať.
+ */
+export const docCoversScene = (docCount: number, mobileScene: boolean): boolean => docCount > 0 && !mobileScene;
+
 /** Dlaždice (AIM D-157) platia mimo mobilu; jedno miesto pre `useAimCenterPanes` aj `AimCenterPane`. */
 export const isTiled = (layout: string, isMobile: boolean): boolean => layout !== 'single' && !isMobile;
 

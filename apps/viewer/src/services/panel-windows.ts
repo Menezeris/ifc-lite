@@ -22,8 +22,10 @@
  * subscribes via `useSyncExternalStore` and owns the portals.
  */
 
+import { observeWindowInput } from '@/store/settled-store';
 import { getViewerStoreApi } from '@/store';
 import { getPanelDef, type WorkspacePanelId } from '@/lib/panels/registry';
+import { isPanelAvailable } from '@/lib/panels/availability';
 import { resolve } from '@/i18n/registry';
 
 interface DocumentPictureInPictureApi {
@@ -64,9 +66,9 @@ export function getPanelWindowsSnapshot(): PanelWindowEntry[] {
   return snapshot;
 }
 
-/** Copy the app's stylesheets + theme class into a popped-out document so the
+/** Copy the app's stylesheets + theme into a popped-out document so the
  *  portalled panel looks identical (Tailwind v4 emits one stylesheet; theme
- *  vars live on `:root` / `.dark` / `.colorful`). */
+ *  vars live on `:root` / `.dark` and the brand tokens on `[data-theme]`). */
 function bridgeStyles(target: Document): void {
   const head = target.head ?? target.documentElement.appendChild(target.createElement('head'));
   // Clone every author stylesheet (dev: <style>, prod: <link>); cover the whole
@@ -74,15 +76,15 @@ function bridgeStyles(target: Document): void {
   document.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => {
     head.appendChild(node.cloneNode(true));
   });
-  // Mirror theme classes (dark / colorful) + language onto the child root.
-  target.documentElement.className = document.documentElement.className;
+  // Mirror the theme (class and data-theme) + language onto the child root.
+  mirrorRootTheme(target.documentElement);
   mirrorOverlayTokens(target);
   target.documentElement.lang = document.documentElement.lang || 'en';
   // Make the body fill the window with the app background.
   target.documentElement.style.height = '100%';
   target.body.style.margin = '0';
   target.body.style.height = '100%';
-  target.body.style.background = 'var(--background, #fff)';
+  target.body.style.background = 'var(--color-background)';
 }
 
 function defaultSize(id: WorkspacePanelId): { width: number; height: number } {
@@ -132,11 +134,12 @@ function detach(id: WorkspacePanelId, closeWindow: boolean): void {
 
 /**
  * Tear `id` off into a PiP / popup window. Returns the window kind, or null if
- * the browser blocked it. Safe to call from a click handler (consumes the
- * user activation synchronously before the first await).
+ * the browser blocked it or the host switched the panel off (`lib/features`).
+ * Safe to call from a click handler (consumes the user activation
+ * synchronously before the first await).
  */
 export async function openPanelWindow(id: WorkspacePanelId): Promise<PanelWindowKind | null> {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === 'undefined' || !isPanelAvailable(id)) return null;
   ensureStoreReconcile();
   const existing = open.get(id);
   if (existing) {
@@ -165,6 +168,7 @@ export async function openPanelWindow(id: WorkspacePanelId): Promise<PanelWindow
     kind = 'popup';
   }
   if (!win) return null; // blocked by a popup blocker
+  observeWindowInput(win); // its input publishes a held edit too (#10535)
 
   try {
     win.document.title = `${def ? resolve(def.titleKey) : id} — ifc-lite`;
@@ -219,11 +223,19 @@ function mirrorOverlayTokens(target: Document): void {
 }
 
 /** Push the current theme class and overlay tokens onto every open window (parent theme changed). */
-export function syncPanelWindowsTheme(className: string): void {
+/** The main document's theme, copied onto another document root. */
+function mirrorRootTheme(target: HTMLElement): void {
+  target.className = document.documentElement.className;
+  const theme = document.documentElement.dataset.theme;
+  if (theme) target.dataset.theme = theme;
+  else delete target.dataset.theme;
+}
+
+export function syncPanelWindowsTheme(): void {
   for (const { win } of open.values()) {
     try {
       if (win.closed) continue;
-      win.document.documentElement.className = className;
+      mirrorRootTheme(win.document.documentElement);
       mirrorOverlayTokens(win.document);
     } catch (error) {
       // A window torn down between the `closed` check and the write; the next

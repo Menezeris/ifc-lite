@@ -23,6 +23,11 @@ interface ViewTabsStore extends ViewTabsState, TilesState {
   frame: Record<string, string> | null;
   /** Verzia snímok 3D dlaždíc (`tileShots.ts`), aby sa dlaždice prekreslili. */
   shots: number;
+  /**
+   * Úzke (mobilné) rozloženie (AIM D-259): 3D je navrchu, hoci sú otvorené karty dokumentov. Mobil nemá lištu
+   * záložiek, takže `activeId` tam nestačí; nastaví ho `VIEW_TABS activate` 3D a tlačidlo 3D v páse dokumentov.
+   */
+  mobileScene: boolean;
 }
 
 type TabsModule = typeof import('./viewTabsApply.js');
@@ -53,5 +58,5 @@ export const setTopView = (f: TopView | null) => { topViewImpl = f; };
 export const runTopView: TopView = (guid, note) => topViewImpl?.(guid, note);
 
 export const useAimViewTabs = create<ViewTabsStore>(() => ({
-  ...initialTabs(), sceneId: '3d', bridgeDocId: null, layout: 'single', tiles: [], frame: null, shots: 0,
+  ...initialTabs(), sceneId: '3d', bridgeDocId: null, layout: 'single', tiles: [], frame: null, shots: 0, mobileScene: false,
 }));

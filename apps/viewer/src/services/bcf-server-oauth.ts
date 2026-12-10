@@ -14,7 +14,9 @@
 
 import { requireSecureOAuthUrl, requireSecureTokenUrl } from './bcf-server-config.js';
 import type { BcfServerConfig } from './bcf-server-config.js';
+import { bcfServerProfile, relayedFetch } from './bcf-server-profiles.js';
 import { completeSignIn, loadApi } from './bcf-server-session.js';
+import { bcfFetch } from './bcf-server-fetch.js';
 import { resolveTokenRelayUrl, withTokenRelay } from './bcf-token-relay.js';
 
 /** Path the popup returns to; must match what OAuth apps register. */
@@ -28,6 +30,8 @@ export function bcfOAuthRedirectUri(): string {
 /** Everything one browser sign-in attempt needs across the popup round-trip. */
 export interface BcfOAuthPreparation {
   serverUrl: string;
+  /** BCF API version discovery negotiated; absent for a profiled server, whose profile names it. */
+  bcfVersion?: string;
   tokenUrl: string;
   /** Full authorization URL to navigate the popup to. */
   authorizeUrl: string;
@@ -42,6 +46,7 @@ export interface BcfOAuthPreparation {
 }
 
 export interface PrepareBcfOAuthOptions {
+  signal?: AbortSignal;
   clientId?: string;
   clientSecret?: string;
   scope?: string;
@@ -104,7 +109,11 @@ export async function prepareBcfOAuth(
   }
 
   const api = await loadApi();
-  const { baseUrl, authInfo } = await api.discoverBcfService({ baseUrl: serverUrl });
+  // A profiled server (buildagil) has no `/auth` document: its endpoints are known.
+  const profile = bcfServerProfile(serverUrl);
+  const { baseUrl, version, authInfo } = profile
+    ? { baseUrl: serverUrl.trim().replace(/\/+$/, ''), version: undefined, authInfo: profile.authInfo }
+    : await api.discoverBcfService({ baseUrl: serverUrl, fetchFn: bcfFetch(options.signal) });
   const tokenUrl = requireSecureTokenUrl(authInfo.oauth2_token_url);
   const authEndpoint = requireSecureOAuthUrl(authInfo.oauth2_auth_url, 'authorization endpoint');
 
@@ -122,6 +131,7 @@ export async function prepareBcfOAuth(
         authInfo.oauth2_dynamic_client_reg_url,
         'client registration endpoint',
       ),
+      fetchFn: bcfFetch(options.signal),
       clientName: 'IFClite viewer',
       clientUrl: window.location.origin,
       redirectUrl: redirectUri,
@@ -139,6 +149,7 @@ export async function prepareBcfOAuth(
   });
   return {
     serverUrl: baseUrl,
+    ...(version ? { bcfVersion: version } : {}),
     tokenUrl,
     authorizeUrl: request.url,
     state: request.state,
@@ -160,6 +171,7 @@ export async function prepareBcfOAuth(
 export async function completeBcfOAuth(
   preparation: BcfOAuthPreparation,
   callbackUrl: string,
+  signal?: AbortSignal,
 ): Promise<BcfServerConfig> {
   const api = await loadApi();
   const { parseAuthorizationCallback } = await import('@ifc-lite/oauth-pkce');
@@ -168,6 +180,7 @@ export async function completeBcfOAuth(
     expectedRedirectOrigin: new URL(redirectUri).origin,
     expectedState: preparation.state,
   });
+  const profile = bcfServerProfile(preparation.serverUrl);
   const grant = {
     tokenUrl: preparation.tokenUrl,
     code,
@@ -177,17 +190,19 @@ export async function completeBcfOAuth(
   const { result: token, tokenRelay } = await withTokenRelay(
     preparation.tokenRelay,
     // The relay adds the client id and secret it holds.
-    (fetchFn) => api.exchangeAuthorizationCode({ ...grant, fetchFn }),
+    (fetchFn) => api.exchangeAuthorizationCode({ ...grant, fetchFn: bcfFetch(signal, fetchFn) }),
     () =>
       api.exchangeAuthorizationCode({
         ...grant,
         clientId: preparation.clientId,
         clientSecret: preparation.clientSecret || undefined,
+        // A profiled server's token endpoint is reached through its relay.
+        fetchFn: bcfFetch(signal, profile ? relayedFetch(profile) : undefined),
       }),
   );
-  return completeSignIn(preparation.serverUrl, token, {
+  return completeSignIn({ baseUrl: preparation.serverUrl, version: preparation.bcfVersion }, token, {
     clientId: preparation.clientId,
     clientSecret: preparation.clientSecret,
     tokenRelay,
-  });
+  }, signal);
 }

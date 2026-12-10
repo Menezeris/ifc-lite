@@ -23,9 +23,13 @@ pub enum CoordinateOperationKind {
 pub struct GeoReferenceDetails {
     /// The parsed coordinate operation; absent for CRS-only and legacy data.
     pub operation: Option<CoordinateOperationKind>,
-    /// Trimmed `IfcWellKnownText.WellKnownText` attached to the selected CRS.
+    /// Trimmed `IfcWellKnownText.WellKnownText` or `ePSet_ProjectedCRS.Description` with `Name = WKT`.
     /// When present, this is the authoritative definition, even without a name.
     pub well_known_text: Option<String>,
+    /// Whether the CRS `MapUnit` was READ (its declared factor is the one its name means) or is a fallback nobody may
+    /// carry into a write: the METRE default of an unreadable unit, or a name whose declared factor disagrees (a survey
+    /// foot named FOOT). `None` when no MapUnit is authored. The TS twin's `mapUnitResolved`.
+    pub map_unit_resolved: Option<bool>,
 }
 
 impl GeoReferenceDetails {

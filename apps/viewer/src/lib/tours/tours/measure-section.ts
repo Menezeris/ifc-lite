@@ -8,6 +8,7 @@
  * measurement, and a face-picked section cut. Target: about three minutes.
  */
 
+import { resolve } from '@/i18n/registry';
 import { TOUR_ANCHORS, toolAnchor } from '../anchors';
 import { EVENT_CAMERA_INTERACTED } from '../events';
 import type { TourDefinition, ViewerStoreApi } from '../types';
@@ -21,7 +22,7 @@ function prepareHomeTools(store: ViewerStoreApi): void {
 
 export const MEASURE_SECTION_TOUR: TourDefinition = {
   id: 'measure-section',
-  title: 'Measure and section the model',
+  get title() { return resolve('tours.title.measure-section'); },
   description: 'Jump to a standard view, measure a distance, and cut through the model with a section plane.',
   minutes: 3,
   version: 1,
@@ -48,7 +49,7 @@ export const MEASURE_SECTION_TOUR: TourDefinition = {
       kind: 'action',
       anchor: toolAnchor('measure'),
       title: 'Open the Measure tool',
-      body: 'Click the ruler in the toolbar, or press M.',
+      body: 'Click the ruler in the toolbar, or press L.',
       prepare: prepareHomeTools,
       gate: { predicate: (s) => s.activeTool === 'measure' },
     },
@@ -56,7 +57,7 @@ export const MEASURE_SECTION_TOUR: TourDefinition = {
       id: 'measure-distance',
       kind: 'canvas',
       title: 'Measure a distance',
-      body: 'Press and drag from one point to another. Snap markers lock onto corners, edges, and faces. Release to place the measurement.',
+      body: 'Click one point, then another. Snap markers lock onto corners, edges, and faces. The second click places the measurement.',
       arm: (state, ctx) => {
         ctx.baseline.measurements = state.measurements.length;
       },

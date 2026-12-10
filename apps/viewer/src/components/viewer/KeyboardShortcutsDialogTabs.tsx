@@ -10,9 +10,13 @@
  * before the split — this is a pure extraction.
  */
 
+import { isFeatureEnabled } from '@/lib/features';
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Package, ShieldCheck, ExternalLink } from 'lucide-react';
 import { useTranslation } from '@/i18n';
+import { formatLocaleDate } from '@/i18n/intlFormat';
+// Only the constant: the attribution module imports nothing from the SDK.
+import { THREEDCONNEXION_ATTRIBUTION } from '@/lib/spacemouse-driver/attribution';
 
 const GITHUB_URL = 'https://github.com/LTplus-AG/ifc-lite';
 
@@ -29,16 +33,10 @@ function GithubIcon({ className }: { className?: string }) {
   );
 }
 
-function formatBuildDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  } catch {
-    return iso;
-  }
+function formatBuildDate(iso: string, locale: string): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return iso;
+  return formatLocaleDate(locale, date, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 export function PrivacyBanner() { // exported for ViewportWelcomeCard.privacy.test.tsx (#5119): the start screen renders the same key
@@ -47,6 +45,7 @@ export function PrivacyBanner() { // exported for ViewportWelcomeCard.privacy.te
   return (
     <div className="pt-2 border-t">
       <button
+        aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
         className="flex items-center gap-2 w-full rounded-md bg-emerald-500/10 px-2.5 py-1.5 text-left transition-colors hover:bg-emerald-500/15"
       >
@@ -62,14 +61,14 @@ export function PrivacyBanner() { // exported for ViewportWelcomeCard.privacy.te
         <div className="mt-1.5 ml-1 space-y-1 text-xs text-muted-foreground">
           <p>
             {t('keyboardShortcuts.privacy.intro')}{' '}
-            <a
+            {isFeatureEnabled('help.product-links') ? <a
               href="https://webassembly.org/"
               target="_blank"
               rel="noopener noreferrer"
               className="underline hover:text-foreground transition-colors"
             >
               {t('keyboardShortcuts.privacy.wasmLink')}
-            </a>
+            </a> : t('keyboardShortcuts.privacy.wasmLink')}
             {' '}{t('keyboardShortcuts.privacy.outro')}
           </p>
           <p className="text-2xs italic">
@@ -82,7 +81,7 @@ export function PrivacyBanner() { // exported for ViewportWelcomeCard.privacy.te
 }
 
 export function AboutTab() {
-  const { t } = useTranslation(); const [showPackages, setShowPackages] = useState(false);
+  const { t, locale } = useTranslation(); const [showPackages, setShowPackages] = useState(false);
   const packageVersions = typeof __PACKAGE_VERSIONS__ !== 'undefined' ? __PACKAGE_VERSIONS__ : [];
 
   return (
@@ -90,47 +89,50 @@ export function AboutTab() {
       {/* Header */}
       <div className="text-center pb-2 border-b">
         <h3 className="text-xl font-bold">{t('keyboardShortcuts.about.appName')}</h3>
-        <p className="text-xs text-muted-foreground mt-0.5">{t('keyboardShortcuts.about.versionLabel', { version: __APP_VERSION__ })} &middot; {formatBuildDate(__BUILD_DATE__)}</p>
+        <p className="text-xs text-muted-foreground mt-0.5">{t('keyboardShortcuts.about.versionLabel', { version: __APP_VERSION__ })} &middot; {formatBuildDate(__BUILD_DATE__, locale)}</p>
       </div>
 
       {/* Links */}
       <div className="flex items-center justify-center flex-wrap gap-x-4 gap-y-1.5 text-xs">
-        <a
-          href="https://ifclite.dev"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
-        >
-          {t('keyboardShortcuts.about.homepageLink')}
-          <ExternalLink className="h-3 w-3" />
-        </a>
-        <a
-          href="https://ifclite.dev/docs/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
-        >
-          {t('keyboardShortcuts.about.docsLink')}
-          <ExternalLink className="h-3 w-3" />
-        </a>
-        <a
-          href={GITHUB_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <GithubIcon className="h-3.5 w-3.5" />
-          {t('keyboardShortcuts.about.githubLink')}
-        </a>
-        <a
-          href={`${GITHUB_URL}/issues`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
-        >
-          {t('keyboardShortcuts.about.reportIssueLink')}
-          <ExternalLink className="h-3 w-3" />
-        </a>
+        {/* A host can switch links out of the viewer off (`lib/features`). */}
+        {isFeatureEnabled('help.product-links') && <>
+          <a
+            href="https://ifclite.dev"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
+          >
+            {t('keyboardShortcuts.about.homepageLink')}
+            <ExternalLink className="h-3 w-3" />
+          </a>
+          <a
+            href="https://ifclite.dev/docs/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
+          >
+            {t('keyboardShortcuts.about.docsLink')}
+            <ExternalLink className="h-3 w-3" />
+          </a>
+          <a
+            href={GITHUB_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <GithubIcon className="h-3.5 w-3.5" />
+            {t('keyboardShortcuts.about.githubLink')}
+          </a>
+          <a
+            href={`${GITHUB_URL}/issues`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
+          >
+            {t('keyboardShortcuts.about.reportIssueLink')}
+            <ExternalLink className="h-3 w-3" />
+          </a>
+        </>}
         <span className="text-muted-foreground">{t('keyboardShortcuts.about.license')}</span>
       </div>
 
@@ -155,10 +157,18 @@ export function AboutTab() {
       {/* Privacy & Security */}
       <PrivacyBanner />
 
+      {/* Required by the 3Dconnexion SDK licence (section 2) while the opt-in
+          driver integration ships (#9131): verbatim and in English, so it is
+          deliberately not a translation key. */}
+      <p lang="en" className="pt-2 border-t text-2xs leading-snug text-muted-foreground">
+        {THREEDCONNEXION_ATTRIBUTION}
+      </p>
+
       {/* Package Versions */}
       {packageVersions.length > 0 && (
         <div className="pt-2 border-t">
           <button
+            aria-expanded={showPackages}
             onClick={() => setShowPackages(!showPackages)}
             className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
           >

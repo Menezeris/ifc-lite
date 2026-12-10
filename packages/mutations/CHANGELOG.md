@@ -1,5 +1,139 @@
 # @ifc-lite/mutations
 
+## 4.2.1
+
+### Patch Changes
+
+- [#12284](https://github.com/LTplus-AG/ifc-lite/pull/12284) [`37b1b19`](https://github.com/LTplus-AG/ifc-lite/commit/37b1b19008d5d8bc7c5d9b960278f685610705f1) Thanks [@louistrue](https://github.com/louistrue)! - `@ifc-lite/data` now exports the one way to yield to the event loop:
+  `yieldForPaint()` (a `setTimeout(0)` timer while the tab is visible or there
+  is no document, `yieldToTask` while hidden), `yieldToEventLoop()`
+  (`scheduler.yield()` where available, else a MessageChannel task or the
+  fallback passed in), `yieldToTask()` (a MessageChannel task
+  that lets queued React renders run first) and `yieldToTimer()` (a plain
+  `setTimeout(0)`, for steps that must run after a queued timer). The local
+  copies and inline `setTimeout(0)` yields across these packages now call them.
+  
+  Yields that used `setTimeout(0)` and now call `yieldForPaint` behave as before
+  in a visible tab, in Node and in workers, but no longer slow to one yield per
+  second in a hidden tab. The clash kernel and the viewer's model-open check keep
+  a plain timer (`yieldToTimer`) because they depend on timer order, so their
+  hidden-tab pace is unchanged. The native geometry stream and
+  `buildSpatialIndexAsync` keep their exact previous yields (the stream still
+  falls back to a timer where `scheduler.yield` is missing, as in WebKit Tauri
+  shells). The native Tauri bridge no longer leaks a MessagePort per yield.
+  `@ifc-lite/rules`' `yieldToEventLoop` export is now a re-export of the shared
+  helper; in Node it uses a MessageChannel instead of `setImmediate`.
+- Updated dependencies [[`37b1b19`](https://github.com/LTplus-AG/ifc-lite/commit/37b1b19008d5d8bc7c5d9b960278f685610705f1)]:
+  - @ifc-lite/data@7.2.0
+
+## 4.2.0
+
+### Minor Changes
+
+- [#11640](https://github.com/LTplus-AG/ifc-lite/pull/11640) [`a141685`](https://github.com/LTplus-AG/ifc-lite/commit/a141685c39b2a21131d0fcb6a118dede637b64d5) Thanks [@louistrue](https://github.com/louistrue)! - Expose whether a mutation view has a source for property reads, so drawing consumers can supply the parsed base while applying edits and deletions.
+
+### Patch Changes
+
+- [#11627](https://github.com/LTplus-AG/ifc-lite/pull/11627) [`8d1fbf1`](https://github.com/LTplus-AG/ifc-lite/commit/8d1fbf13e6a7b5182113139b401f4df8c937bae0) Thanks [@louistrue](https://github.com/louistrue)! - An edited quantity keeps its own `Unit`: `MutablePropertyView.getQuantitiesForEntity` now carries the base quantity's `explicitUnit`, `explicitUnitSiScale` and `explicitUnitUnresolved` through a value edit, so displays keep labelling it in that unit. They are dropped when the edit removes the unit, names its own unit or changes the quantity type.
+- Updated dependencies [[`8d1fbf1`](https://github.com/LTplus-AG/ifc-lite/commit/8d1fbf13e6a7b5182113139b401f4df8c937bae0), [`7f1c9e9`](https://github.com/LTplus-AG/ifc-lite/commit/7f1c9e9e528a6eeab0c17014253a1eaea9697b16)]:
+  - @ifc-lite/data@7.1.0
+
+## 4.1.0
+
+### Minor Changes
+
+- [#10762](https://github.com/LTplus-AG/ifc-lite/pull/10762) [`1c90760`](https://github.com/LTplus-AG/ifc-lite/commit/1c9076074d07eea0811a713d227f3839a4fe9756) Thanks [@louistrue](https://github.com/louistrue)! - Add staged reconciliation for mutation views that share one source. Keep distinct edits from historical aliases, report shadowed fields to undo and redo hosts, and refuse ambiguous overlap or a stale commit.
+
+- [#10924](https://github.com/LTplus-AG/ifc-lite/pull/10924) [`7053690`](https://github.com/LTplus-AG/ifc-lite/commit/7053690af8cd5e2c0c6853a8a9e7215fe4f69db3) Thanks [@louistrue](https://github.com/louistrue)! - Add an inspection snapshot that preserves a mutation view's overlay revision without copying its source.
+  Allow scene placement callers to observe a flat mesh just before an in-place move or rotation.
+
+- [#10420](https://github.com/LTplus-AG/ifc-lite/pull/10420) [`38ef050`](https://github.com/LTplus-AG/ifc-lite/commit/38ef050d9585a468132f11c4ec822ceaf157d6b2) Thanks [@louistrue](https://github.com/louistrue)! - Reduce per-record attribute observer allocations and remove replaced authored geometry from the mutation journal without scanning unrelated session history. Bound the frozen entity snapshot memo while preserving held snapshots, exported mutations, detached drafts and compound undo order.
+  
+  Enumerate created IDs without materializing attribute snapshots during export index and collision checks.
+  
+  Add a constant-time relative creation-order query so bounded relationship lookups preserve canonical order after retargeting and inside nested drafts.
+  
+  Index requested positional reference slots with an unresolved bucket, and narrow opening host/fill reads while preserving conservative malformed-host refusals.
+  
+  Maintain ID-only storey planning inventories across geometry edits and unchanged atomic drafts. Plan exceptional placements and unequal-delta attachment groups in detail while retaining the complete moved product list, refusal and undo contracts. Expose a bounded, disposable entity-change cursor for derived inventories.
+  
+  Keep read-only derived inventories request-scoped so hierarchy dependency tracking stays correct without retaining mutation subscriptions for temporary views.
+  
+  Read attachment metadata GUIDs through borrowed snapshots during export so a save does not make later transactions copy every authored product as a mutable alias.
+  
+  Invalidate planning classifications when product GUIDs or placement classes change, preserving unresolved attachment notices and unreadable-placement refusals.
+  
+  Avoid cold reference-projection allocations for small relationship classes while bounding direct lookup work.
+  
+  Release completed transaction indexes and collect evicted read snapshots during synchronous sessions, while preserving retained draft views and already exposed mutable aliases.
+  
+  Keep borrow and exposure state in the shared attribute barrier to avoid duplicate weak-collection lookups and cache metadata allocations.
+  
+  Keep attribute barriers on their owning records as non-enumerable metadata, avoiding a session-wide weak-table insertion during a bounded edit. Metadata stays out of cloned and exported records.
+  
+  Clone appended mutation-journal rows as one detached batch instead of invoking serialization separately for each new mutation.
+  
+  Avoid typed-map work when both override indexes are empty and reuse the sparse draft's known map kind for positional reference queries.
+  
+  Classify sparse source opening candidates through canonical effective entity metadata before resolving their payloads, preserving unresolved candidates, retypes and refusal behavior.
+
+### Patch Changes
+
+- [#10860](https://github.com/LTplus-AG/ifc-lite/pull/10860) [`054569a`](https://github.com/LTplus-AG/ifc-lite/commit/054569a4f3719b4bff505a45d1cbed4eb6520192) Thanks [@louistrue](https://github.com/louistrue)! - A `DELETE_PROPERTY` mutation records the deleted row's `valueType` and `dataType`, so undoing the delete restores the property with its type, not as text, in the viewer and in the MCP server's undo. In a collab room, undo and redo now reach peers in the cases they missed: an edit to an unset attribute (inspector, reviewed changes, `bim.mutate.setAttribute`) and a move. Redoing an edit that cleared an attribute clears it again instead of writing the text `null`.
+
+- [#11106](https://github.com/LTplus-AG/ifc-lite/pull/11106) [`a1c2588`](https://github.com/LTplus-AG/ifc-lite/commit/a1c25887acfaba313db68b556059c357c72283e1) Thanks [@louistrue](https://github.com/louistrue)! - Record unset positional IFC attributes as STEP null values when edited through the viewer or CLI SDK, so the clear survives mutation history serialization and replay.
+
+## 4.0.0
+
+### Major Changes
+
+- [#9461](https://github.com/LTplus-AG/ifc-lite/pull/9461) [`dded228`](https://github.com/LTplus-AG/ifc-lite/commit/dded228fd11fa6a7c514be1f6525f9b3906a0a7c) Thanks [@louistrue](https://github.com/louistrue)! - Typed STEP attribute markers also accept positive integer arrays for `IfcLineIndex` and `IfcArcIndex`, preserving IFC4 indexed-polycurve segments when copying a file element with its own shape. Invalid segment aggregates refuse export.
+  
+  Breaking type change: code reading `value.typed.value` must now narrow arrays before treating the payload as a scalar. For scalar-only consumers, use `!Array.isArray(value.typed.value)` before reading it as `string | number | boolean`.
+
+### Minor Changes
+
+- [#9216](https://github.com/LTplus-AG/ifc-lite/pull/9216) [`b64317e`](https://github.com/LTplus-AG/ifc-lite/commit/b64317e8f60788b1c1b2b103a9ee279e41adfca7) Thanks [@louistrue](https://github.com/louistrue)! - Walls, slabs, roofs, columns and beams authored in the Model workspace now carry base quantities ([#9026](https://github.com/LTplus-AG/ifc-lite/issues/9026)). `deriveAuthoredBaseQuantities` reads `Qto_WallBaseQuantities`, `Qto_SlabBaseQuantities`, `Qto_RoofBaseQuantities`, `Qto_ColumnBaseQuantities` and `Qto_BeamBaseQuantities` off an overlay-created element's live geometry, so they follow every resize, split, door cut and undo with nothing to refresh, and net values subtract openings. Installed as the mutation view's quantity base, they reach the Properties and Measure panels and the STEP export alike. A derived set's GlobalId, and its relationship's, are named from the element, so exporting the same model twice writes the same file. A loaded file's elements are unchanged. `QuantityExtractor` now also receives the asking view and the entity id before aliasing.
+
+- [#9411](https://github.com/LTplus-AG/ifc-lite/pull/9411) [`94dc7b6`](https://github.com/LTplus-AG/ifc-lite/commit/94dc7b6920513087abc48e573884ec9e02c523a4) Thanks [@louistrue](https://github.com/louistrue)! - Publish synchronous authoring transactions and compound undo from touched overlay entries instead of copying the entire session. Index authored references for copy source resolution, add entity-scoped effective changes, and reuse schema name snapshots in relationship reads.
+
+- [#10127](https://github.com/LTplus-AG/ifc-lite/pull/10127) [`6a109eb`](https://github.com/LTplus-AG/ifc-lite/commit/6a109eb861a66aafec75b544320e64f2ad246167) Thanks [@louistrue](https://github.com/louistrue)! - Read raw authored property sets and current members through the session view, including type-owned sets and atomic drafts. Preserve empty type names and replace raw sets when high-level property edits are exported.
+
+- [#9547](https://github.com/LTplus-AG/ifc-lite/pull/9547) [`5b881f3`](https://github.com/LTplus-AG/ifc-lite/commit/5b881f35e0dee96e34aaa6a47c260c90d4c29b31) Thanks [@louistrue](https://github.com/louistrue)! - Persist and restore versioned overlay snapshots with source-content identity checks, logical row coordinates, optional host undo stacks, and atomic replacement. Created entities, skip-history edits, forgotten creation rows and the allocator survive persistence; derived indices are rebuilt. Caller-supplied full-source hashes prevent applying IDs to a different source. Existing journal-only export/import remains available.
+
+- [#10132](https://github.com/LTplus-AG/ifc-lite/pull/10132) [`b59fe4a`](https://github.com/LTplus-AG/ifc-lite/commit/b59fe4a9e87bff5a2c84e466ac0a978604082dd0) Thanks [@louistrue](https://github.com/louistrue)! - Distinguish hosted type operations with matching labels, refuse incomplete low-level copy associations before writing, and follow independently indexed nested ancestors. Preserve beam top-face defaults, expose the attached element kind in storey notices, and diagnose invalid raw opening dimensions without fabricating quantities.
+  
+  Validate parsed type membership against the source before extending a relationship, and expose bounded source spans for builder integrity checks.
+
+- [#9556](https://github.com/LTplus-AG/ifc-lite/pull/9556) [`11c5359`](https://github.com/LTplus-AG/ifc-lite/commit/11c53595dab256d758e8c3af8c944c3c01279be8) Thanks [@louistrue](https://github.com/louistrue)! - Keep per-operation authoring cost independent of session size. Read-only borrows (`readNewEntity`, `readNewEntities`, `readNewEntitiesOfType`, `getNewEntitiesReferencing`) now return frozen copies, so a write through one throws instead of silently bypassing the reference index. Inside a transaction they read unmodified rows without copying them into the draft. New `hasNewEntity` and `getNewEntityCount` answer without reading payloads. The express-id watermark is computed once per store. The effective entity index reads created rows on demand. Re-mesh context roots find created relationships through the reference index. Copy batches resolve each source's storey once. Effective metadata reads borrow rows and use one schema-name snapshot per overlay revision.
+
+- [#10139](https://github.com/LTplus-AG/ifc-lite/pull/10139) [`12036e2`](https://github.com/LTplus-AG/ifc-lite/commit/12036e25f9cb157290020131156027751566958f) Thanks [@louistrue](https://github.com/louistrue)! - Server properties arriving after geometry now extend the model's published ID range in place, so non-meshed entities above the mesh maximum resolve correctly. Offsets never move and the exported `ModelRange` shape is unchanged. A later reservation clamps source growth to the model's overlay headroom: IDs beyond that bound remain unresolvable, are reported, and block authoring. Properties loading and initial failure also block authoring.
+  
+  `MutablePropertyView.getCreatedExpressIdBounds()` counts only overlay-created IDs: live, created-then-deleted and stashed/undoable creations. Source deletions and source-only allocator floors never block hydration. Pass `.lowest` (across all creations) as the third argument to `FederationRegistry.extendModel`. A higher creation cannot hide a lower collision. The registry refuses source growth across creation claims, partly published ranges and published overlay ownership. If retained creations are above the new source maximum, it publishes any preceding gap as reserved-unused ownership in the same notification as source growth. For source max 990 and retained IDs 1001..1005, ownership grows through 1000; creations remain unpublished until requested, then publish contiguously. The ownership bound includes the gap, whose IDs cannot be allocated again. Local registration and progressive LandXML finalization reserve retained gaps consistently. Retained creations that overlap the loaded source are discarded with a warning on reload and first server hydration. Re-hydration refuses overlap before ownership changes. Reserved gaps permit repeated refreshes. If the retained IDs cannot fit in overlay headroom or the safe global ID limit, properties still load with clamped ownership as needed; creations remain unpublishable and editing stays blocked.
+  
+  A refresh failure before ownership changes keeps existing properties and edits, including network/decode failures and registry refusals. Errors after ownership may have changed fail the run and block editing; success waits for deferred capacity refreshers. Run-slot explicitly fails the activity row while atomically restoring the previous settled record; a superseded running record becomes idle without forging success. Failure without an existing store still fails the properties run. The tray reports the failure detail.
+  
+  Allocation permissions use the allocator's actual next ID and batch size, allowing earlier unpublished creations without locking editing. Registry publication and preview own validation: oversized contiguous batches throw `OverlayIdSpaceExhaustedError` (`id-space-exhausted`), with contiguity errors first. All reservations cap allocations at overlay headroom and the global safe ID limit. Allocating viewer views, including cold planners, respect source and permanent publication floors; clearing a published overlay never reuses its IDs. Full model clear drops unchanged views and cached editors in one partial state commit, retaining pending edits for reload under the same model ID.
+  
+  Hydration commits source data, ownership bounds and capacity together, including superseded settlement. Deferred allocator notifications observe complete creation, restoration (including stashed edits and indexes) and transaction rollback; allocator ticks refresh only their model and reentrant capacity changes drain to stability. Read-only facades do not configure allocators. `highestExistingExpressId(store)` reads compact maxima and deferred IDs without scanning compact keys or redundant compact entity columns, while map/indexless stores retain table-only ID coverage.
+
+- [#9284](https://github.com/LTplus-AG/ifc-lite/pull/9284) [`a326e91`](https://github.com/LTplus-AG/ifc-lite/commit/a326e919aeaa416eeeaca15f698eb8117b923a4f) Thanks [@louistrue](https://github.com/louistrue)! - New opt-in viewer setting, "Update quantities of edited elements" ([#9026](https://github.com/LTplus-AG/ifc-lite/issues/9026)). It is off by default and saved in the browser. You can turn it on in Settings → General or on the Quantities tab. When it is on, changing the shape of a loaded wall, slab, roof, column or beam recomputes that element's base quantity set from its new geometry. The same derivation that authored elements use does the work. The Properties and Measure panels show the new values, the STEP export writes them, and the refreshed set is labelled "Updated from geometry". When it is off, loaded files read and export as before.
+  
+  A refresh only replaces a `Qto_*BaseQuantities` (or IFC2X3 `BaseQuantities`) set the file already has. It never adds one. If you edit or delete a quantity yourself, your edit still wins, and undo takes back the refresh along with the edit.
+  
+  New API:
+  - `@ifc-lite/create` exports `withRefreshedBaseQuantities`, `refreshedBaseQuantitySet`, `refreshedBaseQuantitySets` and `hasRefreshableBaseQuantities`.
+  - `@ifc-lite/mutations` adds `MutablePropertyView.setQuantityBaseRevisions` / `getQuantityBaseRevisions` and the `QuantityBaseRevision` type. A view's quantity base uses them to name the sets it reads differently from the file.
+  - `@ifc-lite/export` writes the named sets the same way it writes an edited set.
+
+### Patch Changes
+
+- [#9865](https://github.com/LTplus-AG/ifc-lite/pull/9865) [`a6a6331`](https://github.com/LTplus-AG/ifc-lite/commit/a6a63314fa4c5da2696e394c727e57dee461ba66) Thanks [@louistrue](https://github.com/louistrue)! - The per-schema attribute-name index reads the schema tables through their getters, so in a bundle loading `@ifc-lite/mutations` decodes no table (In a bundle; an unbundled Node import still evaluates the exported table constants when their modules load.) Same contents.
+
+- [#10414](https://github.com/LTplus-AG/ifc-lite/pull/10414) [`a3fc186`](https://github.com/LTplus-AG/ifc-lite/commit/a3fc1869c457a2262033cb42f72a5157f173fe49) Thanks [@louistrue](https://github.com/louistrue)! - Preserve explicit literal STEP strings, including dollar and asterisk labels, when copying structural thickness aspects. Existing omitted and derived marker inputs keep their meanings.
+- Updated dependencies [[`a6a6331`](https://github.com/LTplus-AG/ifc-lite/commit/a6a63314fa4c5da2696e394c727e57dee461ba66), [`6cbd92c`](https://github.com/LTplus-AG/ifc-lite/commit/6cbd92c9cd0dc6669c2429c80c9fed354ecee192), [`e15f582`](https://github.com/LTplus-AG/ifc-lite/commit/e15f5824cb0747471e0f2dc15c16ef47972fcb89), [`13ab690`](https://github.com/LTplus-AG/ifc-lite/commit/13ab690f111eeebe7dd2ac28a944feadc98fd5c4), [`9505c27`](https://github.com/LTplus-AG/ifc-lite/commit/9505c2734a8061b62277f034a1bb87ba822a025f), [`358d4bf`](https://github.com/LTplus-AG/ifc-lite/commit/358d4bf05c9a723b169fb93b250c59f7366f0ea9), [`a3fc186`](https://github.com/LTplus-AG/ifc-lite/commit/a3fc1869c457a2262033cb42f72a5157f173fe49), [`6c8cdee`](https://github.com/LTplus-AG/ifc-lite/commit/6c8cdee71b36d120f17bbb2907715695f4952ff8), [`dded228`](https://github.com/LTplus-AG/ifc-lite/commit/dded228fd11fa6a7c514be1f6525f9b3906a0a7c), [`53730fd`](https://github.com/LTplus-AG/ifc-lite/commit/53730fdab891c3463e18680f4a84f0c5674a25b0), [`ef74836`](https://github.com/LTplus-AG/ifc-lite/commit/ef748363a34f40ea69805973372e1476f590218b)]:
+  - @ifc-lite/data@7.0.0
+
 ## 3.2.0
 
 ### Minor Changes

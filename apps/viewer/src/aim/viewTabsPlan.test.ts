@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 
 import {
-  activateTab, besidePair, besideRefusal, centerLayout, closeAll, closeTab, describeTabs, initialTabs,
+  activateTab, besidePair, besideRefusal, centerLayout, closeAll, closeTab, describeTabs, docCoversScene, initialTabs,
   isSceneTab, isTiled, openTab, REQ_TAB, resolveTabRef, setBeside, syncDocTabs, type ViewTab,
 } from './viewTabsPlan.js';
 import { documentLayout, isTabsMessage } from './tabs-protocol.js';
@@ -16,6 +16,13 @@ const doc = (id: string): { docId: string; label: string } => ({ docId: id, labe
 const docTab = (id: string): ViewTab => ({ id: `doc:${id}`, kind: 'doc', label: `${id}.pdf`, docId: id });
 
 describe('záložky viewera (AIM D-132, od D-161 len 3D a dokumenty)', () => {
+  it('úzke rozloženie (AIM D-259): dokument prekrýva 3D, kým si 3D nikto nevyžiadal; bez kariet nikdy', () => {
+    assert.strictEqual(docCoversScene(1, false), true);
+    assert.strictEqual(docCoversScene(2, true), false);
+    assert.strictEqual(docCoversScene(0, false), false);
+    assert.strictEqual(docCoversScene(0, true), false);
+  });
+
   it('3D je vždy prvá, aktívna a nedá sa zavrieť', () => {
     const s = initialTabs();
     assert.deepStrictEqual(s.tabs.map((t) => t.id), ['3d']);

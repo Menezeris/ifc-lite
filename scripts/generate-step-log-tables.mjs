@@ -66,7 +66,9 @@ const { declaredNominalValueType, CONSTRAINED_IFC_VALUE_MEMBERS } = await src(
 const { getSelectDefinedLeaves, getSelectMembers } = await src('packages/export/src/select-qualification.ts');
 const { isTypeClass } = await src('packages/export/src/type-owned-psets.ts');
 const { readRelationshipSlotLowerBound } = await src('packages/export/src/relationship-slot-bounds.ts');
-const { NONREL_REF_LIST_TYPES, NONREL_REF_LIST_REGISTRY_NAMES } = await src('packages/export/src/nonrel-ref-list-types.ts');
+const { getNonRelRefListTypes, getNonRelRefListRegistryNames } = await src('packages/export/src/nonrel-ref-list-types.ts');
+const NONREL_REF_LIST_TYPES = getNonRelRefListTypes();
+const NONREL_REF_LIST_REGISTRY_NAMES = getNonRelRefListRegistryNames();
 const { STYLE_RESCUE_TYPES } = await src('packages/export/src/style-closure.ts');
 const { resolveExpressBase } = await src('packages/export/src/step-serialization.ts');
 const { getAttributeNamesForSchema, getAllAttributesForEntity, SCHEMA_REGISTRY, getSchemaRegistryForVersion } = await src('packages/parser/dist/index.js');
@@ -164,7 +166,7 @@ for (const upper of [...universe.keys()].sort()) {
   const reals = ['IFC2X3', 'IFC4', 'IFC4X3'].map((v) => mask(getRealTypedSlots(type, v), type));
   if (names.every((n) => n === null) && registryNames.every((n) => n === null) && enums === 0n && strings === 0n && reals.every((r) => r === 0n)) continue;
   rows.push(
-    `    (${JSON.stringify(upper)}, [${[...names, ...registryNames].map(listIndex).join(', ')}], ${enums}, ${strings}, [${reals.join(', ')}]),`,
+    `    (${JSON.stringify(upper)}, [${[...names, ...registryNames].map(listIndex).join(', ')}], &SlotMasks { enums: ${enums}, strings: ${strings}, reals: [${reals.join(', ')}] }),`,
   );
 }
 
@@ -267,11 +269,16 @@ ${listRows.join('\n')}
 /// Index into [\`NAME_LISTS\`], or none.
 pub const NONE: u16 = u16::MAX;
 
-/// \`(UPPERCASE type, name lists [attrIndex for IFC2X3, IFC4, IFC4X3, no
-/// schema; getAttributeNamesForSchema for IFC2X3, IFC4, IFC4X3], enum-slot
-/// mask, string-slot mask, REAL-slot masks for [IFC2X3, IFC4, IFC4X3])\`,
-/// sorted by type for binary search.
-pub type SlotRow = (&'static str, [u16; 7], u64, u64, [u64; 3]);
+/// Shared masks for serializing named edits. Identical masks have one static representation.
+pub struct SlotMasks {
+    pub enums: u64,
+    pub strings: u64,
+    /// REAL slots in IFC2X3, IFC4 and IFC4X3.
+    pub reals: [u64; 3],
+}
+
+/// Uppercase type, name lists (four attrIndex and three registry columns), and slot types.
+pub type SlotRow = (&'static str, [u16; 7], &'static SlotMasks);
 
 pub static SLOT_ROWS: &[SlotRow] = &[
 ${rows.join('\n')}

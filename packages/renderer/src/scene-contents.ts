@@ -45,12 +45,14 @@
 
 import type { Mesh, BatchedMesh } from './types.js';
 import type { MeshData, DecodedInstancedShard } from '@ifc-lite/geometry';
+import type { SceneCaptureCallback, SceneCaptureDrop, SceneSnapshot } from './scene-snapshot.js';
 import type { RenderPipeline } from './pipeline.js';
 import type { BoundingBox } from './scene-raycaster.js';
 import type { ResidentGpuBytes } from './render-stats.js';
 import type { ColdGeometryProvider } from './residency.js';
 import type { SpatialChunkingConfig } from './chunk-grid.js';
 import type { LoadTrace } from '@ifc-lite/load-trace';
+import type { CompactSceneStats } from './scene-compact.js';
 
 /** The measured external scene surface. See the module doc before widening. */
 export interface SceneContents {
@@ -76,8 +78,23 @@ export interface SceneContents {
   ): Promise<void>;
   isFinalizeInProgress(): boolean;
   setEphemeralStreamingMode(enabled: boolean): void;
+  /** Stop the current stream's fragment pass after about `maxIndices` (a cache hit); finalize first draws the rest. */
+  limitStreamingFragments(maxIndices: number): void;
   isEphemeralStreaming(): boolean;
   finishEphemeralStreaming(): void;
+
+  // ─── Finished-scene snapshot (scene-snapshot.ts) ─────────────────────
+  /** Everything outside the source geometry that decides a snapshot's bytes. */
+  sceneSnapshotPolicy(): string;
+  isSceneSnapshotHydrating(): boolean;
+  /** Report the next finalized scene as a snapshot, when it is exactly the pieces queued from now on. */
+  /** `sources[ordinal]` is the mesh queued as that piece: a reopen that decodes the meshes in another order maps it with `reorderSnapshotPieces`. */
+  captureNextFinalize(onCaptured: SceneCaptureCallback, onDropped?: (reason: SceneCaptureDrop) => void): void;
+  /** Replace the flat scene with these batches; pass the handle to `hydrateSceneSnapshot`. Null: refused, scene untouched. */
+  adoptSceneSnapshot(snapshot: SceneSnapshot, device: GPUDevice, pipeline: RenderPipeline): object | null;
+  /** Attach the source meshes with no upload. False: the adoption is gone or they do not match, so nothing adopted remains. */
+  hydrateSceneSnapshot(adoption: object, meshes: readonly MeshData[]): boolean;
+  abandonSceneSnapshot(adoption: object): void;
 
   // ─── Geometry read-back ──────────────────────────────────────────────
   getMeshes(): Mesh[];
@@ -112,6 +129,15 @@ export interface SceneContents {
    */
   hasMeshData(expressId: number, modelIndex?: number): boolean;
   getAllMeshDataExpressIds(): number[];
+  /** Live triangle occurrences by renderer entity ID, without expanding instances.
+   * Null while a cached scene still awaits source-geometry hydration. */
+  onGeometryChange?(listener: () => void): () => void;
+  getTriangleCounts?(): ReadonlyMap<number, number> | null;
+  /** `?compactGeom`: meshes drawn from compact pages, and those a load decoded to buckets by reason; null before the page code loaded. */
+  getCompactStats?(): CompactSceneStats | null;
+  /** The viewport has supplied the complete flat-source snapshot for this Scene. */
+  isTriangleCountReplayComplete?(): boolean;
+  setTriangleCountReplayComplete?(complete: boolean): void;
   getBounds(): {
     min: { x: number; y: number; z: number };
     max: { x: number; y: number; z: number };
@@ -151,16 +177,25 @@ export interface SceneContents {
   isInstancedEntity(expressId: number): boolean;
   getInstancedEntityBounds(expressId: number): BoundingBox | null;
   getInstancedEntityCount(): number;
-  getInstancedEntityIds(): IterableIterator<number>;
+  getInstancedEntityIds(drawnPassOnly?: boolean): IterableIterator<number>;
+  /** Tracks occurrence membership independently of draw-pass visibility. */
+  getInstancedEntityRevision?(): number;
+  /** Whether a model in the scene received keyed shards: the global instance plan applied to it. Optional so other
+   *  `SceneContents` implementers keep compiling; absent reads as no. */
+  hasKeyedTemplates?(): boolean;
+  /** The keyed-record join (global instance plan); `enabled` is on by default, false opts the scene out. */
+  readonly keyedInstancing?: { enabled: boolean };
   getInstancedModelIndices(): number[];
   removeInstancedTemplatesForModel(modelIndex: number): number;
   setInstancedVisible(visible: boolean): void;
 
   // ─── Authoring mutations ─────────────────────────────────────────────
   removeMeshesForEntities(expressIds: Iterable<number>): number;
-  translateMeshesForEntities(updates: Map<number, [number, number, number]>): number;
+  /** `beforeWrite` observes a flat piece immediately before its vertex buffers change. */
+  translateMeshesForEntities(updates: Map<number, [number, number, number]>, beforeWrite?: (mesh: MeshData) => void): number;
   rotateMeshesForEntities(
     updates: Map<number, { angle: number; pivot: [number, number, number] }>,
+    beforeWrite?: (mesh: MeshData) => void,
   ): number;
   /**
    * Turn `modelIndex`'s GPU-instanced occurrences about the render-frame

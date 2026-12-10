@@ -30,7 +30,7 @@ import {
 } from '@ifc-lite/merge';
 import { getFlag, hasFlag, printJson } from '../output.js';
 import {
-  defaultPrincipal,
+  defaultPrincipal, principalFlag,
   loadLayer,
   loadRefLayers,
   requireRef,
@@ -64,11 +64,14 @@ export function logRef(store: LayerStore, refName: string): LogEntry[] {
   const entries: LogEntry[] = [];
   for (let i = ids.length - 1; i >= 0; i--) {
     const id = ids[i];
-    const manifest = getProvenance(loadLayer(store, id));
+    // A layer from another tool carries an unvalidated manifest: it may be null, lack an author,
+    // or store a principal that is blank or not a string, and none of those names anyone (#12203).
+    const manifest = getProvenance(loadLayer(store, id)) ?? undefined;
     const entry: LogEntry = { id, shortId: shortId(id), hasManifest: manifest !== undefined };
     if (manifest) {
-      entry.authorKind = manifest.author.kind;
-      entry.principal = manifest.author.principal;
+      const principal: unknown = manifest.author?.principal;
+      entry.authorKind = manifest.author?.kind;
+      entry.principal = typeof principal === 'string' && principal.trim() ? principal : undefined;
       entry.created = manifest.created;
       entry.intent = manifest.intent;
     }
@@ -96,9 +99,8 @@ export async function layerLogCommand(args: string[]): Promise<void> {
       process.stdout.write(`${entry.shortId}  (no manifest)\n`);
       continue;
     }
-    process.stdout.write(
-      `${entry.shortId}  ${entry.authorKind}:${entry.principal}  ${entry.created}  ${entry.intent}\n`
-    );
+    const author = [entry.authorKind, entry.principal ?? 'unknown'].filter(Boolean).join(':');
+    process.stdout.write(`${entry.shortId}  ${author}  ${entry.created ?? '-'}  ${entry.intent ?? '-'}\n`);
   }
 }
 
@@ -117,8 +119,12 @@ export function bakeRef(store: LayerStore, refName: string): IfcxFile {
 
 export async function layerBakeCommand(args: string[]): Promise<void> {
   const refName = args[0];
-  const outPath = getFlag(args, '-o') ?? getFlag(args, '--out');
-  if (!refName || refName.startsWith('-') || !outPath) {
+  const short = getFlag(args, '-o');
+  const long = getFlag(args, '--out');
+  // Both given, one would be silently ignored (#12143).
+  if (short !== undefined && long !== undefined) throw new Error('layer bake: give -o or --out, not both');
+  const outPath = short ?? long;
+  if (!refName || refName.startsWith('-') || !outPath || outPath.startsWith('-')) {
     throw new Error('Usage: ifc-lite layer bake <ref> -o <out.ifcx> [--json]');
   }
   const store = storeFromArgs(args);
@@ -218,7 +224,7 @@ export async function layerRevertCommand(args: string[]): Promise<void> {
   }
   const store = storeFromArgs(args);
   const options: { principal?: string; resolve?: 'ours' | 'theirs' } = {};
-  const principal = getFlag(args, '--principal');
+  const principal = principalFlag(args);
   if (principal !== undefined) options.principal = principal;
   const resolve = getFlag(args, '--resolve');
   if (resolve !== undefined) {
@@ -293,7 +299,11 @@ export function rebaseLayerOnto(
   }
 
   const manifestOut = createProvenanceManifest({
-    author: manifest?.author ?? { kind: 'human', principal: options.principal ?? defaultPrincipal() },
+    // A stored blank principal names nobody (older layers could carry one):
+    // the rebased layer is new, so it is authored by whoever rebases it.
+    author: manifest?.author?.principal?.trim()
+      ? manifest.author
+      : { kind: 'human', principal: options.principal ?? defaultPrincipal() },
     intent: `${manifest?.intent ?? `Rebase ${candidateId}`} (rebased)`,
     base: { kind: 'stack', id: computeStackHash(entry.layers) },
     created: options.created,
@@ -334,7 +344,7 @@ export async function layerRebaseCommand(args: string[]): Promise<void> {
   }
   const store = storeFromArgs(args);
   const options: { principal?: string } = {};
-  const principal = getFlag(args, '--principal');
+  const principal = principalFlag(args);
   if (principal !== undefined) options.principal = principal;
   await initDiff();
   const outcome = rebaseLayerOnto(store, layerId, ontoRef, options);

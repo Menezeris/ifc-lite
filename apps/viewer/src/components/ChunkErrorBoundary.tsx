@@ -29,6 +29,8 @@ import { useTranslation, type TranslationKey } from '@/i18n';
 import { posthog } from '@/lib/analytics';
 import { reloadKeepingOpenModels } from '@/lib/reload-resume';
 import { isStaleDeploymentError } from '@/lib/stale-deployment';
+import { captureUnavailableChunk, ChunkBoundaryContext } from '@/lib/lazy-chunk';
+import { isChunkLoadError } from '@/lib/chunk-load-error';
 
 /**
  * Which surface the fallback paints on.
@@ -36,7 +38,7 @@ import { isStaleDeploymentError } from '@/lib/stale-deployment';
  * `panel` (default) sits inside the viewer chrome and uses its theme tokens.
  * `night` is for the `/mcp` routes, which render OUTSIDE `ViewerLayout` on their
  * own near-black stage (`NIGHT` = #0a0a0c in McpLanding) while the document root
- * may still be on the light or colorful theme. There, `text-muted-foreground`
+ * may still be on the light theme. There, `text-muted-foreground`
  * resolves to a dark grey and the message is effectively invisible, so those
  * routes borrow the MCP palette instead.
  */
@@ -46,12 +48,23 @@ type ChunkErrorTone = 'panel' | 'night';
 const NIGHT_TONE = { fg: '#ede4d3', dim: '#9c9486' } as const;
 
 const CHUNK_LABEL_KEYS = {
+  'BCF panel': 'bcf.panel.title',
+  'Validation panel': 'validationPanel.title',
+  'Lens panel': 'lensPanel.title',
+  'Gantt panel': 'workspacePanels.bottom.gantt',
+  'Lists panel': 'lists.panel.title',
+  'Extensions panel': 'extensionsFlavors.extensionsPanel.heading',
+  'Command palette': 'commandPalette.ariaLabel',
+  'Bulk Property Editor': 'bulkPropertyEditor.title',
+  'Data Connector': 'dataConnector.dialogTitle',
   'Compare models': 'comparePanel.panel.title',
+  'Clash panel': 'clashPanel.title',
   'Linked records panel': 'semantic.title',
   'Appearance panel': 'viewerShell.chunkLabel.appearancePanel',
   'Charts panel': 'viewerShell.chunkLabel.chartsPanel',
   'Assistant panel': 'assistant.title',
   'Point cloud panel': 'pointCloudPanel.title',
+  'Load report panel': 'loadReportPanel.title',
   'Review panel': 'reviewWorkspace.title',
   'IDS Studio panel': 'idsStudio.title',
   'Script panel': 'scriptPanel.header.defaultTitle',
@@ -64,7 +77,13 @@ const CHUNK_LABEL_KEYS = {
   'MCP page': 'viewerShell.chunkLabel.mcpPage',
   'MCP playground': 'viewerShell.chunkLabel.mcpPlayground',
   'RTE GPU witness': 'viewerShell.chunkLabel.rteGpuWitness',
+  'Registry model': 'viewerShell.chunkLabel.registryModel',
   'Saved runs': 'compareAnalysis.reconcile.savedTitle',
+  'Material layers': 'modelInspector.layers.title',
+  'Storey manager': 'storeyManager.title',
+  'Structural Analysis card': 'properties.structural.heading',
+  'Structural derivation': 'commandPalette.tool.deriveStructural.label',
+  'Viewer help': 'keyboardShortcuts.header.title',
   "What's New tab": 'keyboardShortcuts.tabs.whatsNew',
   // >>> AIM-FORK: lazy fork-only panels (D-072, D-075, D-104), named by their panel titles
   'Drawing underlays panel': 'aimFork.panel.drawingUnderlay',
@@ -80,6 +99,8 @@ interface ChunkErrorBoundaryProps {
   label: ChunkLabel;
   tone?: ChunkErrorTone;
   children: ReactNode;
+  /** Keep an overlay failure inside its dismissible overlay instead of panel flow. */
+  renderFallback?: (fallback: ReactNode) => ReactNode;
 }
 
 interface ChunkErrorBoundaryState {
@@ -108,6 +129,10 @@ export class ChunkErrorBoundary extends Component<
     // error-level exception. When a skew reload is in flight the before_send
     // gate in lib/chunk-version-skew.ts drops this as collateral; when no reload
     // is coming, it is a real dead end and worth hearing about.
+    if (isChunkLoadError(error)) {
+      captureUnavailableChunk(error, this.props.label);
+      return;
+    }
     const captured = posthog.captureException(error, {
       context: chunk ? 'lazy_chunk_boundary' : 'lazy_subtree_boundary',
       // `lazy_chunk`, not `chunk_label`: the analytics scrub deletes any key
@@ -122,14 +147,17 @@ export class ChunkErrorBoundary extends Component<
 
   render(): ReactNode {
     const { error } = this.state;
-    if (!error) return this.props.children;
-    return (
+    if (!error) {
+      return <ChunkBoundaryContext.Provider value>{this.props.children}</ChunkBoundaryContext.Provider>;
+    }
+    const fallback = (
       <ChunkErrorFallback
         label={this.props.label}
         tone={this.props.tone}
         chunk={isStaleDeploymentError(error)}
       />
     );
+    return this.props.renderFallback ? this.props.renderFallback(fallback) : fallback;
   }
 }
 
