@@ -22,11 +22,17 @@ import {
 import { PersistentCollapsible } from './PersistentCollapsible';
 import { associationDisclosureId } from './associationDisclosureId';
 import { INSPECTOR_SECTION, INSPECTOR_TRIGGER, INSPECTOR_TITLE, INSPECTOR_COUNT, INSPECTOR_CHEVRON, InspectorRow } from './inspector-ui';
+// >>> AIM-FORK: a relative Location opens the stored copy from the host's document library
+import { AimDocumentValueLink, useAimLibraryDocument } from '@/aim/AimDocumentReferenceLink';
+// <<< AIM-FORK
 
 export function DocumentCard({ document, sectionId }: { document: DocumentInfo; sectionId?: string }) {
   const { t } = useTranslation();
   const displayName = document.name || document.identification || t('properties.document.heading');
   const isUrl = document.location?.startsWith('http://') || document.location?.startsWith('https://');
+  // >>> AIM-FORK: library document the IFC document points to (Identification or the Location file name)
+  const aimDoc = useAimLibraryDocument(document);
+  // <<< AIM-FORK
 
   return (
     <PersistentCollapsible id={sectionId ?? associationDisclosureId('document', document, [document], 0)} className={INSPECTOR_SECTION}>
@@ -46,6 +52,15 @@ export function DocumentCard({ document, sectionId }: { document: DocumentInfo; 
         <div className="pb-1">
           {document.unresolved && <output className="block px-3 py-1.5 text-xs text-status-warn">{t('properties.document.unresolved')}</output>}
           {document.identification && (
+            // >>> AIM-FORK: the Identification opens the library document
+            aimDoc ? (
+              <div className="inspector-kv min-h-7 gap-x-2 pl-3 pr-1 text-xs">
+                <span className="min-w-0 truncate text-muted-foreground">{EXPRESS_IDENTIFICATION_ATTRIBUTE}</span>
+                <AimDocumentValueLink doc={aimDoc} value={String(document.identification)} />
+                <span className="w-6" aria-hidden="true" />
+              </div>
+            ) :
+            // <<< AIM-FORK
             <InspectorRow label={EXPRESS_IDENTIFICATION_ATTRIBUTE} value={String(document.identification)} />
           )}
           {document.name && (
@@ -68,6 +83,9 @@ export function DocumentCard({ document, sectionId }: { document: DocumentInfo; 
                   {document.location}
                 </a>
               ) : (
+                // >>> AIM-FORK: a relative Location opens the library document
+                aimDoc ? <AimDocumentValueLink doc={aimDoc} value={document.location} /> :
+                // <<< AIM-FORK
                 <span className="min-w-0 truncate" title={document.location}>{document.location}</span>
               )}
               <span className="w-6" aria-hidden="true" />

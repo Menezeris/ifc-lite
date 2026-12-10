@@ -1,0 +1,68 @@
+{
+  "identification-ignored": {
+    "verdict": "OBSERVED (manual, node --test)",
+    "red_test": "matches the Identification to the library Identifikácia",
+    "production": [
+      "apps/viewer/src/aim/docReferenceLink.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docReferenceLink.test.ts"
+    ],
+    "restoration": "verified (7/7 green after restore)"
+  },
+  "ambiguous-first-wins": {
+    "verdict": "OBSERVED (manual, node --test)",
+    "red_test": "opens nothing when two documents fit",
+    "production": [
+      "apps/viewer/src/aim/docReferenceLink.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docReferenceLink.test.ts"
+    ],
+    "restoration": "verified (7/7 green after restore)"
+  },
+  "web-location-matched": {
+    "verdict": "OBSERVED (manual, node --test)",
+    "red_test": "leaves web locations, unknown files and an empty library alone",
+    "production": [
+      "apps/viewer/src/aim/docReferenceLink.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docReferenceLink.test.ts"
+    ],
+    "restoration": "verified (7/7 green after restore)"
+  },
+  "blob-url-matched": {
+    "verdict": "OBSERVED (manual, node --test)",
+    "red_test": "never matches a local blob by its URL",
+    "production": [
+      "apps/viewer/src/aim/docReferenceLink.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docReferenceLink.test.ts"
+    ],
+    "restoration": "verified (7/7 green after restore)"
+  },
+  "parent-folder-kept": {
+    "verdict": "OBSERVED (manual, node --test)",
+    "red_test": "keeps a raw % and returns empty for a bare folder",
+    "production": [
+      "apps/viewer/src/aim/docReferenceLink.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docReferenceLink.test.ts"
+    ],
+    "restoration": "verified (7/7 green after restore)"
+  },
+  "escapes-not-decoded": {
+    "verdict": "OBSERVED (manual, node --test)",
+    "red_test": "drops folders, extension and query",
+    "production": [
+      "apps/viewer/src/aim/docReferenceLink.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docReferenceLink.test.ts"
+    ],
+    "restoration": "verified (7/7 green after restore)"
+  }
+}
