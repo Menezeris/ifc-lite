@@ -10,7 +10,8 @@
  * change by a recipe (model revision and BCF topic) and its GUID history.
  * Documents inherited through zone, storey or group are in the Documents panel
  * ("Len pre výber", AimDocumentsControls). `useAimNativeHidden` stays for the
- * existing AIM-FORK wiring in PropertiesPanel and is always false. Standalone
+ * existing AIM-FORK wiring in PropertiesPanel and is always false. AIM D-247: pset values that are not in the
+ * IFC file are pset cards in the Properties tab (AimPsetCards.tsx). Standalone
  * (non-embedded) mode renders nothing: zero upstream impact.
  */
 
@@ -21,6 +22,8 @@ export { AimVerifyBar } from './AimVerifyBar';
 export { useAimPanelPinned } from './aimVerifyStore';
 // PropertiesPanel ho berie cez existujúci import tohto modulu (súbor je na strope veľkosti).
 export { isReadOnlyFocus } from './aimInspectorStore';
+// AIM D-247: AIM psets as cards in the Properties tab (AimPsetCards.tsx).
+export { AimPsetCards } from './AimPsetCards';
 
 /** Native IFC content is never hidden since AIM D-127 (one panel, IFC). */
 export function useAimNativeHidden(): boolean {
@@ -44,7 +47,9 @@ export function AimInspectorTabs() {
   const change = data?.lastChange;
   const history = data?.history ?? [];
   // `data-aim-inspector` marks the panel body for the chat property focus (aimPanelView.ts).
-  if (!change && history.length === 0) return <div data-aim-inspector hidden />;
+  if (!change && history.length === 0) {
+    return <div data-aim-inspector hidden />;
+  }
   return (
     <div data-aim-inspector className="mx-3 my-2 shrink-0 border border-primary/30 bg-primary/5 px-2 py-1.5">
       <div className="mb-1 flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-zinc-500">

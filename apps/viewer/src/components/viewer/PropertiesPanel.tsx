@@ -92,7 +92,7 @@ import { CopyValueButton } from './properties/CopyValueButton';
 import { SelectionSummaryPanel } from './properties/SelectionSummaryPanel';
 import { AssistantAction } from './assistant/AssistantAction';
 // >>> AIM-FORK: AIM asset card, rendered only inside the AIM host (see docs/FORK_MAINTENANCE.md)
-import { AimInspectorTabs, AimVerifyBar, useAimNativeHidden, useAimPanelPinned } from '@/aim/AimInspectorTabs';
+import { AimInspectorTabs, AimPsetCards, AimVerifyBar, useAimNativeHidden, useAimPanelPinned } from '@/aim/AimInspectorTabs';
 // <<< AIM-FORK
 
 // >>> AIM-FORK: mobile scroll host (bottom sheet owns the single scroll surface)
@@ -1450,7 +1450,7 @@ export function PropertiesPanel() {
                   </>
                 )}
 
-                {/* Classifications */}
+                {!findQuery && <AimPsetCards />}{/* >>> AIM-FORK: AIM D-247 psets <<< AIM-FORK */}{/* Classifications */}
                 {visibleClassificationCount > 0 && (
                   <>
                     {findQuery ? foundAssociations.classifications.map((card, i) => <AssociationAttributeSearchCard key={`class-${i}`} card={card} query={findQuery} />)
