@@ -3,19 +3,15 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * AIM platform bridge — postMessage contract between the AIM Next.js app
- * (iframe host) and this viewer. Mirrors the old three.js ViewerApi /
- * onSelect contract 1:1 so the host side (components/ifc-viewer.tsx in the
- * AIM repo) is a thin iframe wrapper instead of a rewrite. Kept in its own
- * directory, mounted from a single line in App.tsx, so upstream rebases
- * touch this file's neighbourhood as little as possible.
+ * AIM platform bridge: postMessage contract between the AIM Next.js app (iframe host) and this viewer. Mirrors
+ * the old three.js ViewerApi / onSelect contract 1:1 so the host side (components/ifc-viewer.tsx in the AIM repo)
+ * is a thin iframe wrapper instead of a rewrite. Kept in its own directory, mounted from a single line in App.tsx,
+ * so upstream rebases touch this file's neighbourhood as little as possible.
  *
- * Wire format is intentionally NOT @ifc-lite/embed-protocol — that protocol
- * is scoped to the thin `viewer-embed` app (numeric expressId selection,
- * generic host). This bridge talks to one specific, trusted parent (the AIM
- * app) and only needs GUID-centric focus/filter/pick, so a small
- * self-contained protocol keeps the Fáza 2 host wrapper close to the
- * original ViewerApi shape.
+ * Wire format is intentionally NOT @ifc-lite/embed-protocol: that protocol is scoped to the thin `viewer-embed`
+ * app (numeric expressId selection, generic host). This bridge talks to one specific, trusted parent (the AIM app)
+ * and only needs GUID-centric focus/filter/pick, so a small self-contained protocol keeps the Fáza 2 host wrapper
+ * close to the original ViewerApi shape.
  */
 
 import { useEffect, useRef } from 'react';
@@ -25,7 +21,7 @@ import {
   type InboundMessage, type OutboundMessage,
 } from './bridge-protocol.js';
 import { createModelsSetHandler } from './modelsSetBridge.js';
-import { applyHostLocale, hostLocaleFromSearch, isSetLocaleMessage } from './aimLocale.js';
+import { applyStartLocale, handleSetLocale } from './aimLocale.js';
 import { isCommandMessage, type AppliedMessage, type CommandInboundMessage } from './command-protocol.js';
 import { ACK_TOTAL_MS, createAckBudget, withinBudget } from './ackBudget.js';
 import { createCommandGate, noteIssue, resetCommandState, settled, takeIssues, track } from './command-gate.js';
@@ -237,10 +233,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
         loadBcfTopics(e.data, useViewerStore.getState); // AIM host's BCF topics, read-only (D-099)
         return;
       }
-      if (isSetLocaleMessage(e.data)) {
-        void applyHostLocale(e.data.locale); // one platform language switch (AIM D-269)
-        return;
-      }
+      if (handleSetLocale(e.data)) return; // one platform language switch (AIM D-269)
       if (!isInboundMessage(e.data)) return;
       if (VISIBILITY.has(e.data.type)) {
         const msg = e.data;
@@ -282,8 +275,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
     });
 
     window.addEventListener('message', onMessage);
-    const hostLocale = hostLocaleFromSearch(window.location.search); // the platform language at the start (AIM D-269)
-    if (hostLocale) void applyHostLocale(hostLocale);
+    applyStartLocale(window.location.search); // the platform language at the start (AIM D-269)
     post({ source: SOURCE, type: 'READY', capabilities: VIEWER_CAPABILITIES });
     return () => {
       window.removeEventListener('message', onMessage);

@@ -65,3 +65,16 @@ export function hostLocaleFromSearch(search: string): string | null {
   const tag = new URLSearchParams(search).get('lang');
   return tag && TAG.test(tag) ? tag : null;
 }
+
+/** A `SET_LOCALE` from the host: switch the language and report it handled (AIM D-269). */
+export function handleSetLocale(data: unknown): boolean {
+  if (!isSetLocaleMessage(data)) return false;
+  void applyHostLocale(data.locale);
+  return true;
+}
+
+/** The platform language on the frame URL (`?lang=`) at the start (AIM D-269). */
+export function applyStartLocale(search: string): void {
+  const tag = hostLocaleFromSearch(search);
+  if (tag) void applyHostLocale(tag);
+}
