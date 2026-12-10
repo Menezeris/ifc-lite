@@ -10,7 +10,7 @@
  * - a click on a calibrated floor plan page: the plan pin (u, v) and the same point in 3D at 1.5 m above the storey.
  * The viewer posts `SITE_NOTE_PLACE` and the host opens its note dialog (camera, text). Pins of saved notes come back
  * in `CAPTURES_LOAD` and show in 3D (CapturePinLayer) and on the plan pages (AimPlanSiteNotePins).
- * This file holds the mode and the channel (set by AimBridge); the geometry is in `siteNoteGeometry.ts`.
+ * This file holds the mode and the channel (set by siteNoteBridge.ts); the geometry is in `siteNoteGeometry.ts`.
  */
 
 import { create } from 'zustand';

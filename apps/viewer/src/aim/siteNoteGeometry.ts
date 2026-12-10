@@ -44,6 +44,14 @@ export interface PagePlacementLike {
   plane?: unknown;
 }
 
+/** A capture pin's own plan anchor (CAPTURES_LOAD passes it through unchecked): a document, a page and u, v in 0..1. */
+export function isSiteNotePlan(value: unknown): value is SiteNotePlan {
+  if (!value || typeof value !== 'object') return false;
+  const p = value as Record<string, unknown>;
+  const unit = (n: unknown) => typeof n === 'number' && n >= 0 && n <= 1;
+  return typeof p.documentId === 'string' && Number.isInteger(p.page) && unit(p.u) && unit(p.v);
+}
+
 /** A pin belongs to a plan when its height is within this band above the plan's storey (m). */
 const STOREY_BAND_BELOW = 0.5;
 const STOREY_BAND_ABOVE = 4.5;
@@ -74,9 +82,9 @@ export function pinOnPage(
   placement: PagePlacementLike,
   offset: Vec3,
   documentId: string,
-  pin: { world: Vec3; plan?: SiteNotePlan },
+  pin: { world: Vec3; plan?: unknown },
 ): { left: number; top: number } | null {
-  if (pin.plan) {
+  if (isSiteNotePlan(pin.plan)) {
     if (pin.plan.documentId !== documentId || pin.plan.page !== placement.page) return null;
     return { left: pin.plan.u * 100, top: pin.plan.v * 100 };
   }

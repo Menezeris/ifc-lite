@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Site notes on a floor plan page (AIM D-272). Mounted from the AIM-FORK block of `PdfPage` next to AimPlanMarker:
+ * Site notes on a floor plan page (AIM D-272). Rendered by AimPlanMarker (one AIM-FORK block in `PdfPage`):
  * - the pins of the notes (CAPTURES_LOAD) on this page: a pin's own plan anchor, else its 3D point projected through
  *   the page's calibration when it lies on the page's storey; a click opens the note in the host (CAPTURE_PIN_CLICK);
  * - in place mode a transparent layer takes the click and sends the plan pin with its 3D point to the host.
