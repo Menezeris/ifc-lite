@@ -9,37 +9,59 @@
  */
 import type { Catalogue } from '../registry';
 import { aimForkCs } from './cs/aim-fork'; // AIM-FORK: this line, fork-only strings (catalogues/aim-fork.en.ts)
+import { panelNamesCs } from './cs/_panel-names';
+import { bcfCs } from './cs/bcf';
+import { commandsCs } from './cs/commands';
 import { documentMenuCs } from './cs/document-menu';
 import { hierarchyCs } from './cs/hierarchy';
 import { keyboardShortcutsCs } from './cs/keyboard-shortcuts';
+import { listsCs } from './cs/lists';
+import { measureCs } from './cs/measure';
 import { modelWorkspaceCs } from './cs/model-workspace';
 import { panelNoModelCs } from './cs/panel-no-model';
+import { propertiesCs } from './cs/properties';
 import { propertiesPanelCs } from './cs/properties-panel';
 import { propertiesSelectionCs } from './cs/properties-selection';
 import { ribbonToolbarCs } from './cs/ribbon-toolbar';
 import { sceneActionsCs } from './cs/scene-actions';
+import { searchFiltersCs } from './cs/search-filters';
+import { searchModalCs } from './cs/search-modal';
 import { sectionPlanesCs } from './cs/section-planes';
 import { sectionToolCs } from './cs/section-tool';
 import { settingsCs } from './cs/settings';
+import { sharedCommandsCs } from './cs/shared-commands';
+import { shellChromeCs } from './cs/shell-chrome';
 import { storeyContextCs } from './cs/storey-context';
 import { viewerShellCs } from './cs/viewer-shell';
+import { viewportLightingCs } from './cs/viewport-lighting';
 import { visibilityReasonsCs } from './cs/visibility-reasons';
 
 export default {
+  ...panelNamesCs,
+  ...bcfCs,
+  ...commandsCs,
   ...documentMenuCs,
   ...hierarchyCs,
   ...keyboardShortcutsCs,
+  ...listsCs,
+  ...measureCs,
   ...modelWorkspaceCs,
   ...panelNoModelCs,
+  ...propertiesCs,
   ...propertiesPanelCs,
   ...propertiesSelectionCs,
   ...ribbonToolbarCs,
   ...sceneActionsCs,
+  ...searchFiltersCs,
+  ...searchModalCs,
   ...sectionPlanesCs,
   ...sectionToolCs,
   ...settingsCs,
+  ...sharedCommandsCs,
+  ...shellChromeCs,
   ...storeyContextCs,
   ...viewerShellCs,
+  ...viewportLightingCs,
   ...visibilityReasonsCs,
   ...aimForkCs, // AIM-FORK: this line
 } satisfies Catalogue;

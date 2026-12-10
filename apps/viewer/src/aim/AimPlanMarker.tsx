@@ -14,8 +14,19 @@ import { totalYupOffset } from '@/lib/geo/coordinate-frame';
 import { useCameraTickSubscription } from './useCameraTickSubscription';
 import { useAimPlanPosition, reportPlanMarker } from './aimPlanPosition.js';
 import { planMarker } from './planPosition.js';
+import { AimPlanSiteNotePins } from './AimSiteNotePins.js';
 
+/** Everything AIM draws over a plan page: the camera marker and the site note pins (AIM D-272, AimSiteNotePins.tsx). */
 export function AimPlanMarker({ docId, page }: { docId: string; page: number }) {
+  return (
+    <>
+      <CameraPlanMarker docId={docId} page={page} />
+      <AimPlanSiteNotePins docId={docId} page={page} />
+    </>
+  );
+}
+
+function CameraPlanMarker({ docId, page }: { docId: string; page: number }) {
   const enabled = useAimPlanPosition((s) => s.enabled);
   const placement = useViewerStore((s) => s.underlayDrawings.get(docId)?.placement ?? null);
   const models = useViewerStore((s) => s.models);

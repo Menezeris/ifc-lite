@@ -11,6 +11,7 @@
 import type { ElementType } from 'react';
 import type { RibbonGroup, RibbonContentLargeButton } from '@/components/viewer/ribbon/primitives';
 import type { HostAction } from './aimHostActions';
+import { useTranslation } from '@/i18n';
 
 export interface ModelsRibbonUi {
   Group: typeof RibbonGroup;
@@ -18,12 +19,13 @@ export interface ModelsRibbonUi {
   icons: Record<HostAction, ElementType>;
 }
 
-const BUTTONS: ReadonlyArray<{ action: HostAction; label: string; tooltip: string }> = [
-  { action: 'models', label: 'Models', tooltip: 'Choose which project models are loaded' },
-  { action: 'import', label: 'Import model', tooltip: 'Import a new IFC model or a new revision' },
-  { action: 'versions', label: 'Versions', tooltip: 'Revision history of the project models' },
-  { action: 'load_last', label: 'Load last set', tooltip: 'Load the models that were open last time' },
-];
+/** Texts in `aimFork.models.*` (D-269: the ribbon follows the platform language). */
+const BUTTONS = [
+  { action: 'models', label: 'aimFork.models.models', tooltip: 'aimFork.models.modelsHint' },
+  { action: 'import', label: 'aimFork.models.import', tooltip: 'aimFork.models.importHint' },
+  { action: 'versions', label: 'aimFork.models.versions', tooltip: 'aimFork.models.versionsHint' },
+  { action: 'load_last', label: 'aimFork.models.loadLast', tooltip: 'aimFork.models.loadLastHint' },
+] as const satisfies ReadonlyArray<{ action: HostAction; label: string; tooltip: string }>;
 
 export interface AimModelsRibbonGroupProps {
   ui: ModelsRibbonUi;
@@ -33,17 +35,18 @@ export interface AimModelsRibbonGroupProps {
 
 export function AimModelsRibbonGroup({ ui, actions, onAction }: AimModelsRibbonGroupProps) {
   const { Group, Button, icons } = ui;
+  const { t } = useTranslation();
   return (
-    <Group label="Models">
+    <Group label={t('aimFork.models.group')}>
       {BUTTONS.filter((b) => actions.includes(b.action)).map((b) => (
         <Button
           key={b.action}
           icon={icons[b.action]}
-          contentLabel={b.label}
+          contentLabel={t(b.label)}
           contentSource="extension"
           contentId={`aim-models:${b.action}`}
           data-ribbon-extension={`aim-models:${b.action}`}
-          tooltip={b.tooltip}
+          tooltip={t(b.tooltip)}
           onClick={() => onAction(b.action)}
         />
       ))}
