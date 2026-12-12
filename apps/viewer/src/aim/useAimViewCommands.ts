@@ -236,17 +236,19 @@ export function useAimViewCommands(bim: BimContext) {
             noteIssue('SET_SECTION: podlažie sa vo vieweri nenašlo');
             return;
           }
-          applyDrawingOverlay(msg.drawingOverlay);
           if (!cutAtStorey(storey, msg.offsetM ?? 1.2, msg.flipped === true, msg.showGizmo)) noteIssue('SET_SECTION: rozsah modelu pre rez nie je známy');
+          else applyDrawingOverlay(msg.drawingOverlay);
           return;
         }
-        // The overlay changes only with a section that will be set (a failed storey lookup leaves it).
-        applyDrawingOverlay(msg.drawingOverlay);
+        // The 2D overlay changes only together with a section that was set (a failed cut leaves it).
         if (msg.guids?.length || msg.coordinate !== undefined) {
           // Rez cez prvok alebo na presnej súradnici IFC sveta (D-085).
           track(loadQueries()
             .then((q) => q.cutThroughTarget(msg, () => sectionToken.current === token, GUIDS, () => applyGizmo(msg.showGizmo)))
-            .then((ok) => { if (!ok) noteIssue('SET_SECTION: prvok bez geometrie alebo bez osi'); }));
+            .then((ok) => {
+              if (ok) applyDrawingOverlay(msg.drawingOverlay);
+              else noteIssue('SET_SECTION: prvok bez geometrie alebo bez osi');
+            }));
           return;
         }
         if (msg.axis && msg.position !== undefined) {
@@ -255,6 +257,7 @@ export function useAimViewCommands(bim: BimContext) {
             position: msg.position,
             flipped: msg.flipped === true,
           });
+          applyDrawingOverlay(msg.drawingOverlay);
           applyGizmo(msg.showGizmo);
         }
         return;
