@@ -128,6 +128,16 @@ function cutAtStorey(storey: CutStorey, offsetM: number, flipped: boolean, showG
   return true;
 }
 
+/**
+ * The 2D drawing over the 3D cut (ifc-lite's `show3DOverlay`, on by default) is off after a cut from the host unless
+ * the host asks for it: over a whole floor its plan lines read as an underlay the user never turned on (12 Dec).
+ */
+function applyDrawingOverlay(on: boolean | undefined): void {
+  const state = useViewerStore.getState();
+  const wanted = on === true;
+  if (state.drawing2DDisplayOptions.show3DOverlay !== wanted) state.updateDrawing2DDisplayOptions({ show3DOverlay: wanted });
+}
+
 /** Výška rezu nad podlahou pre pohľad zhora (`mode=2d`), m: štandardný rez pôdorysu. */
 const TOP_VIEW_CUT_M = 1.2;
 
@@ -199,6 +209,7 @@ export function useAimViewCommands(bim: BimContext) {
       activateBasketViewFromStore(viewId);
       return;
     }
+    applyDrawingOverlay(false);
     if (!cutAtStorey(target, TOP_VIEW_CUT_M, false, undefined)) return note('SET_VIEW_MODE: rozsah modelu pre rez nie je známy');
     state.setProjectionMode('orthographic');
     state.cameraCallbacks.setPresetView?.('top');
@@ -218,6 +229,7 @@ export function useAimViewCommands(bim: BimContext) {
           clearSectionCut(useViewerStore.getState);
           return;
         }
+        applyDrawingOverlay(msg.drawingOverlay);
         if (msg.storeyGuid) {
           const storey = pickStorey(storeys, msg.storeyGuid);
           if (!storey) {

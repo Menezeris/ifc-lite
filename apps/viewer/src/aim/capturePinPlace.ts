@@ -57,15 +57,36 @@ export function placePins(pins: readonly CapturePinWire[], models: ModelsLike): 
   return out;
 }
 
-/** The pins of the store, placed against the loaded models. */
+/**
+ * Pins follow what the scene shows (12 Dec): a pin whose anchor sits in a hidden model drops, and while an isolation
+ * is on only pins anchored to an isolated element stay (a pin with no anchor belongs to no isolated set).
+ */
+export function pinsInScene(
+  pins: readonly PlacedPin[],
+  models: ModelsLike,
+  isolated: ReadonlySet<number> | null,
+): PlacedPin[] {
+  const hidden = (id: string) => (models.get(id) as { visible?: boolean } | undefined)?.visible === false;
+  if (isolated === null && ![...models.keys()].some(hidden)) return [...pins];
+  return pins.filter((pin) => {
+    if (!pin.anchorGuid) return isolated === null;
+    const ref = resolveGuids(models, [pin.anchorGuid])[0];
+    if (!ref) return isolated === null;
+    if (hidden(ref.modelId)) return false;
+    return isolated === null || isolated.has(toGlobalIdFromModels(models, ref.modelId, ref.expressId));
+  });
+}
+
+/** The pins of the store, placed against the loaded models and kept to what the scene shows. */
 export function usePlacedPins(): PlacedPin[] {
   const pins = useCapturePinsStore((s) => s.pins);
   const models = useViewerStore((s) => s.models);
   const geometryResult = useViewerStore((s) => s.geometryResult);
+  const isolated = useViewerStore((s) => s.isolatedEntities);
   return useMemo(
-    () => placePins(pins, models as unknown as ModelsLike),
+    () => pinsInScene(placePins(pins, models as unknown as ModelsLike), models as unknown as ModelsLike, isolated),
     // geometryResult: the anchors' meshes arrive after the pins.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pins, models, geometryResult],
+    [pins, models, geometryResult, isolated],
   );
 }

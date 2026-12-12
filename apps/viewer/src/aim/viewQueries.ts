@@ -190,6 +190,14 @@ export function activeViewInfo(state: State) {
   return view ? { id: view.id, name: view.name, objects: view.entityRefs.length, section: !!view.section?.plane.enabled } : null;
 }
 
+/**
+ * The 2D section drawing laid over the 3D cut (ifc-lite `show3DOverlay`): it draws only while the Section tool is
+ * open, so the AI sees the same thing the user sees (12 Dec: dark plan lines over an AI cut looked like an underlay).
+ */
+function drawingOverlayOn(state: State): boolean {
+  return state.activeTool === 'section' && state.drawing2DDisplayOptions.show3DOverlay;
+}
+
 /** `QUERY view_state`: rez, kamera, aktívny pohľad, výber a viditeľnosť (počty aj GUIDy skrytých a izolovaných). Režim 2D/split od D-161 nie je. */
 export function queryViewState(state: State, g: GuidHelpers) {
   const offset = worldOffset(state);
@@ -203,12 +211,12 @@ export function queryViewState(state: State, g: GuidHelpers) {
     if (range) point[axis] = percentToWorld(plane.position, range);
     const ifc = renderPointToIfc(point, offset);
     const coord = axis === 'x' ? ifc.x : axis === 'y' ? ifc.z : ifc.y;
-    section = { axis, crosses: SECTION_AXIS_IN_IFC[axis], position_percent: mm(plane.position), ...(range ? { coordinate: mm(coord) } : {}), flipped: plane.flipped, show_gizmo: plane.showGizmo };
+    section = { axis, crosses: SECTION_AXIS_IN_IFC[axis], position_percent: mm(plane.position), ...(range ? { coordinate: mm(coord) } : {}), flipped: plane.flipped, show_gizmo: plane.showGizmo, drawing_overlay: drawingOverlayOn(state) };
     // Rezný box (AIM D-132): obálka v IFC svete namiesto roviny.
     if (plane.box) {
       const [a, b] = [plane.box.min, plane.box.max].map(([x, y, z]) => renderPointToIfc({ x, y, z }, offset));
       const box = orderedBox(a, b);
-      section = { box: { min: roundVec(box.min), max: roundVec(box.max) }, show_gizmo: plane.showGizmo };
+      section = { box: { min: roundVec(box.min), max: roundVec(box.max) }, show_gizmo: plane.showGizmo, drawing_overlay: drawingOverlayOn(state) };
     }
   }
   const camera = getGlobalRenderer()?.getCamera();

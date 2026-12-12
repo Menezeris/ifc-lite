@@ -7,8 +7,9 @@
  * fork's own ribbon tab, gathering the AIM-layer surfaces that upstream's
  * five tabs have no home for:
  *
- *   · Documents  — the project document library (D-075), `documents` panel
  *   · Underlays  — georeferenced PDF drawing underlays (D-072)
+ *   · (Documents and the requirements library left the tab on 12 Dec: the platform shell around the
+ *     viewer opens both, so the viewer does not offer a second entry point)
  *   · (the 3D | 2D | Split switch moved to the view tab bar above the center, AIM D-132)
  *   · Derivations: the AIM derivations layer (D-089, DerivationsRibbonGroup.tsx),
  *     whose rules open the `aim-layers` panel (D-104)
@@ -28,7 +29,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { BookCheck, Boxes, Camera, FileUp, Files, History, Map as MapIcon, Package, RotateCcw, Ruler } from 'lucide-react';
+import { Boxes, Camera, FileUp, History, Map as MapIcon, Package, RotateCcw, Ruler } from 'lucide-react';
 import { DisplayAll, HideSelected, List, Refresh } from '@/icons';
 import { useViewerStore } from '@/store';
 import {
@@ -39,7 +40,6 @@ import {
 import { RibbonCommandLargeButton } from '@/components/viewer/ribbon/command-button';
 import type { SurfaceCommandContext } from '@/components/viewer/surface-commands';
 import { useAimDerivationsStore } from './aimDerivationsStore';
-import { useAimViewTabs } from './viewTabsStore';
 import { safeManageUrl } from './derivations';
 import type { DerivationsRibbonUi } from './DerivationsRibbonGroup';
 import type { IcddRibbonUi } from './AimIcddRibbonGroup';
@@ -89,10 +89,9 @@ const DERIVATIONS_UI: DerivationsRibbonUi = {
 };
 
 export function DocumentsRibbonTab() {
-  // The two fork panels are single-tenant sidebar panels like every other
+  // The underlay panel is a single-tenant sidebar panel like every other
   // one, so their store flag IS the latched state (same read the mobile
   // toolbar uses); `toggleWorkspacePanel` handles the docking rules.
-  const documentsPanelVisible = useViewerStore((s) => s.documentsPanelVisible);
   const underlayPanelVisible = useViewerStore((s) => s.underlayPanelVisible);
 
   const icddHostReady = useAimIcdd((st) => st.hostReady);
@@ -100,7 +99,6 @@ export function DocumentsRibbonTab() {
   const { t } = useTranslation();
   const siteNotes = useSiteNotePlace((st) => st.available);
   const siteNotePlacing = useSiteNotePlace((st) => st.placing);
-  const reqTabActive = useAimViewTabs((s) => s.activeId === 'req' || s.besideId === 'req');
   const icddBusy = useAimIcdd((st) => isBusy(st.run));
   const verifyBusy = useAimVerify((st) => (st.runAll?.busy ? st.runAll.check : null));
   const derivationsLayer = useAimDerivationsStore((s) => s.layer);
@@ -153,29 +151,11 @@ export function DocumentsRibbonTab() {
 
       <RibbonGroup label={t('aimFork.library.group')}>
         <RibbonCommandLargeButton
-          commandId="panel:documents"
-          icon={Files}
-          tooltip="Project documents (PDFs & images) — open as tabs"
-          active={documentsPanelVisible}
-          commandContext={commandContext}
-        />
-        <RibbonCommandLargeButton
           commandId="panel:drawing-underlay"
           icon={MapIcon}
           tooltip="Drawing underlays — georeferenced PDF plans"
           active={underlayPanelVisible}
           commandContext={commandContext}
-        />
-        {/* Knižnica požiadaviek (D-182): karta s IDS z knižnice a z projektu; záložky sú lenivé. */}
-        <RibbonContentLargeButton
-          icon={BookCheck}
-          contentLabel={t('aimFork.library.requirements')}
-          contentSource="extension"
-          contentId="aim-requirements-library"
-          data-ribbon-extension="aim-requirements-library"
-          tooltip={t('aimFork.library.requirementsHint')}
-          active={reqTabActive}
-          onClick={() => void import('./reqlibTab').then((m) => m.openRequirementsLibrary())}
         />
       </RibbonGroup>
 

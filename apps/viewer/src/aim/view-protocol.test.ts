@@ -33,6 +33,8 @@ describe('isViewMessage (AIM D-083)', () => {
       { source: S, type: 'SET_SECTION', action: 'set', guids: [G], axis: 'y' },
       { source: S, type: 'SET_SECTION', action: 'set', guids: [G], fit: 'center', axis: 'x' },
       { source: S, type: 'SET_SECTION', action: 'set', axis: 'z', coordinate: -12.5 },
+      // D-276: the 2D drawing over the cut only on request.
+      { source: S, type: 'SET_SECTION', action: 'set', axis: 'z', coordinate: 3, drawingOverlay: true },
       { source: S, type: 'QUERY', id: 'q1', query: 'bounds', guids: [G] },
       { source: S, type: 'QUERY', id: 'q2', query: 'bounds' },
       { source: S, type: 'QUERY', id: 'q3', query: 'view_state' },
@@ -53,6 +55,7 @@ describe('isViewMessage (AIM D-083)', () => {
       { source: S, type: 'SET_VIEW_MODE', mode: '4d' },
       { source: S, type: 'SET_VIEW_MODE', mode: 'split', documentId: 5 },
       { source: S, type: 'SELECT', guid: G },
+      { source: S, type: 'SET_SECTION', action: 'set', axis: 'z', coordinate: 3, drawingOverlay: 'yes' },
       // along/across volí os sám, stredom treba os; prázdny cieľ a súradnica bez osi neplatia.
       { source: S, type: 'SET_SECTION', action: 'set', guids: [G], fit: 'along', axis: 'x' },
       { source: S, type: 'SET_SECTION', action: 'set', guids: [G] },

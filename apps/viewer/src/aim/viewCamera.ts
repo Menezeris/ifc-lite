@@ -157,7 +157,12 @@ function frameTarget(msg: CameraMessage, bim: BimContext, g: TargetHelpers): Pro
   if (msg.guids?.length || msg.selector) {
     const refs = msg.guids?.length ? g.resolveGuids(state.models, msg.guids) : g.resolveSelector(state.models, msg.selector!);
     if (refs.length > 0) bim.viewer.flyTo(refs);
-    else noteIssue('SET_CAMERA: cieľ bez prvkov');
+    else {
+      // The target is not in the loaded models (12 Dec: after an isolation the AI aimed at elements the viewer
+      // does not hold). Frame what is on screen, so the camera still lands on the isolated set, and say so.
+      state.cameraCallbacks.fitAll?.();
+      noteIssue('SET_CAMERA: cieľ bez prvkov vo vieweri, zarámované viditeľné prvky');
+    }
   } else if (msg.fit === 'visible') {
     state.cameraCallbacks.fitAll?.();
   } else if (msg.fit === 'selection') {
