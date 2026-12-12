@@ -20,7 +20,7 @@
  * lives in a small local store so the panel keeps it across re-mounts.
  */
 
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { Camera, FileText } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -150,6 +150,8 @@ export function AimSelectionDocuments({ docs, filter }: { docs: ReadonlyMap<stri
 
 /** One Reality Capture medium (AIM D-131): thumbnail, date, AIM badge; opens the host's gallery. */
 function CaptureMediaRow({ item }: { item: CaptureMediaWire }) {
+  // A thumbnail that does not load (file gone, a signed URL refused) shows the camera icon, not a broken image.
+  const [broken, setBroken] = useState(false);
   return (
     <button
       type="button"
@@ -157,8 +159,8 @@ function CaptureMediaRow({ item }: { item: CaptureMediaWire }) {
       title={`${item.name}: otvoriť galériu Reality Capture v AIMvieweri`}
       className="flex w-full min-w-0 items-start gap-1.5 rounded px-1.5 py-1 text-left hover:bg-muted/60"
     >
-      {item.thumbUrl ? (
-        <img src={item.thumbUrl} alt="" loading="lazy" className="mt-0.5 size-6 shrink-0 rounded-sm object-cover" />
+      {item.thumbUrl && !broken ? (
+        <img src={item.thumbUrl} alt="" loading="lazy" className="mt-0.5 size-6 shrink-0 rounded-sm object-cover" onError={() => setBroken(true)} />
       ) : (
         <Camera className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
       )}
