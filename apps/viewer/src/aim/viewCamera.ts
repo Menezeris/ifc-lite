@@ -127,7 +127,13 @@ async function frameWithMargin(msg: CameraMessage, g: TargetHelpers): Promise<vo
   const cam = state.cameraCallbacks;
   let boxes = frameBoxes(state, msg, g);
   if (boxes.length === 0) {
-    noteIssue(msg.fit === 'selection' ? 'SET_CAMERA: výber bez geometrie' : 'SET_CAMERA: cieľ bez prvkov');
+    if (msg.fit === 'selection') {
+      noteIssue('SET_CAMERA: výber bez geometrie');
+      return;
+    }
+    // Same as frameTarget (D-276): a target the viewer does not hold frames what is on screen.
+    cam.fitAll?.();
+    noteIssue('SET_CAMERA: cieľ bez prvkov vo vieweri, zarámované viditeľné prvky');
     return;
   }
   if (msg.area) {

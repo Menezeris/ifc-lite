@@ -204,12 +204,13 @@ export function useAimViewCommands(bim: BimContext) {
       )),
     }));
     const viewId = pickStoreyView(candidates, storeys, target.guid);
+    // D-276: the top view of a floor shows the plan without the dark 2D drawing over it, saved view or not.
+    applyDrawingOverlay(false);
     if (viewId) {
       const { activateBasketViewFromStore } = await import('@/store/basket/basketViewActivator');
       activateBasketViewFromStore(viewId);
       return;
     }
-    applyDrawingOverlay(false);
     if (!cutAtStorey(target, TOP_VIEW_CUT_M, false, undefined)) return note('SET_VIEW_MODE: rozsah modelu pre rez nie je známy');
     state.setProjectionMode('orthographic');
     state.cameraCallbacks.setPresetView?.('top');
