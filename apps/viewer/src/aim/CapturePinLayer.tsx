@@ -46,6 +46,8 @@ export function CapturePinLayer() {
   const placedRef = useRef(placed);
   placedRef.current = placed;
   const selectedId = useCapturePinsStore((s) => s.selectedId);
+  // A thumbnail that does not load (file gone, a signed URL refused) falls back to the icon, never a broken image.
+  const [brokenThumbs, setBrokenThumbs] = useState<ReadonlySet<string>>(() => new Set());
   const clickPin = useCapturePinsStore((s) => s.clickPin);
   const cameraCallbacks = useViewerStore((s) => s.cameraCallbacks);
 
@@ -175,8 +177,16 @@ export function CapturePinLayer() {
                 isSelected ? 'bg-orange-500 ring-2 ring-orange-300' : 'bg-sky-500'
               }`}
             >
-              {pin.thumbUrl ? (
-                <img src={pin.thumbUrl} alt="" className="size-full rounded-full object-cover" />
+              {pin.thumbUrl && !brokenThumbs.has(pin.thumbUrl) ? (
+                <img
+                  src={pin.thumbUrl}
+                  alt=""
+                  className="size-full rounded-full object-cover"
+                  onError={() => {
+                    const url = pin.thumbUrl;
+                    if (url) setBrokenThumbs((prev) => new Set(prev).add(url));
+                  }}
+                />
               ) : (
                 <Icon className="size-3.5" />
               )}
