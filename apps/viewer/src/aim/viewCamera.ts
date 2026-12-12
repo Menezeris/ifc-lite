@@ -134,7 +134,8 @@ async function frameWithMargin(msg: CameraMessage, g: TargetHelpers): Promise<vo
     // Same as frameTarget (D-276): a target the viewer does not hold frames what is on screen.
     cam.fitAll?.();
     noteIssue('SET_CAMERA: cieľ bez prvkov vo vieweri, zarámované viditeľné prvky');
-    return;
+    // Wait for the fitAll animation so APPLIED reports the final pose (AIMviewer#172).
+    return new Promise<void>((r) => setTimeout(r, FRAME_MS + FRAME_SLACK_MS));
   }
   if (msg.area) {
     const vp = cam.getViewpoint?.();

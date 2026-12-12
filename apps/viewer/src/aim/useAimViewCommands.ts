@@ -230,16 +230,18 @@ export function useAimViewCommands(bim: BimContext) {
           clearSectionCut(useViewerStore.getState);
           return;
         }
-        applyDrawingOverlay(msg.drawingOverlay);
         if (msg.storeyGuid) {
           const storey = pickStorey(storeys, msg.storeyGuid);
           if (!storey) {
             noteIssue('SET_SECTION: podlažie sa vo vieweri nenašlo');
             return;
           }
+          applyDrawingOverlay(msg.drawingOverlay);
           if (!cutAtStorey(storey, msg.offsetM ?? 1.2, msg.flipped === true, msg.showGizmo)) noteIssue('SET_SECTION: rozsah modelu pre rez nie je známy');
           return;
         }
+        // The overlay changes only with a section that will be set (a failed storey lookup leaves it).
+        applyDrawingOverlay(msg.drawingOverlay);
         if (msg.guids?.length || msg.coordinate !== undefined) {
           // Rez cez prvok alebo na presnej súradnici IFC sveta (D-085).
           track(loadQueries()
