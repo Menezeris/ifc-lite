@@ -205,13 +205,15 @@ export function useAimViewCommands(bim: BimContext) {
     }));
     const viewId = pickStoreyView(candidates, storeys, target.guid);
     // D-276: the top view of a floor shows the plan without the dark 2D drawing over it, saved view or not.
-    applyDrawingOverlay(false);
+    // A failed fallback cut leaves the overlay as it was, like SET_SECTION.
     if (viewId) {
+      applyDrawingOverlay(false);
       const { activateBasketViewFromStore } = await import('@/store/basket/basketViewActivator');
       activateBasketViewFromStore(viewId);
       return;
     }
     if (!cutAtStorey(target, TOP_VIEW_CUT_M, false, undefined)) return note('SET_VIEW_MODE: rozsah modelu pre rez nie je známy');
+    applyDrawingOverlay(false);
     state.setProjectionMode('orthographic');
     state.cameraCallbacks.setPresetView?.('top');
   };
