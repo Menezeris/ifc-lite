@@ -109,9 +109,11 @@ import { AimInspectorTabs, AimPsetCards, AimVerifyBar, useAimNativeHidden, useAi
  * render a plain passthrough div and let the sheet own the single scroll
  * surface. Module-scope so the wrapper identity is stable across renders.
  */
-function TabScrollHost({ mobile, children }: { mobile: boolean; children: ReactNode }) {
-  if (mobile) return <div className="bg-background">{children}</div>;
-  return <ScrollArea className="flex-1 bg-background">{children}</ScrollArea>;
+function TabScrollHost({ children }: { mobile: boolean; children: ReactNode }) {
+  // AIM 15 Dec (Samuel: "v paneli sa nedá scrollovať"): on desktop too the whole panel is ONE scroll surface. The
+  // header, AIM card and attributes above the tabs grew taller than a split pane, which left the tab body a sliver
+  // (or nothing) to scroll in and a wheel over the header did nothing. The panel root scrolls now; the tab bar sticks.
+  return <div className="bg-background">{children}</div>;
 }
 // <<< AIM-FORK
 import { ChunkErrorBoundary } from '@/components/ChunkErrorBoundary';
@@ -1178,8 +1180,8 @@ export function PropertiesPanel() {
   const entityGlobalId = renderedEntityGlobalId;
 
   return (
-    // AIM-FORK: next 1 line, min-h-full on mobile (the bottom sheet owns the scroll)
-    <div className={`${isMobile ? 'min-h-full' : 'h-full'} flex flex-col bg-background`}>
+    // AIM-FORK: next 1 line, min-h-full on mobile (the bottom sheet owns the scroll); desktop root scrolls (15 Dec)
+    <div data-properties-scroll className={`${isMobile ? 'min-h-full flex flex-col' : 'h-full overflow-y-auto overscroll-contain'} bg-background`}>
       <EntityHeader
         name={entityName}
         entityType={entityType}
@@ -1318,12 +1320,13 @@ export function PropertiesPanel() {
           {t(mutationDenialKey(editPermission.reason))}
         </output>
       )}
+      {/* AIM-FORK: the tabs no longer own a scroll box, the panel root scrolls and the tab bar sticks (15 Dec) */}
       <Tabs
         value={propertiesActiveTab === 'bsdd' && !bsdd ? 'properties' : propertiesActiveTab}
         onValueChange={(v) => setPropertiesActiveTab(v as 'properties' | 'quantities' | 'bsdd' | 'raw-step')}
-        className={isMobile ? 'flex flex-col' : 'flex-1 flex flex-col overflow-hidden'}
+        className="flex flex-col"
       >
-        <TabsList className="properties-tabs-list w-full shrink-0">
+        <TabsList className={`properties-tabs-list w-full shrink-0${isMobile ? '' : ' sticky top-0 z-10 bg-background'}`}>
           <TabsTrigger
             value="properties"
             title={t('properties.panel.tab.properties')}

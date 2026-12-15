@@ -152,7 +152,13 @@ export function CapturePinLayer() {
             <polygon
               key={pin.id}
               points={pin.outline}
-              className={selectedId === pin.id ? 'fill-orange-500/25 stroke-orange-500' : 'fill-sky-500/20 stroke-sky-500'}
+              className={
+                selectedId === pin.id
+                  ? 'fill-orange-500/25 stroke-orange-500'
+                  : pin.kind === 'pano360'
+                    ? 'fill-violet-500/15 stroke-violet-500'
+                    : 'fill-sky-500/20 stroke-sky-500'
+              }
               strokeWidth={1.5}
             />
           ) : null,
@@ -161,36 +167,63 @@ export function CapturePinLayer() {
       {projected.map((pin) => {
         if (!pin.screen) return null;
         const isSelected = selectedId === pin.id;
-        const Icon = pin.kind === 'pano360' ? Orbit : Camera;
+        const isPano = pin.kind === 'pano360';
+        const Icon = isPano ? Orbit : Camera;
+        const label = pin.name ?? (isPano ? '360° panoráma' : 'Fotka');
+        const thumb = pin.thumbUrl && !brokenThumbs.has(pin.thumbUrl) ? pin.thumbUrl : null;
+        // A map marker (15 Dec): a rounded head with the photo or a pictogram, a tip on the exact place, a badge
+        // with the kind. Photo = sky, 360 = violet, the selected pin orange; the name shows on hover.
+        const tone = isSelected ? 'orange' : isPano ? 'violet' : 'sky';
+        const head = {
+          sky: 'border-sky-600 bg-sky-500',
+          violet: 'border-violet-600 bg-violet-500',
+          orange: 'border-orange-600 bg-orange-500 ring-4 ring-orange-300/60',
+        }[tone];
+        const tip = { sky: 'border-t-sky-600', violet: 'border-t-violet-600', orange: 'border-t-orange-600' }[tone];
+        const badge = { sky: 'bg-sky-600', violet: 'bg-violet-600', orange: 'bg-orange-600' }[tone];
         return (
           <div
             key={pin.id}
             data-capture-pin-id={pin.id}
-            className="absolute pointer-events-auto"
+            data-capture-pin-kind={pin.kind}
+            className="group/pin absolute pointer-events-auto"
             style={{ left: pin.screen.x, top: pin.screen.y, transform: 'translate(-50%, -100%)' }}
           >
             <button
               type="button"
-              title={pin.name ?? (pin.kind === 'pano360' ? '360° panoráma' : 'Fotka')}
+              title={label}
+              aria-label={label}
               onClick={() => clickPin(pin.id)}
-              className={`flex size-7 items-center justify-center rounded-full border-2 border-white text-white shadow-md transition-transform hover:scale-110 ${
-                isSelected ? 'bg-orange-500 ring-2 ring-orange-300' : 'bg-sky-500'
-              }`}
+              className="flex flex-col items-center drop-shadow-md transition-transform duration-150 hover:-translate-y-0.5 hover:scale-110 focus-visible:outline-none focus-visible:scale-110"
             >
-              {pin.thumbUrl && !brokenThumbs.has(pin.thumbUrl) ? (
-                <img
-                  src={pin.thumbUrl}
-                  alt=""
-                  className="size-full rounded-full object-cover"
-                  onError={() => {
-                    const url = pin.thumbUrl;
-                    if (url) setBrokenThumbs((prev) => new Set(prev).add(url));
-                  }}
-                />
-              ) : (
-                <Icon className="size-3.5" />
-              )}
+              <span
+                className={`relative flex size-9 items-center justify-center overflow-visible rounded-xl border-2 text-white ${head}`}
+              >
+                <span className="flex size-full items-center justify-center overflow-hidden rounded-[10px] border-2 border-white">
+                  {thumb ? (
+                    <img
+                      src={thumb}
+                      alt=""
+                      className="size-full object-cover"
+                      onError={() => setBrokenThumbs((prev) => new Set(prev).add(thumb))}
+                    />
+                  ) : (
+                    <Icon className="size-4" strokeWidth={2.25} />
+                  )}
+                </span>
+                {thumb && (
+                  <span
+                    className={`absolute -right-1.5 -bottom-1.5 flex size-4 items-center justify-center rounded-full border border-white text-white ${badge}`}
+                  >
+                    <Icon className="size-2.5" strokeWidth={2.5} />
+                  </span>
+                )}
+              </span>
+              <span className={`-mt-px size-0 border-x-[6px] border-t-[7px] border-x-transparent ${tip}`} />
             </button>
+            <span className="pointer-events-none absolute bottom-full left-1/2 mb-1 hidden max-w-48 -translate-x-1/2 truncate whitespace-nowrap rounded bg-foreground/85 px-1.5 py-0.5 text-[11px] text-background group-hover/pin:block">
+              {label}
+            </span>
           </div>
         );
       })}
