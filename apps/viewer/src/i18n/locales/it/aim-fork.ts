@@ -97,6 +97,7 @@ export const aimForkIt = {
   "aimFork.records.photos": "Foto e note",
   "aimFork.records.own": "Su questo elemento",
   "aimFork.records.room": "Nella stanza",
+  "aimFork.records.elements": "Sugli elementi della stanza",
   "aimFork.records.all": "Tutto",
   "aimFork.records.gallery": "Galleria della stanza",
   "aimFork.records.galleryTitle": "Apri la galleria foto della stanza in AIM",

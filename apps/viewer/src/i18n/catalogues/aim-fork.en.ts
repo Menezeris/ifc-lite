@@ -113,6 +113,7 @@ export const aimForkEn = {
   'aimFork.records.photos': "Photos and notes",
   'aimFork.records.own': "At this element",
   'aimFork.records.room': "In the room",
+  'aimFork.records.elements': "At elements of the room",
   'aimFork.records.all': "All",
   'aimFork.records.gallery': "Room gallery",
   'aimFork.records.galleryTitle': "Open the room's photo gallery in AIM",

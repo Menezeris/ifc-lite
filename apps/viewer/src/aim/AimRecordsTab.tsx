@@ -124,6 +124,7 @@ function RecordsBody({ ifcCount, children }: { ifcCount: number; children: React
             </div>
           )}
           {photos.own.length > 0 && <PhotoGrid label={t('aimFork.records.own')} items={photos.own} />}
+          {photos.elements.length > 0 && <PhotoGrid label={t('aimFork.records.elements')} items={photos.elements} />}
           {photos.room.length > 0 && <PhotoGrid label={photos.room[0].via ?? t('aimFork.records.room')} items={photos.room} />}
         </section>
       )}

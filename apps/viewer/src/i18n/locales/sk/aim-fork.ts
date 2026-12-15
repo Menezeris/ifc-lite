@@ -97,6 +97,7 @@ export const aimForkSk = {
   "aimFork.records.photos": "Fotky a poznámky",
   "aimFork.records.own": "Pri tomto prvku",
   "aimFork.records.room": "V miestnosti",
+  "aimFork.records.elements": "Pri prvkoch miestnosti",
   "aimFork.records.all": "Všetko",
   "aimFork.records.gallery": "Galéria miestnosti",
   "aimFork.records.galleryTitle": "Otvoriť galériu fotiek miestnosti v AIM",
