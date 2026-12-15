@@ -100,6 +100,8 @@ export const aimForkCs = {
   "aimFork.records.all": "Vše",
   "aimFork.records.gallery": "Galerie místnosti",
   "aimFork.records.galleryTitle": "Otevřít galerii fotek místnosti v AIM",
+  "aimFork.records.shellGallery": "Všechny fotky",
+  "aimFork.records.shellGalleryTitle": "Otevřít fotky tohoto prvku v galerii registru (filtry, historie každého místa)",
   "aimFork.records.openPhoto": "Otevřít {name} a ukázat její pin",
   "aimFork.records.documents": "Dokumenty",
   "aimFork.records.ifcDocuments": "V souboru IFC",

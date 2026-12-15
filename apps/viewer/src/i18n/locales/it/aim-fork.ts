@@ -100,6 +100,8 @@ export const aimForkIt = {
   "aimFork.records.all": "Tutto",
   "aimFork.records.gallery": "Galleria della stanza",
   "aimFork.records.galleryTitle": "Apri la galleria foto della stanza in AIM",
+  "aimFork.records.shellGallery": "Tutte le foto",
+  "aimFork.records.shellGalleryTitle": "Apri le foto di questo elemento nella galleria del registro (filtri, storia di ogni luogo)",
   "aimFork.records.openPhoto": "Apri {name} e mostra il suo segnaposto",
   "aimFork.records.documents": "Documenti",
   "aimFork.records.ifcDocuments": "Nel file IFC",

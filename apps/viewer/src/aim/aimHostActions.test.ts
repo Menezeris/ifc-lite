@@ -5,9 +5,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HOST_ACTIONS, hostActionMessage, isHostAction, parseHostActions, sendHostAction, setHostActionPost, setHostActions,
-  useAimHostActions, type HostActionMessage,
+  HOST_ACTIONS, announcesRecordsGallery, hostActionMessage, isHostAction, parseHostActions, sendHostAction, sendRecordsGallery,
+  setHostActionPost, setHostActions, useAimHostActions, type HostActionMessage,
 } from './aimHostActions.js';
+import { SOURCE } from './bridge-core.js';
 
 describe('HOST_ACTION (AIM D-236)', () => {
   it('carries exactly the four actions and nothing else', () => {
@@ -36,5 +37,24 @@ describe('HOST_ACTION (AIM D-236)', () => {
     assert.deepEqual(useAimHostActions.getState().actions, []);
     sendHostAction('models');
     assert.equal(sent.length, 1);
+  });
+});
+
+describe('records gallery (AIM D-278)', () => {
+  it('is announced separately from the Models buttons', () => {
+    const data = { source: SOURCE, type: 'HOST_ACTIONS', actions: ['models', 'records_gallery'] };
+    assert.deepStrictEqual(parseHostActions(data), ['models']);
+    assert.strictEqual(announcesRecordsGallery(data), true);
+    assert.strictEqual(announcesRecordsGallery({ actions: ['models'] }), false);
+  });
+  it('sends only when the host announced it', () => {
+    const sent: unknown[] = [];
+    setHostActionPost((m) => sent.push(m));
+    setHostActions([], false);
+    assert.strictEqual(sendRecordsGallery(), false);
+    setHostActions([], true);
+    assert.strictEqual(sendRecordsGallery(), true);
+    assert.deepStrictEqual(sent, [{ source: SOURCE, type: 'HOST_ACTION', action: 'records_gallery' }]);
+    setHostActionPost(null);
   });
 });

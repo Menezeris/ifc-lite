@@ -19,8 +19,14 @@ export type HostAction = (typeof HOST_ACTIONS)[number];
 export interface HostActionMessage {
   source: typeof SOURCE;
   type: 'HOST_ACTION';
-  action: HostAction;
+  action: HostAction | typeof RECORDS_GALLERY_ACTION;
 }
+
+/**
+ * AIM D-278: the host opens the shell register's photo gallery bound to the selected element (announced only inside
+ * the shell). Not a Models button, so it stays out of HOST_ACTIONS; the Records tab shows its link when announced.
+ */
+export const RECORDS_GALLERY_ACTION = 'records_gallery';
 
 /** Host -> viewer: the actions this host handles. */
 export interface HostActionsMessage {
@@ -48,9 +54,11 @@ export function parseHostActions(data: unknown): HostAction[] | null {
 interface HostActionsState {
   /** Actions announced by the host; empty = no Models group. */
   actions: HostAction[];
+  /** The host announced `records_gallery` (AIM D-278). */
+  recordsGallery: boolean;
 }
 
-export const useAimHostActions = create<HostActionsState>(() => ({ actions: [] }));
+export const useAimHostActions = create<HostActionsState>(() => ({ actions: [], recordsGallery: false }));
 
 type Post = (msg: HostActionMessage) => void;
 
@@ -59,11 +67,24 @@ let post: Post | null = null;
 /** Set by AimBridge on connect, cleared on disconnect (the announced actions go with it). */
 export function setHostActionPost(next: Post | null): void {
   post = next;
-  if (!next) useAimHostActions.setState({ actions: [] });
+  if (!next) useAimHostActions.setState({ actions: [], recordsGallery: false });
 }
 
-export function setHostActions(actions: HostAction[]): void {
-  useAimHostActions.setState({ actions });
+export function setHostActions(actions: HostAction[], recordsGallery = false): void {
+  useAimHostActions.setState({ actions, recordsGallery });
+}
+
+/** True when a HOST_ACTIONS announcement lists `records_gallery`. */
+export function announcesRecordsGallery(data: unknown): boolean {
+  const raw = (data as { actions?: unknown } | null)?.actions;
+  return Array.isArray(raw) && raw.includes(RECORDS_GALLERY_ACTION);
+}
+
+/** The Records tab's gallery link (AIM D-278): only when the host announced it. */
+export function sendRecordsGallery(): boolean {
+  if (!post || !useAimHostActions.getState().recordsGallery) return false;
+  post({ source: SOURCE, type: 'HOST_ACTION', action: RECORDS_GALLERY_ACTION });
+  return true;
 }
 
 export function sendHostAction(action: HostAction): void {

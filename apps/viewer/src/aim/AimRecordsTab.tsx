@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils';
 import { useViewerStore } from '@/store';
 import { postAimNavigate, useAimPanelStore } from './aimPanelStore';
 import { useCapturePinsStore } from './capturePinsStore';
+import { sendRecordsGallery, useAimHostActions } from './aimHostActions';
 import { selectionDocuments, type CaptureMediaWire } from './documentsQuery';
 import { RECORDS_FILTER_FROM, recordsCount, recordsPhotos, type RecordsKind } from './aimRecords';
 
@@ -84,7 +85,10 @@ function RecordsBody({ ifcCount, children }: { ifcCount: number; children: React
   const data = panel.status === 'ready' ? panel.data : null;
   const photos = useMemo(() => recordsPhotos(data?.captureMedia, kind, hostOrigin), [data, kind, hostOrigin]);
   const aimDocs = useMemo(() => (data ? selectionDocuments(data.documents, docs, '') : []), [data, docs]);
-  const gallery = data?.captureMedia?.[0]?.href;
+  // Inside the shell the gallery is the register's notes view bound to this element (D-285); else the room gallery.
+  const shellGallery = useAimHostActions((s) => s.recordsGallery);
+  const roomGallery = data?.captureMedia?.[0]?.href;
+  const openGallery = shellGallery ? () => sendRecordsGallery() : roomGallery ? () => postAimNavigate(roomGallery) : null;
   const empty = photos.total === 0 && aimDocs.length === 0 && ifcCount === 0;
 
   return (
@@ -98,9 +102,9 @@ function RecordsBody({ ifcCount, children }: { ifcCount: number; children: React
           <Heading
             label={t('aimFork.records.photos')}
             count={photos.total}
-            action={gallery ? (
-              <button type="button" onClick={() => postAimNavigate(gallery)} title={t('aimFork.records.galleryTitle')} className="text-2xs text-primary hover:underline">
-                {t('aimFork.records.gallery')}
+            action={openGallery ? (
+              <button type="button" onClick={openGallery} title={t(shellGallery ? 'aimFork.records.shellGalleryTitle' : 'aimFork.records.galleryTitle')} className="text-2xs text-primary hover:underline">
+                {t(shellGallery ? 'aimFork.records.shellGallery' : 'aimFork.records.gallery')}
               </button>
             ) : null}
           />

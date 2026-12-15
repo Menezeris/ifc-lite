@@ -100,6 +100,8 @@ export const aimForkDe = {
   "aimFork.records.all": "Alle",
   "aimFork.records.gallery": "Raumgalerie",
   "aimFork.records.galleryTitle": "Fotogalerie des Raums in AIM öffnen",
+  "aimFork.records.shellGallery": "Alle Fotos",
+  "aimFork.records.shellGalleryTitle": "Fotos dieses Elements in der Galerie des Registers öffnen (Filter, Verlauf jedes Ortes)",
   "aimFork.records.openPhoto": "{name} öffnen und den Pin zeigen",
   "aimFork.records.documents": "Dokumente",
   "aimFork.records.ifcDocuments": "In der IFC-Datei",

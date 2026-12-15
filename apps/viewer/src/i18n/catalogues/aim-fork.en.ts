@@ -116,6 +116,8 @@ export const aimForkEn = {
   'aimFork.records.all': "All",
   'aimFork.records.gallery': "Room gallery",
   'aimFork.records.galleryTitle': "Open the room's photo gallery in AIM",
+  'aimFork.records.shellGallery': "All photos",
+  'aimFork.records.shellGalleryTitle': "Open the photos of this element in the register gallery (filters, history of each place)",
   'aimFork.records.openPhoto': "Open {name} and show its pin",
   'aimFork.records.documents': "Documents",
   'aimFork.records.ifcDocuments': "In the IFC file",

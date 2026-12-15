@@ -100,6 +100,8 @@ export const aimForkFr = {
   "aimFork.records.all": "Tout",
   "aimFork.records.gallery": "Galerie de la pièce",
   "aimFork.records.galleryTitle": "Ouvrir la galerie photo de la pièce dans AIM",
+  "aimFork.records.shellGallery": "Toutes les photos",
+  "aimFork.records.shellGalleryTitle": "Ouvrir les photos de cet élément dans la galerie du registre (filtres, historique de chaque lieu)",
   "aimFork.records.openPhoto": "Ouvrir {name} et montrer son repère",
   "aimFork.records.documents": "Documents",
   "aimFork.records.ifcDocuments": "Dans le fichier IFC",
