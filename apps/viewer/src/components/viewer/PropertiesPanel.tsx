@@ -110,9 +110,7 @@ import { AimInspectorTabs, AimPsetCards, AimVerifyBar, useAimNativeHidden, useAi
  * surface. Module-scope so the wrapper identity is stable across renders.
  */
 function TabScrollHost({ children }: { mobile: boolean; children: ReactNode }) {
-  // AIM 15 Dec (Samuel: "v paneli sa nedá scrollovať"): on desktop too the whole panel is ONE scroll surface. The
-  // header, AIM card and attributes above the tabs grew taller than a split pane, which left the tab body a sliver
-  // (or nothing) to scroll in and a wheel over the header did nothing. The panel root scrolls now; the tab bar sticks.
+  // AIM 15 Dec: on desktop too the panel root is the one scroll surface (a tall header left the tabs no room).
   return <div className="bg-background">{children}</div>;
 }
 // <<< AIM-FORK
@@ -1180,7 +1178,7 @@ export function PropertiesPanel() {
   const entityGlobalId = renderedEntityGlobalId;
 
   return (
-    // AIM-FORK: next 1 line, min-h-full on mobile (the bottom sheet owns the scroll); desktop root scrolls (15 Dec)
+    // AIM-FORK: next 1 line + Tabs/TabsList classes: mobile min-h-full (sheet scrolls), desktop root scrolls (15 Dec)
     <div data-properties-scroll className={`${isMobile ? 'min-h-full flex flex-col' : 'h-full overflow-y-auto overscroll-contain'} bg-background`}>
       <EntityHeader
         name={entityName}
@@ -1320,7 +1318,6 @@ export function PropertiesPanel() {
           {t(mutationDenialKey(editPermission.reason))}
         </output>
       )}
-      {/* AIM-FORK: the tabs no longer own a scroll box, the panel root scrolls and the tab bar sticks (15 Dec) */}
       <Tabs
         value={propertiesActiveTab === 'bsdd' && !bsdd ? 'properties' : propertiesActiveTab}
         onValueChange={(v) => setPropertiesActiveTab(v as 'properties' | 'quantities' | 'bsdd' | 'raw-step')}

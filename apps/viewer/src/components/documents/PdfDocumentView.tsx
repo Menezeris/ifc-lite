@@ -67,9 +67,7 @@ interface PdfDocumentViewProps {
   url: string;
 }
 
-// >>> AIM-FORK (15 Dec): parsed documents shared across tab switches
-const pdfDocs = createPdfDocCache<PDFDocumentProxy>(openPdfDocument);
-// <<< AIM-FORK
+const pdfDocs = createPdfDocCache<PDFDocumentProxy>(openPdfDocument); // AIM-FORK (15 Dec): parsed PDFs outlive their tab
 
 export function PdfDocumentView({ docId, url }: PdfDocumentViewProps) {
   const setDocTabView = useViewerStore((s) => s.setDocTabView);
@@ -92,9 +90,7 @@ export function PdfDocumentView({ docId, url }: PdfDocumentViewProps) {
   useEffect(() => {
     let stale = false;
     let doc: PDFDocumentProxy | null = null;
-    // >>> AIM-FORK (15 Dec): the last documents stay open after their tab is left (aim/pdfDocCache.ts)
-    const held = pdfDocs.acquire(url);
-    // <<< AIM-FORK
+    const held = pdfDocs.acquire(url); // AIM-FORK (15 Dec): the last documents stay open (aim/pdfDocCache.ts)
     void (async () => {
       try {
         const opened = await held.doc;
