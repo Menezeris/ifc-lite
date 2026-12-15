@@ -118,7 +118,8 @@ export function AimViewTabsBar() {
                 onClick={() => activate(tab.id)}
                 onAuxClick={(e) => { if (e.button === 1 && tab.kind !== '3d') close(tab.id); }}
                 className={cn(
-                  'flex min-h-6 min-w-0 items-center gap-1 py-1 pl-2 pr-1 text-2xs',
+                  // The whole slot is the tab (15 Dec: only the label was clickable, the rest of the slot did nothing).
+                  'flex h-full min-h-6 min-w-0 flex-1 items-center gap-1 py-1 pl-2 pr-1 text-left text-2xs',
                   isActive ? 'font-medium' : 'text-muted-foreground',
                 )}
               >

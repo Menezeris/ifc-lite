@@ -129,8 +129,11 @@ export function viewerDirection(yaw: number): { x: number; z: number } {
   return { x: -Math.sin(yaw), z: -Math.cos(yaw) };
 }
 
-/** The outline of a pin's view in the viewer world: a cone for a photo with a heading, a ring for a panorama. */
-export function viewOutline(pin: { kind: 'photo' | 'pano360'; world: Vec3; yaw?: number }): Vec3[] {
+/**
+ * The outline of a pin's view in the viewer world: a cone for a photo with a heading, a ring for a panorama. `pitch`
+ * (radians, up positive, Samuel 15 Dec) tilts the cone: its far edge rises and gets shorter on the floor plane.
+ */
+export function viewOutline(pin: { kind: 'photo' | 'pano360'; world: Vec3; yaw?: number; pitch?: number }): Vec3[] {
   const at = pin.world;
   if (pin.kind === 'pano360') {
     return Array.from({ length: RING_STEPS }, (_, i) => {
@@ -139,9 +142,12 @@ export function viewOutline(pin: { kind: 'photo' | 'pano360'; world: Vec3; yaw?:
     });
   }
   if (typeof pin.yaw !== 'number' || !Number.isFinite(pin.yaw)) return [];
+  const pitch = typeof pin.pitch === 'number' && Number.isFinite(pin.pitch) ? pin.pitch : 0;
+  const flat = Math.cos(pitch) * CONE_LENGTH;
+  const rise = Math.sin(pitch) * CONE_LENGTH;
   const edge = (yaw: number) => {
     const d = viewerDirection(yaw);
-    return { x: at.x + d.x * CONE_LENGTH, y: at.y, z: at.z + d.z * CONE_LENGTH };
+    return { x: at.x + d.x * flat, y: at.y + rise, z: at.z + d.z * flat };
   };
   return [at, edge(pin.yaw - CONE_HALF_ANGLE), edge(pin.yaw), edge(pin.yaw + CONE_HALF_ANGLE)];
 }
@@ -150,3 +156,13 @@ function clamp01(n: number): number {
   return Math.min(1, Math.max(0, n));
 }
 
+
+/** AIM D-284: how old the newest shot of a place is: up to 30 days fresh, up to 180 days older, then old. */
+export type PinAge = 'fresh' | 'older' | 'old';
+
+export function pinAge(takenAt: string | undefined, now: number): PinAge | null {
+  const at = takenAt ? Date.parse(takenAt) : NaN;
+  if (!Number.isFinite(at)) return null;
+  const days = (now - at) / 86_400_000;
+  return days <= 30 ? 'fresh' : days <= 180 ? 'older' : 'old';
+}

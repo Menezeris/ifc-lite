@@ -18,8 +18,10 @@ describe('canStartPan (AIM #213)', () => {
     assert.equal(canStartPan(mouse(within())), true);
     assert.equal(canStartPan(mouse(within(), { pointerType: 'pen' })), true);
   });
-  it('leaves text selection to pdf.js text spans', () => {
-    assert.equal(canStartPan(mouse(within('.pdf-doc-text-layer span'))), false);
+  it('pans over pdf.js text too (a drawing is full of text), Shift + drag selects text', () => {
+    assert.equal(canStartPan(mouse(within('.pdf-doc-text-layer span'))), true);
+    assert.equal(canStartPan(mouse(within('.pdf-doc-text-layer span'), { shiftKey: true })), false);
+    assert.equal(canStartPan(mouse(within(), { shiftKey: true })), true);
   });
   it('leaves clickable drawing labels (D-130) and controls alone', () => {
     assert.equal(canStartPan(mouse(within('[role="button"]'))), false);

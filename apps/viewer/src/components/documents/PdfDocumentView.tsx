@@ -17,6 +17,7 @@
  * lightweight view state (page / zoom) survives in the store.
  */
 
+import { createPdfDocCache } from '@/aim/pdfDocCache'; // >>> AIM-FORK (15 Dec) <<< AIM-FORK
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
@@ -66,6 +67,8 @@ interface PdfDocumentViewProps {
   url: string;
 }
 
+const pdfDocs = createPdfDocCache<PDFDocumentProxy>(openPdfDocument); // AIM-FORK (15 Dec): parsed PDFs outlive their tab
+
 export function PdfDocumentView({ docId, url }: PdfDocumentViewProps) {
   const setDocTabView = useViewerStore((s) => s.setDocTabView);
   // Initial view snapshot only — live view writes must not re-render/loop us.
@@ -87,15 +90,11 @@ export function PdfDocumentView({ docId, url }: PdfDocumentViewProps) {
   useEffect(() => {
     let stale = false;
     let doc: PDFDocumentProxy | null = null;
+    const held = pdfDocs.acquire(url); // AIM-FORK (15 Dec): the last documents stay open (aim/pdfDocCache.ts)
     void (async () => {
       try {
-        const opened = await openPdfDocument(url);
-        if (stale) {
-          // Unmounted while downloading — the cleanup below saw doc === null,
-          // so this instance must release the proxy itself.
-          void opened.loadingTask.destroy();
-          return;
-        }
+        const opened = await held.doc;
+        if (stale) return; // the cleanup below already released it
         doc = opened;
         const first = await doc.getPage(1);
         const vp = first.getViewport({ scale: 1 });
@@ -110,7 +109,7 @@ export function PdfDocumentView({ docId, url }: PdfDocumentViewProps) {
     })();
     return () => {
       stale = true;
-      void doc?.loadingTask.destroy();
+      held.release(); // AIM-FORK: the cache destroys it once it is no longer among the last documents
       setPdf(null);
       // This document's rasters are useless without its proxy; children have
       // already detached their canvases (child cleanups run first), so every

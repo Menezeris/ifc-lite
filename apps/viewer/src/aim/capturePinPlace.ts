@@ -19,32 +19,40 @@ import { createEntityBoundsLookup } from '../utils/viewportUtils.js';
 import { resolveGuids } from './bridge-protocol.js';
 import type { CapturePinWire, GuidResolvableModel } from './bridge-protocol.js';
 import { useCapturePinsStore } from './capturePinsStore.js';
+import { useCapturePinEdit } from './capturePinEdit.js';
 import { pinPointInBounds } from './siteNotePlace.js';
+import { shownPins } from './aimRecords.js';
 
 export { viewOutline } from './siteNoteGeometry.js';
 
 type Vec3 = { x: number; y: number; z: number };
 
-export type PlacedPin = CapturePinWire & { world: Vec3; yaw?: number };
+export type PlacedPin = CapturePinWire & { world: Vec3; yaw?: number; pitch?: number };
+export type { ModelsLike };
 
 type ModelsLike = ReadonlyMap<
   string,
   GuidResolvableModel & { idOffset?: number; geometryResult?: { meshes?: MeshData[] } | null }
 >;
 
-/** Pins with a point: their own, or the middle of their anchor at eye height; pins whose anchor is not loaded drop. */
-export function placePins(pins: readonly CapturePinWire[], models: ModelsLike): PlacedPin[] {
+/** World bounds of anchors (rooms) by GlobalId, one bounds lookup per model. */
+export function anchorBoundsLookup(models: ModelsLike, expected = 1) {
   const lookups = new Map<string, ReturnType<typeof createEntityBoundsLookup>>();
-  const boundsOf = (guid: string) => {
+  return (guid: string) => {
     const ref = resolveGuids(models, [guid])[0];
     if (!ref) return null;
     let lookup = lookups.get(ref.modelId);
     if (!lookup) {
-      lookup = createEntityBoundsLookup(models.get(ref.modelId)?.geometryResult?.meshes ?? null, pins.length);
+      lookup = createEntityBoundsLookup(models.get(ref.modelId)?.geometryResult?.meshes ?? null, expected);
       lookups.set(ref.modelId, lookup);
     }
     return lookup(toGlobalIdFromModels(models, ref.modelId, ref.expressId));
   };
+}
+
+/** Pins with a point: their own, or the middle of their anchor at eye height; pins whose anchor is not loaded drop. */
+export function placePins(pins: readonly CapturePinWire[], models: ModelsLike): PlacedPin[] {
+  const boundsOf = anchorBoundsLookup(models, pins.length);
   const out: PlacedPin[] = [];
   for (const pin of pins) {
     if (pin.world) {
@@ -57,15 +65,47 @@ export function placePins(pins: readonly CapturePinWire[], models: ModelsLike): 
   return out;
 }
 
-/** The pins of the store, placed against the loaded models. */
+/**
+ * Pins follow what the scene shows (12 Dec): a pin whose anchor sits in a hidden model drops, and while an isolation
+ * is on only pins anchored to an isolated element stay (a pin with no anchor belongs to no isolated set).
+ */
+export function pinsInScene(
+  pins: readonly PlacedPin[],
+  models: ModelsLike,
+  isolated: ReadonlySet<number> | null,
+): PlacedPin[] {
+  const hidden = (id: string) => (models.get(id) as { visible?: boolean } | undefined)?.visible === false;
+  if (isolated === null && ![...models.keys()].some(hidden)) return [...pins];
+  return pins.filter((pin) => {
+    if (!pin.anchorGuid) return isolated === null;
+    const ref = resolveGuids(models, [pin.anchorGuid])[0];
+    if (!ref) return isolated === null;
+    if (hidden(ref.modelId)) return false;
+    return isolated === null || isolated.has(toGlobalIdFromModels(models, ref.modelId, ref.expressId));
+  });
+}
+
+/** The pins of the store, placed against the loaded models and kept to what the scene shows. */
 export function usePlacedPins(): PlacedPin[] {
-  const pins = useCapturePinsStore((s) => s.pins);
+  const all = useCapturePinsStore((s) => s.pins);
+  const visible = useCapturePinsStore((s) => s.visible);
+  const selectedId = useCapturePinsStore((s) => s.selectedId);
+  // AIM D-278: pins are off by default; the selected one (a photo picked in the records tab) still shows.
+  const pins = useMemo(() => shownPins(all, visible, selectedId), [all, visible, selectedId]);
   const models = useViewerStore((s) => s.models);
   const geometryResult = useViewerStore((s) => s.geometryResult);
+  const isolated = useViewerStore((s) => s.isolatedEntities);
+  const editId = useCapturePinEdit((s) => s.id);
+  const draft = useCapturePinEdit((s) => s.draft);
   return useMemo(
-    () => placePins(pins, models as unknown as ModelsLike),
+    () => {
+      const placed = pinsInScene(placePins(pins, models as unknown as ModelsLike), models as unknown as ModelsLike, isolated);
+      // The pin being moved shows where it goes now (Samuel 15 Dec).
+      return editId && draft ? placed.map((p) => (p.id === editId ? { ...p, ...draft } : p)) : placed;
+    },
     // geometryResult: the anchors' meshes arrive after the pins.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pins, models, geometryResult],
+    [pins, models, geometryResult, isolated, editId, draft],
   );
 }
+

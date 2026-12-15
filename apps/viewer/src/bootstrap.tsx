@@ -46,6 +46,9 @@ import './index.css';
 // theme remap; both must load AFTER index.css so they win the cascade.
 import '@assetinspace/design-kit/css/tokens.css';
 import './aim/assetin-theme.css';
+import { isAimEmbedded } from './aim/aimEmbedded';
+import { installLayoutScrollGuard } from './aim/layoutScrollGuard';
+if (isAimEmbedded()) installLayoutScrollGuard();
 // <<< AIM-FORK
 import 'maplibre-gl/dist/maplibre-gl.css';
 // Wire the placement-edit helpers' parser-backed source reader. Pure

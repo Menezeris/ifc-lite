@@ -6,6 +6,7 @@
  * Quantity set display component for IFC element quantities.
  */
 
+import { Fragment } from 'react'; // AIM-FORK (D-185 UI detail row)
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { QuantitySet } from './encodingUtils';
@@ -84,13 +85,17 @@ export function QuantitySetCard({ qset, projectUnits, projectUnitsAvailable = tr
                 </TooltipContent>
               </Tooltip>
             ) : <span className="min-w-0 truncate text-muted-foreground" title={q.name}><PropertySearchHighlight text={q.name} query={searchQuery} /></span>;
-            // >>> AIM-FORK: D-185 UI, verification detail beside the name, tick beside the value
-            const labelCell = aimVerify ? <span className="flex min-w-0 items-center gap-1">{nameNode}<AimQtoVerifyDetail qset={qset.name} quantity={q.name} /></span> : nameNode;
+            // >>> AIM-FORK: D-185 UI, tick beside the value; the verification detail is its own full-width row under the
+            // quantity (15 Dec: inside the name cell it shared the row with the value, the tick and the copy button,
+            // which were drawn over its text)
             return (
-              <InspectorRow key={`${q.name}-${index}`} label={q.name} labelCell={labelCell} value={display} mono className="hover:bg-muted/50">
-                {aimVerify && <AimQtoVerifyBadge qset={qset.name} quantity={q.name} />}
-                <PropertySearchHighlight text={display} query={searchQuery} />
-              </InspectorRow>
+              <Fragment key={`${q.name}-${index}`}>
+                <InspectorRow label={q.name} labelCell={nameNode} value={display} mono className="hover:bg-muted/50">
+                  {aimVerify && <AimQtoVerifyBadge qset={qset.name} quantity={q.name} />}
+                  <PropertySearchHighlight text={display} query={searchQuery} />
+                </InspectorRow>
+                {aimVerify && <div className="px-3 pb-1.5 empty:hidden"><AimQtoVerifyDetail qset={qset.name} quantity={q.name} /></div>}
+              </Fragment>
             // <<< AIM-FORK
             );
           })}

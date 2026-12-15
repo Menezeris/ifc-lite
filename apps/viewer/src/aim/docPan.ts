@@ -28,15 +28,23 @@ export interface PanStartEvent {
   button: number;
   pointerType: string;
   target: unknown;
+  shiftKey?: boolean;
 }
 
-/** Môže tento stlačený bod začať ťahanie? Len myš/pero, ľavé tlačidlo, mimo textu a ovládačov. */
+/**
+ * Môže tento stlačený bod začať ťahanie? Len myš/pero, ľavé tlačidlo, mimo ovládačov.
+ *
+ * AIM 15 Dec (Samuel: veľký výkres sa nedá posunúť): na výkrese (C.03) pokrýva textová vrstva pdf.js veľkú časť
+ * strany (kóty, popisy, legenda), takže ťahanie skoro nikde nezačalo. Ťahanie preto začne aj na texte; text sa
+ * vyberá so Shift (Shift + ťahanie), dvojklik na slovo funguje ako doteraz.
+ */
 export function canStartPan(e: PanStartEvent): boolean {
   if (e.button !== 0) return false;
   if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return false;
   const t = e.target as Partial<PanTarget> | null;
   if (!t || typeof t.closest !== 'function') return false;
-  return !t.closest(TEXT_SELECTOR) && !t.closest(INTERACTIVE_SELECTOR);
+  if (t.closest(INTERACTIVE_SELECTOR)) return false;
+  return !(e.shiftKey && t.closest(TEXT_SELECTOR));
 }
 
 export interface PanState {
@@ -65,7 +73,7 @@ export function movePan(s: PanState, x: number, y: number): { left: number; top:
 const STYLE_ATTR = 'data-aim-doc-pan-style';
 const PANNING_ATTR = 'data-aim-panning';
 const CSS = `
-.pdf-doc-text-layer { cursor: grab; }
+.pdf-doc-text-layer, .pdf-doc-text-layer span { cursor: grab; }
 [${PANNING_ATTR}] { user-select: none; }
 [${PANNING_ATTR}] .pdf-doc-text-layer, [${PANNING_ATTR}] .pdf-doc-text-layer span { cursor: grabbing !important; }
 `;

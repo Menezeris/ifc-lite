@@ -5,7 +5,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { CONE_LENGTH, pageHeading, viewOutline, viewerDirection } from './siteNoteGeometry.js';
+import { CONE_LENGTH, pageHeading, pinAge, viewOutline, viewerDirection } from './siteNoteGeometry.js';
 
 const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
@@ -36,5 +36,16 @@ describe('capture pin view (D-272)', () => {
     const placement = { affine: [1, 0, 0, 0, 1, 0] as never, pageSize: [100, 100] as [number, number], page: 1, storeyGuid: 'S', storeyZ: 0 };
     close(pageHeading(placement, { left: 50, top: 50 }, 0)!, -90);
     close(pageHeading(placement, { left: 50, top: 50 }, -Math.PI / 2)!, 0);
+  });
+});
+
+describe('pinAge (AIM D-284)', () => {
+  const now = Date.parse('2026-12-15T12:00:00Z');
+  it('colours a place by its newest shot', () => {
+    assert.equal(pinAge('2026-12-10T08:00:00Z', now), 'fresh');
+    assert.equal(pinAge('2026-09-01T08:00:00Z', now), 'older');
+    assert.equal(pinAge('2025-12-01T08:00:00Z', now), 'old');
+    assert.equal(pinAge(undefined, now), null);
+    assert.equal(pinAge('not a date', now), null);
   });
 });

@@ -127,8 +127,15 @@ async function frameWithMargin(msg: CameraMessage, g: TargetHelpers): Promise<vo
   const cam = state.cameraCallbacks;
   let boxes = frameBoxes(state, msg, g);
   if (boxes.length === 0) {
-    noteIssue(msg.fit === 'selection' ? 'SET_CAMERA: výber bez geometrie' : 'SET_CAMERA: cieľ bez prvkov');
-    return;
+    if (msg.fit === 'selection') {
+      noteIssue('SET_CAMERA: výber bez geometrie');
+      return;
+    }
+    // Same as frameTarget (D-276): a target the viewer does not hold frames what is on screen.
+    cam.fitAll?.();
+    noteIssue('SET_CAMERA: cieľ bez prvkov vo vieweri, zarámované viditeľné prvky');
+    // Wait for the fitAll animation so APPLIED reports the final pose (AIMviewer#172).
+    return new Promise<void>((r) => setTimeout(r, FRAME_MS + FRAME_SLACK_MS));
   }
   if (msg.area) {
     const vp = cam.getViewpoint?.();
@@ -157,7 +164,12 @@ function frameTarget(msg: CameraMessage, bim: BimContext, g: TargetHelpers): Pro
   if (msg.guids?.length || msg.selector) {
     const refs = msg.guids?.length ? g.resolveGuids(state.models, msg.guids) : g.resolveSelector(state.models, msg.selector!);
     if (refs.length > 0) bim.viewer.flyTo(refs);
-    else noteIssue('SET_CAMERA: cieľ bez prvkov');
+    else {
+      // The target is not in the loaded models (12 Dec: after an isolation the AI aimed at elements the viewer
+      // does not hold). Frame what is on screen, so the camera still lands on the isolated set, and say so.
+      state.cameraCallbacks.fitAll?.();
+      noteIssue('SET_CAMERA: cieľ bez prvkov vo vieweri, zarámované viditeľné prvky');
+    }
   } else if (msg.fit === 'visible') {
     state.cameraCallbacks.fitAll?.();
   } else if (msg.fit === 'selection') {

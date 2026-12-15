@@ -128,6 +128,16 @@ function cutAtStorey(storey: CutStorey, offsetM: number, flipped: boolean, showG
   return true;
 }
 
+/**
+ * The 2D drawing over the 3D cut (ifc-lite's `show3DOverlay`, on by default) is off after a cut from the host unless
+ * the host asks for it: over a whole floor its plan lines read as an underlay the user never turned on (12 Dec).
+ */
+function applyDrawingOverlay(on: boolean | undefined): void {
+  const state = useViewerStore.getState();
+  const wanted = on === true;
+  if (state.drawing2DDisplayOptions.show3DOverlay !== wanted) state.updateDrawing2DDisplayOptions({ show3DOverlay: wanted });
+}
+
 /** Výška rezu nad podlahou pre pohľad zhora (`mode=2d`), m: štandardný rez pôdorysu. */
 const TOP_VIEW_CUT_M = 1.2;
 
@@ -194,12 +204,16 @@ export function useAimViewCommands(bim: BimContext) {
       )),
     }));
     const viewId = pickStoreyView(candidates, storeys, target.guid);
+    // D-276: the top view of a floor shows the plan without the dark 2D drawing over it, saved view or not.
+    // A failed fallback cut leaves the overlay as it was, like SET_SECTION.
     if (viewId) {
+      applyDrawingOverlay(false);
       const { activateBasketViewFromStore } = await import('@/store/basket/basketViewActivator');
       activateBasketViewFromStore(viewId);
       return;
     }
     if (!cutAtStorey(target, TOP_VIEW_CUT_M, false, undefined)) return note('SET_VIEW_MODE: rozsah modelu pre rez nie je známy');
+    applyDrawingOverlay(false);
     state.setProjectionMode('orthographic');
     state.cameraCallbacks.setPresetView?.('top');
   };
@@ -225,13 +239,18 @@ export function useAimViewCommands(bim: BimContext) {
             return;
           }
           if (!cutAtStorey(storey, msg.offsetM ?? 1.2, msg.flipped === true, msg.showGizmo)) noteIssue('SET_SECTION: rozsah modelu pre rez nie je známy');
+          else applyDrawingOverlay(msg.drawingOverlay);
           return;
         }
+        // The 2D overlay changes only together with a section that was set (a failed cut leaves it).
         if (msg.guids?.length || msg.coordinate !== undefined) {
           // Rez cez prvok alebo na presnej súradnici IFC sveta (D-085).
           track(loadQueries()
             .then((q) => q.cutThroughTarget(msg, () => sectionToken.current === token, GUIDS, () => applyGizmo(msg.showGizmo)))
-            .then((ok) => { if (!ok) noteIssue('SET_SECTION: prvok bez geometrie alebo bez osi'); }));
+            .then((ok) => {
+              if (ok) applyDrawingOverlay(msg.drawingOverlay);
+              else noteIssue('SET_SECTION: prvok bez geometrie alebo bez osi');
+            }));
           return;
         }
         if (msg.axis && msg.position !== undefined) {
@@ -240,6 +259,7 @@ export function useAimViewCommands(bim: BimContext) {
             position: msg.position,
             flipped: msg.flipped === true,
           });
+          applyDrawingOverlay(msg.drawingOverlay);
           applyGizmo(msg.showGizmo);
         }
         return;

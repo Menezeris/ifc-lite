@@ -24,6 +24,8 @@ export { useAimPanelPinned } from './aimVerifyStore';
 export { isReadOnlyFocus } from './aimInspectorStore';
 // AIM D-247: AIM psets as cards in the Properties tab (AimPsetCards.tsx).
 export { AimPsetCards } from './AimPsetCards';
+// AIM D-278: Records tab (photos, notes, documents) beside Properties.
+export { AimRecordsContent, AimRecordsLink, AimRecordsTrigger, useAimRecordsTab } from './AimRecordsTab';
 
 /** Native IFC content is never hidden since AIM D-127 (one panel, IFC). */
 export function useAimNativeHidden(): boolean {
