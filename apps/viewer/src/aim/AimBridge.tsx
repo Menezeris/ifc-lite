@@ -253,8 +253,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
           // Reality Capture pins (D-073): host pushes capture points with world
           // coords; the billboard layer (CapturePinLayer) renders them.
           useCapturePinsStore.getState().setPins(e.data.captures);
-          // AIM D-284: the host's time filter is on, so its pins show (the ribbon toggle can still hide them).
-          if (e.data.show) useCapturePinsStore.getState().setVisible(true);
+          if (e.data.show) useCapturePinsStore.getState().setVisible(true); // AIM D-284: host time filter on
           break;
         case 'AIM_TREE_DECORATIONS':
           // Per-GUID badge counts (D-077) — HierarchyPanel rows render pills.

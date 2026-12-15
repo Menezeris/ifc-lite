@@ -132,10 +132,8 @@ export interface CapturePinWire {
   pitch?: number; // radians, up positive (Samuel 15 Dec): tilts the view cone
   name?: string;
   thumbUrl?: string;
-  /** AIM D-284: the pin is a place; how many shots of the host's filter it holds (absent = 1). */
-  count?: number;
-  /** AIM D-284: ISO time of the newest shot at the place: the pin's age colour. */
-  takenAt?: string;
+  count?: number; // AIM D-284: the pin is a place; shots of the host's filter it holds (absent = 1)
+  takenAt?: string; // AIM D-284: ISO time of the newest shot at the place (age colour)
 }
 
 export type InboundMessage =
@@ -167,9 +165,7 @@ export type InboundMessage =
   // Deep link (D-075): open one document as a tab (postMessage-only — the
   // host owns the iframe src, and changing it reloads the whole viewer).
   | { source: typeof SOURCE; type: 'DOCUMENT_OPEN'; documentId: string; page?: number; region?: unknown; highlights?: unknown } // region: D-117, highlights: D-123, docRegion.ts
-  // Reality Capture pins (D-073): the host pushes capture points with world
-  // coords after MODELS_LOADED; the viewer billboards them over the canvas.
-  // AIM D-284: `show: true` = the host filters photos by time (shell page "Site notes"), so the pins turn on.
+  // Capture pins (D-073) after MODELS_LOADED; D-284 `show: true` = the host filters photos by time, pins turn on.
   | { source: typeof SOURCE; type: 'CAPTURES_LOAD'; captures: CapturePinWire[]; show?: boolean }
   // AIM tree decorations (D-077): per-GUID badge counts for HierarchyPanel,
   // pushed by the host after MODELS_LOADED (same timing slot as the loads above).
@@ -343,11 +339,8 @@ export function isInboundMessage(data: unknown): data is InboundMessage {
         (msg.page === undefined || (typeof msg.page === 'number' && Number.isFinite(msg.page)))
       );
     case 'CAPTURES_LOAD':
-      return (
-        Array.isArray(msg.captures) &&
-        msg.captures.every(isCapturePinWire) &&
-        ((msg as { show?: unknown }).show === undefined || typeof (msg as { show?: unknown }).show === 'boolean')
-      );
+      return Array.isArray(msg.captures) && msg.captures.every(isCapturePinWire) &&
+        ['undefined', 'boolean'].includes(typeof (msg as { show?: unknown }).show);
     case 'AIM_TREE_DECORATIONS':
       return (
         !!msg.decorations &&
