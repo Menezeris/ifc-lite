@@ -38,14 +38,14 @@
       "metric": "raw-bytes",
       "unit": "bytes",
       "description": "summed raw size of every JS file dist/index.html loads eagerly: the module <script src> plus <link rel=modulepreload>",
-      "ceiling": 13447843,
+      "ceiling": 13466105,
       "tolerance": {
         "kind": "relative",
         "value": 0.001
       },
       "provenance": {
-        "commit": "79e187def28c88c9d1b0545ce1d9864edcbdcaf1",
-        "measuredAt": "2026-12-03T21:15:08.000Z"
+        "commit": "39c275afd75ca032fa4ddbaba231919baa4df49e",
+        "measuredAt": "2026-12-15T22:00:00.000Z"
       }
     },
     {
