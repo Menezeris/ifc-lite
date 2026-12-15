@@ -27,6 +27,7 @@ import { ACK_TOTAL_MS, createAckBudget, withinBudget } from './ackBudget.js';
 import { createCommandGate, noteIssue, resetCommandState, settled, takeIssues, track } from './command-gate.js';
 import { useAimPanelStore } from './aimPanelStore.js';
 import { useCapturePinsStore } from './capturePinsStore.js';
+import { handleCaptureEdit, setCaptureEditPost } from './capturePinEdit.js';
 import { useAimDocRegionStore } from './docRegion.js';
 import { handleDocumentMessage, wireDocumentEvents } from './docBridge.js';
 import { useAimDecorationsStore } from './aimDecorationsStore.js';
@@ -233,7 +234,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
         loadBcfTopics(e.data, useViewerStore.getState); // AIM host's BCF topics, read-only (D-099)
         return;
       }
-      if (handleSetLocale(e.data)) return; // one platform language switch (AIM D-269)
+      if (handleSetLocale(e.data) || handleCaptureEdit(e.data)) return; // one platform language switch (AIM D-269)
       if (!isInboundMessage(e.data)) return;
       if (VISIBILITY.has(e.data.type)) {
         const msg = e.data;
@@ -270,9 +271,8 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
     wireDocumentEvents(post, selectPickedGlobalId); // kalibrácia podkladu a taby dokumentov -> host (docBridge.ts)
 
     // 3D -> host: a capture pin click opens its gallery/panorama host-side (D-073).
-    useCapturePinsStore.getState().setEmitClick((captureId) => {
-      post({ source: SOURCE, type: 'CAPTURE_PIN_CLICK', captureId });
-    });
+    useCapturePinsStore.getState().setEmitClick((captureId) => post({ source: SOURCE, type: 'CAPTURE_PIN_CLICK', captureId }));
+    setCaptureEditPost((m) => window.parent.postMessage(m, origin())); // moving and turning a photo pin (Samuel 15 Dec)
 
     window.addEventListener('message', onMessage);
     applyStartLocale(window.location.search); // the platform language at the start (AIM D-269)
@@ -287,7 +287,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
       void bcfImport?.then((m) => m.stopBcfImport());
       useViewerStore.getState().setUnderlaySaveHandler(null);
       useViewerStore.getState().setDocumentEventHandler(null);
-      useCapturePinsStore.getState().setEmitClick(null);
+      useCapturePinsStore.getState().setEmitClick(null); setCaptureEditPost(null);
       useCapturePinsStore.getState().setPins([]);
       useAimDecorationsStore.getState().clear();
       useAimDerivationsStore.getState().clear();

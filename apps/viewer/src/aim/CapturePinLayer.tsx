@@ -23,9 +23,16 @@ import { AimRouteLayer } from './AimRouteLayer.js';
 import { useAimLegendStore } from './aimLegendStore.js';
 import { AimSiteNotePlacingBanner } from './AimSiteNotePins.js';
 import { usePlacedPins, viewOutline } from './capturePinPlace.js';
+import { useCapturePinEdit } from './capturePinEdit.js';
 
 /** Malá legenda AIM chat lens (D-125) - modul až keď ju chat zapne. */
 const AimLensLegendCard = lazy(() => import('./AimLensLegendCard.js').then((m) => ({ default: m.AimLensLegendCard })));
+/** Moving and turning a photo pin (Samuel 15 Dec) - module only while an edit runs. */
+const AimCapturePinEdit = lazy(() => import('./AimCapturePinEdit.js').then((m) => ({ default: m.AimCapturePinEdit })));
+function AimCapturePinEditSlot() {
+  const editing = useCapturePinEdit((s) => s.id !== null);
+  return editing ? <Suspense fallback={null}><AimCapturePinEdit /></Suspense> : null;
+}
 function AimLegendSlot() {
   const visible = useAimLegendStore((s) => s.visible);
   return visible ? <Suspense fallback={null}><AimLensLegendCard /></Suspense> : null;
@@ -227,6 +234,7 @@ export function CapturePinLayer() {
           </div>
         );
       })}
+      <AimCapturePinEditSlot />
     </div>
     </>
   );

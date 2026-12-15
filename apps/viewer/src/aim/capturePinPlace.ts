@@ -19,6 +19,7 @@ import { createEntityBoundsLookup } from '../utils/viewportUtils.js';
 import { resolveGuids } from './bridge-protocol.js';
 import type { CapturePinWire, GuidResolvableModel } from './bridge-protocol.js';
 import { useCapturePinsStore } from './capturePinsStore.js';
+import { useCapturePinEdit } from './capturePinEdit.js';
 import { pinPointInBounds } from './siteNotePlace.js';
 import { shownPins } from './aimRecords.js';
 
@@ -26,26 +27,32 @@ export { viewOutline } from './siteNoteGeometry.js';
 
 type Vec3 = { x: number; y: number; z: number };
 
-export type PlacedPin = CapturePinWire & { world: Vec3; yaw?: number };
+export type PlacedPin = CapturePinWire & { world: Vec3; yaw?: number; pitch?: number };
+export type { ModelsLike };
 
 type ModelsLike = ReadonlyMap<
   string,
   GuidResolvableModel & { idOffset?: number; geometryResult?: { meshes?: MeshData[] } | null }
 >;
 
-/** Pins with a point: their own, or the middle of their anchor at eye height; pins whose anchor is not loaded drop. */
-export function placePins(pins: readonly CapturePinWire[], models: ModelsLike): PlacedPin[] {
+/** World bounds of anchors (rooms) by GlobalId, one bounds lookup per model. */
+export function anchorBoundsLookup(models: ModelsLike, expected = 1) {
   const lookups = new Map<string, ReturnType<typeof createEntityBoundsLookup>>();
-  const boundsOf = (guid: string) => {
+  return (guid: string) => {
     const ref = resolveGuids(models, [guid])[0];
     if (!ref) return null;
     let lookup = lookups.get(ref.modelId);
     if (!lookup) {
-      lookup = createEntityBoundsLookup(models.get(ref.modelId)?.geometryResult?.meshes ?? null, pins.length);
+      lookup = createEntityBoundsLookup(models.get(ref.modelId)?.geometryResult?.meshes ?? null, expected);
       lookups.set(ref.modelId, lookup);
     }
     return lookup(toGlobalIdFromModels(models, ref.modelId, ref.expressId));
   };
+}
+
+/** Pins with a point: their own, or the middle of their anchor at eye height; pins whose anchor is not loaded drop. */
+export function placePins(pins: readonly CapturePinWire[], models: ModelsLike): PlacedPin[] {
+  const boundsOf = anchorBoundsLookup(models, pins.length);
   const out: PlacedPin[] = [];
   for (const pin of pins) {
     if (pin.world) {
@@ -88,11 +95,17 @@ export function usePlacedPins(): PlacedPin[] {
   const models = useViewerStore((s) => s.models);
   const geometryResult = useViewerStore((s) => s.geometryResult);
   const isolated = useViewerStore((s) => s.isolatedEntities);
+  const editId = useCapturePinEdit((s) => s.id);
+  const draft = useCapturePinEdit((s) => s.draft);
   return useMemo(
-    () => pinsInScene(placePins(pins, models as unknown as ModelsLike), models as unknown as ModelsLike, isolated),
+    () => {
+      const placed = pinsInScene(placePins(pins, models as unknown as ModelsLike), models as unknown as ModelsLike, isolated);
+      // The pin being moved shows where it goes now (Samuel 15 Dec).
+      return editId && draft ? placed.map((p) => (p.id === editId ? { ...p, ...draft } : p)) : placed;
+    },
     // geometryResult: the anchors' meshes arrive after the pins.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pins, models, geometryResult, isolated],
+    [pins, models, geometryResult, isolated, editId, draft],
   );
 }
 

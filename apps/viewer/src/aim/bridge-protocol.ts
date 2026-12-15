@@ -129,6 +129,7 @@ export interface CapturePinWire {
   world?: { x: number; y: number; z: number }; // D-272: without it the pin sits in the middle of `anchorGuid`
   anchorGuid?: string;
   yaw?: number; // radians, 0 = IFC +Y, counter-clockwise (D-073): the photo's view cone
+  pitch?: number; // radians, up positive (Samuel 15 Dec): tilts the view cone
   name?: string;
   thumbUrl?: string;
 }
