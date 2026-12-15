@@ -20,6 +20,7 @@ import { resolveGuids } from './bridge-protocol.js';
 import type { CapturePinWire, GuidResolvableModel } from './bridge-protocol.js';
 import { useCapturePinsStore } from './capturePinsStore.js';
 import { pinPointInBounds } from './siteNotePlace.js';
+import { shownPins } from './aimRecords.js';
 
 export { viewOutline } from './siteNoteGeometry.js';
 
@@ -79,7 +80,11 @@ export function pinsInScene(
 
 /** The pins of the store, placed against the loaded models and kept to what the scene shows. */
 export function usePlacedPins(): PlacedPin[] {
-  const pins = useCapturePinsStore((s) => s.pins);
+  const all = useCapturePinsStore((s) => s.pins);
+  const visible = useCapturePinsStore((s) => s.visible);
+  const selectedId = useCapturePinsStore((s) => s.selectedId);
+  // AIM D-278: pins are off by default; the selected one (a photo picked in the records tab) still shows.
+  const pins = useMemo(() => shownPins(all, visible, selectedId), [all, visible, selectedId]);
   const models = useViewerStore((s) => s.models);
   const geometryResult = useViewerStore((s) => s.geometryResult);
   const isolated = useViewerStore((s) => s.isolatedEntities);
@@ -90,3 +95,4 @@ export function usePlacedPins(): PlacedPin[] {
     [pins, models, geometryResult, isolated],
   );
 }
+

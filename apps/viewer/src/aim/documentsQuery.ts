@@ -157,8 +157,12 @@ export interface CaptureMediaWire {
   thumbUrl?: string;
   /** `YYYY-MM-DD`. */
   capturedAt?: string;
-  /** "v miestnosti X" or "cez miestnosť X". */
+  /** "v miestnosti X", "cez miestnosť X" or "pri tomto prvku". */
   via?: string;
+  /** Capture point (site note) id: the records tab opens it like a pin click (AIM D-278); absent from older hosts. */
+  captureId?: string;
+  /** Attached to the selected element itself, not only to its room (AIM D-278). */
+  direct?: boolean;
 }
 
 /**

@@ -29,9 +29,10 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { Boxes, Camera, FileUp, History, Map as MapIcon, Package, RotateCcw, Ruler } from 'lucide-react';
+import { Boxes, Camera, FileUp, History, Map as MapIcon, MapPin, Package, RotateCcw, Ruler } from 'lucide-react';
 import { DisplayAll, HideSelected, List, Refresh } from '@/icons';
 import { useViewerStore } from '@/store';
+import { useCapturePinsStore } from './capturePinsStore';
 import {
   RibbonGroup,
   RibbonGroupDivider,
@@ -99,6 +100,9 @@ export function DocumentsRibbonTab() {
   const { t } = useTranslation();
   const siteNotes = useSiteNotePlace((st) => st.available);
   const siteNotePlacing = useSiteNotePlace((st) => st.placing);
+  // AIM D-278: photo and note pins are off by default; the toggle shows them all in 3D and on plans.
+  const hasPins = useCapturePinsStore((st) => st.pins.length > 0);
+  const pinsVisible = useCapturePinsStore((st) => st.visible);
   const icddBusy = useAimIcdd((st) => isBusy(st.run));
   const verifyBusy = useAimVerify((st) => (st.runAll?.busy ? st.runAll.check : null));
   const derivationsLayer = useAimDerivationsStore((s) => s.layer);
@@ -125,11 +129,11 @@ export function DocumentsRibbonTab() {
         </>
       )}
 
-      {siteNotes && (
+      {(siteNotes || hasPins) && (
         <>
           {/* Site notes (AIM D-272): the next pick in 3D or on a plan page is the note's place. */}
           <RibbonGroup label={t('aimFork.siteNote.group')}>
-            <RibbonContentLargeButton
+            {siteNotes && <RibbonContentLargeButton
               icon={Camera}
               contentLabel={t('aimFork.siteNote.label')}
               contentSource="extension"
@@ -142,7 +146,19 @@ export function DocumentsRibbonTab() {
                 if (store.placing) store.cancel();
                 else store.start();
               }}
-            />
+            />}
+            {hasPins && (
+              <RibbonContentLargeButton
+                icon={MapPin}
+                contentLabel={t('aimFork.records.pinsLabel')}
+                contentSource="extension"
+                contentId="aim-capture-pins"
+                data-ribbon-extension="aim-capture-pins"
+                tooltip={t('aimFork.records.pinsHint')}
+                active={pinsVisible}
+                onClick={() => useCapturePinsStore.getState().setVisible(!pinsVisible)}
+              />
+            )}
           </RibbonGroup>
 
           <RibbonGroupDivider />

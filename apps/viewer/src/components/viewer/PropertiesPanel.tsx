@@ -92,7 +92,7 @@ import { CopyValueButton } from './properties/CopyValueButton';
 import { SelectionSummaryPanel } from './properties/SelectionSummaryPanel';
 import { AssistantAction } from './assistant/AssistantAction';
 // >>> AIM-FORK: AIM asset card, rendered only inside the AIM host (see docs/FORK_MAINTENANCE.md)
-import { AimInspectorTabs, AimPsetCards, AimVerifyBar, useAimNativeHidden, useAimPanelPinned } from '@/aim/AimInspectorTabs';
+import { AimInspectorTabs, AimPsetCards, AimVerifyBar, useAimNativeHidden, useAimPanelPinned, AimRecordsContent, AimRecordsLink, AimRecordsTrigger, useAimRecordsTab } from '@/aim/AimInspectorTabs';
 // <<< AIM-FORK
 
 // >>> AIM-FORK: mobile scroll host (bottom sheet owns the single scroll surface)
@@ -197,7 +197,7 @@ export function PropertiesPanel() {
   const geometryEditMode = useViewerStore((s) => s.workspaceMode === 'model' && s.editEnabled) && editMode;
   const propertiesActiveTab = useViewerStore((s) => s.propertiesActiveTab);
   // >>> AIM-FORK: AIM | IFC inspector (D-077) — skrytie natívneho obsahu pod AIM tabom; D-185 UI: panel ostane na miestnosti odznačenej overením výmer
-  const aimNativeHidden = useAimNativeHidden(), aimPinned = useAimPanelPinned();
+  const aimNativeHidden = useAimNativeHidden(), aimPinned = useAimPanelPinned(), aimRecords = useAimRecordsTab() /* D-278 records tab */;
   // <<< AIM-FORK
   const setPropertiesActiveTab = useViewerStore((s) => s.setPropertiesActiveTab);
   const pendingPropertyFocus = useViewerStore((s) => s.pendingPropertyFocus);
@@ -1350,7 +1350,7 @@ export function PropertiesPanel() {
           >
             <Tag className="h-3 w-3 shrink-0 panel-compact-icon" />
             <span className="panel-compact-text">{t('properties.panel.tab.bsdd')}</span>
-          </TabsTrigger>}
+          </TabsTrigger>}{/* >>> AIM-FORK: D-278 records tab <<< AIM-FORK */}<AimRecordsTrigger ifcCount={renderedDocuments.length} />
           <TabsTrigger
             value="raw-step"
             title={t('properties.panel.tab.rawStepTitle')}
@@ -1493,8 +1493,8 @@ export function PropertiesPanel() {
                   </>
                 )}
 
-                {/* Documents */}
-                {(visibleDocumentCount > 0 || (!findQuery && documentData.membershipUnavailable)) && (
+                {/* Documents */}{/* >>> AIM-FORK: D-278, inside AIM the documents live in the Records tab <<< AIM-FORK */}{aimRecords && !findQuery && visibleDocumentCount > 0 && <AimRecordsLink count={visibleDocumentCount} />}
+                {!(aimRecords && !findQuery) /* >>> AIM-FORK: D-278 <<< AIM-FORK */ && (visibleDocumentCount > 0 || (!findQuery && documentData.membershipUnavailable)) && (
                   <>
                     {!findQuery && documentData.membershipUnavailable && <output className="block px-3 py-1.5 text-xs text-status-warn">{t('properties.document.membershipUnavailable')}</output>}
                     {findQuery ? foundAssociations.documents.map((card, i) => <AssociationAttributeSearchCard key={`doc-${i}`} card={card} query={findQuery} />)
@@ -1594,7 +1594,7 @@ export function PropertiesPanel() {
             )}
           </TabsContent>
 
-          <TabsContent value="raw-step" className="m-0 p-3 overflow-hidden">
+          {/* >>> AIM-FORK: D-278 records tab <<< AIM-FORK */}<AimRecordsContent ifcCount={renderedDocuments.length}>{renderedDocuments.map((doc, i) => <DocumentCard key={`rdoc-${i}`} document={doc} sectionId={associationDisclosureId('document', doc, renderedDocuments, i)} />)}</AimRecordsContent><TabsContent value="raw-step" className="m-0 p-3 overflow-hidden">
             {selectedEntity ? (
               <RawStepCard
                 modelId={selectedEntity.modelId === 'legacy' ? '__legacy__' : selectedEntity.modelId}

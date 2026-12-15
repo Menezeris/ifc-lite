@@ -114,7 +114,7 @@ export interface UISlice extends GeometryLoadSettingsState, GeometryLoadSettings
   editEnabled: boolean;
   /** Active tab in the Properties panel. Controlled so in-app flows (e.g.
    *  adding a bSDD property) can jump back to "properties" — issue #1107. */
-  propertiesActiveTab: 'properties' | 'quantities' | 'bsdd' | 'raw-step';
+  propertiesActiveTab: 'properties' | 'quantities' | 'bsdd' | 'raw-step' | 'records'; // AIM-FORK (D-278): records tab, aim/AimRecordsTab.tsx
   /** Active grouping tab shared by the Hierarchy panel and Ribbon. */
   hierarchyMode: HierarchyMode;
   /** One-shot reveal of a presentation-layer header from the inspector (#9273). */
@@ -171,7 +171,7 @@ export interface UISlice extends GeometryLoadSettingsState, GeometryLoadSettings
   setActiveTool: (tool: string, via?: import('@/lib/analytics-ui-events').ToolChangeVia) => void; // via: see withToolTelemetry (#5618)
   setEditEnabled: (enabled: boolean) => void;
   toggleEditEnabled: () => void;
-  setPropertiesActiveTab: (tab: 'properties' | 'quantities' | 'bsdd' | 'raw-step') => void;
+  setPropertiesActiveTab: (tab: UISlice['propertiesActiveTab']) => void; // AIM-FORK (D-278): accepts the records tab
   setHierarchyMode: (mode: HierarchyMode) => void;
   /** Arm (or clear, with null) the one-shot property-focus request. */
   setPendingPropertyFocus: (focus: PropertyFocusTarget | null) => void;

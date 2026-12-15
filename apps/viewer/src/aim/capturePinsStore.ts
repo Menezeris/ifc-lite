@@ -22,9 +22,12 @@ interface CapturePinsState {
   pins: CapturePinWire[];
   /** Currently highlighted pin id (hover/selection), or null. */
   selectedId: string | null;
+  /** All pins shown in 3D and on plans (AIM D-278): off by default, the AIM ribbon toggles it; the selected pin always shows. */
+  visible: boolean;
   /** Emitter installed by AimBridge — posts CAPTURE_PIN_CLICK to the host. */
   emitClick: ((captureId: string) => void) | null;
   setPins: (pins: CapturePinWire[]) => void;
+  setVisible: (visible: boolean) => void;
   selectPin: (id: string | null) => void;
   setEmitClick: (fn: ((captureId: string) => void) | null) => void;
   /** User clicked a pin in 3D: select it and notify the host. */
@@ -34,8 +37,10 @@ interface CapturePinsState {
 export const useCapturePinsStore = create<CapturePinsState>((set, get) => ({
   pins: [],
   selectedId: null,
+  visible: false,
   emitClick: null,
   setPins: (pins) => set({ pins }),
+  setVisible: (visible) => set({ visible }),
   selectPin: (selectedId) => set({ selectedId }),
   setEmitClick: (emitClick) => set({ emitClick }),
   clickPin: (id) => {
