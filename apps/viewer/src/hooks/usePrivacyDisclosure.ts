@@ -19,7 +19,7 @@
 import { isFeatureEnabled } from '@/lib/features';
 import { useEffect } from 'react';
 import { toast } from '@/components/ui/toast';
-import { useOptionalExtensionHost } from '@/sdk/ExtensionHostProvider';
+import { useOptionalExtensionHost, useViewerRuntimePresent } from '@/sdk/extension-host-context';
 import { useTranslation } from '@/i18n';
 import { openSettings } from '@/lib/settings/open-settings';
 // >>> AIM-FORK (handover #203): no privacy toast inside the AIM host, analytics are off in the fork
@@ -39,9 +39,11 @@ const PRIVACY_GUIDE_URL = 'https://github.com/LTplus-AG/ifc-lite/blob/main/docs/
 export function usePrivacyDisclosure(options: { standalone?: boolean } = {}): void {
   const standalone = options.standalone === true;
   const host = useOptionalExtensionHost();
+  const runtimePresent = useViewerRuntimePresent();
+  const ready = Boolean(host) || runtimePresent || standalone;
   const { t } = useTranslation();
   useEffect(() => {
-    if (!isFeatureEnabled('privacy.notice') || (!host && !standalone)) return;
+    if (!isFeatureEnabled('privacy.notice') || !ready) return;
     if (typeof window === 'undefined') return;
     // >>> AIM-FORK (handover #203)
     if (skipPrivacyToast(window)) return;
@@ -66,5 +68,5 @@ export function usePrivacyDisclosure(options: { standalone?: boolean } = {}): vo
       window.clearTimeout(handle);
       if (marking !== undefined) window.clearTimeout(marking);
     };
-  }, [host, t, standalone]);
+  }, [ready, t, standalone]);
 }

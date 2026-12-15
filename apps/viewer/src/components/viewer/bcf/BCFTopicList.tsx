@@ -6,7 +6,7 @@
  * BCFTopicList - Topic list with filtering and sorting for the BCF panel.
  */
 
-import React, { useCallback, useState, useMemo, useId } from 'react';
+import { useCallback, useState, useMemo, useId } from 'react';
 import {
   Plus,
   MessageSquare,
@@ -183,7 +183,7 @@ export function BCFTopicList({
             ) : (
               <EmptyState
                 align="start"
-                role="status"
+                as="output"
                 data-result-state="no-population"
                 icon={<MessageSquare />}
                 title={t('bcf.topicList.noTopics')}
@@ -225,7 +225,7 @@ export function BCFTopicList({
                         }}
                         className="h-7 text-xs"
                       >
-                        {t('bcf.shared.cancel')}
+                        {t('common.cancel')}
                       </Button>
                       <Button
                         size="sm"
@@ -233,7 +233,7 @@ export function BCFTopicList({
                         disabled={!emailInput.trim() || !emailInput.includes('@')}
                         className="h-7 text-xs"
                       >
-                        {t('bcf.shared.save')}
+                        {t('common.save')}
                       </Button>
                     </div>
                   </div>

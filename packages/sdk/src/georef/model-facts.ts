@@ -53,8 +53,8 @@ export interface EPSetLocation {
   hostId: number;
   /** The set's own spelling in the file (`ePset_…` is common). */
   name: string;
-  /** Property name → value, as the mutation view reports it. */
-  values: Record<string, unknown>;
+  /** Nominal values in property order, including repeated names. */
+  nominals: Array<readonly [string, unknown]>;
   /** The host is an IfcSite, IfcProject or IfcBuilding, where the convention puts the sets. */
   managed: boolean;
   /** The session edited or created this copy, so the exported file re-emits it. */
@@ -99,7 +99,7 @@ export interface GeorefModelFacts {
   ePSetMapConversion: EPSetLocation | null;
   ePSetProjectedCRS: EPSetLocation | null;
   /** IFC2X3 only: every copy of either set, on any host (the reader reads any of them). */
-  ePSets: EPSetLocation[];
+  ePSets: readonly EPSetLocation[];
   /**
    * What the effective view cannot answer reliably (an entity whose attributes the exporter will write but this
    * reader cannot interpret). A write planned from these facts refuses, naming each.

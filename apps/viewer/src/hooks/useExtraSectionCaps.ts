@@ -21,14 +21,16 @@
  */
 
 import { useEffect, useRef } from 'react';
-import { Drawing2DGenerator } from '@ifc-lite/drawing-2d';
+import { loadDrawing2DHeavy } from '@/lib/drawing/load-drawing-2d-heavy';
 import type { GeometryResult, MeshData } from '@ifc-lite/geometry';
 import { withCutGeometry } from '@/lib/geometry-backing/cut-readback';
 import { useViewerStore } from '@/store';
 import { capCutConfig, capSignature } from '@/lib/section/section-cut-config';
 import { cuttingSectionBoxCapPlanes } from '@/lib/section/section-box-caps';
 import { visibleCutMeshes } from '@/lib/drawing/cut-meshes';
+import { singleMaterialCutKey } from '@/lib/drawing/single-material-cut-key';
 import { useRetypedClasses } from './useViewerSelectors.js';
+import { useMaterialJoinMutationKey } from './useMaterialJoinMutationKey.js';
 import { createDrawingRequestQueue } from './drawingRequestQueue.js';
 import { isGeometryHeld } from '@/lib/pick-gating';
 import { useReleasedGeometryRevision } from '@/lib/geometry-backing/use-released-geometry-revision';
@@ -45,6 +47,7 @@ export function useExtraSectionCaps(
   const typeVisibility = useViewerStore((s) => s.typeVisibility);
   const structuralViewMode = useViewerStore((s) => s.structuralViewMode);
   const retypedClasses = useRetypedClasses();
+  const materialMutationKey = useMaterialJoinMutationKey();
   const hiddenIds = useViewerStore((s) => s.hiddenEntities);
   const isolatedIds = useViewerStore((s) => s.isolatedEntities);
   const setCap = useViewerStore((s) => s.setSectionExtraCap);
@@ -57,7 +60,7 @@ export function useExtraSectionCaps(
   if (!queueRef.current) queueRef.current = createDrawingRequestQueue();
   // Bumped whenever what the cuts are made FROM changes, so every parked cap goes stale at once.
   const modelStateRef = useRef({ token: 0, inputs: [] as unknown[] });
-  const inputs = [geometryResult, hiddenIds, isolatedIds, computedIsolatedIds, typeVisibility, structuralViewMode, retypedClasses, geometryHeld, releasedRevision];
+  const inputs = [geometryResult, hiddenIds, isolatedIds, computedIsolatedIds, typeVisibility, structuralViewMode, retypedClasses, materialMutationKey, geometryHeld, releasedRevision];
   if (inputs.some((v, i) => v !== modelStateRef.current.inputs[i])) {
     modelStateRef.current = { token: modelStateRef.current.token + 1, inputs };
   }
@@ -80,6 +83,8 @@ export function useExtraSectionCaps(
     if (wanted.length === 0 || !geometryResult || stale.length === 0) return cancel;
 
     void queue.request(async (isCurrent) => {
+      const { Drawing2DGenerator } = await loadDrawing2DHeavy();
+      if (!isCurrent()) return;
       const generator = new Drawing2DGenerator();
       await generator.initialize();
       if (!isCurrent()) return;
@@ -87,6 +92,8 @@ export function useExtraSectionCaps(
         typeVisibility, structuralViewMode, retypedClasses, hiddenIds, isolatedIds, computedIsolatedIds,
       });
       const bounds = geometryResult.coordinateInfo.shiftedBounds;
+      const liveState = useViewerStore.getState();
+      const likeCuts = singleMaterialCutKey(liveState, liveState.ifcDataStore ?? null);
       for (const plane of stale) {
         const signature = `${modelToken}:${capSignature(plane)}`;
         const config = capCutConfig(plane, bounds);
@@ -100,6 +107,7 @@ export function useExtraSectionCaps(
           includeProjection: false,
           includeEdges: false,
           mergeLines: true,
+          likeCuts,
         }));
         if (!isCurrent()) return;
         setCap(plane.id, {

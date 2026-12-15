@@ -2,14 +2,13 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
+import { lazyChunk } from '@/lib/lazy-chunk';
 import { HostingAnalytics } from '@/components/HostingAnalytics';
-import { BimProvider } from '@/sdk/BimProvider';
-import { ExtensionHostProvider } from '@/sdk/ExtensionHostProvider';
+import { DeferredRuntimeProviders } from '@/sdk/DeferredRuntimeProviders';
 import { SourceWriteBackHost } from '@/components/sources/SourceWriteBackHost';
-import { SourceHostProvider } from '@/services/sources/SourceHostProvider';
+import { DeferredSourceHostProvider } from '@/services/sources/DeferredSourceHostProvider';
 import type { FileSourceProviderFactory } from '@/services/sources/source-host';
-import { ErrorReportHost } from '@/components/error-report/ErrorReportHost';
 import { StaleDeploymentNotice } from '@/components/StaleDeploymentNotice';
 import { LensRuntimeHost } from './LensRuntimeHost';
 import { ViewerLayout } from './ViewerLayout';
@@ -17,9 +16,14 @@ import { ViewerLayout } from './ViewerLayout';
 import { AimBridgeMount } from '@/aim/AimBridgeMount';
 // <<< AIM-FORK
 
-/** Shared viewer providers; receiving a registry version still uses the ordinary viewer and loader. */
+const ErrorReportHost = lazyChunk(() =>
+  import('@/components/error-report/ErrorReportHost').then((m) => ({ default: m.ErrorReportHost })),
+);
+
+/** Shared viewer shell, including registry handoffs through the ordinary model loader. */
 export function ViewerRoot({ sourceProviders, children }: { sourceProviders?: readonly FileSourceProviderFactory[]; children?: ReactNode }) {
   return <>
+<<<<<<< HEAD
     {import.meta.env.VITE_MODEL_REPORTS_ENABLED === 'true' && <ErrorReportHost />}
     <BimProvider>
       <ExtensionHostProvider>
@@ -37,5 +41,19 @@ export function ViewerRoot({ sourceProviders, children }: { sourceProviders?: re
         </SourceHostProvider>
       </ExtensionHostProvider>
     </BimProvider>
+=======
+    {import.meta.env.VITE_MODEL_REPORTS_ENABLED === 'true' && <Suspense fallback={null}><ErrorReportHost /></Suspense>}
+    <DeferredRuntimeProviders>
+      <DeferredSourceHostProvider additionalProviders={sourceProviders}>
+        {children}
+        <LensRuntimeHost />
+        <SourceWriteBackHost />
+        {/* Toasts mount inside ViewportContainer, anchored to the viewport (#5504). */}
+        <ViewerLayout />
+        <StaleDeploymentNotice />
+        <HostingAnalytics />
+      </DeferredSourceHostProvider>
+    </DeferredRuntimeProviders>
+>>>>>>> upstream/main
   </>;
 }

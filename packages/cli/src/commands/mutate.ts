@@ -13,9 +13,11 @@ import { writeFile } from 'node:fs/promises';
 import { createHeadlessContext, scanCompletenessWarnings } from '../loader.js';
 import { getFlag, getAllFlags, hasFlag, fatal, printJson, positionals, parseExpressId } from '../output.js';
 import { createSourceMutationView } from './mutation-base.js';
+import type { PropertyPath } from '@ifc-lite/mutations';
 import { StepExporter } from '@ifc-lite/export';
 import { PropertyValueType, findAttribute, type IfcSchemaVersion } from '@ifc-lite/data';
 import { ATTRIBUTE_INDEX, applyAttributeMutations, type SkippedAttributeMutation } from './mutate-step-record.js';
+import type { EntityData } from '@ifc-lite/sdk';
 
 // Re-exported so `mutate.test.ts` keeps importing these straight from
 // `./mutate.js`; the implementation lives in the sibling module above.
@@ -95,7 +97,7 @@ export function coerceValue(value: string): { coerced: string | number | boolean
 /**
  * Check if a value matches a filter operator and comparison value.
  */
-export function matchesFilter(actual: any, operator: string, expected?: string): boolean {
+export function matchesFilter(actual: unknown, operator: string, expected?: string): boolean {
   if (operator === 'exists') return actual != null;
   if (actual == null || expected == null) return false;
   const numActual = Number(actual);
@@ -135,21 +137,39 @@ export function missingEntityMessage(expressId: number, scanWarnings: readonly s
     `so #${expressId} may be one of them; fix the record in the source file and retry.`;
 }
 
+function parseRenameArg(input: string): { from: PropertyPath; to: PropertyPath } {
+  const paths = input.split('=');
+  const parse = (path: string): PropertyPath => {
+    const dot = path.indexOf('.');
+    const psetName = (dot < 0 ? path : path.slice(0, dot)).trim();
+    if (dot < 0) return { psetName };
+    const propName = path.slice(dot + 1).trim();
+    if (!psetName || !propName) fatal('Invalid --rename. Set and property names must not be blank.');
+    return { psetName, propName };
+  };
+  if (paths.length !== 2 || paths.some(p => !p.trim()) || paths[0].includes('.') !== paths[1].includes('.')) {
+    fatal('Invalid --rename. Expected OldSet=NewSet or Set.Old=Set.New or Source.Name=Target.Name');
+  }
+  return { from: parse(paths[0]), to: parse(paths[1]) };
+}
+
 /** Flags that take a value: the value is never the model path (`--out x.ifc m.ifc`). */
-const MUTATE_VALUE_FLAGS = new Set(['--id', '--out', '--set', '--type', '--where']);
+const MUTATE_VALUE_FLAGS = new Set(['--id', '--out', '--set', '--rename', '--type', '--where']);
 
 export async function mutateCommand(args: string[]): Promise<void> {
   const [filePath] = positionals(args, MUTATE_VALUE_FLAGS);
-  if (!filePath) fatal('Usage: ifc-lite mutate <file.ifc> --id <N> --set PsetName.PropName=Value --out output.ifc');
+  if (!filePath) fatal('Usage: ifc-lite mutate <file.ifc> --id <N> (--set P=V | --rename Old=New) --out output.ifc');
 
   const idStr = getFlag(args, '--id');
   const type = getFlag(args, '--type');
   const setStrs = getAllFlags(args, '--set');
+  const renameStrs = getAllFlags(args, '--rename');
+  const renames = renameStrs.map(parseRenameArg);
   const outPath = getFlag(args, '--out');
   const propFilter = getFlag(args, '--where');
   const jsonOutput = hasFlag(args, '--json');
 
-  if (setStrs.length === 0) fatal('--set is required. Example: --set Pset_WallCommon.IsExternal=true or --set Name=TestWall');
+  if (!setStrs.length && !renames.length) fatal('--set or --rename is required.');
   if (!outPath) fatal('--out is required. Specify output file path.');
 
   const mutations = setStrs.map(s => {
@@ -162,7 +182,7 @@ export async function mutateCommand(args: string[]): Promise<void> {
   const { bim, store } = await createHeadlessContext(filePath);
 
   // Find target entities
-  let targets: any[] = [];
+  let targets: EntityData[] = [];
 
   if (idStr) {
     const expressId = parseExpressId(idStr);
@@ -183,12 +203,12 @@ export async function mutateCommand(args: string[]): Promise<void> {
     if (propFilter) {
       const parsed = parseWhereFilter(propFilter);
       // Try standard property where first
-      const filtered = q.toArray().filter((e: any) => {
+      const filtered = q.toArray().filter(e => {
         // Check property sets
         const psets = bim.properties(e.ref);
         for (const pset of psets) {
           if (pset.name === parsed.psetName) {
-            const prop = pset.properties?.find((p: any) => p.name === parsed.propName);
+            const prop = pset.properties?.find(p => p.name === parsed.propName);
             if (prop && matchesFilter(prop.value, parsed.operator, parsed.value)) return true;
           }
         }
@@ -196,7 +216,7 @@ export async function mutateCommand(args: string[]): Promise<void> {
         const qsets = bim.quantities(e.ref);
         for (const qset of qsets) {
           if (qset.name === parsed.psetName) {
-            const qty = qset.quantities?.find((q: any) => q.name === parsed.propName);
+            const qty = qset.quantities?.find(q => q.name === parsed.propName);
             if (qty && matchesFilter(qty.value, parsed.operator, parsed.value)) return true;
           }
         }
@@ -216,9 +236,29 @@ export async function mutateCommand(args: string[]): Promise<void> {
 
   const mutationView = createSourceMutationView(store);
 
-  // Apply mutations via the real mutation system
-  let mutatedCount = 0;
-  const attributeMutations: { entity: any; propName: string; value: string }[] = [];
+  const renamed = new Set<number>();
+  const skippedRenames: Array<{ expressId: number; property: string; reason: string; message: string }> = [];
+  for (const [index, { from, to }] of renames.entries()) {
+    const owners: number[] = [];
+    for (const { ref: { expressId } } of targets) {
+      const status = idStr ? 'present' : mutationView.propertyPathStatus(expressId, from);
+      if (status !== 'present') {
+        const property = from.propName === undefined ? from.psetName : `${from.psetName}.${from.propName}`;
+        const message = `Skipped #${expressId}: rename source "${property}" not found`;
+        skippedRenames.push({ expressId, property, reason: status, message });
+        if (!jsonOutput) process.stderr.write(`${message}\n`);
+        continue;
+      }
+      owners.push(expressId);
+    }
+    if (owners.length) mutationView.renameProperty(owners, from, to);
+    for (const id of owners) renamed.add(id);
+    if (!jsonOutput) process.stderr.write(`Renamed on ${owners.length} entities: ${renameStrs[index]}\n`);
+  }
+
+  // Count each owner once even when several operations apply to it.
+  let mutatedCount = mutations.length ? targets.length : renamed.size;
+  const attributeMutations: { entity: EntityData; propName: string; value: string }[] = [];
 
   for (const entity of targets) {
     for (const mut of mutations) {
@@ -235,7 +275,6 @@ export async function mutateCommand(args: string[]): Promise<void> {
         );
       }
     }
-    mutatedCount++;
   }
 
   // Export with mutations applied via StepExporter
@@ -244,6 +283,7 @@ export async function mutateCommand(args: string[]): Promise<void> {
   const result = exporter.export({
     schema: schema as 'IFC2X3' | 'IFC4' | 'IFC4X3' | 'IFC5',
     applyMutations: true,
+    preserveSource: attributeMutations.length === 0,
   });
 
   // Apply attribute mutations via STEP text post-processing
@@ -264,8 +304,9 @@ export async function mutateCommand(args: string[]): Promise<void> {
       const refused = skippedAttributes.filter((s) => s.expressId === expressId).length;
       if (refused >= requested) fullySkipped.add(expressId);
     }
+    const hasPropertyWrites = mutations.some(m => !m.isAttribute);
     for (const entity of targets) {
-      if (fullySkipped.has(entity.ref.expressId)) mutatedCount--;
+      if (!hasPropertyWrites && !renamed.has(entity.ref.expressId) && fullySkipped.has(entity.ref.expressId)) mutatedCount--;
     }
     await writeFile(outPath, attributeResult.content, 'utf-8');
   } else {
@@ -278,7 +319,8 @@ export async function mutateCommand(args: string[]): Promise<void> {
   if (jsonOutput) {
     printJson({
       mutated: mutatedCount,
-      skipped: skippedAttributes,
+      skipped: [...skippedRenames, ...skippedAttributes],
+      ...(renames.length && { renames }),
       properties: mutationDescs.map((desc, i) => ({
         property: desc,
         value: mutations[i].coerced,

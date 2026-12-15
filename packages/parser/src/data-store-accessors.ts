@@ -2,9 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import type { PropertySet } from '@ifc-lite/data';
+import type { PropertySet, QuantitySet } from '@ifc-lite/data';
 import type { IfcDataStore } from './columnar-parser.js';
-import { extractPropertiesOnDemand, extractQuantitiesOnDemand } from './columnar-parser.js';
+import { extractPropertiesOnDemand, extractQuantitiesOnDemand, extractPsetsFromIds } from './columnar-parser.js';
+import { readOccurrenceQuantities } from './current-occurrence-quantities.js';
+import { directDefinedSetIds } from './defined-set-order.js';
+import { EntityExtractor } from './entity-extractor.js';
 import { BufferEntitySource } from './entity-source.js';
 
 /**
@@ -15,6 +18,11 @@ export type IfcStoreData = Omit<
   IfcDataStore,
   'getEntity' | 'getEntitiesByType' | 'getProperties' | 'getQuantities'
 >;
+
+/** True when `prop` is a lazy getter that has not materialized its whole-model map yet. */
+function isUnmaterializedLazyMap(store: IfcDataStore, prop: 'onDemandPropertyMap' | 'onDemandQuantityMap'): boolean {
+  return typeof Object.getOwnPropertyDescriptor(store, prop)?.get === 'function';
+}
 
 /**
  * Attach the lazy `getEntity` / `getEntitiesByType` / `getProperties` /
@@ -32,13 +40,24 @@ export type IfcStoreData = Omit<
  * Requires `source`, `entityIndex`, and the on-demand maps to already be
  * populated on `store`.
  */
-export function attachDataStoreAccessors(store: IfcStoreData): IfcDataStore {
+export function attachDataStoreAccessors(
+  store: IfcStoreData,
+  options?: { directLazyLookup?: boolean },
+): IfcDataStore {
   const full = store as IfcDataStore;
+  const directLazyLookup = options?.directLazyLookup === true;
   const entitySource = new BufferEntitySource(full.source, full.entityIndex);
 
   full.getEntity = (expressId) => entitySource.getEntity(expressId);
   full.getEntitiesByType = (typeName) => entitySource.getEntitiesByType(typeName);
   full.getProperties = (expressId) => {
+    if (directLazyLookup && full.source.length > 0 && isUnmaterializedLazyMap(full, 'onDemandPropertyMap')) {
+      const ids = directDefinedSetIds(full, expressId, 'IFCPROPERTYSET');
+      if (ids !== null) {
+        if (ids.length > 0) return extractPsetsFromIds(full, new EntityExtractor(full.source), ids) as PropertySet[];
+        return full.properties.count > 0 ? full.properties.getForEntity(expressId) : [];
+      }
+    }
     if (full.onDemandPropertyMap && full.onDemandPropertyMap.size > 0) {
       // extractPropertiesOnDemand returns a richer pset shape (extra type/value
       // metadata); narrow to the PropertySet[] the store contract exposes.
@@ -47,6 +66,13 @@ export function attachDataStoreAccessors(store: IfcStoreData): IfcDataStore {
     return full.properties.getForEntity(expressId);
   };
   full.getQuantities = (expressId) => {
+    if (directLazyLookup && full.source.length > 0 && isUnmaterializedLazyMap(full, 'onDemandQuantityMap')) {
+      const ids = directDefinedSetIds(full, expressId, 'IFCELEMENTQUANTITY');
+      if (ids !== null) {
+        if (ids.length > 0) return readOccurrenceQuantities(full, ids) as QuantitySet[];
+        return full.quantities.count > 0 ? full.quantities.getForEntity(expressId) : [];
+      }
+    }
     if (full.onDemandQuantityMap && full.onDemandQuantityMap.size > 0) {
       return extractQuantitiesOnDemand(full, expressId);
     }

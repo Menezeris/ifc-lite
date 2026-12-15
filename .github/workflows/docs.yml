@@ -25,6 +25,9 @@ on:
       - 'scripts/*worker-urls.*'
       - 'scripts/run-build-wasm.mjs'
       - 'scripts/build-wasm.sh'
+      - 'scripts/lib/stitch-wasm-extras.mjs'
+      - 'scripts/lib/wasm-dts-scanner.mjs'
+      - 'scripts/lib/wasm-export-parity.mjs'
       - '.github/actions/setup-docs-api/**'
   workflow_dispatch:
 
@@ -78,7 +81,7 @@ jobs:
             ${{ runner.os }}-pip-
 
       - name: Cache Cargo
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/main-cache
         with:
           path: |
             ~/.cargo/registry

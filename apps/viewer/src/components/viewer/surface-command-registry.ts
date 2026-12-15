@@ -34,12 +34,17 @@ import { runSurfaceCommand } from './surface-command-run';
 export type { CommandSurface, SurfaceCommandContext, SurfaceCommandDefinition, SurfaceCommandState } from './surface-command-types';
 import type { CommandSurface, SurfaceCommandContext, SurfaceCommandDefinition, SurfaceCommandState } from './surface-command-types';
 
+// Both the welcome screen and the registry must reach the picker in the click gesture.
+export function openFederationSetup(): void {
+  window.dispatchEvent(new CustomEvent('ifc-lite:open-federation-setup'));
+}
+
 const alwaysEnabled = (_state: SurfaceCommandState): boolean => true;
 const paletteAndRibbon = ['palette', 'ribbon'] as const;
 const paletteOnly = ['palette'] as const;
 const FILE_AND_VIEW_SURFACE_COMMANDS = [
   {
-    id: 'file:open', labelKey: 'commandPalette.file.open.label', ribbonLabelKey: 'ribbon.file.open', ribbonTooltipKey: 'ribbon.file.openTooltip',
+    id: 'file:open', labelKey: 'commandPalette.file.open.label', ribbonLabelKey: 'common.open', ribbonTooltipKey: 'ribbon.file.openTooltip',
     keywords: 'ifc ifcx glb load model browse',
     category: 'File', icon: FolderOpen, surfaces: ['palette', 'mobile', 'ribbon'], enabled: alwaysEnabled,
     mobileLabelKey: () => 'shellChrome.mobileToolbar.openFileAriaLabel',
@@ -60,7 +65,7 @@ const FILE_AND_VIEW_SURFACE_COMMANDS = [
     keywords: 'federation setup restore reopen import portable models order alignment anchor',
     category: 'File', icon: FolderOpen, surfaces: paletteAndRibbon, enabled: alwaysEnabled,
     immediate: true,
-    run: () => { window.dispatchEvent(new CustomEvent('ifc-lite:open-federation-setup')); },
+    run: openFederationSetup,
   },
   {
     id: 'file:model-tags', labelKey: 'commandPalette.file.modelTags.label',

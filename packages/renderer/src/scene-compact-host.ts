@@ -39,8 +39,10 @@ export interface SceneCompactHost {
   colorKey(color: readonly [number, number, number, number], material?: MeshData['material']): string;
   addMeshData(mesh: MeshData): void;
   splitMeshForStreaming(mesh: MeshData): MeshData[];
+  /** A decoded mesh joins the stream's buckets as pieces (split as any streamed mesh): an armed finished-scene capture counts them as queued. */
+  readonly snapshots: { notePiece(piece: MeshData, source: MeshData): void };
   appendToBatches(meshes: MeshData[], device: GPUDevice, pipeline: RenderPipeline, isStreaming: boolean, sourceCounted: boolean): void;
-  /** `appendToBatches`' own per-mesh validation: whether it would refuse `mesh` (no topology-safe f32 frame). */
+  /** `appendToBatches`' own per-mesh rule: whether it would skip `mesh` (placed origin past f32 range). */
   refusesBucketPath(mesh: MeshData): boolean;
   bumpPickGeometryRevision(): void;
   /** Bucket batches build LOD1 ranges (`Scene.setLodBuildsEnabled`): pages then build theirs (compact-lod.ts). */
@@ -80,12 +82,12 @@ export function normalize(selection: CompactSelection): Selection {
 }
 
 /** The mesh still has the origin its records were adopted under (records hold world positions and cannot follow a new one). */
-export function unmoved(mesh: MeshData, ref: CompactRef): boolean {
+function unmoved(mesh: MeshData, ref: CompactRef): boolean {
   const now = mesh.origin, then = ref.origin;
   return (now?.[0] ?? 0) === (then?.[0] ?? 0) && (now?.[1] ?? 0) === (then?.[1] ?? 0) && (now?.[2] ?? 0) === (then?.[2] ?? 0);
 }
 
-export function recordedLane(ref: CompactRef): number {
+function recordedLane(ref: CompactRef): number {
   const { records } = ref.payload;
   const at = records.byteOffset + compactRow(ref).vertexStart * COMPACT_RECORD_BYTES + 8;
   return new DataView(records.buffer, at, 4).getUint32(0, true);

@@ -7,11 +7,9 @@ import type { BimBackend, BimEventType, EntityRef, SpacesBackendMethods, StoreBa
 import { resolveLiveOwnerHistoryId } from '@ifc-lite/sdk';
 import { HeadlessBackend as SharedHeadlessBackend, createQueryAdapter } from '@ifc-lite/sdk/headless';
 import type { IfcDataStore } from '@ifc-lite/parser';
-import { expandTypes, isQueryableObjectType } from '@ifc-lite/parser';
-import { normalizeBooleanValue } from '@ifc-lite/query';
 import type { MutablePropertyView, StoreEditor } from '@ifc-lite/mutations';
 import type { TableAccess } from '@ifc-lite/flow-nodes';
-import { addDoorToStore, addWindowToStore, resolveSpatialAnchor, generateSpaces, listStoreys,
+import { addDoorToStore, addWindowToStore, resolveSpatialAnchor, generateSpaces, listStoreys, removeProductRecorded,
   type DoorInStoreParams, type WindowInStoreParams, type GenerateSpacesAllOptions } from '@ifc-lite/create';
 import { provideCliAlignGeometry } from './headless-align-geometry.js';
 import { createStoreAuthoring } from './headless-backend-store-authoring.js';
@@ -19,11 +17,9 @@ import { createStructuralAdapter } from './headless-backend-structural.js';
 import { createScheduleAdapter } from './headless-backend-schedule.js';
 import { exportHbjson, exportDfjson } from './energy-export.js';
 
-export { expandTypes, normalizeBooleanValue };
-export const isProductType = isQueryableObjectType;
 const MODEL_ID = 'default';
 
-export function normalizePropertyValue(value: unknown): string | number | boolean | null {
+function normalizePropertyValue(value: unknown): string | number | boolean | null {
   if (value == null) return null;
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
     return value;
@@ -137,7 +133,7 @@ export class HeadlessBackend implements BimBackend {
       // Share raw-append maintenance with the SDK, including wall endpoints.
       addEntity: (modelId, def) => this.shared.store.addEntity(modelId, def),
       removeEntity(ref: EntityRef): boolean {
-        return get().removeEntity(ref.expressId);
+        return removeProductRecorded(dataStore(), get(), ref.expressId);
       },
       setPositionalAttribute(ref: EntityRef, index: number, value: unknown): void {
         get().setPositionalAttribute(ref.expressId, index, value as Parameters<StoreEditor['setPositionalAttribute']>[2]);

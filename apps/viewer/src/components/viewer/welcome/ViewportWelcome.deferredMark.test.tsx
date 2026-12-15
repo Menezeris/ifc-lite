@@ -31,6 +31,8 @@ const cancelled: number[] = [];
 let nextHandle = 1;
 const saved: Record<string, unknown> = {};
 const KEYS = ['requestIdleCallback', 'cancelIdleCallback', 'ResizeObserver'] as const;
+/** The width every observed element reports. */
+let viewportWidth = 1400;
 
 function stubIdle() {
   Object.assign(window, {
@@ -46,10 +48,11 @@ beforeEach(() => {
   intent?.resetLoadIntentForTests();
   for (const k of KEYS) saved[k] = (window as unknown as Record<string, unknown>)[k];
   // Every observed element reports a wide viewport, so the mark has room.
+  viewportWidth = 1400;
   Object.assign(window, {
     ResizeObserver: class {
       constructor(private readonly cb: (entries: Array<{ contentRect: { width: number } }>) => void) {}
-      observe() { this.cb([{ contentRect: { width: 1400 } }]); }
+      observe() { this.cb([{ contentRect: { width: viewportWidth } }]); }
       disconnect() {}
     },
   });
@@ -67,7 +70,6 @@ function renderWelcome() {
       webgpu={{ supported: true, checking: false }}
       onOpenClick={() => undefined}
       onStartBlank={() => undefined}
-      recentFiles={[]}
       loadFile={() => Promise.resolve()}
     />,
   );
@@ -82,7 +84,9 @@ describe('welcome 3D mark waits for a quiet moment', () => {
     assert.equal(markState(screen), 'deferred', 'the box is laid out, the mark is not started');
     assert.equal(requested.length, 1, 'one idle callback is scheduled');
     assert.equal(requested[0].timeout, 2000, 'a busy page still gets the mark after 2 s');
-    act(() => { for (const cb of [...pending.values()]) cb(); });
+    // Callbacks scheduled during this idle period belong to the next one.
+    const thisPeriod = [...pending.values()];
+    act(() => { for (const cb of thisPeriod) cb(); });
     assert.equal(markState(screen), 'mounted');
   });
 
@@ -115,5 +119,24 @@ describe('welcome 3D mark waits for a quiet moment', () => {
     assert.equal(markState(screen), 'deferred');
     await waitFor(() => markState(screen) === 'mounted', 'the mark starts once the thread samples quiet (or at the 2 s bound)', 5000);
     assert.ok(performance.now() - t0 >= 2 * SAMPLE_MS - 5, 'not before two 50 ms samples');
+  });
+});
+
+describe('a start screen too narrow for the 3D mark carries the flat one', () => {
+  it('at a phone width the flat mark sits above the actions, and no 3D mark box is laid out', () => {
+    stubIdle();
+    viewportWidth = 390;
+    const screen = renderWelcome();
+    assert.equal(markState(screen), null, 'no 3D mark box');
+    const flat = screen.querySelector('[data-welcome-flat-mark] svg');
+    assert.ok(flat, 'the flat mark is drawn');
+    assert.equal(flat.getAttribute('aria-hidden'), 'true', 'decorative');
+    assert.ok(flat.querySelector('[data-mark-roof]'), 'with its red roof');
+  });
+
+  it('wide, the 3D mark stands alone', () => {
+    stubIdle();
+    const screen = renderWelcome();
+    assert.equal(screen.querySelector('[data-welcome-flat-mark]'), null);
   });
 });

@@ -1074,6 +1074,9 @@ checked on the declared size before inflating and again on the bytes read;
 `IFCZIP_MAX_MODEL_BYTES` is the TypeScript loader's 4 GiB. `process` cannot
 fail, and the calls after it need the same bytes, so the unwrap stays a step
 of its own. The `ifczip` feature is on by default and not built for wasm32.
+`ifc-lite-export`, `ifc-lite-ffi` and `ifc-lite-wasm` depend on this crate
+with default features off, so a build reaching it only through them has no
+`ifczip`; `ifc-lite-export`'s `ifczip` feature turns it back on.
 
 The worked example below is the crate-level doctest
 (`rust/processing/src/worked_example.md`, included by `src/lib.rs`), compiled
@@ -1606,6 +1609,7 @@ gltf-textures = ["dep:png"] # textured glTF/GLB export (TEXCOORD_0 + PNG images)
 cityjson = ["dep:i_overlay"] # CityJSON writer; the engine wasm leaves it out, rust/rhino-wasm enables it
 parquet-bos = [...]   # Parquet/.bos export (arrow + parquet + zip + cityjson; not wasm32-safe)
 observability = [...] # surface faceted-brep phase timing for profiling examples
+ifczip = [...]        # turn on ifc-lite-processing's `ifczip` (unwrap_ifczip; pulls in zip)
 ```
 
 ---
@@ -1773,21 +1777,27 @@ impl IfcAPI {
 
 ```toml
 default = ["console_error_panic_hook", "full"]
-full = ["export", "landxml", "clash", "scan", "pdf-vector"]
-export = [...]        # domain-format exporters (export* methods)
-landxml = [...]       # LandXML import/streaming (and terrain export with `export`)
-clash = [...]         # clash detection (triangle and solid)
-scan = []             # point-cloud scan operations
-pdf-vector = []       # PDF vector underlay import
-threads = [...]       # threaded bundle via wasm-bindgen-rayon (built separately)
-console-tracing = [...] # forward structured diagnostics to the DevTools console
-debug_geometry = [...]  # forwards to ifc-lite-geometry/debug_geometry
-retained-browser = [...] # retained browser executor (pkg-retained bundle)
+full = ["core", "extras"]
+core = []                 # cold-load IFC parsing, streaming, geometry meshing, overlays
+extras = ["export", "landxml", "clash", "scan", "pdf-vector", "appearance", "tools"]
+export = [...]            # domain-format exporters (export* methods)
+landxml = [...]           # LandXML import/streaming (and terrain export with `export`)
+clash = [...]             # clash detection (triangle and solid)
+scan = [...]              # point-cloud scan operations
+pdf-vector = [...]        # PDF vector underlay import
+appearance = []           # appearance planning, calibration, transfer, captured meshes
+tools = []                # door topology, diagnose, room plates, simplify, 2D/zone tools
+threads = [...]           # threaded bundle via wasm-bindgen-rayon (built separately)
+console-tracing = [...]   # forward structured diagnostics to the DevTools console
+debug_geometry = [...]    # forwards to ifc-lite-geometry/debug_geometry
+retained-browser = [...]  # retained browser executor (pkg-retained bundle)
 opening-perf-trace = [...] # opt-in route-work diagnostic
 ```
 
-`--no-default-features` builds the geometry-core bundle (`@ifc-lite/wasm/core`):
-parsing, mesh streaming, styles and 2D helpers without the `full` subsystems.
+`--no-default-features --features core,tools,appearance,console_error_panic_hook` builds the geometry-core bundle (`@ifc-lite/wasm/core`):
+parsing, mesh streaming, styles, appearance tools, and 2D/grid/alignment helpers.
+Rust consumers using `default-features = false` keep the geometry, appearance, and authoring APIs, including `MeshCollection`.
+The default shipped package builds `pkg/` (`--no-default-features --features core,console_error_panic_hook`) plus the lazy secondary `pkg-extras/` (`--no-default-features --features extras,console_error_panic_hook`).
 
 ---
 

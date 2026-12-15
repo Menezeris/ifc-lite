@@ -14,7 +14,8 @@
  * which is the same path the 4D Gantt and playback loop already read from.
  */
 
-import { useEffect, useMemo, useState, useCallback, type ReactNode } from 'react';
+import { useMemo, useState, useCallback, type ReactNode } from 'react';
+import { useChanged } from '@/hooks/useChanged';
 import { CalendarPlus, Layers, Building2, Ruler, AlertTriangle } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
 import {
@@ -79,7 +80,14 @@ export function GenerateScheduleDialog({ open, onOpenChange }: GenerateScheduleD
   const hasGeometry = !!modelContext;
   const canGenerate = hasSpatial || hasGeometry;
 
-  const [options, setOptions] = useState<GenerateScheduleOptions>({ ...DEFAULT_OPTIONS, scheduleName: '' });
+  const geometryOnly = !hasSpatial && hasGeometry;
+  const freshOptions = (): GenerateScheduleOptions => ({
+    ...DEFAULT_OPTIONS,
+    startDate: defaultStartDate(),
+    scheduleName: '',
+    strategy: geometryOnly ? 'IfcElement' : DEFAULT_OPTIONS.strategy,
+  });
+  const [options, setOptions] = useState(freshOptions);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   // Standalone IfcWorkPlan — see `buildWorkPlanInfo`'s doc comment for why
@@ -87,29 +95,17 @@ export function GenerateScheduleDialog({ open, onOpenChange }: GenerateScheduleD
   const [createWorkPlan, setCreateWorkPlan] = useState(false);
   const [workPlanName, setWorkPlanName] = useState('');
 
-  // Reset form state on every (re)open so users can reuse the dialog.
-  useEffect(() => {
-    if (open) {
-      // Compute a fresh start date on each open so re-opening the dialog
-      // reflects "today" — `DEFAULT_OPTIONS.startDate` is evaluated at module
-      // load and goes stale in long-running sessions.
-      setOptions({ ...DEFAULT_OPTIONS, startDate: defaultStartDate(), scheduleName: '' });
-      setAdvancedOpen(false);
-      setSubmitting(false);
-      setCreateWorkPlan(false);
-      setWorkPlanName('');
-    }
-  }, [open]);
-
-  // If the only available source is geometry (no spatial hierarchy),
-  // auto-switch the strategy to `IfcElement` so the preview isn't empty.
-  useEffect(() => {
-    if (!open) return;
-    if (!hasSpatial && hasGeometry && options.strategy !== 'IfcElement') {
-      setOptions(prev => ({ ...prev, strategy: 'IfcElement' }));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, hasSpatial, hasGeometry]);
+  // Compute today's date on each open, including long-running sessions.
+  if (useChanged([open]) && open) {
+    setOptions(freshOptions());
+    setAdvancedOpen(false);
+    setSubmitting(false);
+    setCreateWorkPlan(false);
+    setWorkPlanName('');
+  } else if (open && geometryOnly && options.strategy !== 'IfcElement') {
+    // The geometry-only strategy is the only one that can produce a preview.
+    setOptions({ ...options, strategy: 'IfcElement' });
+  }
 
   // Live preview is cheap enough to run on every option change without debouncing.
   const defaultScheduleName = t('schedule.generateAdvanced.scheduleNamePlaceholder');
@@ -176,8 +172,8 @@ export function GenerateScheduleDialog({ open, onOpenChange }: GenerateScheduleD
         </DialogHeader>
 
         {!canGenerate ? (
-          <div className="flex items-start gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-            <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
+          <div className="flex items-start gap-3 rounded-md border border-warn-border bg-warn-surface p-3 text-sm">
+            <AlertTriangle className="h-5 w-5 text-warn shrink-0 mt-0.5" />
             <div>
               <p className="font-medium text-foreground">{t('schedule.generateDialog.nothingToGroupByTitle')}</p>
               <p className="text-muted-foreground">
@@ -195,7 +191,7 @@ export function GenerateScheduleDialog({ open, onOpenChange }: GenerateScheduleD
               <div className="grid grid-cols-3 gap-2">
                 <StrategyChoice
                   icon={<Layers className="h-4 w-4" />}
-                  label={t('schedule.generateDialog.strategyStorey')}
+                  label={t('common.storey')}
                   description={t('schedule.generateDialog.strategyStoreyDescription')}
                   active={options.strategy === 'IfcBuildingStorey'}
                   disabled={!hasSpatial}
@@ -211,7 +207,7 @@ export function GenerateScheduleDialog({ open, onOpenChange }: GenerateScheduleD
                 />
                 <StrategyChoice
                   icon={<Ruler className="h-4 w-4" />}
-                  label={t('schedule.generateDialog.strategyHeight')}
+                  label={t('common.height')}
                   description={t('schedule.generateDialog.strategyHeightDescription')}
                   active={options.strategy === 'IfcElement'}
                   disabled={!hasGeometry}
@@ -243,7 +239,7 @@ export function GenerateScheduleDialog({ open, onOpenChange }: GenerateScheduleD
                 <Input
                   id="gen-start"
                   type="datetime-local"
-                  value={options.startDate.slice(0, 16)}
+                  value={options.startDate.replace(/:\d{2}$/, '')}
                   onChange={(e) => {
                     const v = e.target.value;
                     handleChange('startDate', v ? `${v}:00` : DEFAULT_OPTIONS.startDate);
@@ -329,7 +325,7 @@ export function GenerateScheduleDialog({ open, onOpenChange }: GenerateScheduleD
                 </div>
               ) : (
                 <p className="text-muted-foreground">
-                  {t('schedule.generateDialog.noGroupsMatch')}
+                  {t(preview?.datesOutOfRange ? 'schedule.generateDialog.datesOutOfRange' : 'schedule.generateDialog.noGroupsMatch')}
                 </p>
               )}
             </div>
@@ -337,7 +333,7 @@ export function GenerateScheduleDialog({ open, onOpenChange }: GenerateScheduleD
         )}
 
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>{t('schedule.generateDialog.cancel')}</Button>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
           <Button onClick={handleGenerate} disabled={!canSubmit}>
             {submitting ? <Spinner size="md" className="mr-2" /> : <CalendarPlus className="h-4 w-4 mr-2" />}
             {t('schedule.generateDialog.title')}
@@ -360,14 +356,15 @@ interface StrategyChoiceProps {
 
 function StrategyChoice({ icon, label, description, active, disabled, onSelect }: StrategyChoiceProps) {
   const { t } = useTranslation();
-  const base = 'flex items-start gap-2 rounded-md border p-2.5 text-left transition-colors';
+  const base = 'h-auto w-full items-start justify-start gap-2 rounded-md border p-2.5 text-left font-normal whitespace-normal transition-colors';
   const state = active
-    ? 'border-primary bg-primary/5 text-foreground'
+    ? 'border-primary bg-primary/5 text-foreground hover:bg-primary/5'
     : disabled
-    ? 'border-dashed border-input/60 bg-muted/20 text-muted-foreground cursor-not-allowed opacity-60'
-    : 'border-input hover:bg-muted/40 text-foreground';
+    ? 'border-dashed border-input/60 bg-muted/20 text-muted-foreground hover:bg-muted/20 disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-60'
+    : 'border-input text-foreground hover:bg-muted/40';
   return (
-    <button
+    <Button
+      variant="ghost"
       type="button"
       onClick={disabled ? undefined : onSelect}
       className={`${base} ${state}`}
@@ -375,11 +372,11 @@ function StrategyChoice({ icon, label, description, active, disabled, onSelect }
       disabled={disabled}
       title={disabled ? t('schedule.generateDialog.notAvailableForModel') : undefined}
     >
-      <span className={'mt-0.5 ' + (active ? 'text-primary' : 'text-muted-foreground')}>{icon}</span>
+      <span className={'mt-0.5 shrink-0 ' + (active ? 'text-primary' : 'text-muted-foreground')}>{icon}</span>
       <span className="grid gap-0.5">
         <span className="text-sm font-medium">{label}</span>
         <span className="text-xs text-muted-foreground">{description}</span>
       </span>
-    </button>
+    </Button>
   );
 }

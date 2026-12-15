@@ -135,6 +135,9 @@ pub struct LogMutation {
     /// `PropertyValueType` (0 = String … 10 = List).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value_type: Option<f64>,
+    /// Explicit `IfcValue` wrapper (e.g. `"IfcText"`), when declared on the wire.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) data_type: Option<String>,
     /// `QuantityType` (0 = Length … 6 = Number).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quantity_type: Option<f64>,
@@ -146,6 +149,13 @@ pub struct LogMutation {
     pub entity_type: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub predefined_type: Option<String>,
+    /// Present when a rename/move produced or flagged this property record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) property_rename: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) rename_removal: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) renamed_path: Option<Value>,
 }
 
 impl LogMutation {
@@ -162,11 +172,15 @@ impl LogMutation {
             old_value: None,
             new_value: None,
             value_type: None,
+            data_type: None,
             quantity_type: None,
             unit: None,
             attribute_name: None,
             entity_type: None,
             predefined_type: None,
+            property_rename: None,
+            rename_removal: None,
+            renamed_path: None,
         }
     }
 }

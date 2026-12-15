@@ -6,8 +6,9 @@ import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { pemToPkcs8Der, signAppJwt, importAppPrivateKey } from '../../src/github/app-jwt.js';
 import { GitHubClient } from '../../src/github/client.js';
+import type { GitHubClientOptions } from '../../src/github/client-types.js';
 import { BudgetExceededError, GitHubApiError, GitHubGraphQLError, GitHubTransportError, RateLimitError } from '../../src/github/errors.js';
-import { FakeGitHub, TOKEN, harness } from './fake-github.js';
+import { FakeGitHub, TOKEN, harness, type FakeResponse } from './fake-github.js';
 
 const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const PKCS8_PEM = keys.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
@@ -51,7 +52,7 @@ describe('App JWT', () => {
 });
 
 describe('installation token', () => {
-  function appHarness(tokenBodies: Array<{ token: string; expires_at: string }>) {
+  function appHarness(tokenBodies: Array<{ token: string; expires_at: string }>, options: Partial<GitHubClientOptions> = {}) {
     const gh = new FakeGitHub();
     const clock = { now: Date.parse('2026-12-01T12:00:00Z') };
     gh.on('POST', '/app/installations/77/access_tokens', ...tokenBodies.map((body) => ({ status: 201, body })));
@@ -60,6 +61,7 @@ describe('installation token', () => {
       auth: { kind: 'app', appId: '42', privateKeyPem: PKCS8_PEM, installationId: 77 },
       fetch: gh.fetch,
       now: () => clock.now,
+      ...options,
     });
     return { gh, clock, client };
   }
@@ -114,6 +116,19 @@ describe('installation token', () => {
     expect(gh.apiRequests.map((r) => r.headers.authorization)).toEqual(['Bearer tok-old', 'Bearer tok-new']);
   });
 
+  // read-runs prices a page at maxSendsPerGet (#13654): it must be the most one GET can spend.
+  it.each([undefined, 5])('spends exactly maxSendsPerGet on a GET in the worst case (maxRetries %s)', async (maxRetries) => {
+    const tokens = [{ token: 'tok-old', expires_at: inOneHour }, { token: 'tok-new', expires_at: inOneHour }];
+    const { gh, client } = appHarness(tokens, { sleep: async () => {}, requestBudget: 100, maxRetries });
+    // Every retry on a 502, then a 401 that forces one resend with a fresh token. The `?? 3` is the client default.
+    const retries = maxRetries ?? 3;
+    const bad = { status: 502, body: { message: 'Bad Gateway' } };
+    gh.on('GET', '/repos/a/b', ...Array(retries).fill(bad), { status: 401, body: { message: 'Bad credentials' } }, { status: 200, body: { ok: true } });
+    await client.get('/repos/a/b', { cache: false });
+    expect(gh.calls('GET', '/repos/a/b')).toHaveLength(client.maxSendsPerGet);
+    expect(100 - client.remainingBudget).toBe(client.maxSendsPerGet);
+  });
+
   it('reports a failed exchange without leaking the JWT or key', async () => {
     const gh = new FakeGitHub();
     gh.on('POST', '/app/installations/77/access_tokens', { status: 401, body: { message: 'A JSON web token could not be decoded' } });
@@ -143,6 +158,52 @@ describe('conditional GETs', () => {
     expect(client.stats).toMatchObject({ sent: 2, notModified: 1 });
   });
 
+  it('restores the cached Link header on a 304 that omits it (#13196)', async () => {
+    const { gh, client } = harness();
+    const link = '<https://api.github.com/repos/acme/widgets/pulls?page=2>; rel="next", <https://api.github.com/repos/acme/widgets/pulls?page=2>; rel="last"';
+    gh.on('GET', '/repos/acme/widgets/pulls', (req): FakeResponse => {
+      if (new URL(req.url).searchParams.get('page') === '2') return { status: 200, body: [{ number: 2 }] };
+      return req.headers['if-none-match'] === 'W/"p1"'
+        ? { status: 304, headers: { etag: 'W/"p1"' } }
+        : { status: 200, body: [{ number: 1 }], headers: { etag: 'W/"p1"', link } };
+    });
+    // Same URL as paginate()'s page one (`per_page=100`), so paginate() hits this cache entry.
+    await client.get('/repos/acme/widgets/pulls', { query: { per_page: 100 } });
+    const cached = await client.get('/repos/acme/widgets/pulls', { query: { per_page: 100 } });
+    expect(cached.notModified).toBe(true);
+    expect(cached.headers.get('link')).toBe(link);
+    // paginate() gets a 304 for page one and still follows the restored `next`.
+    const before = client.stats.notModified;
+    expect(await client.paginate<{ number: number }>('/repos/acme/widgets/pulls')).toEqual([{ number: 1 }, { number: 2 }]);
+    expect(client.stats.notModified).toBe(before + 1);
+    expect(gh.requests.at(-2)?.headers['if-none-match']).toBe('W/"p1"');
+  });
+
+  it('stores a Link header a 304 carries, so a later bare 304 restores the newest one (#13196)', async () => {
+    const { gh, client } = harness();
+    const link = (n: number) => `<https://api.github.com/x?page=${n}>; rel="next"`;
+    gh.on('GET', '/x',
+      { status: 200, body: [], headers: { etag: '"e"', link: link(2) } },
+      { status: 304, headers: { etag: '"e"', link: link(3) } },
+      { status: 304, headers: { etag: '"e"' } });
+    expect((await client.get('/x')).headers.get('link')).toBe(link(2));
+    expect((await client.get('/x')).headers.get('link')).toBe(link(3));
+    const bare = await client.get('/x');
+    expect(bare.notModified).toBe(true);
+    expect(bare.headers.get('link')).toBe(link(3));
+    expect(gh.requests.map((r) => r.headers['if-none-match'])).toEqual([undefined, '"e"', '"e"']);
+  });
+
+  it('keeps a Link header the 304 itself carries', async () => {
+    const { gh, client } = harness();
+    const fresh = '<https://api.github.com/x?page=3>; rel="next"';
+    gh.on('GET', '/x',
+      { status: 200, body: [], headers: { etag: '"e"', link: '<https://api.github.com/x?page=2>; rel="next"' } },
+      { status: 304, headers: { etag: '"e"', link: fresh } });
+    await client.get('/x');
+    expect((await client.get('/x')).headers.get('link')).toBe(fresh);
+  });
+
   it('bypasses the store with cache: false', async () => {
     const { gh, client } = harness();
     gh.on('GET', '/repos/acme/widgets/git/ref/heads/main', { status: 200, body: { object: { sha: 'x' } }, headers: { etag: '"e"' } });
@@ -165,6 +226,19 @@ describe('conditional GETs', () => {
 });
 
 describe('rate limits', () => {
+  it('does not retry partial GraphQL mutations or treat REST response data as GraphQL errors (#13354)', async () => {
+    const { gh, client, sleeps } = harness();
+    const body = { data: { updated: true }, errors: [{ type: 'RATE_LIMITED', message: 'API rate limit exceeded' }] };
+    gh.on('POST', '/graphql', { status: 200, body, headers: { 'x-ratelimit-remaining': '0' } });
+    gh.on('GET', '/meta', { status: 200, body });
+    expect((await client.get('/meta')).data).toEqual(body);
+    await expect(client.graphql('mutation { updated }')).rejects.toMatchObject({
+      name: RateLimitError.name, kind: 'primary', retryAfterMs: 60000,
+    });
+    expect(gh.calls('POST', '/graphql')).toHaveLength(1);
+    expect(sleeps).toEqual([]);
+  });
+
   it('waits out a secondary rate limit given by retry-after, then succeeds', async () => {
     const { gh, client, sleeps } = harness();
     gh.on('POST', '/repos/acme/widgets/git/refs',

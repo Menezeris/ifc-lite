@@ -1,4 +1,16 @@
 {
+  "ribbon.view.ifcrender": {
+    "value": "IFCRender",
+    "reason": "IFCRender is the product name in all locales."
+  },
+  "ribbon.view.render": {
+    "value": "Render",
+    "reason": "ribbon.view.render: “render” is the established Italian term for a computed image and for the command that makes one."
+  },
+  "renderPanel.start": {
+    "value": "Render",
+    "reason": "renderPanel.start: the button that starts a render; “render” is the established Italian term, as on the ribbon (ribbon.view.render)."
+  },
   "activityTray.announce": {
     "value": "{title}: {status}",
     "reason": "activityTray.announce: Announcement joins the supplied title, optional subject and already resolved status; punctuation adds no English wording."
@@ -768,7 +780,7 @@
     "reason": "influx.title: InfluxDB 2 is the database product and version name."
   },
   "keyboardShortcuts.about.appName": {
-    "value": "ifc-lite",
+    "value": "IFClite",
     "reason": "keyboardShortcuts.about.appName: ifc-lite is the application/product name and keeps its spelling."
   },
   "keyboardShortcuts.about.githubLink": {
@@ -916,7 +928,7 @@
     "reason": "manualValidation.report.sourceLabel: Checklist is an established Italian borrowing for the manual check report source."
   },
   "mcp.mcpLanding.brand": {
-    "value": "ifc-lite",
+    "value": "IFClite",
     "reason": "mcp.mcpLanding.brand: ifc-lite is the application/product name and keeps its spelling."
   },
   "mcp.mcpLanding.bsddWallBadge": {
@@ -1775,6 +1787,7 @@
     "value": "{group} ({count})",
     "reason": "Group header made only of runtime placeholders (the group value and its row count); no English prose."
   },
+<<<<<<< HEAD
   "aimFork.panelGroups.aim": {
     "value": "AIM",
     "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."
@@ -1782,5 +1795,22 @@
   "ribbon.tab.documents": {
     "value": "AIM",
     "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."
+=======
+  "geometryExport.renderStill.size.1080p": {
+    "value": "1080p (1920 × 1080)",
+    "reason": "geometryExport.renderStill.size.1080p: Italian uses the same video resolution name and pixel dimensions."
+  },
+  "geometryExport.renderStill.size.4k": {
+    "value": "4K (3840 × 2160)",
+    "reason": "geometryExport.renderStill.size.4k: Italian uses the same video resolution name and pixel dimensions."
+  },
+  "lcaPanel.indicator.gwp": {
+    "value": "GWP",
+    "reason": "GWP (global warming potential) is the indicator abbreviation KBOB and EN 15978 use in Italian too."
+  },
+  "lcaPanel.indicator.ubp21": {
+    "value": "UBP",
+    "reason": "UBP (Umweltbelastungspunkte) is the method name KBOB publishes in every language."
+>>>>>>> upstream/main
   }
 }

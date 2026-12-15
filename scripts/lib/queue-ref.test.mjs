@@ -48,11 +48,10 @@ test('every workflow that names the Mergify prefix names the queue/ prefix on th
   const expected = {
     'claude-review.yml': 1,
     'issue-queue.yml': 1,
-    'pr-agent-review.yml': 2,
     'pr-review-signal.yml': 1,
     'pr-risk-label.yml': 1,
     'pr-unresolved-threads.yml': 1,
-    'test.yml': 7,
+    'test.yml': 8,
   };
   const dir = join(ROOT, '.github', 'workflows');
   const seen = {};
@@ -161,7 +160,7 @@ test('QUEUE_REF_CI on: a queue/** push is a batch, cancels only its own ref, and
   // eslint-disable-next-line no-template-curly-in-string
   assert.equal(wf.concurrency.group, "${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && !startsWith(github.ref, 'refs/heads/queue/') && github.sha || 'pull_request' }}");
   // eslint-disable-next-line no-template-curly-in-string
-  assert.equal(wf.concurrency['cancel-in-progress'], "${{ (github.event_name == 'pull_request' && github.event.action != 'edited') || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/queue/')) }}");
+  assert.equal(wf.concurrency['cancel-in-progress'], "${{ (github.event_name == 'pull_request' && github.event.action != 'edited' && github.event.pull_request.user.login != 'mergify[bot]') || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/queue/')) }}");
   // Every place `changes` reads the lane step's batch signal falls back on a queue push too.
   const batchLines = text.split('\n').filter((l) => l.includes('steps.lane.outputs.batch'));
   assert.ok(batchLines.length >= 6, String(batchLines.length));
@@ -171,7 +170,6 @@ test('QUEUE_REF_CI on: a queue/** push is a batch, cancels only its own ref, and
   assert.ok(steps.find((s) => s.id === 'tree').if.includes(`steps.lane.outputs.batch == 'true' && ${QUEUE_PUSH_EXPRESSION}`), 'a queue push records its tree');
   assert.equal(wf.jobs.changes.outputs.queue_push, `\${{ ${QUEUE_PUSH_EXPRESSION} && 'true' || 'false' }}`);
   assert.ok(ifOf(wf.jobs['viewer-e2e']).includes("|| needs.changes.outputs.queue_push == 'true'"), 'viewer-e2e runs on a queue push');
-  assert.ok(ifOf(wf.jobs['typecheck-native']).includes("needs.changes.outputs.queue_push != 'true'"), 'the TS7 shadow skips there, as on merge_group');
   // The release and publish gates fail a queue push (it has not landed). The
   // late-changeset base is the entries ahead (`--queue-ref`), as on a queue PR.
   const late = steps.find((s) => s.name === 'Refuse a release commit that still carries changesets');

@@ -46,6 +46,10 @@ export interface GeometryEventRequest {
   activity: { interrupt?: () => void; fail(message: string): string };
   /** A small-file fast-path run started at the pick (fastPath.ts); its events replace the pool's. */
   fastRun?: FastGeometryRun | null;
+  /** Optional `File` backing for zero-whole-file-SAB out-of-core streaming (>= 200 MiB, when opted in). */
+  file?: File;
+  /** Fires once file-backed shard scans finish assembling the shared compressed source. */
+  onBlockedSource?: AdaptiveOptions['onBlockedSource'];
 }
 
 /** The kernel one load runs on, decided before any work. */
@@ -102,29 +106,49 @@ export function beginGeometryKernel(
 
 export function openGeometryEvents(kernel: GeometryKernelLoad, request: GeometryEventRequest): AsyncIterable<StreamingGeometryEvent> {
   if (kernel.events) return kernel.events(request);
-  if (request.fastRun) return fastGeometryEvents(request.fastRun, () => adaptiveEvents(request), request.signal);
+  if (request.fastRun) return fastPathEvents(request, request.fastRun);
   return adaptiveEvents(request);
 }
 
+/**
+ * The fast-path run's events, with its first batch marked on the load trace so
+ * the benchmark can time the wait from the loader's claim mark. A spare that
+ * falls back to the normal pipeline never marks a fast-path first batch.
+ */
+async function* fastPathEvents(request: GeometryEventRequest, run: FastGeometryRun): AsyncGenerator<StreamingGeometryEvent> {
+  let fastBatchPending = true;
+  const events = fastGeometryEvents(run, () => adaptiveEvents(request), request.signal, () => { fastBatchPending = false; });
+  for await (const event of events) {
+    if (fastBatchPending && event.type === 'batch') {
+      fastBatchPending = false;
+      request.trace?.milestone('geometry.fastPathFirstBatch');
+    }
+    yield event;
+  }
+}
+
 function adaptiveEvents(request: GeometryEventRequest): AsyncIterable<StreamingGeometryEvent> {
-  return request.processor.processAdaptive(request.view, adaptiveGeometryOptions({
-    fileSizeMB: request.fileSizeMB,
-    signal: request.signal,
-    stallPhaseHandle: request.stallPhaseHandle,
-    existingSab: request.existingSab,
-    // Federated adds share the anchor's RTC origin so all models sit in
-    // one coordinate space (pixel-perfect alignment, no post-shift).
-    sharedRtcOffset: request.sharedRtcOffset,
-    // Let a geometry worker finish before materializing large parser
-    // reference arrays. Small loads still receive immediately.
-    // Refusal counts and malformed-stop diagnostics remain attached.
-    onEntityIndex: request.onEntityIndex,
-    sourceFingerprint: request.sourceFingerprint,
-    // `?geomWorkers=N` A/B knob — overrides the cores/memory worker-
-    // count heuristic so the host's thermal sweet spot can be measured.
-    // Still clamped to the memory budget by the engine. Geometry output
-    // is unaffected by the count (disjoint deterministic element slices).
-    workerCountOverride: getGeomWorkerOverride(),
-    trace: request.trace,
-  }));
+  return request.processor.processAdaptive(request.view, {
+    ...adaptiveGeometryOptions({
+      fileSizeMB: request.fileSizeMB,
+      signal: request.signal,
+      stallPhaseHandle: request.stallPhaseHandle,
+      existingSab: request.existingSab,
+      // Federated adds share the anchor's RTC origin so all models sit in
+      // one coordinate space (pixel-perfect alignment, no post-shift).
+      sharedRtcOffset: request.sharedRtcOffset,
+      // Let a geometry worker finish before materializing large parser
+      // reference arrays. Small loads still receive immediately.
+      // Refusal counts and malformed-stop diagnostics remain attached.
+      onEntityIndex: request.onEntityIndex,
+      sourceFingerprint: request.sourceFingerprint,
+      // `?geomWorkers=N` A/B knob — overrides the cores/memory worker-
+      // count heuristic so the host's thermal sweet spot can be measured.
+      // Still clamped to the memory budget by the engine. Geometry output
+      // is unaffected by the count (disjoint deterministic element slices).
+      workerCountOverride: getGeomWorkerOverride(),
+      trace: request.trace,
+      ...(request.file ? { file: request.file, onBlockedSource: request.onBlockedSource } : {}),
+    }),
+  });
 }

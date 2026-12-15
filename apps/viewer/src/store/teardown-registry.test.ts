@@ -28,10 +28,12 @@ const HERE = dirname(fileURLToPath(import.meta.url));
  * field on every file swap.
  */
 const PINNED_SESSION_RESET_KEYS: readonly string[] = [
+  'groundXrayEnabled', 'groundOpacity', // Discussion #12466 World context session preferences
   'serverPropertiesRuns', // #9538 model-owned optional property polling
   'appearanceReferenceEntry', // #6615 unopened section requests cannot outlive their live model session
   'siteContextAbort', 'siteContextCategories', 'siteContextError', 'siteContextLastChoice', 'siteContextModels', 'siteContextProgress', 'siteContextRequest', 'siteContextStats', // site context: the fetch and its context models belong to the session
   'floodCheck', 'floodColoursShown', // flood check: the screening result belongs to the session's checked model
+  'lcaOverrides', 'lcaColoursShown', // #13356 LCA: overrides name the assessed models' materials
   'workspaceMode', 'session', // #6232 authoring session: it names one model and storey
   'documentPanelVisible', // #4594 documents: templates survive, the panel closes
   'flowPanelVisible', 'flowLastRun', 'flowLastError', 'flowLastRunWindow', // #5167 flow: graphs survive, the last run holds handles of the outgoing model
@@ -58,6 +60,7 @@ const PINNED_SESSION_RESET_KEYS: readonly string[] = [
   'drawing2DPhase', 'drawing2DProgress', 'drawing2DStatus', 'drawing2DSvgContent',
   'editEnabled', 'editingZone', 'error',
   'expandedTaskGlobalIds', 'ganttPanelVisible', 'generateScheduleDialogOpen',
+  'elementOpacity', // #13179 viewer-only opacity is keyed by the outgoing models' global ids
   'colorPresentationRevision', 'geometryProgress', 'geometryStreamingActive', 'geometryUpdateTick', 'ghostExceptEntities',
   'hiddenEntities', 'hierarchyBasketSelection', 'hoverState',
   'hoveredTaskGlobalId', 'idsActiveEntityId', 'idsActiveSpecificationId', 'idsColorRevision', 'idsError',
@@ -116,6 +119,7 @@ const PINNED_ALL_MODELS_CLEARED_KEYS: readonly string[] = [
   'structuralViewMode',
   'siteContextAbort', 'siteContextCategories', 'siteContextModels', 'siteContextProgress', 'siteContextRequest', // site context: every context-model record goes with the models, no category stays reported loaded, and a running fetch ends (#10481 review)
   'floodCheck', // flood check: the result and its verdict colours go with the checked model
+  'lcaOverrides', 'lcaColoursShown', // #13356 LCA: overrides name the cleared models' materials
   'serverPropertiesRuns', // #9538 model-owned optional property polling
   'pendingPresentationLayerReveal', // #9273 one-shot layer reveal belongs to the outgoing model
   'appearanceReferenceEntry', // #6615 unopened section requests cannot outlive their live model session
@@ -128,6 +132,7 @@ const PINNED_ALL_MODELS_CLEARED_KEYS: readonly string[] = [
   'modelTagAssignments', 'modelTagView', // #4215 model tags: assignments and the Models-section view die with the federation, definitions survive
   'modelPlacement', 'repositionNudge', 'repositionOpen', 'placementStaleMeasurements', // #4226 workspace placement lifecycle
   'activeModelId', 'activeStorey', 'basketVisibilityOwned', 'classFilter',
+  'elementOpacity', // #13179 viewer-only opacity is keyed by the outgoing models' global ids
   'contextMenu', 'geometryResult', 'ghostExceptEntities', 'hiddenEntities',
   'hierarchyBasketSelection', 'hoverState', 'ifcDataStore', 'isolatedEntities',
   'layerDiffBusy', 'layerStack', 'layerStackDiff', 'layerStackModelId', 'layerStackPathToId',
@@ -181,6 +186,7 @@ const PINNED_MODEL_REMOVED_KEYS: readonly string[] = [
   'flowArtifacts', 'flowProgress', 'flowRunWarnings', // #6612 transient run evidence names the outgoing model inputs
   'activeModelId', 'activeStorey', 'annotation2DCursorPos', 'classFilter',
   'cloudAnnotation2DPoints', 'cloudAnnotations2D', 'contextMenu', 'drawing2DDisplayOptions', 'geometryResult',
+  'elementOpacity', // #13179 viewer-only opacity is keyed by the outgoing models' global ids
   'ghostExceptEntities', 'hiddenEntities',
   'hierarchyBasketSelection', 'hoverState', 'ifcDataStore', 'isolatedEntities',
   'layerDiffBusy', 'layerStack', 'layerStackDiff', 'layerStackModelId', 'layerStackPathToId',
@@ -246,10 +252,12 @@ function modelRemovedFixture() {
  * `owns` list fails even when no scope emits it under an empty state.
  */
 const PINNED_OWNED_KEYS: readonly string[] = [
+  'groundXrayEnabled', 'groundOpacity', // Discussion #12466 World context session preferences
   'serverPropertiesRuns', // #9538 model-owned optional property polling
   'appearanceReferenceEntry', // #6615 unopened section requests cannot outlive their live model session
   'siteContextAbort', 'siteContextCategories', 'siteContextError', 'siteContextLastChoice', 'siteContextModels', 'siteContextProgress', 'siteContextRequest', 'siteContextStats', // site context: the fetch and its context models belong to the session
   'floodCheck', 'floodColoursShown', // flood check: the screening result belongs to the session's checked model
+  'lcaOverrides', 'lcaColoursShown', 'overlayLayers', // #13356 LCA: overrides name the assessed models' materials; the impact layer goes with them
   'workspaceMode', 'session', // #6232 authoring session: it names one model and storey
   'authoringDefaults', // #6232 M2: type / layer-set picks name one model's entities; dimensions survive
   'documentPanelVisible', // #4594 documents
@@ -279,6 +287,7 @@ const PINNED_OWNED_KEYS: readonly string[] = [
   'editEnabled', 'editingZone', 'error',
   'expandedTaskGlobalIds', 'ganttPanelVisible', 'generateScheduleDialogOpen',
   'colorPresentationRevision', 'geometryProgress', 'geometryResult', 'geometryStreamingActive', 'geometryUpdateTick',
+  'elementOpacity', // #13179 viewer-only opacity is keyed by the outgoing models' global ids
   'ghostExceptEntities', 'hiddenEntities', 'hierarchyBasketSelection',
   'hoverState', 'hoveredTaskGlobalId', 'idsActiveEntityId', 'idsActiveSpecificationId',
   'idsColorRevision', // #6373 report colours' paint-channel claim
@@ -352,7 +361,7 @@ function isSliceTeardown(value: unknown): boolean {
  *
  * The pins fail in BOTH directions. A key leaving means something stopped being
  * torn down; a key arriving means a slice started destroying state it did not
- * before, which is Trap A and the class `check-whole-state-reset.mjs` records as
+ * before, which is Trap A and the class issue #2802 records as
  * three real shipped bugs. Neither direction throws, fails to compile, or
  * breaks another test on its own.
  *
@@ -391,7 +400,7 @@ describe('the teardown registry stays complete', () => {
         `${kind} used to write these keys and does not any more: ${dropped.join(', ')}`,
       );
       // Fails too, and that is the point. An `added` key is Trap A: the slice
-      // now destroys something it did not before. `check-whole-state-reset.mjs`
+      // now destroys something it did not before. Issue #2802
       // records three of those shipping in one day - sheetSlice.clearSheet
       // wiping savedSheetTemplates, drawing2DSlice.clearDrawing2D wiping
       // override rules, DXF underlays and text annotations. Ownership stays

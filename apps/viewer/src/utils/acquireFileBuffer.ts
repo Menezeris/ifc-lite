@@ -110,15 +110,15 @@ export async function __acquireFileBufferWithThreshold(
     // releaseLock can throw if the reader is already closed/released by the
     // platform after a stream error. The lock is gone either way, so cleanup
     // is safe to swallow here. (CR feedback on #627.)
-    try { reader.releaseLock(); } catch { /* cleanup — safe to ignore */ }
+    try { reader.releaseLock(); } catch { /* swallow-ok: stream lock release during error cleanup */ }
   }
 
-  // Validate we read the expected number of bytes. A short read indicates
-  // the file shrank mid-load; surface it loudly so callers don't silently
-  // process a truncated buffer.
+  // Early EOF leaves the buffer incomplete. Use the same read error as the
+  // browser so the loader can tell the user to reopen the file.
   if (offset !== sab.byteLength) {
-    throw new Error(
+    throw new DOMException(
       `acquireFileBuffer: short read for ${file.name} (got ${offset} of ${sab.byteLength} bytes)`,
+      'NotReadableError',
     );
   }
 

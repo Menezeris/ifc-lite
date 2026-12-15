@@ -38,6 +38,7 @@ import { collectScopeTypes } from '@/lib/lists/scope-types';
 import { rebuildGrouping } from './list-table-utils';
 import { GroupingBody } from './ListGroupingBody';
 import { CapturedScopeControl } from '../result/CapturedScopeControl';
+import { canSumMaterialColumn, createMaterialIdResolver, isLayerModeField, materialColumns } from './material-columns';
 import { Section, Chip } from './ListBuilder.parts';
 import { ListModelTagScopeEditor } from './ListModelTagScopeEditor';
 import { FilterGroupEditor, type FilterGroupEditorState } from '../FilterGroupEditor';
@@ -103,12 +104,15 @@ export function ListBuilder({ providers, stores, modelIds, initial, onSave, onCa
   const mutationVersion = useViewerStore((s) => s.mutationVersion);
   const storeViews = useMemo(
     () => storesWithMutationViews(stores, models, mutationViews, modelIds),
+    // In-place edits must invalidate the scope types memoized from these views.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [stores, models, mutationViews, mutationVersion, modelIds],
   );
   const [description, setDescription] = useState(initial?.description ?? '');
   const [selectedTypes, setSelectedTypes] = useState<Set<IfcTypeEnum>>(
     new Set(initial?.entityTypes ?? [])
   );
+  const [materialLayers, setMaterialLayers] = useState(initial?.materialLayers ?? false);
   const [columns, setColumns] = useState<ColumnDefinition[]>(initial?.columns ?? []);
   const [filterState, setFilterState] = useState<FilterGroupEditorState>(() => ({
     groups: initial?.groups?.length ? initial.groups
@@ -182,6 +186,27 @@ export function ListBuilder({ providers, stores, modelIds, initial, onSave, onCa
     });
   }, []);
 
+  const selectedColumnIds = useMemo(() => new Set(columns.map(c => c.id)), [columns]);
+  const materialId = createMaterialIdResolver(columns, selectedColumnIds);
+  const layerColumns = materialColumns(materialLayers === 'components', t);
+  const toggleLayers = (mode: true | 'components') => {
+    const next = materialLayers === mode ? false : mode;
+    const fields = next ? materialColumns(next === 'components', t) : [];
+    for (const col of columns) {
+      if (col.source !== 'material' || !isLayerModeField(col.propertyName)) continue;
+      const replacement = fields.find(field => field.propertyName === col.propertyName);
+      if (!replacement) removeColumn(col.id);
+      else setColumns(prev => prev.map(c => c.id === col.id ? { ...c, label: replacement.label } : c));
+    }
+    if (next && !columns.some(col => col.source === 'material' && col.propertyName === 'Material')) {
+      addColumn({ id: materialId('col-material', 'Material'), source: 'material', propertyName: 'Material', label: t('lists.builder.layerMaterial') });
+    }
+    for (const field of fields) {
+      addColumn({ ...field, id: materialId(field.id, field.propertyName) });
+    }
+    setMaterialLayers(next);
+  };
+
   // Edit a column's definition IN PLACE — same array position, same id, so the
   // column order and the results table's per-id width / index-based sort survive
   // (issue #1591 follow-up). The list is re-run from the existing Run action.
@@ -248,6 +273,7 @@ export function ListBuilder({ providers, stores, modelIds, initial, onSave, onCa
 
   const buildDefinition = useCallback((): ListDefinition => {
     const validGroupIds = groupByColumnIds.filter(id => columns.some(c => c.id === id));
+    // Parent measures are blank on expanded rows, but retain their saved settings.
     const sumCols = columns.filter(c => sumColumnIds.has(c.id)).map(c => c.id);
     // Keep grouping when there's a valid group column OR any sum column — sums
     // alone still produce grand totals, and may have been set from the table.
@@ -269,14 +295,14 @@ export function ListBuilder({ providers, stores, modelIds, initial, onSave, onCa
       groups: filterState.groups,
       unreadableConditions,
       columns,
+      materialLayers: materialLayers || undefined,
       grouping,
     };
-  }, [initial, name, description, selectedTypes, modelTagScope, capturedScope, filterState.groups, unreadableConditions, columns, groupByColumnIds, sumColumnIds]);
+  }, [initial, name, description, selectedTypes, modelTagScope, capturedScope, filterState.groups, unreadableConditions, columns, materialLayers, groupByColumnIds, sumColumnIds]);
 
   const handleSave = useCallback(() => onSave(buildDefinition()), [buildDefinition, onSave]);
   const handleRun = useCallback(() => onExecute(buildDefinition()), [buildDefinition, onExecute]);
 
-  const selectedColumnIds = useMemo(() => new Set(columns.map(c => c.id)), [columns]);
   const totalSelectedEntities = useMemo(() => {
     let count = 0;
     for (const type of selectedTypes) count += typeCounts.get(type) ?? 0;
@@ -364,6 +390,13 @@ export function ListBuilder({ providers, stores, modelIds, initial, onSave, onCa
 
           {/* Columns */}
           <Section label={t('lists.builder.sectionColumns')} hint={columns.length > 0 ? formatLocaleCount(columns.length, locale) : undefined}>
+            <div className="space-y-1">
+              <div className="flex flex-wrap gap-1.5">
+                <Chip selected={materialLayers === true} onClick={() => toggleLayers(true)}>{t('lists.builder.layerRows')}</Chip>
+                <Chip selected={materialLayers === 'components'} onClick={() => toggleLayers('components')}>{t('lists.builder.componentRows')}</Chip>
+              </div>
+              {materialLayers && <p className="text-xs text-muted-foreground">{t(materialLayers === 'components' ? 'lists.builder.componentHint' : 'lists.builder.layerHint')}</p>}
+            </div>
             {columns.length > 0 && (
               <SelectedColumns
                 columns={columns}
@@ -377,7 +410,9 @@ export function ListBuilder({ providers, stores, modelIds, initial, onSave, onCa
             <ColumnPicker
               discovered={discovered}
               zoneSets={zoneSets}
+              layerColumns={materialLayers ? layerColumns : []}
               selectedIds={selectedColumnIds}
+              materialId={materialId}
               onAdd={addColumn}
               onToggle={toggleColumn}
               isDuplicate={isDuplicateColumn}
@@ -389,6 +424,7 @@ export function ListBuilder({ providers, stores, modelIds, initial, onSave, onCa
             <Section label={t('lists.builder.sectionGroupingTotals')}>
               <GroupingBody
                 columns={columns}
+                sumColumns={materialLayers ? columns.filter(canSumMaterialColumn) : columns}
                 groupByColumnIds={groupByColumnIds}
                 sumColumnIds={sumColumnIds}
                 onGroupLevelChange={setGroupLevel}
@@ -402,14 +438,14 @@ export function ListBuilder({ providers, stores, modelIds, initial, onSave, onCa
       {/* Bottom actions */}
       <div className="flex items-center gap-2 px-3 py-2.5 border-t bg-muted/30">
         <Button size="sm" onClick={handleRun} disabled={!canRun} className="h-8 gap-1.5 text-xs font-medium">
-          <Play className="h-3.5 w-3.5" /> {t('lists.builder.run')}
+          <Play className="h-3.5 w-3.5" /> {t('common.run')}
         </Button>
         <Button variant="outline" size="sm" onClick={handleSave} disabled={!canRun} className="h-8 gap-1.5 text-xs">
-          <Save className="h-3.5 w-3.5" /> {t('lists.builder.save')}
+          <Save className="h-3.5 w-3.5" /> {t('common.save')}
         </Button>
         <div className="flex-1" />
         <Button variant="ghost" size="sm" onClick={onCancel} className="h-8 text-xs">
-          {t('lists.builder.cancel')}
+          {t('common.cancel')}
         </Button>
       </div>
     </div>
@@ -541,17 +577,19 @@ function ColSourceTag({ col }: { col: ColumnDefinition }) {
 // ============================================================================
 
 interface ColumnPickerProps {
+  layerColumns: ColumnDefinition[];
   discovered: DiscoveredColumns;
   /** Every currently-defined zone set (issue #1810) — one quick-add chip per
    *  set, so "Zone: Sections" is as reachable as Material / Storey. */
   zoneSets: ZoneSet[];
   selectedIds: Set<string>;
+  materialId: ReturnType<typeof createMaterialIdResolver>;
   onAdd: (col: ColumnDefinition) => void;
   onToggle: (col: ColumnDefinition) => void;
   isDuplicate: (draft: ColumnDraft, excludeId?: string) => boolean;
 }
 
-function ColumnPicker({ discovered, zoneSets, selectedIds, onAdd, onToggle, isDuplicate }: ColumnPickerProps) {
+function ColumnPicker({ layerColumns, discovered, zoneSets, selectedIds, materialId, onAdd, onToggle, isDuplicate }: ColumnPickerProps) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const toggleSection = (id: string) =>
     setExpanded(prev => {
@@ -577,11 +615,12 @@ function ColumnPicker({ discovered, zoneSets, selectedIds, onAdd, onToggle, isDu
     <div className="space-y-2">
       {/* Quick-add grid of the first-class columns */}
       <div className="flex flex-wrap gap-1.5">
-        {[...COMMON_COLUMNS, ...dynamicColumns].map(({ id, source, psetName, propertyName, label }) => {
+        {[...COMMON_COLUMNS, ...layerColumns, ...dynamicColumns].map(({ id: defaultId, source, psetName, propertyName, label }) => {
+          const id = source === 'material' ? materialId(defaultId, propertyName) : defaultId;
           const selected = selectedIds.has(id);
           return (
             <Chip
-              key={id}
+              key={defaultId}
               selected={selected}
               onClick={() => onToggle({ id, source, psetName, propertyName, label })}
             >
@@ -764,8 +803,8 @@ function ColumnEditorPanel({
   return (
     <div className="space-y-2 rounded-md border border-border/60 bg-card p-2.5">
       <div className="flex items-center gap-1.5">
-        <Chip selected={source === 'property'} onClick={() => setSource('property')}>{t('lists.builder.property')}</Chip>
-        <Chip selected={source === 'quantity'} onClick={() => setSource('quantity')}>{t('lists.builder.quantity')}</Chip>
+        <Chip selected={source === 'property'} onClick={() => setSource('property')}>{t('common.property')}</Chip>
+        <Chip selected={source === 'quantity'} onClick={() => setSource('quantity')}>{t('common.quantity')}</Chip>
         {preview.isPattern && (
           <span className="rounded bg-primary/10 px-1.5 py-0.5 text-2xs font-medium uppercase tracking-wide text-primary">
             {t('lists.builder.regexBadge')}

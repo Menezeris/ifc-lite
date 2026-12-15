@@ -15,6 +15,8 @@ import { ReactFlowProvider } from '@xyflow/react';
 import { Play } from 'lucide-react';
 import { parseFlowDocument, type FlowDocument, type NodeReport, type NodeStatus } from '@ifc-lite/flow';
 import { useTranslation } from '@/i18n/useTranslation';
+import { Button } from '@/components/ui/button';
+import { HiddenFileInput } from '@/components/ui/hidden-file-input';
 import { useDialogs } from '@/components/ui/confirm-dialog';
 import { useViewerStore } from '@/store';
 import { addNode } from '@/lib/flow/editor-ops';
@@ -34,6 +36,7 @@ import { FlowPublishButton } from './FlowPublishButton';
 import { FlowReviewCheckpoint } from './FlowReviewCheckpoint';
 import { useFlowRunner } from './useFlowRunner';
 import { FLOW_BUTTON, FLOW_PRIMARY_BUTTON } from './flow-button';
+import { useHostShowsPanelTitle } from '@/components/ui/panel-host-header';
 
 const select = 'min-w-0 rounded border border-border bg-transparent px-1.5 py-0.5';
 const button = FLOW_BUTTON;
@@ -50,6 +53,7 @@ function PaletteWithDrop({ onAdd }: { onAdd: (type: string, pos: [number, number
 
 export function FlowPanel() {
   const { t } = useTranslation();
+  const hostShowsTitle = useHostShowsPanelTitle();
   const { confirmDialog, promptDialog } = useDialogs();
   const savedFlows = useViewerStore((s) => s.savedFlows);
   const activeFlowId = useViewerStore((s) => s.activeFlowId);
@@ -187,7 +191,8 @@ export function FlowPanel() {
   return (
     <div className="flex h-full min-h-0 flex-col text-xs" data-flow-panel>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-3 py-1.5">
-        <span className="font-medium">{t('flowPanel.title')}</span>
+        {/* The dock's tab already names the panel (PanelHostHeaderContext). */}
+        {!hostShowsTitle && <span className="font-medium">{t('flowPanel.title')}</span>}
         <select className={select} value={contributedId ?? activeFlowId ?? ''} onChange={(e) => onSelectGraph(e.target.value)} aria-label={t('flowPanel.graphAriaLabel')}>
           {savedFlows.length === 0 && contributed.graphs.length === 0 && <option value="">{t('flowPanel.noGraphs')}</option>}
           {savedFlows.map((f) => <option key={f.doc.id} value={f.doc.id}>{f.doc.name}</option>)}
@@ -201,23 +206,23 @@ export function FlowPanel() {
             </optgroup>
           )}
         </select>
-        <button type="button" className={button} onClick={onNew}>{t('flowPanel.new')}</button>
+        <Button variant="ghost" type="button" className={button} onClick={onNew}>{t('common.new')}</Button>
         <FlowExamplePicker onOpen={onOpenExample} />
         <AssistantAction />
-        <button type="button" className={button} onClick={() => fileInput.current?.click()}>{t('flowPanel.import')}</button>
-        <input ref={fileInput} type="file" accept=".json,application/json" className="hidden" aria-label={t('flowPanel.importAriaLabel')} onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImportFile(f); e.target.value = ''; }} />
+        <Button variant="ghost" type="button" className={button} onClick={() => fileInput.current?.click()}>{t('flowPanel.import')}</Button>
+        <HiddenFileInput ref={fileInput} accept=".json,application/json" aria-label={t('flowPanel.importAriaLabel')} onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImportFile(f); e.target.value = ''; }} />
         {flowDoc && openedContributed && (
           <>
             <span className="text-muted-foreground">{t('flowPanel.contributed.badge', { extension: openedContributed.extensionName })}</span>
-            <button type="button" className={button} onClick={onDuplicateContributed} aria-label={t('flowPanel.contributed.duplicateAriaLabel')}>{t('flowPanel.contributed.duplicate')}</button>
+            <Button variant="ghost" type="button" className={button} onClick={onDuplicateContributed} aria-label={t('flowPanel.contributed.duplicateAriaLabel')}>{t('flowPanel.contributed.duplicate')}</Button>
           </>
         )}
         {flowDoc && !isContributedOpen && (
           <>
-            <button type="button" className={button} onClick={() => download(flowDoc.name, flowToJson(flowDoc))}>{t('flowPanel.export')}</button>
-            <button type="button" className={button} disabled={!flowDirty} onClick={saveFlow}>{t('flowPanel.save')}</button>
+            <Button variant="ghost" type="button" className={button} onClick={() => download(flowDoc.name, flowToJson(flowDoc))}>{t('flowPanel.export')}</Button>
+            <Button variant="ghost" type="button" className={button} disabled={!flowDirty} onClick={saveFlow}>{t('common.save')}</Button>
             <FlowStartupPreference />
-            <button type="button" className={button} onClick={onDelete}>{t('flowPanel.delete')}</button>
+            <Button variant="ghost" type="button" className={button} onClick={onDelete}>{t('common.delete')}</Button>
             <span className="text-muted-foreground">{flowDirty ? t('flowPanel.unsaved') : t('flowPanel.saved')}</span>
           </>
         )}
@@ -228,13 +233,13 @@ export function FlowPanel() {
         {flowDoc && (!isContributedOpen || openedContributed) && (
           <>
             <fieldset className="inline-flex min-w-0 rounded border border-border p-0" aria-label={t('flowPanel.view.ariaLabel')} data-flow-view-toggle>
-              <button type="button" className={`px-2 py-0.5 ${view === 'editor' ? 'bg-muted font-medium' : ''}`} aria-pressed={view === 'editor'} onClick={() => setView('editor')}>{t('flowPanel.view.editor')}</button>
-              <button type="button" className={`px-2 py-0.5 ${view === 'player' ? 'bg-muted font-medium' : ''}`} aria-pressed={view === 'player'} onClick={() => setView('player')}>{t('flowPanel.view.player')}</button>
+              <Button variant="ghost" type="button" className={`h-auto rounded-none px-2 py-0.5 text-xs font-normal hover:bg-muted ${view === 'editor' ? 'bg-muted font-medium' : ''}`} aria-pressed={view === 'editor'} onClick={() => setView('editor')}>{t('flowPanel.view.editor')}</Button>
+              <Button variant="ghost" type="button" className={`h-auto rounded-none px-2 py-0.5 text-xs font-normal hover:bg-muted ${view === 'player' ? 'bg-muted font-medium' : ''}`} aria-pressed={view === 'player'} onClick={() => setView('player')}>{t('flowPanel.view.player')}</Button>
             </fieldset>
             {view === 'editor' && (
-              <button type="button" className={`${FLOW_PRIMARY_BUTTON} inline-flex items-center gap-1`} disabled={!canRun} onClick={() => void run()} title={activeModelId ? t('flowPanel.runHint') : t('flowPanel.noModel')}>
-                <Play className="h-3 w-3" aria-hidden="true" />{flowRunning ? t('flowPanel.running') : t('flowPanel.run')}
-              </button>
+              <Button variant="ghost" type="button" className={`${FLOW_PRIMARY_BUTTON} gap-1 disabled:pointer-events-auto`} disabled={!canRun} onClick={() => void run()} title={activeModelId ? t('flowPanel.runHint') : t('flowPanel.noModel')}>
+                <Play className="h-3 w-3" aria-hidden="true" />{flowRunning ? t('flowPanel.running') : t('common.run')}
+              </Button>
             )}
             <FlowPublishButton registry={registry} lastRun={lastRun} lastError={lastError} />
           </>

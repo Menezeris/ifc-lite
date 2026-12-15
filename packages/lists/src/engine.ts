@@ -8,9 +8,10 @@
  * and property/quantity accessors for O(1) lookups per entity.
  */
 
-import type { PropertySet, Property, QuantitySet, Quantity } from '@ifc-lite/data';
-import { isWhollyNumeric, numberUnlessBlank, parsePropertyValue } from '@ifc-lite/encoding';
+import { isWhollyNumeric } from '@ifc-lite/encoding';
+import { expandMaterialLayers } from './material-layers.js';
 import { resolveSourceSet } from './source-set.js';
+<<<<<<< HEAD
 import { compileNameMatcher } from './name-pattern.js';
 import { getWorldCoordinateValue, extractGeometryColumnValue } from './geometry-column.js';
 import { withAggregateInheritance } from './condition-inherit.js';
@@ -29,6 +30,16 @@ import type {
   PropertyCondition,
   ColumnDefinition,
 } from './types.js';
+=======
+import { summariseListRows } from './grouping.js';
+import { extractColumnValues, type ColumnMeta } from './column-values.js';
+import { matchesAllConditions } from './conditions.js';
+import type { ListDataProvider, ListDefinition, ListResult, ListRow, CellValue } from './types.js';
+
+export { groupingColumnIds, summariseListRows, groupPathKey, toScheduleRows } from './grouping.js';
+export { ZONE_MODE_VOLUME, ZONE_MODE_BREAKDOWN, isZoneVolumeMode } from './column-values.js';
+export { matchesCondition } from './conditions.js';
+>>>>>>> upstream/main
 
 /**
  * Execute a list definition against a data provider.
@@ -51,16 +62,17 @@ export function executeList(
   // first matching entry seen — a side artifact of the same lookup used to
   // resolve `values[i]`, so display-unit conversion downstream (issue #1573)
   // knows what unit-KIND a raw numeric cell is in without re-deriving it.
-  const rows: ListRow[] = new Array(matchedIds.length);
+  let rows: ListRow[] = new Array(matchedIds.length);
   const columnMeta: ColumnMeta[] = definition.columns.map(() => ({}));
 
   for (let i = 0; i < matchedIds.length; i++) {
     const entityId = matchedIds[i];
-    const values = extractColumnValues(definition.columns, entityId, provider, columnMeta);
+    const values = extractColumnValues(definition.columns, entityId, provider, columnMeta, !!definition.materialLayers);
     rows[i] = { entityId, modelId, values };
   }
 
-  // Step 3: Sort if configured
+  let incompleteMaterials = false;
+  if (definition.materialLayers) ({ rows, incompleteMaterials } = expandMaterialLayers(rows, provider, definition.columns, definition.materialLayers));
   if (definition.sortBy) {
     const colIndex = definition.columns.findIndex(c => c.id === definition.sortBy!.columnId);
     if (colIndex >= 0) {
@@ -69,7 +81,6 @@ export function executeList(
     }
   }
 
-  // Step 4: Group + summarise if configured
   const { groups, summary } = summariseListRows(definition, rows);
 
   // Merge the derived unit metadata onto the columns returned to the caller.
@@ -85,12 +96,14 @@ export function executeList(
     columns,
     rows,
     totalCount: rows.length,
+    ...(incompleteMaterials && { incompleteMaterials }),
     executionTime: performance.now() - startTime,
     groups,
     summary,
   };
 }
 
+<<<<<<< HEAD
 /** Per-column derived unit metadata, keyed by column index (see `executeList`). */
 interface ColumnMeta {
   quantityType?: number;
@@ -678,6 +691,8 @@ function formatQuantityValue(value: number, _type: number): CellValue {
   return value;
 }
 
+=======
+>>>>>>> upstream/main
 // ============================================================================
 // Sorting
 // ============================================================================

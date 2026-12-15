@@ -12,7 +12,7 @@ import { builtUnquantized } from './scene-batch-upload.js';
 import type { Scene } from './scene.js';
 import type { BatchedMesh } from './types.js';
 
-/** The Scene state `requantizeEarlyBatches` reads (private fields, as the Scene's other helpers read them). */
+/** The Scene state `requantizeEarlyBatches` reads via its package-internal host contract. */
 interface BucketsView {
   buckets: ReadonlyMap<string, { meshData: readonly unknown[]; batchedMesh: BatchedMesh | null }>;
   pendingBatchKeys: Set<string>;
@@ -21,6 +21,13 @@ interface BucketsView {
 
 /** How long a deferred requantize waits before it looks again for a scene with no stream or finalize. */
 const RETRY_MS = 100;
+
+/** Maps a requantized batch back to the f32 batch id it replaced, so a pure f32→q upgrade stays pristine for snapshot capture. */
+const requantizedFromId = new WeakMap<BatchedMesh, number>();
+
+export function requantizedFromBatchId(batch: BatchedMesh | null | undefined): number | undefined {
+  return batch ? requantizedFromId.get(batch) : undefined;
+}
 
 /**
  * The quantized pipelines exist now, after bucket batches were built without them (a load that
@@ -40,13 +47,15 @@ export function requantizeEarlyBatches(
     schedule(() => { requantizeEarlyBatches(scene, device, pipeline, isCurrent, schedule); });
     return -1;
   }
-  const view = scene as unknown as BucketsView;
+  const view: BucketsView = scene;
   let marked = 0;
+  const prevIds = new Map<string, number>();
   for (const [key, bucket] of view.buckets) {
     const batch = bucket.batchedMesh;
     // Released or evicted geometry keeps the batch it has (nothing to rebuild from, or not resident).
     if (batch && builtUnquantized.has(batch) && bucket.meshData.length > 0 && batch.gpuResident !== false) {
       view.pendingBatchKeys.add(key);
+      prevIds.set(key, batch.id);
       marked++;
     }
   }
@@ -57,6 +66,10 @@ export function requantizeEarlyBatches(
     // The keys stay pending: the next edit drain retries them, as for any failed rebuild.
     console.warn('[quantized] rebuilding batches built before the pipeline probe failed', error);
     return 0;
+  }
+  for (const [key, oldId] of prevIds) {
+    const next = view.buckets.get(key)?.batchedMesh;
+    if (next && next.id !== oldId) requantizedFromId.set(next, oldId);
   }
   view.bumpPickGeometryRevision(); // hover and selection copies snap to the lattice of the batch they cover
   return marked;

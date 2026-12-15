@@ -45,7 +45,7 @@ import type { DecodedInstancedShard, DecodedInstance } from '@ifc-lite/geometry'
  * (MathUtils / WGSL convention). Identical to the swap `MeshDataJs::new` applies
  * to the flat path, so instanced geometry shares the flat frame exactly.
  */
-export const SWAP_ZUP_TO_YUP: Mat4 = {
+const SWAP_ZUP_TO_YUP: Mat4 = {
   // column c, row r at index c*4+r:
   //   out.x = x, out.y = z, out.z = -y
   m: new Float32Array([
@@ -179,6 +179,7 @@ export interface InstancedRenderTemplate {
    *  picker. This is host-query data: it answers "which entity produced this
    *  piece", never "how is it drawn". */
   itemIds?: Uint32Array;
+  appearanceStyleIds?: Uint32Array;
   /** f64 Y-up occurrence source anchors, xyz per instance-buffer record.
    * The per-template RTE delta stream is derived from this sidecar. */
   canonicalAnchors: Float64Array;
@@ -249,6 +250,7 @@ export function prepareInstancedRender(shard: DecodedInstancedShard): InstancedR
     // per-template allocation and no zero-fill for a column that would be all
     // zeros — these live for the model's lifetime, one per template per shard.
     const itemIds = shard.carriesItemIds ? new Uint32Array(insts.length) : undefined;
+    const appearanceStyleIds = insts.some((i) => i.appearanceStyleId !== undefined) ? new Uint32Array(insts.length) : undefined;
     for (let i = 0; i < insts.length; i++) {
       const inst = insts[i];
       const mat = composeInstanceMatrix(inst.transform, tmpl.origin);
@@ -260,6 +262,7 @@ export function prepareInstancedRender(shard: DecodedInstancedShard): InstancedR
       canonicalAnchors.set(anchor, i * 3);
       canonicalMatrixTranslations.set([mat[12], mat[13], mat[14]], i * 3);
       if (itemIds) itemIds[i] = (inst.itemId ?? 0) >>> 0;
+      if (appearanceStyleIds) appearanceStyleIds[i] = inst.appearanceStyleId ?? 0;
     }
 
     out.push({
@@ -272,6 +275,7 @@ export function prepareInstancedRender(shard: DecodedInstancedShard): InstancedR
       instanceCount: insts.length,
       entityIds,
       itemIds,
+      appearanceStyleIds,
       canonicalAnchors,
       canonicalMatrixTranslations,
     });

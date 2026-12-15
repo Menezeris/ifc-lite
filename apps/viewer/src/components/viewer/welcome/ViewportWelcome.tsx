@@ -4,7 +4,9 @@
 
 /**
  * The no-model start screen: the action column on the left and, when the
- * viewport is wide enough, the layered 3D mark on the right.
+ * viewport is wide enough, the layered 3D mark on the right. Narrower (a
+ * phone, or a viewport squeezed by open panels) the flat mark sits above the
+ * actions instead, so the start screen always carries the brand.
  *
  * Width is measured on this element, not the window: with Hierarchy and
  * Properties open the viewport is far narrower than the screen, and a phone is
@@ -21,9 +23,12 @@
  */
 
 import { Suspense, useEffect, useRef, useState } from 'react';
+import { YearOneFilm } from '@/components/promo/year-one-film/YearOneFilm';
+import { useRecentFiles } from '@/lib/recent-files';
 import { lazyChunk } from '@/lib/lazy-chunk';
 import { ViewportWelcomeCard, type ViewportWelcomeCardProps } from '../ViewportWelcomeCard';
 import { WelcomeFooterChips } from '../WelcomeFooterChips';
+import { BrandMark } from '../BrandMark';
 import { msSinceLoadIntent, subscribeLoadIntent } from '@/lib/load-intent';
 import { whenQuiet } from './welcome-mark-schedule';
 // AIM-FORK (D-261): next line, the AIM host check
@@ -77,6 +82,7 @@ function useMarkMayStart(): boolean {
   return ready;
 }
 
+<<<<<<< HEAD
 // >>> AIM-FORK (D-261): inside the AIM host the empty viewer stays clean, without the start screen
 export function ViewportWelcome(props: ViewportWelcomeCardProps) {
   return isAimEmbedded() ? null : <ViewportWelcomeStart {...props} />;
@@ -84,6 +90,10 @@ export function ViewportWelcome(props: ViewportWelcomeCardProps) {
 // <<< AIM-FORK
 
 function ViewportWelcomeStart(props: ViewportWelcomeCardProps) {
+=======
+export function ViewportWelcome(props: Omit<ViewportWelcomeCardProps, 'recentFiles'>) {
+  const recentFiles = useRecentFiles();
+>>>>>>> upstream/main
   const ref = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
   const idle = useMarkMayStart();
@@ -98,19 +108,21 @@ function ViewportWelcomeStart(props: ViewportWelcomeCardProps) {
 
   return (
     <div ref={ref} className="flex w-full max-w-6xl flex-col">
-      <div className={wide ? 'grid grid-cols-[minmax(0,500px)_minmax(0,1fr)] items-center gap-8' : 'flex justify-center'}>
-        <ViewportWelcomeCard {...props} />
-        {wide && (
-          <div className="h-[min(560px,64vh)] min-h-[320px]" data-welcome-mark={idle ? 'mounted' : 'deferred'}>
-            {idle && (
-              <Suspense fallback={null}>
-                <WelcomeLayerScene />
-              </Suspense>
-            )}
-          </div>
-        )}
+      <div className={wide ? 'grid grid-cols-[minmax(0,500px)_minmax(0,1fr)] items-center gap-8' : 'flex flex-col items-center'}>
+        {!wide && <div className="w-full max-w-125 pb-6" data-welcome-flat-mark=""><BrandMark className="h-6 w-auto" /></div>}
+        <ViewportWelcomeCard {...props} recentFiles={recentFiles} />
+        <div className={wide ? '@container relative min-h-80' : 'w-full max-w-125'}
+          style={wide ? { height: 'min(560px, 64vh)' } : undefined}
+          data-welcome-mark={wide ? (idle ? 'mounted' : 'deferred') : undefined}>
+          {wide && idle && (
+            <Suspense fallback={null}>
+              <WelcomeLayerScene />
+            </Suspense>
+          )}
+          <YearOneFilm wide={wide} intentHoldMs={INTENT_HOLD_MS} />
+        </div>
       </div>
-      <WelcomeFooterChips tourAvailable={props.webgpu.supported && !props.webgpu.checking} />
+      <WelcomeFooterChips hasRecentFiles={recentFiles.length > 0} tourAvailable={props.webgpu.supported && !props.webgpu.checking} />
     </div>
   );
 }

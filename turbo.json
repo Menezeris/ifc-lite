@@ -3,18 +3,34 @@
   "agentGuidance": false,
   "globalDependencies": [
     "shared/ai/**/*.ts",
-    "rust/**/*.rs",
-    "rust/**/Cargo.toml",
+    "rust/**",
     "Cargo.toml",
     "Cargo.lock",
     "rust-toolchain.toml",
+    ".cargo/config.toml",
+    "README.md",
+    "LICENSE",
+    "licenses/retained/THIRD_PARTY_NOTICES.txt",
+    "packages/wasm/pkg/.gitignore",
     "scripts/build-wasm.sh",
+    "scripts/run-build-wasm.mjs",
+    "scripts/lib/stitch-wasm-extras.mjs",
+    "scripts/lib/wasm-dts-scanner.mjs",
+    "scripts/lib/wasm-export-parity.mjs",
+    "scripts/lib/wasm-runtime-assets.mjs",
+    "scripts/test-diff-decode-leaks.sh",
+    "scripts/ci-wasm-build.sh",
+    ".github/actions/setup-wasm-build/**",
+    "scripts/ci-wasm-cache.mjs",
     "scripts/build-imported-geometry.mjs",
     "scripts/lib/imported-artifacts.mjs",
     "tsconfig.json",
     "tsconfig.packages.json",
     "tsconfig.tests.base.json",
     "scripts/typecheck-tests.mjs",
+    "scripts/lib/typecheck-test-program.mjs",
+    "scripts/lib/typecheck-tests-audit.mjs",
+    "scripts/tsc7.mjs",
     "scripts/lib/is-main-entry.mjs",
     "scripts/*worker-urls.*",
     "scripts/lib/shipped-target.*",
@@ -63,7 +79,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", "pkg/**", "pkg-diff/**", "pkg-rhino/**", "pkg-geoparquet/**", "pkg-core/**"],
+      "outputs": ["dist/**", "pkg/**", "pkg-extras/**", "pkg-diff/**", "pkg-rhino/**", "pkg-geoparquet/**", "pkg-ifcx-param/**", "pkg-semantic/**", "pkg-render-optics/**", "pkg-core/**", "pkg-threaded/**", "pkg-retained/**"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "src/**",
@@ -77,6 +93,10 @@
       ],
       "env": [
         "BUILD_CORE",
+        "BUILD_THREADED",
+        "BUILD_RETAINED",
+        "DEBUG_GEOMETRY",
+        "IFC_LITE_REQUIRE_FRESH_WASM",
         "VITE_RETAINED_GEOMETRY",
         "IFCLITE_RETAINED_ENGINE",
         "VERCEL",
@@ -111,7 +131,7 @@
     },
     "test": {
       "dependsOn": ["build"],
-      "passThroughEnv": ["IFCOPENSHELL_PYTHON", "IFC_LITE_CURRENT_MAIN_DIFF_ORACLE", "IFC_LITE_REQUIRE_FIXTURES", "IFCLITE_TEST_CHROME_EXECUTABLE", "GITHUB_*", "RUNNER_*", "MERGIFY_*", "OCI_REGISTRY_BINARY", "ORAS_BINARY"],
+      "passThroughEnv": ["IFC_PROPERTIES_DEEP", "IFCOPENSHELL_PYTHON", "IFC_LITE_CURRENT_MAIN_DIFF_ORACLE", "IFC_LITE_REQUIRE_FIXTURES", "IFCLITE_TEST_CHROME_EXECUTABLE", "GITHUB_*", "RUNNER_*", "MERGIFY_*", "OCI_REGISTRY_BINARY", "ORAS_BINARY"],
       "cache": false,
       "env": [
         "TEST_PATTERN",
@@ -123,7 +143,7 @@
       "dependsOn": ["build"],
       "cache": false,
       "env": ["TEST_PATTERN", "TEST_SHARD", "TEST_SHARDS"],
-      "passThroughEnv": ["IFC_LITE_SECTION_EVIDENCE_DIR", "IFC_LITE_REQUIRE_FIXTURES", "GITHUB_*", "RUNNER_*", "MERGIFY_*"]
+      "passThroughEnv": ["IFC_PROPERTIES_DEEP", "IFC_LITE_SECTION_EVIDENCE_DIR", "IFC_LITE_REQUIRE_FIXTURES", "GITHUB_*", "RUNNER_*", "MERGIFY_*"]
     },
     "lint": {
       "dependsOn": ["build"],

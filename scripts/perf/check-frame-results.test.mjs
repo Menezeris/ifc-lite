@@ -10,10 +10,12 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CRITERIA } from './frame-ratchet-evidence.mjs';
 
 const { FRAME_FIXTURES, FRAME_SCENARIOS, MAX_ATTEMPTS, requireFrameEvidence } = await tsImport('../../tests/benchmark/frames/frame-evidence.ts', import.meta.url);
-const { drivenFrameRows, FRAME_BUDGET_MS } = await tsImport('../../tests/benchmark/frames/frame-stats.ts', import.meta.url);
+const { drivenFrameRows, FRAME_BUDGET_MS, UPLOAD_BREAKDOWN_METRICS } = await tsImport('../../tests/benchmark/frames/frame-stats.ts', import.meta.url);
 const { gpuHealthFrom } = await tsImport('../../tests/benchmark/gpu-health.ts', import.meta.url);
+const { installFrameProbe, FRAME_PROBE_GLOBAL } = await tsImport('../../tests/benchmark/frames/frame-probe.ts', import.meta.url);
 
 function evidence() {
   // Stated invariant: every fixture/scenario contains the full statistics
@@ -157,4 +159,125 @@ test('#6975 workflow CLI fails missing and partial evidence and admits full redu
     writeFileSync(path, JSON.stringify(evidence()));
     const run = check(); assert.equal(run.status, 0, run.stderr);
   } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+// #13350: a delayed calibration reply can shift every presentation into a
+// skipped slot. Drive the real collector with a deterministic CDP clock.
+async function clockRig(t, replyDelays, present, timestampShift = 0) {
+  const { BeginFrameDriver } = await tsImport('../../tests/benchmark/frames/begin-frame-driver.ts', import.meta.url);
+  let now = 1000;
+  t.mock.method(process.hrtime, 'bigint', () => BigInt(now * 1e6));
+  const records = [];
+  let issued = 0;
+  const cdp = {
+    async send(method, params) {
+      if (method === 'Performance.getMetrics') return { metrics: [] };
+      if (method === 'HeadlessExperimental.beginFrame') {
+        records.push({ ts: params.frameTimeTicks - 900 + timestampShift, presents: Number(present(issued++)) });
+        now += 25; // Three slots between issued frames.
+      }
+    },
+  };
+  const driver = await BeginFrameDriver.attach({ newCDPSession: async () => cdp }, {
+    async evaluate(fn) {
+      if (!String(fn).includes('performance.now')) return records.splice(0);
+      const sample = now - 900;
+      now += replyDelays.shift() ?? 0;
+      return sample;
+    },
+  });
+  return driver;
+}
+
+test('#13350 a delayed clock reply cannot hide a real presentation between skipped slots', async (t) => {
+  const driver = await clockRig(t, [12, 1], (i) => i === 0);
+  await driver.calibrate();
+  const frames = await driver.record({ settleIdleFrames: 30, maxFrames: 50 });
+  assert.equal(frames.length, 40);
+  assert.equal(frames[0].page?.presents, 1);
+  assert.ok(frames.every(frame => frame.page !== null));
+});
+
+test('#13350 an uncertain clock fails before recording misaligned frames', async (t) => {
+  const driver = await clockRig(t, Array(5).fill(15), () => true);
+  await assert.rejects(driver.calibrate(), /calibration.*120 Hz/);
+});
+
+test('#13350 missing and continuous presentation still refuse the sample with evidence', async (t) => {
+  for (const rendering of [false, true]) {
+    const driver = await clockRig(t, [1], () => rendering);
+    await driver.calibrate();
+    await assert.rejects(driver.record({ settleIdleFrames: 30, maxFrames: 40 }),
+      new RegExp(`within 40 frames.*joined=40.*presented=${rendering ? 40 : 0}`));
+    t.mock.restoreAll();
+  }
+});
+
+test('#13350 the timeout distinguishes unjoined presentations from a silent viewer', async (t) => {
+  const driver = await clockRig(t, [1], () => true, FRAME_BUDGET_MS);
+  await driver.calibrate();
+  await assert.rejects(driver.record({ settleIdleFrames: 30, maxFrames: 40 }),
+    /settled=true, collectedSlots=40, collectedPresented=40, joined=0, presented=0/);
+});
+
+test('#13694 artifacts from before the upload split still admit', () => {
+  const result = evidence();
+  result.rows = result.rows.filter(row => !row.metric.startsWith('gpu_write_') || row.metric === 'gpu_write_kib')
+    .filter(row => row.metric !== 'gpu_texture_write_kib');
+  assert.equal(result.rows.length, 96);
+  assert.doesNotThrow(() => requireFrameEvidence(result));
+  const partial = evidence();
+  partial.rows = partial.rows.filter(row => row.metric !== 'gpu_write_calls' || row.fixture !== partial.rows[0].fixture);
+  assert.throws(() => requireFrameEvidence(partial), /partial upload split/);
+  // The evidence keeps the same rows out of the ratchet.
+  assert.deepEqual(CRITERIA.diagnostic.metrics, [...UPLOAD_BREAKDOWN_METRICS]);
+});
+
+test('#13694 the upload breakdown sums per destination across frames and keeps the largest write', () => {
+  const uploads = (vertex, uniform, texture, largest) => ({ vertex, index: 0, uniform, storage: 0, other: 0, texture, writes: 2, largest });
+  const frame = (writeBytes, page) => ({ mainThreadMs: 1, scriptMs: 0, skippedSlots: 0,
+    page: { presents: 1, cbMs: 1, submits: 0, outsideSubmits: 0, draws: 0, writeBytes, outsideWriteBytes: 0, ...page } });
+  const rows = drivenFrameRows('F', 'streaming-load', [
+    frame(3072, { uploads: uploads(2048, 1024, 512, 2048) }),
+    frame(2048, { uploads: uploads(1024, 1024, 4096, 4096) }),
+    { mainThreadMs: 1, scriptMs: 0, skippedSlots: 0, page: null },
+  ]);
+  const value = Object.fromEntries(rows.map((row) => [row.metric, row.value]));
+  assert.equal(value.gpu_write_kib, 5);
+  assert.deepEqual([value.gpu_write_vertex_kib, value.gpu_write_uniform_kib, value.gpu_texture_write_kib], [3, 2, 4.5]);
+  assert.deepEqual([value.gpu_write_calls, value.gpu_write_largest_kib], [4, 4]);
+});
+
+test('#13694 the probe counts the bytes a write copies: TypedArray elements and texture extents', (t) => {
+  const names = ['window', 'document', 'requestAnimationFrame', 'GPUQueue', FRAME_PROBE_GLOBAL];
+  const saved = Object.fromEntries(names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+  t.after(() => {
+    for (const name of names) {
+      if (saved[name]) Object.defineProperty(globalThis, name, saved[name]);
+      else delete globalThis[name];
+    }
+  });
+  class GPUQueue { writeBuffer() {} writeTexture() {} }
+  const callbacks = [];
+  Object.assign(globalThis, {
+    GPUQueue,
+    window: { addEventListener() {} },
+    document: { addEventListener() {}, visibilityState: 'visible', hasFocus: () => true },
+    requestAnimationFrame: (callback) => callbacks.push(callback),
+  });
+  installFrameProbe({ workDone: false });
+  const frame = (ts) => { requestAnimationFrame(() => {}); for (const callback of callbacks.splice(0)) callback(ts); };
+
+  const queue = new GPUQueue();
+  queue.writeBuffer({ usage: 0x80 }, 0, new Float32Array(16), 0, 8); // 8 elements = 32 bytes, storage
+  queue.writeTexture({ texture: { format: 'rgba8unorm' } }, new Uint8Array(4096), { bytesPerRow: 256 }, [1, 1]); // 1 texel
+  queue.writeTexture({ texture: { format: 'rgba16float' } }, new ArrayBuffer(4096), {}, { width: 2, height: 2 }); // 4 texels
+  queue.writeTexture({ texture: { format: 'bc7-rgba-unorm' } }, new Uint8Array(64), {}, [4, 4]); // unknown: bytes passed
+  queue.writeTexture({ texture: { format: 'rgba8unorm' } }, new Uint8Array(16384), { bytesPerRow: 256 }, new Uint32Array([64, 64, 1])); // typed-array extent
+  frame(1);
+  frame(2);
+  const [record] = globalThis[FRAME_PROBE_GLOBAL].take();
+
+  assert.equal(record.outsideWriteBytes, 8, 'the gated count is unchanged');
+  assert.deepEqual(record.uploads, { vertex: 0, index: 0, uniform: 0, storage: 32, other: 0, texture: 4 + 32 + 64 + 16384, writes: 5, largest: 16384 });
 });

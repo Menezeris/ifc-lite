@@ -40,7 +40,7 @@ jobs:
           ref: main
           lfs: false
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Remove merged oracle files
@@ -76,7 +76,7 @@ jobs:
             gh pr create --repo "$REPO" --base main --head "$SWEEP_BRANCH" \
               --title 'chore: remove merged oracle files' \
               --body 'Automated from `.github/workflows/oracle-file-sweep.yml`. Delete-only: these `oracle.json` and `*.oracle.patch` files are read only while the PR that adds them is open.' \
-              --label unqueued --label revert-oracle-exempt --label mergify-trial
+              --label unqueued --label revert-oracle-exempt --label queue
           fi
 
   report-scheduled-failure:

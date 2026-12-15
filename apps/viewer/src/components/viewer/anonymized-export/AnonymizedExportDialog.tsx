@@ -37,6 +37,7 @@ import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { ExportDialogShell } from '../ExportDialogShell';
 import { useViewerStore } from '@/store';
+import { hasUnboundedStreamingModel, UNBOUNDED_READ_ONLY_REASON } from '@/store/unboundedStreaming';
 import { useTranslation } from '@/i18n';
 import { trackExportCompleted } from '@/lib/analytics';
 import { toast } from '@/components/ui/toast';
@@ -82,7 +83,8 @@ export function AnonymizedExportDialog({ surface, trigger }: AnonymizedExportDia
   const isHost = trigger === undefined;
   const anonymizedExportRequested = useViewerStore((s) => s.anonymizedExportRequested);
   const setAnonymizedExportRequested = useViewerStore((s) => s.setAnonymizedExportRequested);
-  const open = localOpen || (isHost && anonymizedExportRequested);
+  const unboundedStreaming = useViewerStore((s) => hasUnboundedStreamingModel(s.models));
+  const open = localOpen || (isHost && anonymizedExportRequested && !unboundedStreaming);
 
   const setOpenState = useCallback((next: boolean) => {
     setLocalOpen(next);
@@ -134,11 +136,17 @@ export function AnonymizedExportDialog({ surface, trigger }: AnonymizedExportDia
   );
 
   const handleExport = useCallback(async () => {
+    if (hasUnboundedStreamingModel(useViewerStore.getState().models)) {
+      return { success: false, message: t(UNBOUNDED_READ_ONLY_REASON) };
+    }
     if (!set.targetModelId || set.includedIds.size === 0) {
       return { success: false, message: t('anonymizedExport.dialog.modelDataUnavailableError') };
     }
     try {
       const dataStore = await ensureModelExportReady(set.targetModelId);
+      if (hasUnboundedStreamingModel(useViewerStore.getState().models)) {
+        return { success: false, message: t(UNBOUNDED_READ_ONLY_REASON) };
+      }
       if (!dataStore) throw new Error(t('anonymizedExport.dialog.modelDataUnavailableError'));
       const result = await runAnonymizedExport({
         store: dataStore,
@@ -195,19 +203,19 @@ export function AnonymizedExportDialog({ surface, trigger }: AnonymizedExportDia
           {t('anonymizedExport.dialog.previewCaption', { count: set.includedIds.size })}
         </div>
       )}
-      contentClassName="left-[0.5vw] top-[4vh] translate-x-0 translate-y-0 w-[99vw] max-w-none h-[92vh] p-0 gap-0 border-0 bg-transparent shadow-none grid grid-cols-[minmax(420px,40%)_1fr] gap-x-4 pointer-events-none data-[state=open]:zoom-in-100 data-[state=closed]:zoom-out-100 data-[state=open]:slide-in-from-left-0 data-[state=open]:slide-in-from-top-0 data-[state=closed]:slide-out-to-left-0 data-[state=closed]:slide-out-to-top-0"
+      contentClassName="left-2 right-2 top-8 bottom-8 translate-x-0 translate-y-0 w-auto max-w-none h-auto p-0 gap-0 border-0 bg-transparent shadow-none grid grid-cols-[minmax(420px,40%)_1fr] gap-x-4 pointer-events-none data-[state=open]:zoom-in-100 data-[state=closed]:zoom-out-100 data-[state=open]:slide-in-from-left-0 data-[state=open]:slide-in-from-top-0 data-[state=closed]:slide-out-to-left-0 data-[state=closed]:slide-out-to-top-0"
       optionsClassName="grid gap-4 px-5 py-2 flex-1 min-h-0 overflow-y-auto"
       icon={<EyeOff className="h-5 w-5" />}
       title={t('anonymizedExport.dialog.title')}
       description={t('anonymizedExport.dialog.description')}
-      cancelLabel={t('anonymizedExport.dialog.cancelButton')}
+      cancelLabel={t('common.cancel')}
       exportLabel={t('anonymizedExport.dialog.exportButtonLabel')}
       exportingLabel={t('anonymizedExport.dialog.exportingButton')}
       exportIcon={<Download className="h-4 w-4 mr-2" />}
       successTitle={t('anonymizedExport.dialog.successTitle')}
-      errorTitle={t('anonymizedExport.dialog.errorTitle')}
+      errorTitle={t('common.error')}
       filenamePreview={`${anonymizedStem(fileStem)}.ifc`}
-      exportDisabled={!set.hasSelection || set.includedIds.size === 0}
+      exportDisabled={unboundedStreaming || !set.hasSelection || set.includedIds.size === 0}
       onExport={handleExport}
       footerLeading={({ isExporting }) => (
         <div className="flex items-center gap-2 flex-1 sm:mr-auto">
@@ -281,7 +289,7 @@ export function AnonymizedExportDialog({ surface, trigger }: AnonymizedExportDia
           {isExporting && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Spinner size="md" />
-              {t('anonymizedExport.dialog.exportingStatus')}
+              {t('common.exporting')}
             </div>
           )}
         </>

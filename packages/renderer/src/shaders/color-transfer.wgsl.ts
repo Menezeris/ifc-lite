@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+import { rasterRuntime } from '../raster-runtime.js';
+
 /**
  * Colour transfer shared by every shader that lights or tone-maps: the
  * geometry fragment stage (`main.wgsl.ts`, and the textured variant derived
@@ -52,4 +54,22 @@ export const colorTransferWgsl = `
           let g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
           return mix(c * (newPeak / peak), vec3<f32>(newPeak), g);
         }
+        const rasterSceneLinear = false;
+
+        fn rasterDisplayColor(color: vec3<f32>) -> vec3<f32> {
+          if (rasterSceneLinear) { return srgbToLinear(color); }
+          return color;
+        }
+
+        fn rasterSceneColor(color: vec3<f32>) -> vec3<f32> {
+          if (rasterSceneLinear) { return color; }
+          return linearToSrgb(clamp(neutralCompress(color), vec3<f32>(0.0), vec3<f32>(1.0)));
+        }
 `;
+
+export function rasterSceneShader(source: string, format: GPUTextureFormat | undefined): string {
+  if (format !== 'rgba16float') return source;
+  const linear = source.replace('const rasterSceneLinear = false;', 'const rasterSceneLinear = true;');
+  if (!source.includes('fn surfaceSpecular(')) return linear;
+  return rasterRuntime().shadeHdrSurface(linear);
+}

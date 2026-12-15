@@ -27,7 +27,7 @@
  * undo themselves.
  */
 
-import { writeFile } from 'node:fs/promises';
+import { removeProductRecorded } from '@ifc-lite/create';
 import type { Mutation } from '@ifc-lite/mutations';
 import type { Tool } from './types.js';
 import { entityTargetSchema } from './entity-target-schema.js';
@@ -36,6 +36,7 @@ import { findByGlobalId, fmtInt, okResult, resolveModel, withScanHint } from './
 import type { HeadlessLikeBackend } from '../headless-backend.js';
 import { ToolErrorCode, ToolExecutionError } from '../errors.js';
 import { resolveSafePath } from '../safe-path.js';
+import { writeOutputFile } from '../safe-write.js';
 import { validateInput } from '../validate.js';
 import { propertyValueTypeOf } from '@ifc-lite/sdk';
 import { undoPendingMutations } from './mutation-undo.js';
@@ -200,7 +201,7 @@ const entitySetAttribute: Tool = {
 
 const entityDelete: Tool = {
   name: 'entity_delete', title: 'Delete entity', annotations: DESTRUCTIVE,
-  description: 'Delete an entity. Note: cascades are NOT applied automatically — caller must remove dependent relationships first.',
+  description: 'Delete an entity. For a product (wall, door, ...) the records only it used go with it: its shape, its placement, an opening that voided it and a material association or usage only it had. Other relationships are not cascaded: remove them first.',
   scope: 'mutate',
   inputSchema: entityTargetSchema({}),
   handler(input, ctx) {
@@ -213,7 +214,7 @@ const entityDelete: Tool = {
     // end. `deleted: false` still stands for the one case that is genuinely a
     // no-op rather than a mistake: an id this session already removed.
     const expressId = resolveWritableExpressId(m, input);
-    const removed = backend.ensureEditor().removeEntity(expressId);
+    const removed = removeProductRecorded(m.store, backend.ensureEditor(), expressId);
     return okResult(removed ? 'Entity deleted.' : 'Entity not found / already gone.', { expressId, deleted: removed });
   },
 };
@@ -302,10 +303,7 @@ const mutationDiff: Tool = {
     if (!view) {
       return okResult('No pending mutations.', { count: 0, mutations: [] });
     }
-    // The view exposes a private mutationHistory array; we read it via a
-    // narrow cast rather than hacking the package API. Stable enough for
-    // diagnostics; if the shape changes we'll get a clean type error.
-    const history = (view as unknown as { mutationHistory?: Mutation[] }).mutationHistory ?? [];
+    const history = view.getMutations();
     return okResult(`${history.length} pending mutation(s).`, { count: history.length, mutations: history });
   },
 };
@@ -356,7 +354,7 @@ const modelSave: Tool = {
     const schema = (input.schema as string | undefined) ?? m.store.schemaVersion;
     const content = m.bim.export.ifc(undefined, { schema: schema as 'IFC2X3' | 'IFC4' | 'IFC4X3' }); // no ref list: whole model (#4738)
     const text = typeof content === 'string' ? content : new TextDecoder().decode(content);
-    await writeFile(filePath, text, 'utf-8');
+    await writeOutputFile(filePath, text, ctx, { encoding: 'utf-8' });
     return okResult(`Wrote ${fmtInt(text.length)} bytes to ${filePath}.`, {
       filePath,
       bytes: text.length,

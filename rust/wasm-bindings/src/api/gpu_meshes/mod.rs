@@ -36,6 +36,8 @@ mod prepass_columns;
 mod prepass_once;
 mod prepass_owned_columns;
 mod prepass_sharded;
+mod prepass_sparse;
+mod prepass_styles;
 mod source_fingerprint;
 pub(super) mod style_finishes;
 mod prepass_from_source;
@@ -70,3 +72,7 @@ mod c4_7b_tests;
 #[cfg(test)]
 #[path = "global_instancing_parity_tests.rs"]
 mod global_instancing_parity_tests;
+
+#[cfg(test)]
+#[path = "gpu_parametric_batch_tests.rs"]
+mod gpu_parametric_batch_tests;

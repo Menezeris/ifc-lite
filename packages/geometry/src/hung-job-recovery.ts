@@ -52,7 +52,7 @@ export const DEFAULT_HUNG_JOB_TIMEOUT_MS = 45_000;
 
 /** A SINGLE-job call is only skipped after this multiple of the budget (90 s by
  *  default), so an element that is merely slow is never dropped. */
-export const SINGLE_JOB_SKIP_FACTOR = 2;
+const SINGLE_JOB_SKIP_FACTOR = 2;
 
 /** Once a busy worker has been silent for this fraction of the budget (30 s by
  *  default, under the viewer's 40 s watchdog) the monitor reports pool liveness
@@ -82,7 +82,7 @@ const SUSPEND_GAP_INTERVALS = 3;
 export const MAX_HUNG_JOB_RECOVERIES = 16;
 
 /** One unfinished job slice as dispatched to a worker. */
-export interface LedgerSlice {
+interface LedgerSlice {
   seq: number;
   /** Flat `[expressId, byteStart, byteEnd]` triples — a private copy. */
   jobs: Uint32Array;
@@ -318,6 +318,8 @@ export interface HungJobPool {
   terminate: (worker: Worker, label: string) => void;
   /** File bytes the jobs point into, for the skipped elements' IFC types. */
   source: Uint8Array;
+  /** Optional range reader used on file-backed/OOC loads where `source` is empty. */
+  readJobRange?: (start: number, end: number) => Uint8Array;
   skipped: SkippedHungElementsCollector;
   /** False once the stream failed or was aborted. */
   isLive: () => boolean;
@@ -346,7 +348,11 @@ export function startHungJobMonitor(pool: HungJobPool, timeoutMs: number): () =>
     pool.terminate(hung, 'hung process worker');
     pool.installHandlers(replacement, i);
     pool.replaySetup(replacement);
-    if (plan.skippedJob) pool.skipped.add(pool.source, plan.skippedJob);
+    if (plan.skippedJob) {
+      const job = plan.skippedJob;
+      const slice = pool.source.length === 0 && pool.readJobRange ? pool.readJobRange(job[1], Math.min(job[2], job[1] + 256)) : null;
+      pool.skipped.add(slice ?? pool.source, slice ? Uint32Array.of(job[0], 0, slice.length) : job);
+    }
     for (const slice of plan.slices) pool.postChunk(i, slice.jobs, slice.maxBatchJobs);
     if (pool.streamEndSent()) replacement.postMessage({ type: 'stream-end' });
     console.warn(

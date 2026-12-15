@@ -2,6 +2,13 @@
 
 Guide to the WebGPU rendering pipeline in IFClite, including section planes, snap detection, and GPU picking.
 
+For callers that need CPU triangles, `renderer.getScene().iterateMeshData()`
+visits deduplicated mesh pieces and materializes instanced occurrences lazily.
+A caller can yield between pieces to keep the main thread responsive. If
+geometry changes while a caller is paused, discard the partial result and
+start a new iterator.
+
+
 ## Overview
 
 IFClite uses WebGPU for modern, high-performance 3D rendering:
@@ -84,8 +91,79 @@ animate();
 
 Renderer integrations can opt into the experimental floating-point scene target
 with `new Renderer(canvas, { rasterHdr: true })`. It resolves scene colour to
-the SDR canvas before screen-space effects. The scene retains its current
-display-encoded shading, and the built-in viewer uses the direct canvas path.
+the SDR canvas before screen-space effects. With HDR enabled, shading writes
+scene-linear colour and the resolve applies exposure, tone mapping, and sRGB
+encoding. Call `renderer.setRasterResolveOptions({ toneMapping: 'agx', exposureEv: 1 })`
+to choose AgX at one stop above neutral exposure. The available modes are
+`none` (the default highlight roll-off), `aces`, and `agx`. The built-in viewer defaults to SDR. Open **View → Render** on desktop
+to enter **Live**. Closing the panel restores SDR and drafting overlays.
+Live follows Render exposure, AgX or ACES (Linear uses the raster highlight
+roll-off), light intensity, manual sun direction, HDRI and rotation. The
+visible sky still uses the viewer gradient. Live always enables sun shadows
+without changing your normal viewer preference. With shadow map resolution
+set to **Auto**, Live uses 1024 in Draft and 2048 in all other modes.
+An explicit resolution stays in effect across modes. Draft reduces contact
+shading. High enables temporal AA. Final also enables screen-space reflections.
+
+SDK callers with an initialized SDR renderer can await
+`renderer.setLiveRendering(true)` to switch the current IFC scene to HDR.
+It returns false when unavailable, superseded or incompatible with loaded
+layers (external tiles, point clouds, splats or reference images).
+Pass an optional callback as `renderer.setLiveRendering(true, onExit)` to
+clear Live controls when the renderer leaves HDR. Attaching external tiles,
+installing a reference image or uploading the first drawable point cloud
+restores SDR automatically. An empty stream handle leaves Live active.
+Call `await renderer.setLiveRendering(false)` to restore the SDR pipeline.
+Both pipelines share the camera, scene and GPU device. The viewer keeps
+its existing tracing controls on mobile and when Live is unavailable.
+Once geometry settles, a worker estimates sky visibility and one diffuse
+bounce on a 96³ grid. Thin walls can leak light. Environment reflections cannot
+show local objects outside the screen-space reflection pass.
+For scenes above 40,000 entities or 750,000 triangles, or when the sampling
+budget runs out, the viewer skips the grid and procedural finishes.
+Finishes approximate untextured surfaces from material names and IFC types,
+including tiles for unclassified roofs and grass for green site geometry.
+
+SDK callers can pass an immutable `environment.daylightVolume` with a Y-up
+world-space minimum corner `origin`, cell `size` in metres and a tightly packed
+96³ RGBA8 `light` array (X fastest, then Y, then Z). RGB stores linear bounce,
+alpha stores sky visibility. Optional `finishes` contains up to 40,000
+ascending global ID and class pairs in a Uint32Array. Classes 1 through 5
+represent tile, grass, timber, brick and concrete respectively.
+
+SDK callers can supply `environment.specularMipmaps` alongside diffuse
+irradiance. Use seven immutable, tightly packed RGBA16F Uint16Arrays,
+256×128 down to 4×2, in the same orientation as the diffuse image. Level
+i represents GGX perceptual roughness i/6. Replace the array to change maps.
+
+Gaussian splats require SDR raster rendering because the
+current splat backend composites display-referred colour.
+HDR integrations can also call `renderer.setRasterResolveOptions({ temporalAA: true })`
+to accumulate jittered samples. Temporal AA reprojects the previous HDR frame
+and discards history on hide, isolate, and incompatible scene changes.
+For diffuse image-based lighting, call
+`projectRasterDiffuseIrradiance(width, height, linearRgb)` once for a
+scene-linear equirectangular RGB image and pass its result as
+`environment.diffuseIrradiance` to `renderer.render()`. The probe replaces
+the diffuse hemisphere term and keeps its `ambientIntensity` control.
+The direct sun, specular lighting, and visible sky keep their existing controls.
+To enable screen-space reflections, call
+`renderer.setRasterResolveOptions({ reflections: true, temporalAA: true })`.
+Reflections run after transparency blending and before temporal accumulation.
+They approximate a glossy dielectric using normals reconstructed from the
+depth buffer. The pass reads roughness from the alpha channel of the object
+ID attachment. Reflections fade above roughness 0.12 and stop at 0.55.
+Transparent panes do not supply reliable depth, so they retain environment
+reflections. The pass cannot reflect off-screen objects or recover occluded
+surfaces. Misses keep the original lighting.
+Each ray visits up to 48 consecutive pixel cells, testing depth at the midpoint
+of each crossing. A horizontal ray starts fading after 36 pixels and reaches
+zero weight at 48 pixels. At 1920×1080 that is 2.5% of the image width.
+Oblique rays can cover less distance because they cross both rows and columns.
+This fixed budget favours nearby reflections over distant ones. Subpixel
+details without a depth sample can still be missed.
+The pass is off by default and adds one 8-byte-per-pixel HDR target while enabled.
+
 The floating-point target adds approximately 24 bytes per drawing-buffer pixel
 with 4× MSAA, or 8 bytes per pixel with single-sample rendering. See
 `renderer.getRenderTargetBytes()` for the allocation estimate.
@@ -721,6 +799,8 @@ canvas.addEventListener('click', async (e) => {
   renderer.render({ selectedIds });
 });
 ```
+
+When restoring a GPU-only scene snapshot, await `renderer.prepareDirectSnapshotPicking(withInstanced)` before committing the adoption. If preparation or `scene.commitDirectSnapshot(adoption)` returns `false`, hydrate the adoption with its source meshes or abandon it and load the geometry normally.
 
 ### Which representation item was picked
 
@@ -1465,10 +1545,10 @@ the rest of a host's lifecycle:
 | `onPersistentRenderDegradation(listener)` | Observe rendering that stays degraded |
 | `captureScreenshot()`, `captureColorFrame()` | Capture the canvas as a data URL, or the rendered colour frame |
 | `probeSurface(x, y)` | The world point of the surface under a canvas pixel, or `null` |
-| `setOverlayTheme(theme)` | Overlay colours, including the section-plane accent |
+| `setOverlayTheme(theme)` | Overlay colours: the selection fill, the section-plane accent, overlay lines and the clash tints. The optional `selectionOutline` and `hoverOutline` (sRGB RGBA; the alpha is ignored) colour the selection and hover outlines; leave them out to keep the default selection blue |
 | `setPointCloudOptions(options)`, `setEdlOptions(options)` | Point-cloud display and Eye-Dome Lighting |
 | `getFrameStats()`, `getDiagnostics()` | Statistics of the last frame and renderer diagnostics |
-| `setGpuInstancing(enabled)` | Turn GPU instancing on or off; returns `false` when refused because instanced geometry is already loaded |
+| `setGpuInstancing(enabled, minOccurrences?)` | Turn GPU instancing on or off. With no threshold it engages immediately. Pass a minimum occurrence count to delay engagement. Returns `false` if instanced geometry is already loaded |
 | `destroy()` | Release GPU resources |
 
 ## Next Steps
@@ -1706,3 +1786,34 @@ compares to a bound depth texture as requested (`greater`, or its complement
 `less-equal`). The split reaches it only through `GaussianBackendScene.encode(…,
 interval)`, so another backend (for example a GPU-sorting one) can implement the
 same hook.
+
+## Experimental Render mode
+
+Open **View → Render** for a Live preview. Choose **Trace** for progressive
+path tracing, then **Live** to return to the same view. Closing the panel
+or pressing the ribbon button again ends the preview. The camera, lighting
+controls and IFC material names are shared. Trace additionally supports
+authored optics, depth of field and photographic grading. The download
+icon saves the displayed mode. Fixed-size exports use the path tracer.
+
+In Trace mode, the raster renderer still owns navigation, picking, and the viewport. Render collects the visible IFC mesh data in interruptible main-thread slices, rebases it around a model-local origin, and transfers the resulting buffers to a dedicated worker. The worker owns its OffscreenCanvas, WebGPU device, acceleration structures, and denoising.
+
+The viewer streams every camera change to the worker without pausing it. While the camera moves, MuTracer's RenderLoop presents its preview render: an adaptive, reduced resolution with few bounces, denoised every sample, with camera edits coalesced so each preview completes. When the camera stops, the full-resolution final render takes over with batched sampling and progressive denoising. The overlay stays up through navigation and through light, sun, HDRI, and quality edits, which keep the previous image until the new one arrives. A geometry or viewport-size change hides it until an image of the new scene is ready. The shadow-catching ground is composed outside the denoiser, so the moving preview can show sparse specks on it; the final image is clean.
+
+Visibility filters apply to triangle ownership inside merged batches. Sections, terrain clipping, and World context suspend Render because the worker cannot reproduce those views. The traced scene covers IFC mesh geometry and its basic material inputs. Raster inspection overlays, selection paint, and non-mesh content are outside that scene.
+
+Render uses authored IFC `TransmissionColour` to tint glazing and `ReflectionColour` to set the specular response. Materials with the same visible colour can reflect or transmit light differently when their IFC styles differ.
+
+Exposure and grading can update the completed frame without retracing. Lens, lighting, and quality changes restart accumulation and reuse the geometry. Settings persist per set of identified model sources or processed model hashes. Render uses transient settings for unidentified sources and clears them when the model set changes. HDRI files stay in browser storage.
+
+### Render stills
+
+**File → Export → Export rendered image (PNG)**, the command palette and the Render panel open one dialog. It renders the current view at the viewport size, 1080p, 4K or a custom size, and starts Render mode first if it is off. The still is a separate fixed-size MuTracer render with its own camera at the export aspect, so the viewport keeps its own image and samples, unless the still commits changes the viewport's image lacks, which restarts accumulation as above. It uses the current quality preset's sample count, lighting and grading, and the OIDN denoiser. With a Transparent background, the export’s alpha checkbox preserves transparency where no surface was hit. Turn it off to composite the PNG over the viewer colour while the viewport continues to show its checkerboard. The sky background is always opaque.
+
+The dialog refuses sizes the Render worker's GPU device cannot hold: a side above `maxTextureDimension2D`, or more pixels than one storage buffer allows for MuTracer's 48-byte-per-pixel shadow-catcher accumulation, with both dimensions padded to multiples of 16. WebGPU's default limits admit 1080p. 4K needs a storage binding of about 400 MB, so it depends on the limits the adapter reports. While a still renders, the worker queues viewer commands so the scene it converges on cannot change. Stopping the export cancels convergence in the worker, and the viewport's trace resumes.
+
+### Render videos
+
+**File → Export → Export rendered video (MP4)**, the command palette and the Presentation panel's video button open the same dialog with a frame rate (24, 30 or 60 fps) in place of the transparency option. It samples the saved presentation views offline, one camera per frame, with the player's rules: each view lasts its transition plus 180 ms, the camera eases and snaps projection as the real camera does, the first saved camera is on screen from the first frame, and the last frame shows the final view landed. Only the cameras come from the views; the model is traced as it is shown when the export starts.
+
+Each frame is traced and denoised like a still, in one fixed-size MuTracer render reused for every frame, from the same start of the sample sequence, so the noise the denoiser leaves stays in place instead of crawling. Frames are encoded in the Render worker as they finish with WebCodecs through Mediabunny, which loads with the first video; only the MP4 being written grows with the video's length. The dialog picks H.264 when the browser can encode it at the chosen size, then HEVC, VP9 or AV1. A browser without WebCodecs, or without an encoder for the size, gets a message before anything is traced. Odd sizes lose one pixel, since video encoders take even sides. A video is always opaque. Stop cancels the frame being traced and discards the file.

@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 {
   "apps/viewer/src/components/mcp/McpPlayground.tsx": 1,
   "apps/viewer/src/components/mcp/PlaygroundViewer.tsx": 1,
@@ -29,3 +30,6 @@
   "apps/viewer/src/components/viewport-ui/hud/HudSegmented.tsx": 1,
   "apps/viewer/src/components/viewport-ui/hud/HudValueField.tsx": 2
 }
+=======
+{}
+>>>>>>> upstream/main

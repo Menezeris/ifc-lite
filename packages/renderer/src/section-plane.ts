@@ -6,6 +6,7 @@
  * Section plane renderer - renders a visible plane at the section cut location
  */
 
+import { colorTransferWgsl, rasterSceneShader } from './shaders/color-transfer.wgsl.js';
 import { PIPELINE_CONSTANTS } from './constants.js';
 import { RTE_FRAME_FLOATS, RTE_ORIGIN_FLOATS, type RelativeToEyeFrame } from './relative-to-eye.js';
 import { relativeToEyeWgsl } from './shaders/relative-to-eye.wgsl.js';
@@ -22,7 +23,7 @@ export const SECTION_PLANE_UNIFORM_SLOTS = {
   planeColor: RTE_FRAME_FLOATS,
   drawableDelta: RTE_FRAME_FLOATS + 4,
 } as const;
-export const SECTION_PLANE_UNIFORM_FLOATS = RTE_FRAME_FLOATS + 4 + RTE_ORIGIN_FLOATS;
+const SECTION_PLANE_UNIFORM_FLOATS = RTE_FRAME_FLOATS + 4 + RTE_ORIGIN_FLOATS;
 
 export interface SectionPlaneRenderOptions {
   axis: SectionPlaneAxis;  // Semantic axis names: down (Y), front (Z), side (X)
@@ -115,7 +116,8 @@ export class SectionPlaneRenderer {
 
     // Create shader for section plane rendering
     const shaderModule = this.device.createShaderModule({
-      code: `${relativeToEyeWgsl}
+      code: rasterSceneShader(`${colorTransferWgsl}
+        ${relativeToEyeWgsl}
         struct Uniforms {
           rteFrame: RteFrameUniform,
           planeColor: vec4<f32>,
@@ -192,11 +194,11 @@ export class SectionPlaneRenderer {
           color.a = min(color.a, 0.5);
 
           var out: FragOut;
-          out.color    = color;
+          out.color    = vec4f(rasterDisplayColor(color.rgb), color.a);
           out.objectId = vec4<f32>(0.0, 0.0, 0.0, 0.0);
           return out;
         }
-      `,
+      `, this.format),
     });
 
     // Shared pipeline config (now using explicit layout)

@@ -12,7 +12,7 @@
  *   bim.viewer.colorize(refs, '#ff0000')
  */
 
-import type { BimBackend, BimContextOptions, Transport, EntityData, EntityRef, EntityAttributeData, PropertySetData, QuantitySetData, ClassificationData, MaterialData, TypePropertiesData, DocumentData, EntityRelationshipsData } from './types.js';
+import type { BimBackend, BimContextOptions, EntityData, EntityRef, EntityAttributeData, PropertySetData, QuantitySetData, ClassificationData, MaterialData, TypePropertiesData, DocumentData, EntityRelationshipsData } from './types.js';
 import { ModelNamespace } from './namespaces/model.js';
 import { QueryNamespace, QueryBuilder } from './namespaces/query.js';
 import { ViewerNamespace } from './namespaces/viewer.js';
@@ -84,7 +84,7 @@ export class BimContext {
     this.store = new StoreNamespace(this._backend);
     this.lens = new LensNamespace();
     this.export = new ExportNamespace(this._backend);
-    this.ids = new IDSNamespace();
+    this.ids = new IDSNamespace(this._backend);
     this.bcf = new BCFNamespace(this._backend);
     this.drawing = new DrawingNamespace();
     this.list = new ListNamespace();

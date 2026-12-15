@@ -62,6 +62,9 @@ import type { TranslationValue } from '../types';
 export const miscPanelsBEn = {
   "federationSetupControls.saved": "Federation setup saved.",
   "federationSetupControls.invalid": "Not a valid federation setup file: {reason}",
+  'federationSetupControls.chooseSources': 'Choose source files',
+  'federationSetupControls.readFailed': 'Could not read the selection. Choose the files again.',
+  'federationSetupControls.restoreFailed': 'Could not finish restoring the federation. Any models already loaded remain open. {reason}',
   "federationSetupControls.pickSources": "Loaded a setup with {count} model slots — now pick the source files to match.",
   "federationSetupControls.result.restored": "Restored {restored}/{total} models",
   "federationSetupControls.result.missing": "source files missing: {names}",
@@ -73,6 +76,7 @@ export const miscPanelsBEn = {
   // ---- PointCloudPanel.tsx --------------------------------------------
   'pointCloudPanel.title': 'Point Cloud',
   'pointCloudPanel.close': 'Close point cloud panel',
+  'pointCloudPanel.inlineRenderFailed': 'Could not display the inline IFCx point cloud.',
   'pointCloudPanel.assetCount': { one: '{count} asset', other: '{count} assets' },
   'pointCloudPanel.colourSectionLabel': 'Colour',
   'pointCloudPanel.colorMode.rgb.label': 'RGB',
@@ -82,7 +86,6 @@ export const miscPanelsBEn = {
     'ASPRS class palette (ground, vegetation, building...)',
   'pointCloudPanel.colorMode.intensity.label': 'Intensity',
   'pointCloudPanel.colorMode.intensity.hint': 'Greyscale ramp from per-point intensity',
-  'pointCloudPanel.colorMode.height.label': 'Height',
   'pointCloudPanel.colorMode.height.hint': 'Cool-warm ramp by Y-up world height',
   'pointCloudPanel.colorMode.fixed.label': 'Solid',
   'pointCloudPanel.colorMode.fixed.hint': 'Single colour override',
@@ -120,7 +123,6 @@ export const miscPanelsBEn = {
   'pointCloudClasses.summaryLabel': 'Classes',
   'pointCloudClasses.visibleCount': '{visible} of {total} visible',
   'pointCloudClasses.emptyState': 'No classification data in the loaded scans.',
-  'pointCloudClasses.showAll': 'Show all',
   'pointCloudClasses.toggleAriaLabel': 'Toggle {label} (class {classId})',
 
   // ---- PointCloudLegend.tsx --------------------------------------------
@@ -146,7 +148,6 @@ export const miscPanelsBEn = {
   'federationSetupControls.reopenTitle': 'Reopen federation setup',
   'federationSetupControls.reopenDescription':
     'Review how each saved model slot matched your local files before restoring.',
-  'federationSetupControls.cancel': 'Cancel',
   'federationSetupControls.restoringButton': 'Restoring…',
   'federationSetupControls.restoreButton': 'Restore federation',
   'federationSetupControls.confidence.content': 'Matched',
@@ -169,7 +170,6 @@ export const miscPanelsBEn = {
   'shareDialog.role.editor.hint': 'Also change properties and geometry',
   'shareDialog.linkLabel': 'Link',
   'shareDialog.copied': 'Copied',
-  'shareDialog.copy': 'Copy',
   'shareDialog.copyFailed': 'Could not copy the link. Select it in the field and copy it manually.',
   'shareDialog.liveNow': 'Live now',
   'shareDialog.linkExpiryNotice': 'Link expires in 7 days. Anyone with it gets {role} access.',
@@ -224,7 +224,6 @@ export const miscPanelsBEn = {
   'loadReportPanel.affectedEntitiesLabel': 'Affected entities',
   'loadReportPanel.title': 'Load report',
   'loadReportPanel.exportJsonTitle': 'Export JSON',
-  'loadReportPanel.closeTitle': 'Close',
   'loadReportPanel.noModelsLoaded': 'No models loaded.',
   'loadReportPanel.status.unavailable': 'Diagnostics unavailable',
   'loadReportPanel.status.clean': 'Clean',
@@ -261,6 +260,9 @@ export const miscPanelsBEn = {
   'entityContextMenu.duplicateDirectionLabel': 'Duplicate in direction',
   'entityContextMenu.frameSelection': 'Frame selection',
   'entityContextMenu.hide': 'Hide',
+  'entityContextMenu.transparent': 'Make transparent / solid',
+  'entityContextMenu.opacity': 'Opacity',
+  'entityContextMenu.opacityLevel': '{percent}% opacity',
   'entityContextMenu.setBasket': 'Set Collection',
   'entityContextMenu.addToBasket': 'Add to Collection',
   'entityContextMenu.removeFromBasket': 'Remove from Collection',
@@ -292,7 +294,6 @@ export const miscPanelsBEn = {
   'bottomStrip.closeTabAriaLabel': 'Close {name}',
   'bottomStrip.maximize': 'Maximize',
   'bottomStrip.restore': 'Restore',
-  'bottomStrip.close': 'Close',
   // Side-by-side 2D/3D layout preset (#5515) — Drawing-only toggle.
   'bottomStrip.dockBeside': 'Dock beside 3D view',
   'bottomStrip.dockBelow': 'Dock below 3D view',

@@ -184,47 +184,62 @@ const DATA_RETURN =
  * `undefined` is kept as `undefined` (not omitted) so shape checks
  * remain stable across optional-field presence.
  */
-function translateByFields(source: Record<string, unknown>, fields: FieldSpec[]): Record<string, unknown> {
+interface TaskInput { taskTime?: object | null }
+interface RecurrenceInput { timePeriods?: ReadonlyArray<{ start?: unknown; end?: unknown }> }
+interface WorkTimeInput { recurrencePattern?: RecurrenceInput | null }
+interface WorkCalendarInput {
+  workingTimes?: readonly WorkTimeInput[];
+  exceptionTimes?: readonly WorkTimeInput[];
+}
+interface ScheduleDataInput {
+  hasSchedule?: unknown;
+  workSchedules?: readonly object[];
+  tasks?: readonly TaskInput[];
+  sequences?: readonly object[];
+  workCalendars?: readonly WorkCalendarInput[];
+}
+
+function translateByFields(source: object, fields: FieldSpec[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const f of fields) out[f.pascalKey] = source[f.camelKey];
+  for (const f of fields) out[f.pascalKey] = Reflect.get(source, f.camelKey);
   return out;
 }
 
-function translateTaskTime(tt: any): Record<string, unknown> | undefined {
+function translateTaskTime(tt: object | null | undefined): Record<string, unknown> | undefined {
   if (!tt) return undefined;
   return translateByFields(tt, TASK_TIME_FIELDS);
 }
 
-function translateTask(t: any): Record<string, unknown> {
+function translateTask(t: TaskInput): Record<string, unknown> {
   return { ...translateByFields(t, TASK_FIELDS), TaskTime: translateTaskTime(t.taskTime) };
 }
 
-function translateWorkSchedule(w: any): Record<string, unknown> {
+function translateWorkSchedule(w: object): Record<string, unknown> {
   return translateByFields(w, WORK_SCHEDULE_FIELDS);
 }
 
-function translateSequence(s: any): Record<string, unknown> {
+function translateSequence(s: object): Record<string, unknown> {
   return translateByFields(s, SEQUENCE_FIELDS);
 }
 
-function translateRecurrencePattern(p: any): Record<string, unknown> | undefined {
+function translateRecurrencePattern(p: RecurrenceInput | null | undefined): Record<string, unknown> | undefined {
   if (!p) return undefined;
   return {
     ...translateByFields(p, RECURRENCE_PATTERN_FIELDS),
     // TimePeriods is the one nested field whose ELEMENTS need re-keying too
     // (start/end -> Start/End), so it can't ride on `translateByFields`.
-    TimePeriods: (p.timePeriods ?? []).map((tp: any) => ({ Start: tp.start, End: tp.end })),
+    TimePeriods: (p.timePeriods ?? []).map(tp => ({ Start: tp.start, End: tp.end })),
   };
 }
 
-function translateWorkTime(wt: any): Record<string, unknown> {
+function translateWorkTime(wt: WorkTimeInput): Record<string, unknown> {
   return {
     ...translateByFields(wt, WORK_TIME_FIELDS),
     RecurrencePattern: translateRecurrencePattern(wt.recurrencePattern),
   };
 }
 
-function translateWorkCalendar(c: any): Record<string, unknown> {
+function translateWorkCalendar(c: WorkCalendarInput): Record<string, unknown> {
   return {
     ...translateByFields(c, WORK_CALENDAR_FIELDS),
     WorkingTimes: (c.workingTimes ?? []).map(translateWorkTime),
@@ -232,7 +247,7 @@ function translateWorkCalendar(c: any): Record<string, unknown> {
   };
 }
 
-function translateData(d: any): Record<string, unknown> {
+function translateData(d: ScheduleDataInput): Record<string, unknown> {
   return {
     HasSchedule: d.hasSchedule,
     WorkSchedules: (d.workSchedules ?? []).map(translateWorkSchedule),
@@ -241,34 +256,6 @@ function translateData(d: any): Record<string, unknown> {
     WorkCalendars: (d.workCalendars ?? []).map(translateWorkCalendar),
   };
 }
-
-// Exposed for tests — lets us assert TS return shape stays byte-identical
-// when we refactor the schema-to-type builder.
-export const __schedule_schema_testing = {
-  TASK_TIME_FIELDS,
-  TASK_FIELDS,
-  WORK_SCHEDULE_FIELDS,
-  SEQUENCE_FIELDS,
-  WORK_CALENDAR_FIELDS,
-  WORK_TIME_FIELDS,
-  RECURRENCE_PATTERN_FIELDS,
-  TASK_TIME_RETURN,
-  TASK_RETURN,
-  WORK_SCHEDULE_RETURN,
-  SEQUENCE_RETURN,
-  WORK_CALENDAR_RETURN,
-  WORK_TIME_RETURN,
-  RECURRENCE_PATTERN_RETURN,
-  DATA_RETURN,
-  translateTask,
-  translateTaskTime,
-  translateWorkSchedule,
-  translateSequence,
-  translateWorkCalendar,
-  translateWorkTime,
-  translateRecurrencePattern,
-  translateData,
-};
 
 export function buildScheduleNamespace(): NamespaceSchema {
   return {

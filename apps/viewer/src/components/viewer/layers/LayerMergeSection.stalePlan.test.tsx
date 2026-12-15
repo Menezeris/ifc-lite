@@ -12,7 +12,7 @@
 import '@/test/setup-dom.js';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { act } from 'react';
+import { act, Profiler } from 'react';
 import { cleanup, render, settle } from '@/test/render.js';
 import { deferred } from '@/test/race.js';
 import { jsonResponse } from '@/test/fetch-stub.js';
@@ -23,6 +23,7 @@ import { getBrowserLayerStore } from '@/lib/layers/browser-store';
 import { useLayerAutomationReview, type LayerAutomationReview } from '@/lib/layers/automation-review';
 import { computeLayerId, setProvenance } from '@ifc-lite/ifcx';
 import type { IfcxFile } from '@ifc-lite/ifcx';
+import type { MergeConflict } from '@ifc-lite/merge';
 import { LayerMergeSection } from './LayerMergeSection.js';
 
 function layer(intent: string): IfcxFile {
@@ -35,6 +36,17 @@ function layer(intent: string): IfcxFile {
     base: null, parents: [], scope_claim: [], identity_map: [], checks: [], merge: null, signatures: [],
   });
   return { ...withProvenance, header: { ...withProvenance.header, id: computeLayerId(withProvenance) } };
+}
+
+/** One conflict on `path`, in the shape the merge service returns (`MergeConflict`). */
+function conflictAt(path: string): MergeConflict {
+  return {
+    kind: 'concurrent-edit',
+    path,
+    componentKey: 'pset:x',
+    ours: { hash: 'h-ours', attributes: { A: 1 } },
+    theirs: { hash: 'h-theirs', attributes: { A: 2 } },
+  };
 }
 
 function review(id: string, candidateId: string, refName: string): LayerAutomationReview {
@@ -66,6 +78,8 @@ interface SetupOptions {
   merge?: Array<Promise<Response>>;
   /** Answers of the GETs of a ref (the required-checks lookup) by call index; later ones answer without a policy. */
   getRef?: Array<Promise<Response>>;
+  /** Fired synchronously on every React commit during Profiler measurement. */
+  onCommit?: () => void;
 }
 
 /** Mounts the section against a registry whose merge (and optionally ref) answers the test controls. */
@@ -88,7 +102,11 @@ async function setup(options: SetupOptions = {}) {
     if (/\/refs\/(main|dev)$/.test(url)) return options.getRef?.[getRefCalls++] ?? jsonResponse({ ref: 'main', layers: [] });
     return jsonResponse({ id: 'x' });
   }) as typeof globalThis.fetch;
-  const ui = render(<LayerMergeSection />);
+  const ui = render(
+    <Profiler id="merge" onRender={() => { options.onCommit?.(); }}>
+      <LayerMergeSection />
+    </Profiler>,
+  );
   await settle();
   // The candidate select stays enabled while a preview runs, and a Radix
   // Select cannot be driven under happy-dom, so the candidate moves through
@@ -103,7 +121,7 @@ async function setup(options: SetupOptions = {}) {
   await select(a.header.id);
   await press(button('layersPanel.merge.previewButton'), 'the Preview button is rendered');
   const release = async () => {
-    held.resolve(jsonResponse({ status: 'conflicts', conflicts: [{ kind: 'modify-modify', path: STALE_PATH, componentKey: 'pset:x' }] }));
+    held.resolve(jsonResponse({ status: 'conflicts', conflicts: [conflictAt(STALE_PATH)] }));
     await settle();
   };
   return { ui, a, b, merges, select, button, press, release, settle, listRefsCalls: () => listRefsCalls };
@@ -196,10 +214,10 @@ describe('LayerMergeSection: a late merge preview', () => {
     assert.equal(previewButton()?.hasAttribute('disabled'), false, 'a new pair is not held up by the abandoned preview');
     await t.press(previewButton(), 'Preview the new pair');
     assert.equal(t.merges.length, 2);
-    first.resolve(jsonResponse({ status: 'conflicts', conflicts: [{ kind: 'modify-modify', path: STALE_PATH, componentKey: 'pset:x' }] }));
+    first.resolve(jsonResponse({ status: 'conflicts', conflicts: [conflictAt(STALE_PATH)] }));
     await t.settle();
     assert.equal(previewButton()?.hasAttribute('disabled'), true, 'the abandoned preview did not clear the newer one\'s busy');
-    second.resolve(jsonResponse({ status: 'conflicts', conflicts: [{ kind: 'modify-modify', path: '/fresh/slab', componentKey: 'pset:x' }] }));
+    second.resolve(jsonResponse({ status: 'conflicts', conflicts: [conflictAt('/fresh/slab')] }));
     await t.settle();
     assert.equal(previewButton()?.hasAttribute('disabled'), false, 'busy ends with the newest preview');
     assert.equal(t.ui.querySelector('[title="/fresh/slab"]') !== null, true, 'the new pair\'s own plan is shown');
@@ -208,7 +226,7 @@ describe('LayerMergeSection: a late merge preview', () => {
 
   it('an execute whose pair changed still reports and refreshes, but does not show its outcome', async () => {
     const execution = deferred<Response>();
-    const t = await setup({ merge: [Promise.resolve(jsonResponse({ status: 'conflicts', conflicts: [{ kind: 'modify-modify', path: STALE_PATH, componentKey: 'pset:x' }] })), execution.promise] });
+    const t = await setup({ merge: [Promise.resolve(jsonResponse({ status: 'conflicts', conflicts: [conflictAt(STALE_PATH)] })), execution.promise] });
     await t.settle();
     await resolveAndExecute(t);
     assert.equal(t.merges.filter((m) => m.body.preview !== true).length, 1, 'the merge was requested');
@@ -219,5 +237,85 @@ describe('LayerMergeSection: a late merge preview', () => {
     assert.equal(getToasts().some((item) => item.type === 'success' && item.message === resolve('layersPanel.merge.toastMerged', { ref: 'main', mergeLayerId: 'merged-layer-id' })), true, 'the merge is reported');
     assert.equal(t.listRefsCalls() > refreshesBefore, true, 'the layer and ref lists were refreshed');
     assert.equal(t.ui.textContent?.includes(resolve('layersPanel.merge.statusMerged', { mergeLayerId: 'merged-layer-id' })), false, 'the old pair\'s outcome is not shown against the new pair');
+  });
+
+  it('drops an old pair preview result, required checks, and error when settling in the non-discrete commit-to-cleanup gap', async () => {
+    const g = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const prevActEnv = g.IS_REACT_ACT_ENVIRONMENT;
+    const yieldFrame = () => {
+      // Cross React Scheduler's 5 ms frame interval so it yields before flushing passive effects.
+      const yieldAt = performance.now() + 8;
+      while (performance.now() < yieldAt) {
+        // intentional short spin to cross React Scheduler's frameInterval
+      }
+    };
+
+    let onNextCommit: (() => void) | null = null;
+    const held = deferred<Response>();
+    const t = await setup({ merge: [held.promise], onCommit: () => { onNextCommit?.(); } });
+    onNextCommit = () => {
+      onNextCommit = null;
+      held.resolve(jsonResponse({ status: 'conflicts', conflicts: [conflictAt(STALE_PATH)] }));
+      yieldFrame();
+    };
+    g.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      useLayerAutomationReview.setState({ candidate: review(`r${reviewSeq++}`, t.b.header.id, 'main') });
+      await new Promise((r) => setTimeout(r, 30));
+    } finally {
+      g.IS_REACT_ACT_ENVIRONMENT = prevActEnv;
+    }
+    await t.settle();
+    assert.equal(onNextCommit, null, 'commit callback fired');
+    assert.equal(t.ui.querySelector(`[title="${STALE_PATH}"]`) !== null, false, 'stale preview conflict must not land during commit-to-cleanup gap');
+
+    cleanup();
+    for (const item of getToasts()) dismiss(item.id);
+    const staleChecks = deferred<Response>();
+    const freshChecks = deferred<Response>();
+    let onNextCommit2: (() => void) | null = null;
+    const t2 = await setup({
+      merge: [Promise.resolve(jsonResponse({ status: 'conflicts', conflicts: [] })), Promise.resolve(jsonResponse({ status: 'conflicts', conflicts: [] }))],
+      getRef: [staleChecks.promise, freshChecks.promise],
+      onCommit: () => { onNextCommit2?.(); },
+    });
+    onNextCommit2 = () => {
+      onNextCommit2 = null;
+      staleChecks.resolve(jsonResponse({ ref: 'main', layers: [], policy: { requiredChecks: ['stale-spec'] } }));
+      yieldFrame();
+    };
+    g.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      useLayerAutomationReview.setState({ candidate: review(`r${reviewSeq++}`, t2.b.header.id, 'main') });
+      await new Promise((r) => setTimeout(r, 30));
+    } finally {
+      g.IS_REACT_ACT_ENVIRONMENT = prevActEnv;
+    }
+    await t2.settle();
+    assert.equal(onNextCommit2, null, 'commit callback 2 fired');
+    await t2.press(t2.button('layersPanel.merge.previewButton'), 'Preview the new pair');
+    assert.equal(t2.ui.textContent?.includes('stale-spec'), false, 'stale required checks must not land during commit-to-cleanup gap');
+    assert.equal(t2.ui.textContent?.includes(resolve('layersPanel.merge.requiredChecksLabel')), false, 'stale required checks label must not appear on new pair');
+
+    cleanup();
+    for (const item of getToasts()) dismiss(item.id);
+    const failed = deferred<Response>();
+    let onNextCommit3: (() => void) | null = null;
+    const t3 = await setup({ merge: [failed.promise], onCommit: () => { onNextCommit3?.(); } });
+    onNextCommit3 = () => {
+      onNextCommit3 = null;
+      failed.reject(new Error('registry down'));
+      yieldFrame();
+    };
+    g.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      useLayerAutomationReview.setState({ candidate: review(`r${reviewSeq++}`, t3.b.header.id, 'main') });
+      await new Promise((r) => setTimeout(r, 30));
+    } finally {
+      g.IS_REACT_ACT_ENVIRONMENT = prevActEnv;
+    }
+    await t3.settle();
+    assert.equal(onNextCommit3, null, 'commit callback 3 fired');
+    assert.equal(errorToasts(), 0, 'stale preview error toast must not fire after pair change');
   });
 });

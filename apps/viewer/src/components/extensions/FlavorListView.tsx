@@ -48,8 +48,9 @@ interface FlavorListViewProps {
   activeId: string | undefined;
   busy: boolean;
   readPhase?: 'loading' | 'ready' | 'unavailable';
-  /** Count of lenses currently in viewer state — surfaces "you have N lenses uncaptured" hint. */
-  liveLensCount: number;
+  /** Capturable lenses currently in viewer state — surfaces uncaptured-lens hint when missing or edited. */
+  liveLenses: readonly Flavor['lenses'][number][];
+  uncapturedLensCount: number;
   onActivate(id: string): void;
   onExport(id: string): void;
   onDelete(id: string): void;
@@ -72,7 +73,8 @@ export function FlavorListView({
   activeId,
   busy,
   readPhase = 'ready',
-  liveLensCount,
+  liveLenses,
+  uncapturedLensCount,
   onActivate,
   onExport,
   onDelete,
@@ -84,6 +86,7 @@ export function FlavorListView({
   onCreate,
 }: FlavorListViewProps) {
   const { t, locale } = useTranslation();
+  const liveLensCount = liveLenses.length;
   const target = useLibraryFocus(state => state.target);
   const requested = target?.kind === 'profile' ? target : null;
   const newFlavorNameId = useId();
@@ -151,7 +154,7 @@ export function FlavorListView({
             title={t('extensionsFlavors.flavorListView.resetTitle')}
           >
             <RefreshCcw className="mr-1 h-3.5 w-3.5" />
-            {t('extensionsFlavors.flavorListView.resetButton')}
+            {t('common.reset')}
           </Button>
         </div>
       </div>
@@ -196,7 +199,7 @@ export function FlavorListView({
                 ...creating,
                 mode: creating.mode === 'snapshot' ? 'empty' : 'snapshot',
               })}
-              disabled={busy || liveLensCount === 0}
+              disabled={busy}
               title={
                 creating.mode === 'snapshot'
                   ? t('extensionsFlavors.flavorListView.switchToEmptyTitle')
@@ -208,10 +211,10 @@ export function FlavorListView({
                 : t('extensionsFlavors.flavorListView.modeLabelEmpty')}
             </Button>
             <Button size="sm" variant="default" onClick={submitCreate} disabled={busy || creating.name.trim().length === 0}>
-              {t('extensionsFlavors.flavorListView.createButton')}
+              {t('common.create')}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setCreating(null)} disabled={busy}>
-              {t('extensionsFlavors.flavorListView.cancelButton')}
+              {t('common.cancel')}
             </Button>
           </div>
         </div>
@@ -221,7 +224,7 @@ export function FlavorListView({
         <div className="rounded border bg-muted/30 px-4 py-6 text-center text-xs text-muted-foreground">
           {t('extensionsFlavors.flavorListView.emptyState', {
             newFlavor: t('extensionsFlavors.flavorListView.newFlavorLabel'),
-            reset: t('extensionsFlavors.flavorListView.resetButton'),
+            reset: t('common.reset'),
             import: t('extensionsFlavors.flavorListView.importButton'),
           })}
         </div>
@@ -230,8 +233,8 @@ export function FlavorListView({
           {flavors.map((flavor) => {
             const isActive = flavor.id === activeId;
             const isRenaming = renamingId === flavor.id;
-            const hasUncaptured = isActive && liveLensCount > flavor.lenses.length;
-            const uncapturedCount = liveLensCount - flavor.lenses.length;
+            const uncapturedCount = isActive ? uncapturedLensCount : 0;
+            const hasUncaptured = uncapturedCount > 0;
             const displayName = localizedFlavorName(flavor, t);
             const displayDescription = localizedFlavorDescription(flavor, t);
             return (
@@ -341,7 +344,7 @@ export function FlavorListView({
                   </IconButton>
                   <IconButton
                     label={t('extensionsFlavors.flavorListView.renameAriaLabel', { name: displayName })}
-                    tooltip={t('extensionsFlavors.flavorListView.renameTitle')}
+                    tooltip={t('common.rename')}
                     onClick={() => startRename(flavor)}
                     disabled={busy || isRenaming}
                   >
@@ -349,7 +352,7 @@ export function FlavorListView({
                   </IconButton>
                   <IconButton
                     label={t('extensionsFlavors.flavorListView.duplicateAriaLabel', { name: displayName })}
-                    tooltip={t('extensionsFlavors.flavorListView.duplicateTitle')}
+                    tooltip={t('common.duplicate')}
                     onClick={() => onDuplicate(flavor.id)}
                     disabled={busy}
                   >
@@ -366,7 +369,7 @@ export function FlavorListView({
                   {!isActive && (
                     <IconButton
                       label={t('extensionsFlavors.flavorListView.deleteAriaLabel', { name: displayName })}
-                      tooltip={t('extensionsFlavors.flavorListView.deleteTitle')}
+                      tooltip={t('common.delete')}
                       onClick={() => onDelete(flavor.id)}
                       disabled={busy}
                     >

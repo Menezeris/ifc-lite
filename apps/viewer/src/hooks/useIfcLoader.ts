@@ -13,7 +13,10 @@ import { useCallback, useEffect, useRef } from 'react';
 import { attachCapturedLoad } from '@/lib/error-reports/correlation';
 import { useShallow } from 'zustand/react/shallow';
 import { type FederatedModel, useViewerStore } from '@/store';
+import { ensureMutationAuthoringRuntime } from '@/store/slices/mutationSlice.entry';
 import { completeInstancedShardSupply, enqueueInstancedShards, instancedShardSupplyToken } from '@/store/instancedShardQueue';
+import { enqueueGpuParametricBlobs, gpuParametricGeneration, gpuParametricModelGeneration, resetGpuParametricForPrimaryLoad } from '@/store/gpuParametricQueue';
+import { isGpuTessellationEnabled } from '../utils/gpuTessellationConfig.js';
 import { resolveLoadTessellationTier, isMeshOnlyCacheEnabled } from '../store/constants.js';
 import { createModelLoadActivity, handOffToRetry, installModelLoadCanceller, LOAD_COMPLETE, settleOwnedLoadUi, watchLoadSupersession } from './modelLoadCanceller.js';
 import type { ModelLoadOptions } from './modelLoadOptions.js';
@@ -23,13 +26,17 @@ import { planCacheWrite, decideCacheHit, decideCacheLoadOutcome } from './cacheT
 import { createStreamWatchdogState, geometryFailureCaptureProps, pullWithStallWatchdog } from './ingest/geometryStreamWatchdog.js';
 import { buildModelLoadReportPatch, type ModelLoadReportFields } from '../lib/loadReport';
 import { identifyLoadedPlacementSource, startLoadSourceIdentity } from '@/lib/model-placement/loaded-source-identity';
+import { placementSourceIdentity } from '@/lib/model-placement/source-identity';
 import { IfcParser, detectFormat, unwrapIfcZipWithResources, type IfcDataStore } from '@ifc-lite/parser';
 import { attachTextureBitmaps, type TextureBitmapStore } from '../utils/textureResources.js';
 import { modelAppearanceAssets } from '../lib/appearance/model-assets.js';
-import { WorkerParser } from '@ifc-lite/parser/browser';
+import type { WorkerParser } from '@ifc-lite/parser/browser';
 import { createModelLoadCompletion } from './ingest/modelLoadCompletion.js';
 import { pendingPrimarySession, waitForPrimaryInitialization } from './ingest/pendingPrimarySession.js';
-import { beginGeometryKernel, openGeometryEvents, runPickStart, claimFastGeometry, ADAPTIVE_SYNC_THRESHOLD_BYTES } from './ingest/geometryEventSource.js';
+import { beginGeometryKernel, runPickStart, claimFastGeometry, ADAPTIVE_SYNC_THRESHOLD_BYTES } from './ingest/geometryEventSource.js';
+import { beginEarlyGeometryScout, notifyPrimaryLoadReset } from './ingest/earlyScoutSlot.js';
+import { createGeometryStreamScope } from './ingest/geometryStreamScope.js';
+import { canStreamFileOutOfCore, createStreamingFileOocSession, type StreamingFileOocSession } from './ingest/streamingFileOoc.js';
 import { memoryAccounting } from '../lib/perf/memoryAccounting.js';
 import { loadTracer, nextPaintOrTimeout } from '../lib/perf/loadTrace.js';
 import { countCopy } from '@ifc-lite/load-trace'; // #6957 full source-copy counters
@@ -38,6 +45,8 @@ import { compactSource } from '../lib/source-compaction/source-compaction.js';
 import { runAfterModelSettled } from '../lib/perf/afterLoad.js';
 import {
   GeometryProcessor,
+  canRunWorkerPool,
+  prewarmSharedWasmModule,
   geometryAabbAt,
   geometryVolumeAt,
   getGeometryStreamWatchdogMs as getGeometryStreamWatchdogMsImpl,
@@ -55,8 +64,15 @@ import { notifyResourceRetry, resolveResourceRetryTier } from '../lib/resource-r
 import { publishLoadTrace } from '../lib/perf/activeLoadTrace.js';
 import { acquireFileBuffer, type AcquiredBuffer } from '../utils/acquireFileBuffer.js';
 import { buildGeometryCacheKey } from './geometryCacheKey.js';
+<<<<<<< HEAD
 import { federatedCacheKey } from '@/aim/federatedCacheKey'; // >>> AIM-FORK: AIM #308 <<< AIM-FORK
 import { armColdSceneCapture, coldCaptureEligible } from './sceneSnapshotLoad.js';
+=======
+import type { ColdSceneCapture } from './coldSceneCapture.js';
+import { clearDirectSnapshotOwner } from '../components/viewer/sceneSnapshotOwnership.js';
+import { getOpfsFastReopen, isOpfsCacheEnabled } from './opfsReopenBridge.js';
+import { importOptionalChunk } from '../lib/chunk-version-skew.js';
+>>>>>>> upstream/main
 import { forwardEntityIndexTo, createSourceFingerprintCell, type EntityIndexSink } from './entityIndexHandoff.js';
 import { computeSourceFingerprint, computeSourceFingerprintFromBlob } from '@ifc-lite/cache';
 import type { FiledProcessedModelRequest } from '../lib/processed-model.js';
@@ -86,7 +102,6 @@ import { drapeIfGeoRaster } from './ingest/drapeIfGeoRaster.js';
 import { createLocalIfcLoadAdmission } from './ingest/confirmLocalIfcAdmission.js';
 import { clearLandXmlRefusalPrompts, publishLandXmlRefusalPrompts } from './ingest/landXmlRefusalPrompts.js';
 import { applyFederationOffsetToMesh, offsetInstanceKeys } from './ingest/federationOffset.js';
-import { boundedIteratorReturn } from './ingest/streamCleanup.js';
 import {
   createGeometryProcessorDisposer,
   type GeometryProcessorDisposer,
@@ -95,10 +110,10 @@ import { inspectGaussianAdmission } from './ingest/gaussianAdmission.js';
 import { loadGaussianCapture } from './ingest/gaussianLoad.js';
 import { detectPointCloudFormat } from './ingest/pointCloudFormat.js';
 import { bindPointCloudIdentity } from './ingest/pointCloudIdentity.js';
-import { pointCloudSpatialReferenceFromMetadata, preparePointCloudSpatialLoad } from './ingest/pointCloudSpatialLoad.js';
+import { pointCloudSpatialReferenceFromMetadata, preparePointCloudSpatialLoad, settlePointCloudLoadFailure } from './ingest/pointCloudSpatialLoad.js';
 import { removePointCloudScanCache } from './ingest/pointCloudScanCache.js';
 import { stopCopcLodStream } from './ingest/copc/copcLodStream.js';
-import { getGlobalRenderer } from './useBCF.js';
+import { getGlobalRenderer } from '@/lib/renderer-ref';
 import type { FederatedLandXmlStreamingFinalization } from './ingest/federatedLandXmlStreaming.js';
 import { extractModelSpatialPlacement, findReferenceSpatialModel } from './ingest/federationAlign.js';
 import { finalizeFederatedSpatialPlacement } from './ingest/federatedSpatialFinalize.js';
@@ -110,46 +125,28 @@ import { failedPlaceholderDiscard, loadFailureReporter, settleKernelRefusal } fr
 import { revalidateServedCache, type ServedCacheHit } from './ingest/cacheRevalidation.js';
 import { createStepScanOutcome } from './ingest/stepScanOutcome.js'; import { reportRenderStats } from '../utils/renderStatsReport.js';
 import { nextFrameOrTimeout } from '../utils/frameWait.js'; import { configureOutOfCore, resetOutOfCoreArm } from '../utils/outOfCoreConfig.js';
-import { compactCellSizeForLoad } from '../utils/compactGeometryFlag.js'; import { configureGlobalInstancing, resetGlobalInstancingArm } from '../utils/gpuInstancingConfig.js';
+import { compactCellSizeOnce, compactGeometryExpected, findServableCacheEntry } from '../utils/compactGeometryLoad.js'; import { configureGlobalInstancing, resetGlobalInstancingArm } from '../utils/gpuInstancingConfig.js';
 import { isCompactCellSize, meshTriangleCount, meshVertexCount } from '@ifc-lite/geometry/compact';
 import { visibilityWitness } from '../utils/visibilityWitness.js';
-import { buildModelLoadedPayload, captureModelLoaded, clearModelLoadedSnapshot, snapshotFromGeometry } from '../utils/loadTelemetry.js';
+import { buildModelLoadedPayload, captureModelLoaded, clearModelLoadedSnapshot, compactRecordsSeen, snapshotFromGeometry } from '../utils/loadTelemetry.js';
 import { classifyLoadError, errorCaptureProps, type LoadErrorKind } from '../lib/load-errors.js';
 import { formatLoadError } from '../lib/load-error-message.js';
 import { beginResumableLoad, noteStaleDeploymentLoadFailure } from '@/lib/reload-resume'; import { captureReplacedScene, planReplacedSceneRestore } from './ingest/primaryReplacement.js';
 import { surfaceStaleDeployment } from '../lib/stale-deployment.js';
-import { whenSceneSettled } from '@/lib/scene-settled';
-/**
- * The skip-tiny-cuts flag is no longer a hard constant: it is derived per-load
- * from the user's geometry-fidelity mode (`fast` vs `exact`, see
- * `resolveLoadTessellationTier` / store `geometryMode`). In `fast` mode the
- * on-screen load skips sub-10% detail boolean cuts (steel copes/notches, minor
- * recesses) for fast first paint on boolean-heavy models (#1286) and may auto-
- * lower tessellation density on heavy models; in `exact` mode every cut runs at
- * full density.
- *
- * IMPORTANT: in `fast` mode this is NOT display-only — the cached
- * `geometryResult.meshes` are what exports (GLB/IFC5/CSV) and in-viewer
- * measure/section read, so they reflect the preview too. That is intentional and
- * visible: the user picked `fast`. For full-fidelity exports/measurement they
- * switch to `exact` and reload (same flow as Merge Layers). The cache key folds
- * the derived flag + tier so a preview cache is never served where `exact` is
- * expected, and vice versa.
- */
+import { wantsLocalStreaming } from './ingest/unboundedEligibility.js';
+import { whenSceneSettled } from '@/lib/scene-settled'; import { hasUnboundedStreamingModel, UNBOUNDED_FEDERATION_REFUSAL_MESSAGE } from '../store/unboundedStreaming.js';
+
+function hydrateMutations(): void {
+  void ensureMutationAuthoringRuntime().catch((error: unknown) => console.warn('[useIfcLoader] mutation runtime:', error));
+}
+// Fast mode can skip small boolean cuts and lower tessellation (#1286).
+// Measurements and exports use that mesh too. Reload in exact mode for
+// full fidelity. Both flags belong in the cache key.
 
 /**
- * Where a {@link useIfcLoader.loadFile} call should land the model.
- *
- * `primary` is the historical single-model load: it resets all viewer state,
- * clears the model map, and streams progressively into the active slot.
- * `federated` is an additional model joining an existing federation — it does
- * NOT reset state, carries the pre-allocated `modelId`, and the shared RTC
- * origin picked by the federation gate. Both flow through the SAME geometry
- * pipeline + the SAME `finalizeModel`, so load-time behaviour can never again
- * diverge between the two (the cause of the model-diff "all geometry changed"
- * bug). The georef anchor + the user's saved georef edits are resolved inside
- * `finalizeModel` from the live store, exactly as the old federated path did.
- * Default is `primary`.
+ * A primary replaces the scene after admission. A federated addition uses its
+ * allocated model ID and shared RTC. Ordinary loads share finalizeModel for
+ * georeferencing and saved edits. Local streaming requires an exclusive scene.
  */
 export type LoadTarget =
   | { kind: 'primary'; modelId?: string }
@@ -303,7 +300,7 @@ export function useIfcLoader() {
         settleLoadUi();
       },
       finish: () => { primarySession?.settle(false); metadataAbort.abort(); releaseCanceller(); } });
-
+    if (target.kind === 'federated' && hasUnboundedStreamingModel(useViewerStore.getState().models)) { showLoadError(UNBOUNDED_FEDERATION_REFUSAL_MESSAGE, 'unbounded_federation_unsupported', null); settleLoadUi(); return; }
     setLoading(true);
     useViewerStore.getState().setLoadingFileName(fileName);
     setError(null);
@@ -313,6 +310,7 @@ export function useIfcLoader() {
     const federatedHead = target.kind === 'federated' ? await localAdmission?.preflight() : undefined;
     if (federatedHead === null || isStale()) return;
     if (joiningPrimary && (!await waitForPrimaryInitialization(joiningPrimary.ready, metadataAbort.signal) || isStale())) { activity.cancelled = true; settleLoadUi(); return; }
+    if (target.kind === 'federated' && hasUnboundedStreamingModel(useViewerStore.getState().models)) { showLoadError(UNBOUNDED_FEDERATION_REFUSAL_MESSAGE, 'unbounded_federation_unsupported', null); settleLoadUi(); return; }
 
     {
       const scene = target.kind === 'federated' ? getGlobalRenderer()?.getScene() : undefined;
@@ -329,6 +327,12 @@ export function useIfcLoader() {
     const totalStartTime = performance.now();
     const trace = loadTracer.startLoad(modelId, { journey: target.kind === 'federated' ? 'J4' : 'J1', modelKind: target.kind }, totalStartTime); // #6956
     publishLoadTrace(modelId, trace); // #6979: streaming upload, finalize, BVH and search spans land on this load
+    const streaming = wantsLocalStreaming({
+      file, primary: target.kind === 'primary', exact: geometryKernel.kind === 'exact',
+      merging: useViewerStore.getState().mergeLayers, overlays: !!options?.ifcxOverlays,
+    });
+    const earlyScout = streaming ? null : beginEarlyGeometryScout(file, target.kind, geometryKernel.kind, options?.isResourceRetry === true);
+    let firstAppendGeometryBatchMs: number | null = null, firstVisibleGeometryMs: number | null = null;
 
     // Records the tier the WASM tessellation path actually ran at, for the
     // resource-retry decision in the catch. Declared out here (not in the try)
@@ -409,6 +413,7 @@ export function useIfcLoader() {
 
     const settleResumable = file && !options?.ifcxOverlays ? beginResumableLoad(file) : undefined; const discardPhantom = failedPlaceholderDiscard(modelId); // a stack does not resume as its base alone; discard before this load's shards
     let replacedScene = options?.replacedScene; // what a failed primary reopens (ingest/primaryReplacement.ts)
+    let oocSession: StreamingFileOocSession = createStreamingFileOocSession(false);
     try {
       const fileSize = processedModel?.bytes ?? file?.size ?? 0;
       if (target.kind === 'primary' && gpuOnlyRequested(fileSize)) {
@@ -421,36 +426,43 @@ export function useIfcLoader() {
       let loadedBufferByteLength = fileSize;
       let modelSourceIdentity = '';
       let placementIdentity: Promise<string | undefined> = Promise.resolve(undefined); // #7022: one hash for publication/cache.
-      let shardGeneration = instancedShardSupplyToken(modelId);
+      let shardGeneration = instancedShardSupplyToken(modelId); let gpuParamGen = gpuParametricGeneration(); let gpuParamModelGen = gpuParametricModelGeneration(modelId);
       const commitPrimarySession = () => {
         if (target.kind !== 'primary' || primaryCommitted) return;
         options?.beforePrimaryReset?.();
         releaseCanceller.commit(); currentSession = ++loadSessionRef.current; sessionOwner.value = currentSession; primaryCommitted = true;
+        clearDirectSnapshotOwner(); // release the old GPU scene only after admitting the replacement
       };
-      const initializeModel = () => {
+      const initializeModel = (mode?: 'unbounded') => {
         if (initialized) return;
         commitPrimarySession();
         initialized = true;
         // Reset all viewer state before loading new file — PRIMARY ONLY. A
         // federated add must never wipe model #1; it joins the existing map.
         if (target.kind === 'primary') {
-          replacedScene ??= captureReplacedScene(useViewerStore.getState().models); clearModelLoadedSnapshot(); resetGlobalInstancingArm(); // the plan's telemetry arm starts at the default
+          const st = useViewerStore.getState();
+          replacedScene ??= captureReplacedScene(st.models); clearModelLoadedSnapshot(); resetGlobalInstancingArm(); // the plan's telemetry arm starts at the default
           getGlobalRenderer()?.getScene()?.setColdGeometryProvider(null);
           resetViewerState({ preserveLoading: true });
-          clearAllModels(); resetOutOfCoreArm(); // out-of-core's telemetry arm starts at the default
-          // A non-federated load has no layer stack behind it (#1717).
-          useViewerStore.getState().clearLayerStack();
+          clearAllModels(); resetOutOfCoreArm(); notifyPrimaryLoadReset(); // out-of-core telemetry + scout reset
+          options?.onPrimaryReset?.();
+          const prevScene = getGlobalRenderer()?.isReady() ? getGlobalRenderer()!.getScene() : null;
+          if (prevScene) for (const idx of prevScene.getInstancedModelIndices()) prevScene.removeInstancedTemplatesForModel(idx);
+          resetGpuParametricForPrimaryLoad(prevScene);
+          if (useViewerStore.getState().layerStack.length > 0) useViewerStore.getState().clearLayerStack();
         }
         primarySession?.settle(true);
-        shardGeneration = instancedShardSupplyToken(modelId); // after our own reset: a later one (or a discard of this model) supersedes our shards
+        shardGeneration = instancedShardSupplyToken(modelId); gpuParamGen = gpuParametricGeneration(); gpuParamModelGen = gpuParametricModelGeneration(modelId);
 
         // Reset memory accounting so per-load summaries don't accumulate across files.
         memoryAccounting.reset();
         memoryAccounting.recordPhase({ phase: 'load-start' });
-
-        setLoading(true);
-        useViewerStore.getState().setLoadingFileName(fileName); // #5849: the loading card's title
-        setError(null);
+        {
+          const st = useViewerStore.getState();
+          if (!st.loading) setLoading(true);
+          if (st.loadingFileName !== fileName) st.setLoadingFileName(fileName); // #5849: the loading card's title
+          if (st.error !== null) setError(null);
+        }
         // #5175: a fresh load attempt (including the retry a refusal prompt
         // triggers) always supersedes whatever refusal prompted it.
         clearLandXmlRefusalPrompts();
@@ -459,10 +471,11 @@ export function useIfcLoader() {
         // Primary creates its placeholder; federation registers atomically at finalize
         // so existing active-model/UI slots and collapsed defaults remain untouched.
         if (target.kind === 'primary') {
-          setGeometryStreamingActive(false);
-          setBoundedGeometryMode(false);
-          setGeometryProgress(null);
-          setMetadataProgress(null);
+          const st = useViewerStore.getState();
+          if (st.geometryStreamingActive) setGeometryStreamingActive(false);
+          if (st.boundedGeometryMode) setBoundedGeometryMode(false);
+          if (st.geometryProgress !== null) setGeometryProgress(null);
+          if (st.metadataProgress !== null) setMetadataProgress(null);
 
           upsertModel({
             id: modelId,
@@ -474,22 +487,18 @@ export function useIfcLoader() {
             schemaVersion: 'IFC4',
             loadedAt: Date.now(),
             fileSize,
-            ...(processedModel ? { processedModel } : options?.ifcxOverlays ? {} : { sourceFile: file }), // a composition's source is its whole stack, not the base file (#12217)
+            // Never expose the streaming File to whole-buffer subscribers, even during insertion.
+            ...(mode === 'unbounded' ? { isUnboundedStreaming: true }
+              : processedModel ? { processedModel } : options?.ifcxOverlays ? {} : { sourceFile: file }), // a composition's source is its whole stack, not the base file (#12217)
             sourceHandle: options?.sourceHandle,
             idOffset: 0,
             maxExpressId: 0,
-            loadState: 'pending',
-            geometryLoadState: 'pending',
-            metadataLoadState: 'idle',
-            interactiveReady: false,
-            cacheState: 'none',
-            loadError: null,
-          });
-          updateModel(modelId, {
             loadState: 'streaming-geometry',
             geometryLoadState: 'opening',
             metadataLoadState: 'idle',
             interactiveReady: false,
+            cacheState: 'none',
+            loadError: null,
           });
         }
 
@@ -501,14 +510,9 @@ export function useIfcLoader() {
         geometryResult: GeometryResult | null,
         schemaVersion: 'IFC2X3' | 'IFC4' | 'IFC4X3' | 'IFC5',
         patch?: { loadState?: 'pending' | 'streaming-geometry' | 'hydrating-metadata' | 'complete' | 'error'; cacheState?: 'none' | 'hit' | 'miss' | 'writing'; loadError?: string | null; pointCloudHandleId?: number; gaussianSplat?: import('./ingest/gaussianIngest.js').GaussianSplatModel; landXmlDocument?: import('./ingest/landXmlSemantics.js').LandXmlTinDocument; sourceSchema?: import('./ingest/landXmlSemantics.js').LandXmlSchema; spatialReference?: ModelSpatialReference; postAlignmentReframe?: boolean; federatedLandXmlStreamingPlan?: FederatedLandXmlStreamingFinalization; landXmlAssumptions?: import('./ingest/landXmlGeorefAssumptions.js').LandXmlGeorefAssumptions } & Pick<ModelLoadReportFields, 'loadPath' | 'tessellationTier' | 'skipSmallCuts'>, // #3927, per-call-site like buildModelLoadReportPatch's doc explains
-        // GPU-instancing shard bytes (#1912), forwarded explicitly rather than
-        // closed over: the WASM streaming section's `allInstancedShards` is
-        // declared ~800 lines below this closure, so a plain closure read would
-        // hit its TDZ on every non-WASM format (GLB/IFCX/point-cloud), whose
-        // finalizeModel calls all happen before that declaration executes.
-        // Those formats have no instancing concept, so the correct value on
-        // their path is simply "none" — the default below.
+        // Explicit shard/IFGP arguments keep non-WASM finalizes independent of the streaming locals.
         instancedShards: ArrayBuffer[] = [],
+        gpuParametricBlobs: ArrayBuffer[] = [],
       ): Promise<void> => {
         // A complete model carries its identity (#7022); the pass ran beside the load.
         const sourceContentHash = await trace.span('finalize.identityWait', () => placementIdentity);
@@ -629,6 +633,7 @@ export function useIfcLoader() {
           // AFTER addModel: the drain runs in a later task, once React committed it,
           // so Viewport.tsx's `modelIdToIndex` / `modelIdToOffset` see this model.
           if (instancedShards.length > 0) enqueueInstancedShards(modelId, instancedShards, shardGeneration);
+          if (gpuParametricBlobs.length > 0) enqueueGpuParametricBlobs(modelId, gpuParametricBlobs, gpuParamGen, gpuParamModelGen);
           completeInstancedShardSupply(modelId, instancedShards.length, shardGeneration); // the whole set, zero included
           return;
         }
@@ -668,6 +673,8 @@ export function useIfcLoader() {
           modelSourceIdentity = `${file.name}:${fingerprint.hex}`;
           updateModel(modelId, { sourceFingerprint: modelSourceIdentity });
           placementIdentity = startLoadSourceIdentity(modelId, file, () => isStale());
+        } else if (file && oocSession.active) {
+          oocSession.resolveServerIdentity(() => placementSourceIdentity(file, () => isStale()));
         }
         const state = useViewerStore.getState();
         const parts = served ? await servedModelParts(served, metadataAbort.signal, isStale, modelId) : { ifcDataStore: state.ifcDataStore, geometryResult: state.geometryResult, instancedShards: [] };
@@ -694,7 +701,9 @@ export function useIfcLoader() {
       if (!file || !localAdmission) throw new Error('Local model loading requires a source file');
       let serverAttempted = false;
       const tryServer = async (source: Pick<ArrayBuffer, 'byteLength'>): Promise<boolean> => {
-        if (!localAdmission.allowsServer()) return false;
+        if (isStale() || !localAdmission.allowsServer()) return false;
+        earlyScout?.clearProvisionalIfActive(setGeometryResult);
+        earlyScout?.supersede();
         serverAttempted = true;
         setLoading(true);
         useViewerStore.getState().setLoadingFileName(file.name);
@@ -704,22 +713,66 @@ export function useIfcLoader() {
       };
       localAdmission.setServer(async parsedBytes => !serverAttempted && target.kind === 'primary' && !useViewerStore.getState().mergeLayers && serverUploadsEnabled() && geometryKernel.serverEnabled
         ? tryServer({ byteLength: parsedBytes }) : false);
+      const beginLoad = (skipPickStart = false) => { // normal admission or a decoded snapshot may start the primary
+        commitPrimarySession(); // supersede old work before the new pick starter installs its own watchers
+        if (!skipPickStart) runPickStart({ file, target, kernel: geometryKernel, retry: options?.isResourceRetry === true || options?.tierOverride !== undefined, isCurrent });
+        initializeModel();
+      };
+      if (streaming) {
+        const head = await file.slice(0, FORMAT_HEAD_BYTES).arrayBuffer();
+        if (isStale()) return;
+        if (!headIsZip(head) && detectFormat(head) === 'ifc') {
+          const { loadUnboundedIfc } = await import('./ingest/unboundedIfcLoad.js');
+          if (isStale()) return;
+          await loadUnboundedIfc({
+            file, modelId, signal: metadataAbort.signal, isCurrent, onError: showLoadError,
+            begin: () => initializeModel('unbounded'),
+            publish: () => {
+              activity.published = true; trace.finish({ loadPath: 'wasm' });
+              settleLoadUi(LOAD_COMPLETE);
+            },
+          });
+          return;
+        }
+      }
+      // Try OPFS first. Replacing an open model shares the ordinary fallback's preflight decision.
+      const opfsSizeEligible = (bytes: number) => bytes >= 4096 && bytes <= (isMeshOnlyCacheEnabled() ? CACHE_MESH_ONLY_MAX_SIZE : CACHE_MAX_SOURCE_SIZE);
+      if (isOpfsCacheEnabled() && geometryKernel.kind === 'exact' && target.kind === 'primary' && !options?.ifcxOverlays && opfsSizeEligible(file.size)
+        && typeof navigator !== 'undefined' && typeof navigator.storage?.getDirectory === 'function' && typeof Worker === 'function') {
+        let opfsBeginThrew = false, opfsBeginErr: unknown;
+        try {
+          const fastReopen = getOpfsFastReopen() ?? (await importOptionalChunk(() => import('./opfsReopen.js'), error => console.warn('[OPFS Cache] Reopen chunk unavailable:', error)))?.tryOpfsFastReopen;
+          const opfsOutcome = await fastReopen?.({
+            file, target, modelId, fileSizeMB, options, totalStartTime, wasHidden, isResourceRetryLoad, isStale, trace,
+            preflightReplacement: async () => (await localAdmission.preflight()) !== null,
+            beginLoad: (skip = false) => { try { beginLoad(skip); } catch (e) { opfsBeginThrew = true; opfsBeginErr = e; throw e; } },
+            setProgress, setGeometryResult, updateModel, finalizeModel, settleLoadUi, revalidateServedCacheHit, watchLoadSupersession,
+          });
+          if (opfsOutcome === 'served' || opfsOutcome === 'stale') { if (opfsOutcome === 'stale' && !isStale()) { activity.cancelled = true; settleLoadUi(); } return; }
+        } catch (err) { if (opfsBeginThrew) throw opfsBeginErr; console.warn('[OPFS Cache] fast reopen unavailable; falling back to cold parse:', err); }
+        if (opfsBeginThrew) throw opfsBeginErr;
+      }
+      // A refused snapshot uses normal admission and pick starters. initializeModel is idempotent if adoption already began.
       const preflightHead = target.kind === 'federated' ? federatedHead : await localAdmission.preflight();
       if (preflightHead === null || isStale()) return;
       const headBuf = preflightHead ?? await file.slice(0, FORMAT_HEAD_BYTES).arrayBuffer(); if (isStale()) return;
-      const gaussianAdmission = await inspectGaussianAdmission(file, headBuf); if (isStale()) return;
-      const beginLoad = () => { // a primary resets the viewer only once its file is admitted: a refusal leaves the open model as it was
-        commitPrimarySession(); // supersede old work before the new pick starter installs its own watchers
-        runPickStart({ file, target, kernel: geometryKernel, retry: options?.isResourceRetry === true || options?.tierOverride !== undefined, isCurrent }); // the one place work starts before the reset (ingest/pickStart.ts)
-        initializeModel();
-      };
+      const headFormat = detectFormat(headBuf);
+      const gaussianAdmission = headFormat === 'ifc' ? ({ kind: 'ordinary' } as const) : await inspectGaussianAdmission(file, headBuf); if (isStale()) return;
       if (gaussianAdmission.kind !== 'ordinary') { // #8565: every entry reaches this one admission decision
         const outcome = await loadGaussianCapture({ file, admission: gaussianAdmission, target, modelId, options,
           signal: metadataAbort.signal, isCurrent, begin: beginLoad, showLoadError, settleLoadUi, finalize: finalizeModel });
         options?.onGaussianLoadSettled?.(isCurrent() ? outcome : 'cancelled'); return;
       }
-      beginLoad();
       const pointCloudFormat = detectPointCloudFormat(file.name, headBuf), landXmlCandidate = format === 'landxml';
+      const mergeLayersAtLoad = useViewerStore.getState().mergeLayers;
+      oocSession = createStreamingFileOocSession(!landXmlCandidate && canStreamFileOutOfCore({
+        fileSize: file.size, headBuf, pointCloudFormat, mergeLayers: mergeLayersAtLoad, kernel: geometryKernel, primary: target.kind === 'primary', serverFirst: !serverAttempted && serverUploadsEnabled() && geometryKernel.serverEnabled, retry: isResourceRetryLoad || options?.tierOverride !== undefined,
+      }), metadataAbort.signal);
+      const streamingFileOoc = oocSession.active;
+      let fileReadStart = performance.now();
+      const earlyReadPromise = !pointCloudFormat && !landXmlCandidate && !headIsZip(headBuf) && !streamingFileOoc ? acquireFileBuffer(file, headFormat !== 'ifcx') : null;
+      earlyReadPromise?.catch(() => { /* swallow-ok: re-awaited or dropped if superseded */ });
+      beginLoad();
 
       if (landXmlCandidate && !pointCloudFormat) {
         // A .xml file is handed to the authoritative LandXML parser, which
@@ -750,47 +803,59 @@ export function useIfcLoader() {
         return;
       }
 
-      if (!pointCloudFormat && (detectFormat(headBuf) === 'ifc' || headIsZip(headBuf))) {
+      if (!pointCloudFormat && (headFormat === 'ifc' || headIsZip(headBuf))) {
         format = 'ifc';
-        if (!await localAdmission.admit(file.size)) return;
-      }
-      const fileReadStart = performance.now();
+        if (headFormat === 'ifc' && streamingFileOoc) earlyScout?.cancel(); // a streamed load was qualified without the prefix scout
+        else if (headFormat === 'ifc') earlyScout?.attach({ modelId, fileName: file.name, trace, isCurrent, onFirstAppend: (ms) => { firstAppendGeometryBatchMs ??= ms; }, onFirstVisible: (ms) => { firstVisibleGeometryMs ??= ms; } });
+        else { if (!await localAdmission.admit(file.size)) return; earlyScout?.cancel(); }
+      } else { earlyScout?.cancel(); }
       const acquired: AcquiredBuffer = pointCloudFormat
         ? { buffer: headBuf, view: new Uint8Array(headBuf), isShared: false }
-        : await acquireFileBuffer(file, detectFormat(headBuf) !== 'ifcx'); // IFCX is JSON: never a SAB (#647)
+        : streamingFileOoc
+          ? { buffer: new ArrayBuffer(0), view: new Uint8Array(0), isShared: false }
+          : await (earlyReadPromise ?? (fileReadStart = performance.now(), acquireFileBuffer(file, headFormat !== 'ifcx'))); // IFCX is JSON: never a SAB (#647)
       // The one source buffer; ArrayBuffer-only APIs copy at their call site (ingest/sourceBuffers.ts).
       let buffer: ArrayBuffer | SharedArrayBuffer = acquired.buffer;
       const fileReadMs = performance.now() - fileReadStart;
       trace.record('file.read', fileReadStart, fileReadStart + fileReadMs);
-      // Raw pre-unwrap bytes, no Blob re-read (#6431); not awaited here (#7022).
-      if (!pointCloudFormat) placementIdentity = startLoadSourceIdentity(modelId, file, () => isStale(), acquired.view)
-        .finally(() => trace.milestone('placement.identityReady'));
+      const oocIdentity = oocSession.bindPlacementIdentity((identity) => {
+        if (useViewerStore.getState().models.get(modelId)?.sourceFile === file) updateModel(modelId, { sourceContentHash: identity });
+      }, isStale);
+      if (oocIdentity) {
+        placementIdentity = oocIdentity.finally(() => trace.milestone('placement.identityReady'));
+      } else if (!pointCloudFormat) {
+        placementIdentity = startLoadSourceIdentity(modelId, file, () => isStale(), acquired.view)
+          .finally(() => trace.milestone('placement.identityReady'));
+      }
       console.log(
         `[useIfc] File: ${file.name}, size: ${fileSizeMB.toFixed(2)}MB` +
           (pointCloudFormat
             ? ` — point cloud, streaming from Blob (no whole-file read)`
-            : `, read in ${fileReadMs.toFixed(0)}ms${acquired.isShared ? ' (streamed→SAB)' : ''}`),
+            : streamingFileOoc
+              ? ` — streaming out-of-core from File (no contiguous SAB)`
+              : `, read in ${fileReadMs.toFixed(0)}ms${acquired.isShared ? ' (streamed→SAB)' : ''}`),
       );
 
       let textureBitmaps: TextureBitmapStore | null = null;
-      if (!pointCloudFormat) {
+      if (!pointCloudFormat && !streamingFileOoc) {
         // Only an archive pays the ArrayBuffer copy; the magic check reads `headBuf`.
         const zipContents = headIsZip(headBuf) ? await trace.span('source.unwrap', () => unwrapIfcZipWithResources(sourceArrayBuffer(buffer, 'source.zipInput'), localAdmission.archiveModelLimit())) : null;
         if (zipContents) buffer = zipContents.model;
-        // Retain original archive paths/encoded bytes alongside shared bitmaps.
         appearanceLoad = modelAppearanceAssets.begin(modelId);
         textureBitmaps = await appearanceLoad.decode(zipContents ?? NO_ARCHIVE_IMAGES);
       }
 
-      loadedBufferByteLength = buffer.byteLength;
-      const sourceKeyFingerprint = trace.span('source.fingerprint', () => computeSourceFingerprint(new Uint8Array(buffer)));
+      loadedBufferByteLength = streamingFileOoc ? file.size : buffer.byteLength;
+      const sourceKeyFingerprint = streamingFileOoc
+        ? await trace.span('source.fingerprint', () => computeSourceFingerprintFromBlob(file))
+        : trace.span('source.fingerprint', () => computeSourceFingerprint(new Uint8Array(buffer)));
+      if (isStale()) return;
       modelSourceIdentity = `${file.name}:${sourceKeyFingerprint.hex}`;
-      if (target.kind === 'primary' && !options?.ifcxOverlays) updateModel(modelId, { sourceFingerprint: modelSourceIdentity }); // the base alone is not a composition's identity (#12217)
-      // A SAB here is the un-unwrapped file, so `headBuf` is its head.
-      format = pointCloudFormat ?? detectFormat(buffer instanceof ArrayBuffer ? buffer : headBuf);
+      if (target.kind === 'primary' && !options?.ifcxOverlays) updateModel(modelId, { sourceFingerprint: modelSourceIdentity });
+      format = pointCloudFormat ?? (streamingFileOoc ? 'ifc' : detectFormat(buffer instanceof ArrayBuffer ? buffer : headBuf));
 
-      if (!serverUploadsEnabled() && format === 'ifc' && !await localAdmission.admit(buffer.byteLength)) return;
-      if (geometryKernel.refuseSource(format, buffer.byteLength, { modelId, activity, onLoadError: options?.onLoadError })) { settleLoadUi(); return; }
+      if (!serverUploadsEnabled() && format === 'ifc' && !await localAdmission.admit(loadedBufferByteLength)) return;
+      if (geometryKernel.refuseSource(format, loadedBufferByteLength, { modelId, activity, onLoadError: options?.onLoadError })) { settleLoadUi(); return; }
 
       // LAS / LAZ point clouds: stream chunks straight to the renderer.
       // No on-disk cache, no server upload — the data goes worker → GPU.
@@ -853,14 +918,29 @@ export function useIfcLoader() {
         // metres by spec (ASTM E2807) and PCD/PLY/PTS/XYZ have no format
         // convention so metres is the documented assumption here too.
         const sourceUnit: PointCloudSourceUnit = format === 'las' || format === 'laz' ? 'mapUnit' : 'metre';
-        let { sourceSpatialReference, alignment } = await preparePointCloudSpatialLoad(
-          file, format, sourceUnit, () => isCurrent(),
-        );
+        const onPointCloudCancelled = () => {
+          activity.cancelled = true;
+          useViewerStore.getState().noteLoadCancelled();
+          setError(null);
+        };
+        const updatePointCloudError = (loadError: string) => updateModel(modelId, { loadState: 'error', loadError });
+        let spatialLoad: Awaited<ReturnType<typeof preparePointCloudSpatialLoad>>;
+        try {
+          spatialLoad = await preparePointCloudSpatialLoad(file, format, sourceUnit, () => isCurrent());
+        } catch (err) {
+          settlePointCloudLoadFailure(err, {
+            format, fileName: file.name, modelId, stage: 'preflight', isStale,
+            onCancelled: onPointCloudCancelled, updateModelError: updatePointCloudError, showLoadError, settleLoadUi,
+          });
+          return;
+        }
+        let { sourceSpatialReference } = spatialLoad;
+        const { alignment } = spatialLoad;
         // Publish alignment metadata only while this load owns the session.
         if (isStale()) return;
         const setAlignmentAvailable = useViewerStore.getState().setPointCloudAlignmentAvailable;
         const alignmentEnabled = useViewerStore.getState().pointCloudAlignmentEnabled;
-        const { ingestPointCloud } = await import('./ingest/pointCloudIngest.js');
+        const [{ ingestPointCloud }] = await Promise.all([import('./ingest/pointCloudIngest.js'), import('@ifc-lite/renderer')]);
         if (isStale()) return;
         const ingest = ingestPointCloud({
           format,
@@ -910,48 +990,19 @@ export function useIfcLoader() {
         try {
           await ingest.done;
         } catch (err) {
-          // Bail without touching store/UI state if a newer load
-          // session has already started — the more recent flow owns
-          // the spinner / model record now. Free the renderer handle
-          // so we don't leak the half-streamed asset.
-          if (isStale()) {
-            console.warn(
-              `[useIfc] pointcloud ingest rejected on stale session (handle=${ingest.rendererHandle.id}):`,
-              err,
-            );
-            renderer.removePointCloudAsset(ingest.rendererHandle);
-            // The stale asset never registers as a model, so the
-            // lifecycle hook can't drop its classification histogram —
-            // clear it here or the classes panel shows phantom counts.
-            setClassCounts(ingest.rendererHandle.id, null);
-            unregisterPointCloudAlignment(ingest.rendererHandle.id);
-            setAlignmentAvailable(hasRegisteredPointCloudAlignment());
-            removePointCloudScanCache(ingest.rendererHandle.id); stopCopcLodStream(ingest.rendererHandle.id);
-            clearOwnedCanceller();
-            return;
-          }
-          const message = err instanceof Error ? err.message : String(err);
-          // Distinguish a user-initiated abort from a real failure so
-          // the status bar shows "Cancelled" instead of a scary error.
-          const isAbort = err instanceof DOMException && err.name === 'AbortError';
-          if (isAbort) {
-            activity.cancelled = true;
-            useViewerStore.getState().noteLoadCancelled();
-            console.log(
-              `[useIfc] pointcloud ingest cancelled (model=${modelId}, handle=${ingest.rendererHandle.id})`,
-            );
-            updateModel(modelId, { loadState: 'error', loadError: 'cancelled' });
-            setError(null);
-          } else {
-            console.error(
-              `[useIfc] pointcloud ingest failed (format=${format}, model=${modelId}):`,
-              err,
-            );
-            updateModel(modelId, { loadState: 'error', loadError: message });
-            showLoadError(classifyLoadError(err) === 'invalid_input' ? formatLoadError(err) : `${format.toUpperCase()} parsing failed: ${message}`, `${format}_parse_failed`);
-          }
-          clearOwnedCanceller();
-          settleLoadUi(isAbort ? { phase: 'Cancelled', percent: 0 } : null);
+          settlePointCloudLoadFailure(err, {
+            format, fileName: file.name, modelId, stage: 'ingest', handleId: ingest.rendererHandle.id, isStale,
+            onStale: () => {
+              renderer.removePointCloudAsset(ingest.rendererHandle);
+              setClassCounts(ingest.rendererHandle.id, null);
+              unregisterPointCloudAlignment(ingest.rendererHandle.id);
+              setAlignmentAvailable(hasRegisteredPointCloudAlignment());
+              removePointCloudScanCache(ingest.rendererHandle.id); stopCopcLodStream(ingest.rendererHandle.id);
+              clearOwnedCanceller();
+            },
+            onCancelled: onPointCloudCancelled, updateModelError: updatePointCloudError,
+            showLoadError, onSettled: clearOwnedCanceller, settleLoadUi,
+          });
           return;
         }
         clearOwnedCanceller();
@@ -1000,8 +1051,8 @@ export function useIfcLoader() {
         const overlays = target.kind === 'primary' ? options?.ifcxOverlays : undefined; // a composed stack whose base is this file; it replaces the scene, so primary only (#12217)
         try {
           const source = sourceArrayBuffer(buffer, 'source.arrayBuffer');
-          const composed = overlays ? await composeIfcxViewerModel([{ buffer: source, name: file.name }, ...overlays], (progress) => { if (isCurrent()) setProgress(progress); }) : null;
-          const result = composed ?? await parseIfcxViewerModel(source, setProgress);
+          const composed = overlays ? await composeIfcxViewerModel([{ buffer: source, name: file.name }, ...overlays], (progress) => { if (isCurrent()) setProgress(progress); }, isCurrent) : null;
+          const result = composed ?? await parseIfcxViewerModel(source, setProgress, { isCurrent });
           // Stale-guard-after-await sweep: a newer load (or model removal) may
           // have superseded this one during the parse. IFCX acquires no
           // renderer/registry resource before this point: write nothing.
@@ -1080,20 +1131,10 @@ export function useIfcLoader() {
       }
       if (format === '3dm') { await (await import('./ingest/rhinoLoad.js')).loadRhino3dmModel({ buffer, modelId, fileName: file.name, fileSizeMB, targetKind: target.kind, totalStartTime, wasHidden: wasHidden(), trace, signal: metadataAbort.signal, isStale, setProgress, settleLoadUi, onPrimary: (r) => { setGeometryResult(r.geometryResult); setIfcDataStore(r.dataStore); }, finalize: finalizeModel, onError: (code, message) => { updateModel(modelId, { loadState: 'error', loadError: message }); showLoadError(message, `rhino3dm_${code.replace(/-/g, '_')}`); } }); return; }  // awaited, never returned as a promise: the `finally` below aborts `metadataAbort`, which would cancel the read mid-flight.
 
-      // The sampled cache key is a lookup hint, validated by the mtime/full
-      // hash gates below. Placement matching uses its separate full identity.
-      // Snapshot the merge-layers flag *before* the cache lookup: it is a
-      // load-time WASM tessellation input (issue #540) and must discriminate
-      // the cache key, otherwise toggling it + reloading serves geometry built
-      // with the previous flag (issue #1107). Reused below for the
-      // GeometryProcessor so the key and the actual tessellation agree.
-      const mergeLayersAtLoad = useViewerStore.getState().mergeLayers;
-      // Snapshot the geometry-fidelity mode the same way: it is a load-time
-      // tessellation input, so it must discriminate the cache key and be reused
-      // for the GeometryProcessor. `fast` = skip sub-10% cuts + auto-low density
-      // for heavy models; `exact` = full cuts + full density.
+      // Snapshot load-time tessellation inputs (#540/#1107) so the cache key and GeometryProcessor agree.
       const geometryModeAtLoad = useViewerStore.getState().geometryMode;
       const skipSmallCutsAtLoad = geometryModeAtLoad === 'fast';
+<<<<<<< HEAD
       // Tessellation tier from the mode: a `?geomTier=` override wins, else
       // auto-low for heavy models by file size in `fast` mode only (the only
       // model-weight signal available pre-geometry, so the key stays
@@ -1125,15 +1166,18 @@ export function useIfcLoader() {
         skipSmallCutsAtLoad,
         loadTessellationTier
       ), target.kind === 'federated' ? target.sharedRtcOffset : undefined);
+=======
+      // Tier override wins (resource retry / `?geomTier=`); else fast-mode size tier or default medium.
+      const loadTessellationTier = options?.tierOverride ?? resolveLoadTessellationTier(fileSizeMB, geometryModeAtLoad);
+      // Filename-safe cache key pinned to FORMAT_VERSION; compact rows (v29) live under `-cg`.
+      const cacheKeyFor = (compactRecords: boolean) => buildGeometryCacheKey(loadedBufferByteLength, sourceKeyFingerprint.hex, mergeLayersAtLoad, undefined, skipSmallCutsAtLoad, loadTessellationTier, compactRecords);
+      const compactKey = compactGeometryExpected(target.kind, loadedBufferByteLength);
+      const cacheKey = cacheKeyFor(compactKey);
+      const compactSizeForLoad = compactCellSizeOnce(target.kind, loadedBufferByteLength);
+>>>>>>> upstream/main
       console.log(`[useIfc] loadFile "${file.name}" session=${currentSession} mergeLayers=${mergeLayersAtLoad} geomMode=${geometryModeAtLoad} tier=${loadTessellationTier ?? 'medium'} cacheKey=${cacheKey}`);
 
-      // Decide the cache tier ONCE (single source of truth for read + write, see
-      // cacheTier.ts): the source tier (<=150MB) always caches; the mesh-only
-      // tier (150-400MB) caches only while enabled (kill switch `?meshCache=0`);
-      // nothing else caches. Gating the READ on `shouldCache` too makes the kill
-      // switch complete — with it off, a previously written mesh-only entry is
-      // NOT served (and files outside any band skip a pointless lookup).
-      const cachePlan = geometryKernel.cachePlan(planCacheWrite(buffer.byteLength, {
+      const cachePlan = streamingFileOoc ? { tier: 'none' as const, shouldCache: false } : geometryKernel.cachePlan(planCacheWrite(loadedBufferByteLength, {
         meshOnlyEnabled: isMeshOnlyCacheEnabled(),
         minSize: (target.kind === 'federated' ? options?.federatedCache?.minSize : undefined) ?? CACHE_SIZE_THRESHOLD, // AIM-FORK (AIM #308): this line, AIM's lower floor
         maxSourceSize: CACHE_MAX_SOURCE_SIZE,
@@ -1149,122 +1193,130 @@ export function useIfcLoader() {
       if (cachePlan.shouldCache && !textureBitmaps) {
         setProgress({ phase: 'Checking cache', percent: 5 });
         loadStage = 'cache-lookup';
-        const cacheResult = await trace.span('cache.lookup', () => getCached(cacheKey));
-        if (cacheResult) {
-          // The O(1) spread key only KEYS the lookup — it can't see a
-          // byte-length-preserving in-place edit between its sample windows —
-          // so BOTH tiers gate on the mtime guard before serving (#4269): a
-          // changed on-disk mtime → MISS (reparse). Mesh-only (no persisted
-          // source; hydrates cached geometry against the FRESH buffer →
-          // chimera risk) is strict: unvalidatable (no mtime AND no full
-          // hash) → MISS. Source-persisting is softer: unknown mtime serves
-          // (worst case stale-but-consistent; legacy entries lack the field).
-          // A served hit with a stored full hash is revalidated after finalize;
-          // a hash from before #7022 cannot be compared, so that entry misses.
-          const { serve: mayServe, revalidateAgainst } = decideCacheHit({ sourceDecoupled: !cacheResult.sourceBuffer,
-            storedMtime: cacheResult.lastModified, freshMtime: file.lastModified, fullSourceHash: cacheResult.fullSourceHash });
+        const lookupEpoch = instancedShardSupplyToken(modelId).epoch; // before the lookups' awaits: a removal during them supersedes the load
+        // One guard for a hit and a miss: the model's removal since the lookup began (reads, a compact-code wait) supersedes the load. `loadFromCache`
+        // checks its own epoch too; the federated read through `isStale`. A compact entry `loadFromCache` rejected (corrupt; deleted) after the source check
+        // passed sends the lookup on to the f32 one behind it; a failed source check does not (the file changed: a legacy f32 entry would serve stale geometry).
+        const removedSinceLookup = () => instancedShardSupplyToken(modelId).epoch !== lookupEpoch;
+        for (let rejectedKey = '', loadRejected = false; ; loadRejected = false) {
+          const { entry: cacheResult, key: servedKey } = await trace.span('cache.lookup', () => findServableCacheEntry(compactKey, cacheKeyFor, getCached, compactSizeForLoad, rejectedKey));
+          if (removedSinceLookup()) { if (!isStale()) { activity.cancelled = true; settleLoadUi(); } return; } // parse nothing
+          if (cacheResult) { // never the rejected entry, even if its delete failed: the lookup counts it as absent
+            // The O(1) spread key only KEYS the lookup — it can't see a
+            // byte-length-preserving in-place edit between its sample windows —
+            // so BOTH tiers gate on the mtime guard before serving (#4269): a
+            // changed on-disk mtime → MISS (reparse). Mesh-only (no persisted
+            // source; hydrates cached geometry against the FRESH buffer →
+            // chimera risk) is strict: unvalidatable (no mtime AND no full
+            // hash) → MISS. Source-persisting is softer: unknown mtime serves
+            // (worst case stale-but-consistent; legacy entries lack the field).
+            // A served hit with a stored full hash is revalidated after finalize;
+            // a hash from before #7022 cannot be compared, so that entry misses.
+            const { serve: mayServe, revalidateAgainst } = decideCacheHit({ sourceDecoupled: !cacheResult.sourceBuffer,
+              storedMtime: cacheResult.lastModified, freshMtime: file.lastModified, fullSourceHash: cacheResult.fullSourceHash });
 
-          if (!mayServe) {
-            console.warn(`[useIfc] cache MISS (source changed / unvalidatable) — reparsing "${file.name}"`);
-            await deleteCached(cacheKey);
-          } else {
-            // Pass the freshly read file buffer as the source fallback: the
-            // desktop cache doesn't persist a sourceBuffer, and without one the
-            // restored store can't carry the lazy entity accessors.
-            // Pass the same staleness check `loadFromServer` already takes
-            // (see its `isStale` param): `getCached` above is an awaited
-            // IndexedDB read, so a second primary load can own the active
-            // slot by the time this resolves.
-            let federatedHitStore: IfcDataStore | null = null;
-            const cacheLoadResult = target.kind === 'federated'
-              ? await loadFederatedFromCache(cacheResult, cacheKey, buffer, () => isStale(), trace, (hit) => {
-                federatedHitStore = hit.dataStore;
-                return finalizeModel(hit.dataStore, hit.geometry, getViewerSchemaVersion(hit.dataStore), { loadState: 'complete', cacheState: 'hit',
-                  loadPath: 'cache', tessellationTier: loadTessellationTier, skipSmallCuts: skipSmallCutsAtLoad }, hit.instancedShards);
-              })
-              : await loadFromCache(cacheResult, file.name, modelId, cacheKey, buffer, () => isStale(), trace);
-            // `loadFromCache` returns the SAME `{ success: false }` for a
-            // superseded load as for an ordinary miss, so branching on
-            // `success` alone would send a superseded load on to a full
-            // server/WASM reparse of the OLD file below — the very race the
-            // `isStale` guards close, just later and far more expensive.
-            // Re-check the session here (the predicate is already in scope) and
-            // name the three outcomes explicitly.
-            const cacheOutcome = decideCacheLoadOutcome({
-              loadSucceeded: cacheLoadResult.success,
-              isStale: isStale(), superseded: cacheLoadResult.superseded === true, // a removed model's adoption reparses nothing (r4655016554)
-            });
-            if (cacheOutcome === 'stale') {
-              // A newer load owns the active slot: write nothing, parse
-              // nothing. The newer load drives `setLoading`/progress itself; with none (model removed mid-adoption) settle ours.
-              if (!isStale()) { activity.cancelled = true; settleLoadUi(); }
-              return;
-            }
-            if (cacheOutcome === 'serve') {
-              const state = useViewerStore.getState();
-              if (target.kind === 'primary') await trace.span('load.finalize', () => finalizeModel(state.ifcDataStore, state.geometryResult, getViewerSchemaVersion(state.ifcDataStore), {
-                loadState: 'complete', cacheState: 'hit',
-                loadPath: 'cache', tessellationTier: loadTessellationTier, skipSmallCuts: skipSmallCutsAtLoad,
-              }));
-              const servedGeometry = target.kind === 'primary' ? state.geometryResult : useViewerStore.getState().models.get(modelId)?.geometryResult ?? null;
-              if (isStale()) return; // finalize awaited the identity pass (#7022)
-              const cacheTotalMs = trace.finish({ journey: 'J2', loadPath: 'cache', cacheTier: cachePlan.tier });
-              console.log(`[useIfc] TOTAL LOAD TIME (from cache): ${cacheTotalMs.toFixed(0)}ms`);
-              // Geometry attribution (#2388) on a cache HIT: `loadTessellationTier`/
-              // `skipSmallCutsAtLoad` are the same const bindings that gate
-              // `buildGeometryCacheKey` above, so a hit is only reachable when they
-              // match what built the cached bytes — they are provably correct for
-              // THIS geometry, not stale or speculative. `diagnostics` is left
-              // undefined on purpose: a cache hit runs no streaming `complete`
-              // event, so there is no CSG-failure count to report for this load;
-              // reporting `loadDiagnostics` here would attribute a PRIOR load's
-              // counters (or a fabricated 0) to this one. The builder already
-              // turns an undefined/null diagnostics into absent CSG fields.
-              captureModelLoaded({ format, file_size_mb: Math.round(fileSizeMB * 100) / 100, load_target: target.kind, load_path: 'cache', total_elapsed_ms: Math.round(performance.now() - totalStartTime), was_hidden: wasHidden(), ...buildModelLoadedGeometryProps({ diagnostics: undefined, tessellationTier: loadTessellationTier, skipSmallCuts: skipSmallCutsAtLoad, isResourceRetry: isResourceRetryLoad }) }, snapshotFromGeometry(fileSizeMB, servedGeometry), trace);
-              // Steady-state draw-call/GPU telemetry — same reporter as the
-              // fresh path so warm (cache) loads are comparable (issue #1682).
-              void reportRenderStats({
-                fileName: file.name,
-                fileSizeMB,
-                isStale: () => isStale(),
+            if (!mayServe) {
+              console.warn(`[useIfc] cache MISS (source changed / unvalidatable) — reparsing "${file.name}"`);
+              await deleteCached(servedKey);
+            } else {
+              // Pass the freshly read file buffer as the source fallback: the
+              // desktop cache doesn't persist a sourceBuffer, and without one the
+              // restored store can't carry the lazy entity accessors.
+              // Pass the same staleness check `loadFromServer` already takes (see its `isStale` param): `getCached`
+              // above is an awaited IndexedDB read, so a second primary load can own the active slot by now.
+              let federatedHitStore: IfcDataStore | null = null;
+              earlyScout?.supersede(setGeometryResult);
+              const supersededHit = { success: false, meshCount: 0, totalVertices: 0, totalTriangles: 0, superseded: true };
+              const cacheLoadResult = target.kind === 'federated'
+                ? await loadFederatedFromCache(cacheResult, servedKey, buffer, () => isStale() || removedSinceLookup(), trace, (hit) => {
+                  federatedHitStore = hit.dataStore;
+                  return finalizeModel(hit.dataStore, hit.geometry, getViewerSchemaVersion(hit.dataStore), { loadState: 'complete', cacheState: 'hit',
+                    loadPath: 'cache', tessellationTier: loadTessellationTier, skipSmallCuts: skipSmallCutsAtLoad }, hit.instancedShards);
+                }).then((result) => (!result.success && removedSinceLookup() ? supersededHit : result))
+                : await loadFromCache(cacheResult, file.name, modelId, servedKey, buffer, () => isStale(), trace);
+              // `loadFromCache` returns the SAME `{ success: false }` for a
+              // superseded load as for an ordinary miss, so branching on
+              // `success` alone would send a superseded load on to a full
+              // server/WASM reparse of the OLD file below — the very race the
+              // `isStale` guards close, just later and far more expensive.
+              // Re-check the session here (the predicate is already in scope) and
+              // name the three outcomes explicitly.
+              const cacheOutcome = decideCacheLoadOutcome({
+                loadSucceeded: cacheLoadResult.success,
+                isStale: isStale(), superseded: cacheLoadResult.superseded === true, // a removed model's adoption reparses nothing (r4655016554)
               });
-              trace.span('load.settleUi', () => settleLoadUi(LOAD_COMPLETE)); // #1570, as the fresh path (span: measurement)
-              // #2183: compact the restored source, then drop this scope's binding to the raw file.
-              const restoredStore = target.kind === 'federated' ? federatedHitStore : state.ifcDataStore;
-              if (restoredStore) runAfterModelSettled({ job: 'source-compaction', modelId, store: restoredStore }, () => void compactSource(restoredStore.source).then((o) => { if (o === 'compacted') buffer = new ArrayBuffer(0); }));
-              // Belt-and-suspenders for BOTH tiers (#4269): revalidate the
-              // full-content hash (this load's identity pass) and, if the source
-              // changed with its mtime preserved, purge + auto-reload.
-              // Fire-and-forget so the instant hit above is never delayed.
-              if (revalidateAgainst) {
-                void revalidateServedCacheHit({
-                  file,
-                  target,
-                  modelId,
-                  identity: placementIdentity,
-                  cacheKey,
-                  expectedHash: revalidateAgainst,
-                  supersession: watchLoadSupersession('any'),
-                });
+              if (cacheOutcome === 'stale') {
+                // A newer load owns the active slot: write nothing, parse
+                // nothing. The newer load drives `setLoading`/progress itself; with none (model removed mid-adoption) settle ours.
+                if (!isStale()) { activity.cancelled = true; settleLoadUi(); }
+                return;
               }
-              return;
+              if (cacheOutcome === 'serve') {
+                const state = useViewerStore.getState();
+                if (target.kind === 'primary' && cacheLoadResult.meshCount === 0 && !state.geometryResult?.meshes.length) earlyScout?.clearProvisionalIfActive(setGeometryResult, 'instanced-only');
+                if (target.kind === 'primary') await trace.span('load.finalize', () => finalizeModel(state.ifcDataStore, state.geometryResult, getViewerSchemaVersion(state.ifcDataStore), {
+                  loadState: 'complete', cacheState: 'hit',
+                  loadPath: 'cache', tessellationTier: loadTessellationTier, skipSmallCuts: skipSmallCutsAtLoad,
+                }));
+                const servedGeometry = target.kind === 'primary' ? state.geometryResult : useViewerStore.getState().models.get(modelId)?.geometryResult ?? null;
+                if (isStale()) return;
+                const cacheTotalMs = trace.finish({ journey: 'J2', loadPath: 'cache', cacheTier: cachePlan.tier });
+                console.log(`[useIfc] TOTAL LOAD TIME (from cache): ${cacheTotalMs.toFixed(0)}ms`);
+                // Geometry attribution (#2388): diagnostics stay undefined on cache hits (no streaming complete event).
+                captureModelLoaded({ format, file_size_mb: Math.round(fileSizeMB * 100) / 100, load_target: target.kind, load_path: 'cache', total_elapsed_ms: Math.round(performance.now() - totalStartTime), was_hidden: wasHidden(), ...buildModelLoadedGeometryProps({ diagnostics: undefined, tessellationTier: loadTessellationTier, skipSmallCuts: skipSmallCutsAtLoad, isResourceRetry: isResourceRetryLoad }) }, snapshotFromGeometry(fileSizeMB, servedGeometry), trace);
+                // Steady-state draw-call/GPU telemetry — same reporter as the
+                // fresh path so warm (cache) loads are comparable (issue #1682).
+                void reportRenderStats({
+                  fileName: file.name,
+                  fileSizeMB,
+                  isStale: () => isStale(),
+                });
+                trace.span('load.settleUi', () => settleLoadUi(LOAD_COMPLETE)); // #1570, as the fresh path (span: measurement)
+                // #2183: compact the restored source, then drop this scope's binding to the raw file.
+                const restoredStore = target.kind === 'federated' ? federatedHitStore : state.ifcDataStore;
+                if (restoredStore) runAfterModelSettled({ job: 'source-compaction', modelId, store: restoredStore }, () => void compactSource(restoredStore.source).then((o) => { if (o === 'compacted') buffer = new ArrayBuffer(0); }));
+                // Belt-and-suspenders for BOTH tiers (#4269): revalidate the
+                // full-content hash (this load's identity pass) and, if the source
+                // changed with its mtime preserved, purge + auto-reload.
+                // Fire-and-forget so the instant hit above is never delayed.
+                if (revalidateAgainst) {
+                  void revalidateServedCacheHit({
+                    file,
+                    target,
+                    modelId,
+                    identity: placementIdentity,
+                    cacheKey: servedKey,
+                    expectedHash: revalidateAgainst,
+                    supersession: watchLoadSupersession('any'),
+                  });
+                }
+                return;
+              }
+              loadRejected = true; // passed the source check, then not adopted: the next servable entry may serve
             }
           }
+          if (!loadRejected || servedKey !== cacheKeyFor(true)) break; // only a compact entry has one behind it
+          rejectedKey = servedKey;
         }
         trace.milestone('cache.miss'); // Looked up, not served. Gap to geometry.pool includes server, init and source copy.
       }
 
-      // Native server eligibility excludes local-only fidelity modes and textured archives.
       if (target.kind === 'primary' && format === 'ifc' && !mergeLayersAtLoad && !textureBitmaps && serverUploadsEnabled() && geometryKernel.serverEnabled) {
-        if (!serverAttempted && await tryServer(buffer)) return;
-        // Server not available - continue with local WASM (no error logging needed)
+        if (!serverAttempted && await tryServer({ byteLength: loadedBufferByteLength })) return;
       }
-      if (format === 'ifc' && !await localAdmission.admit(buffer.byteLength)) return; // server fallback must pass local admission too (#10264)
+      if (format === 'ifc' && !await localAdmission.admit(loadedBufferByteLength)) return;
       setProgress({ phase: 'Starting geometry streaming', percent: 10 });
-      // Global streaming flag is a PRIMARY (active-model) concern; a federated
-      // add must not toggle it (the former federated path never did).
-      // W2: keep this stream's finished scene for its cache entry, so the first reopen draws it (sceneSnapshotLoad.ts).
-      const coldSceneCapture = coldCaptureEligible({ primary: target.kind === 'primary', shouldCache: cachePlan.shouldCache, textured: !!textureBitmaps }) ? armColdSceneCapture(isStale, trace, modelId) : null;
+      let opfsCapturedScene: import('./sceneSnapshotWrite.js').CapturedScene | null = null;
+      let resolvedCacheTier: string = cachePlan.tier;
+      const opfsWriteEligible = !streamingFileOoc && isOpfsCacheEnabled() && geometryKernel.kind === 'exact' && target.kind === 'primary' && !textureBitmaps && !headIsZip(headBuf) && !options?.ifcxOverlays
+        && typeof navigator !== 'undefined' && typeof navigator.storage?.getDirectory === 'function' && typeof Worker === 'function'
+        && opfsSizeEligible(buffer.byteLength);
+      const coldCaptureMod = (target.kind === 'primary' && !textureBitmaps && (cachePlan.shouldCache || opfsWriteEligible))
+        ? await importOptionalChunk(() => import('./coldSceneCapture.js'), error => console.warn('[useIfc] Optional scene capture unavailable:', error)) : null;
+      if (isStale()) return;
+      const coldSceneCapture: ColdSceneCapture | null = coldCaptureMod
+        ? coldCaptureMod.armColdSceneCapture(isStale, trace, modelId, opfsWriteEligible ? { onCaptured: (c) => { opfsCapturedScene = c; }, skipLegacyWrite: true } : undefined)
+        : null;
       if (target.kind === 'primary') setGeometryStreamingActive(true);
 
       // From here the WASM tessellation path runs, so a resource-limit failure
@@ -1275,6 +1327,7 @@ export function useIfcLoader() {
       // Initialize geometry processor first (WASM init is fast if already loaded)
       // Reuses the merge-layers snapshot taken above for the cache key so the
       // key and the WASM tessellation always agree (issues #540, #1107).
+      let globalPlanArmed = false; // the pool armed the global instance plan for this load (exact kernel)
       const geometryProcessor = new GeometryProcessor({
         // Auto-low vertex density for heavy models (or `?geomTier=` override);
         // `undefined` keeps the engine default (medium, full-density curves).
@@ -1298,22 +1351,29 @@ export function useIfcLoader() {
         // forwards its collected shards with that model's index + its
         // express-id offset, so the shards this produces have somewhere to
         // go.
-        enableInstancing: true,
-      }); configureGlobalInstancing(geometryProcessor, { recordArm: target.kind === 'primary' }); // the plan's flag incl. its PostHog ramp, for this load's pool only
+        enableInstancing: true, deferMainThreadInit: true,
+        gpuParametric: isGpuTessellationEnabled() && getGlobalRenderer()?.isGpuTessellationEnabled() !== false,
+      }); configureGlobalInstancing(geometryProcessor, { recordArm: target.kind === 'primary', onDecision: (ran) => { globalPlanArmed = ran; } }); // the plan's flag incl. its PostHog ramp, for this load's pool only
       // Armed BEFORE init() so an engine-init failure still frees whatever the
       // partially-initialised bridge allocated (dispose() is a no-op when it
       // allocated nothing).
       geometryHandle = createGeometryProcessorDisposer(() => geometryProcessor.dispose()); configureOutOfCore(geometryProcessor, { primary: target.kind === 'primary', retry: isResourceRetryLoad || options?.tierOverride !== undefined, isCurrent }); // out-of-core incl. its PostHog ramp, for this load's pool only
-      // The engine binary's own download lives here (wasm-bindgen fetches
-      // `ifc-lite_bg.wasm` from `import.meta.url`), so this is the one stage a
-      // first-visit user can fail in before a single IFC byte is touched.
+      if (streamingFileOoc) { geometryProcessor.outOfCore = true; geometryProcessor.globalInstancing = false; } // a streamed load read no whole file: keep the arm it streamed under
       loadStage = 'engine-init';
-      await trace.span('engine.init', () => Promise.all([geometryProcessor.init(), compactCellSizeForLoad(target.kind, loadedBufferByteLength, { isCurrent: () => !isStale() }).then((size) => { geometryProcessor.compactCellSize = size; })])); if (isStale()) return; // ?compactGeom's code is fetched beside the engine (never for a small-file-tier source); a load superseded during the wait stops here
+      const willUseWorkerPool = canRunWorkerPool() && fileSizeMB >= ADAPTIVE_SYNC_THRESHOLD_BYTES / (1024 * 1024) && geometryKernel.kind === 'exact';
+      // Fetch load-only parser code beside the engine. A failed chunk load
+      // still leaves the main-thread parser available for this request.
+      const [, , parserBrowser] = await trace.span('engine.init', () => Promise.all([
+        willUseWorkerPool ? (void prewarmSharedWasmModule(), Promise.resolve()) : geometryProcessor.init(),
+        compactSizeForLoad().then((size) => { geometryProcessor.compactCellSize = size; }),
+        import('@ifc-lite/parser/browser').catch((error: unknown) => {
+          console.warn('[useIfc] Parser worker code unavailable:', error);
+          return null;
+        }),
+      ]));
+      if (isStale()) return;
       loadStage = 'parse';
-      // Issue #924: enable RTC-invariant per-entity geometry fingerprints so
-      // the model-compare feature can detect geometry changes. The hash rides
-      // on each MeshData.geometryHash (and through the worker pool); cost is
-      // the O(verts) quantized hash, negligible next to tessellation.
+      // #924: RTC-invariant per-entity geometry fingerprints for model-compare.
       geometryProcessor.enableGeometryHashes();
 
       // Allocate (or reuse) a SharedArrayBuffer so the parser worker and
@@ -1322,20 +1382,20 @@ export function useIfcLoader() {
       // (large-file entry path, issue #600), reuse it — no second copy.
       // `WorkerParser.isSupported()` checks COI, SAB and Worker availability.
       // The parser's UTF-8 reader handles SAB-backed views in Firefox too.
-      const useParserWorker = WorkerParser.isSupported();
+      const useParserWorker = parserBrowser?.WorkerParser.isSupported() ?? false;
       let sharedSource: SharedArrayBuffer | null = null;
       if (useParserWorker) {
-        if (buffer instanceof SharedArrayBuffer) {
-          // Streamed into a SAB: reuse it (`buffer`, not `acquired.buffer`, which is the zip after an unwrap).
+        if (streamingFileOoc) {
+          memoryAccounting.setSourceBytes(loadedBufferByteLength);
+        } else if (buffer instanceof SharedArrayBuffer) {
           sharedSource = buffer;
+          memoryAccounting.setSourceBytes(buffer.byteLength);
         } else {
-          // Smaller files (or non-COI) took the `await file.arrayBuffer()`
-          // branch — make a SAB copy so the parser worker can read it.
           sharedSource = new SharedArrayBuffer(buffer.byteLength);
           new Uint8Array(sharedSource).set(countCopy('source.sharedSource', new Uint8Array(buffer)));
-          buffer = sharedSource; // the SAB is now the source; closures below must not pin the ArrayBuffer
+          buffer = sharedSource;
+          memoryAccounting.setSourceBytes(buffer.byteLength);
         }
-        memoryAccounting.setSourceBytes(buffer.byteLength);
       }
 
       // #2183: after a completed load (an after-load job, dropped with the model), compact the store's source and drop this scope's raw-buffer
@@ -1389,63 +1449,47 @@ export function useIfcLoader() {
       };
 
       const runMainThreadParser = async (): Promise<IfcDataStore> => {
-        // Same `wasmApi` heuristic as before — desktop loads cannot share
-        // the geometry processor's WASM instance with the parser without
-        // risking corruption.
+        if (!geometryProcessor.getApi()) await geometryProcessor.init();
         const parserWasmApi = geometryProcessor.getApi();
-        return trace.span('parser.mainThread', () => new IfcParser().parseColumnar(buffer, {
+        const source = streamingFileOoc ? await oocSession.resolveMainThreadSource(file) : buffer;
+        if (metadataAbort.signal.aborted || isStale()) throw new DOMException('Metadata load cancelled', 'AbortError');
+        return trace.span('parser.mainThread', () => new IfcParser().parseColumnar(source, {
           wasmApi: parserWasmApi ?? undefined,
           onSpatialReady: onPartialDataStore, onDiagnostic: scanOutcome.onDiagnostic,
         }));
       };
 
-      // Hoisted so the geometry pre-pass's `onEntityIndex` callback can
-      // hand the SAB triple to the same worker the parser is running in.
-      // Receiving the index lets the parser worker skip its own ~10 s
-      // `scanEntitiesFastBytes` call — the streaming pre-pass already
-      // walked the file and built the same index.
-      // `& EntityIndexSink` so a setEntityIndex that stops taking the pre-pass's counts (#3395/#3790) breaks the build HERE.
       let workerParserInstance: (WorkerParser & EntityIndexSink) | null = null;
-      // Scale the geometry head start with metadata work; bound the wait on
-      // geometry-heavy files, and keep small files immediate.
       const parserWaitBudgetMs = Math.min(10_000, Math.max(1_000, fileSizeMB * 8));
-      const parserEntityIndexHandoff = forwardEntityIndexTo(() => workerParserInstance, useParserWorker && fileSizeMB >= 32, parserWaitBudgetMs);
-      // The geometry pre-pass only emits `entity-index` on the parallel
-      // streaming path inside `processAdaptive`. Files smaller than the
-      // sync threshold (2 MB) and the desktop-stable path don't fire it
-      // — gate `waitForEntityIndex` so the parser doesn't hang. Nor does a fast-path run (ingest/fastPath.ts).
+      // File geometry can publish an index before it hands over the shared source.
+      const parserEntityIndexHandoff = forwardEntityIndexTo(() => workerParserInstance, streamingFileOoc || (useParserWorker && fileSizeMB >= 32), streamingFileOoc ? null : parserWaitBudgetMs);
       const ADAPTIVE_SYNC_THRESHOLD_MB = ADAPTIVE_SYNC_THRESHOLD_BYTES / (1024 * 1024);
       const sourceFingerprint = createSourceFingerprintCell(sharedSource, useParserWorker);
-      const fastRun = geometryKernel.kind === 'exact' ? claimFastGeometry(file, geometryProcessor.meshingSettings(), { target: target.kind, sourceIsFile: loadedBufferByteLength === file.size, compactRecords: isCompactCellSize(geometryProcessor.compactCellSize) }) : null;
+      const fastRun = geometryKernel.kind === 'exact' && !streamingFileOoc ? claimFastGeometry(file, geometryProcessor.meshingSettings(), { target: target.kind, sourceIsFile: loadedBufferByteLength === file.size, compactRecords: isCompactCellSize(geometryProcessor.compactCellSize) }) : null;
+      if (fastRun) trace.milestone('geometry.fastPathClaim'); // the benchmark's fast-path wait starts here
       const geometryWillEmitEntityIndex =
-        !fastRun && useParserWorker
+        !fastRun && useParserWorker && canRunWorkerPool()
         && fileSizeMB >= ADAPTIVE_SYNC_THRESHOLD_MB && geometryKernel.kind === 'exact';
 
       const startDataModelParsing = () => {
-        if (metadataAbort.signal.aborted || isStale()) {
-          geometryHandle?.parseSettled();
-          return;
-        }
+        if (metadataAbort.signal.aborted || isStale()) { geometryHandle?.parseSettled(); return; }
         metadataStartMs = trace.milestone('parser.start');
         console.log(`[useIfc] Data model parsing start for ${file.name}: ${metadataStartMs.toFixed(0)}ms (${useParserWorker ? 'worker' : 'main-thread'})`);
         memoryAccounting.beginPhase('parser-worker');
         memoryAccounting.recordPhase({ phase: 'parser-start' });
 
         const workerAttempt = (): Promise<IfcDataStore> => {
-          if (!useParserWorker || !sharedSource) {
-            return Promise.reject(new Error('parser worker disabled (no SAB / native file)'));
-          }
+          const parserSource = oocSession.getBlockedSource() ?? sharedSource;
+          if (!useParserWorker || !parserSource || !parserBrowser) return Promise.reject(new Error('parser worker disabled (no SAB / native file)'));
           // Keep the existing non-deferred atom policy while qualifying source ownership.
-          const worker = new WorkerParser();
+          const worker = new parserBrowser.WorkerParser();
           workerParserInstance = worker;
-          return worker.parseColumnar(sharedSource, {
+          if (streamingFileOoc) parserEntityIndexHandoff.release();
+          return worker.parseColumnar(parserSource, {
             signal: metadataAbort.signal,
-            trace, // #6979: parser-worker phase spans
-            sourceFingerprint,
+            trace,
+            sourceFingerprint, lazyIndexes: geometryProcessor.outOfCore === true, // lazy parser indexes only where out-of-core is armed
             onSpatialReady: onPartialDataStore, onDiagnostic: scanOutcome.onDiagnostic,
-            // Hold the parser's WASM scan until the pre-pass hands over
-            // the entity index — but only when we know the geometry
-            // path will actually emit one (parallel-streaming branch).
             waitForEntityIndex: geometryWillEmitEntityIndex,
             onMemorySnapshot: (snapshot) => {
               if (snapshot.jsHeapBytes !== undefined) {
@@ -1474,26 +1518,25 @@ export function useIfcLoader() {
             memoryAccounting.recordPhase({ phase: 'parser-failed' });
             modelCompletion?.failMetadata(err);
           })
-          // The parser is done with the raw handle here on EVERY ending —
-          // A cancelled main-thread parse can still hold its raw WASM API;
-          // release that handle only after this actual consumer settles.
-          .finally(() => {
-            geometryHandle?.parseSettled();
-          });
+          .finally(() => { geometryHandle?.parseSettled(); });
       };
 
-      // Start data model parsing IMMEDIATELY — runs in parallel with geometry.
-      // Declared pending before the timer is armed: the chain can hand the raw
-      // WASM handle to IfcParser.parseColumnar (main-thread fallback), so the
-      // handle must outlive it.
+      const fallbackIdentity = () => placementSourceIdentity(file, () => isStale());
+      const handleBlockedSource = (blocked: Parameters<StreamingFileOocSession['onBlockedSource']>[0], identity: string | undefined) => { if (!isStale() && !metadataAbort.signal.aborted) oocSession.onBlockedSource(blocked, identity, fallbackIdentity, startDataModelParsing); };
+      const triggerOocParserFallback = () => { if (streamingFileOoc && !isStale() && !metadataAbort.signal.aborted && oocSession.isParserPending()) oocSession.onFallbackToDirectFile(fallbackIdentity, startDataModelParsing); };
+
       geometryHandle.parseScheduled();
-      setTimeout(startDataModelParsing, 0);
+      if (!streamingFileOoc) setTimeout(startDataModelParsing, 0);
 
       // Use adaptive processing: sync for small files, streaming for large files
       let estimatedTotal = 0;
       let totalMeshes = 0;
-      const allMeshes: MeshData[] = []; // Collect all meshes for BVH building
-      const allInstancedShards: ArrayBuffer[] = []; // Raw IFNS shard bytes, retained for the cache write
+      const retainForFinalizeOrCache = !streamingFileOoc; // a streamed load (primary, never cached) keeps no mesh or shard copies
+      const allMeshes: MeshData[] = []; // Collect all meshes for finalize, the cache write and load stats
+      let seenMeshCount = 0, seenVertexCount = 0, seenTriangleCount = 0;
+      let hasTexturedMeshes = false;
+      const compactRecords = compactRecordsSeen(); // the records the workers returned: the cache write's key and `compact_records`
+      const allInstancedShards: ArrayBuffer[] = [], allGpuParametricBlobs: ArrayBuffer[] = []; let totalInstancedShardCount = 0;
       // #924 compare parity: geometry-diff hashes for instanced-ONLY entities
       // (their meshes never enter `allMeshes`). Folded onto the GeometryResult so
       // buildEntityFingerprints can still diff repeated opaque geometry.
@@ -1519,19 +1562,8 @@ export function useIfcLoader() {
       // Capture RTC offset from WASM for proper multi-model alignment
       // Track all deferred style updates so cache data always uses final colors.
       const cumulativeColorUpdates = new Map<number, [number, number, number, number]>();
-      let firstAppendGeometryBatchMs: number | null = null;
-      let firstVisibleGeometryMs: number | null = null;
-      let streamCompleteMs: number | null = null;
-      let metadataStartMs: number | null = null;
-      let spatialReadyMs: number | null = null;
-      let metadataCompleteMs: number | null = null;
-      let metadataFailedMs: number | null = null;
-
-      // Clear existing geometry result — PRIMARY only (federated must not
-      // disturb the active model's geometry).
-      if (target.kind === 'primary') {
-        setGeometryResult(null);
-      }
+      let streamCompleteMs: number | null = null, metadataStartMs: number | null = null, spatialReadyMs: number | null = null, metadataCompleteMs: number | null = null, metadataFailedMs: number | null = null;
+      if (target.kind === 'primary' && !earlyScout?.isProvisionalActive()) setGeometryResult(null);
 
       // Timing instrumentation
       let batchCount = 0;
@@ -1541,7 +1573,8 @@ export function useIfcLoader() {
       // First batch renders immediately, then accumulate for throughput
       // Adaptive interval: larger files get less frequent updates to reduce React re-render overhead
       let pendingMeshes: MeshData[] = [];
-      let lastRenderTime = 0;
+      let publishedAuthoritativeBatch = false; // the scout can record firstAppend before any authoritative batch
+      let lastRenderTime = -Infinity; // the first non-empty batch never waits
       const RENDER_INTERVAL_MS = getRenderIntervalMs(fileSizeMB);
       const markFirstVisibleGeometry = () => {
         if (firstVisibleGeometryMs !== null) return;
@@ -1551,6 +1584,25 @@ export function useIfcLoader() {
           console.log(`[useIfc] First visible geometry for ${file.name}: ${firstVisibleGeometryMs.toFixed(0)}ms`);
         });
       };
+
+      const publishMeshes = (now: number, coordinateInfo?: CoordinateInfo, final = false) => {
+        if (!pendingMeshes.length || isStale()) return;
+        if (firstAppendGeometryBatchMs === null) {
+          firstAppendGeometryBatchMs = trace.milestone('geometry.firstAppend');
+          console.log(`[useIfc] First appendGeometryBatch for ${file.name}: ${firstAppendGeometryBatchMs.toFixed(0)}ms`);
+        }
+        if (earlyScout?.isProvisionalActive()) earlyScout.replaceWithAuthoritativeBatch(pendingMeshes, coordinateInfo, setGeometryResult);
+        else { earlyScout?.supersede(); appendGeometryBatch(modelId, pendingMeshes, coordinateInfo); }
+        publishedAuthoritativeBatch = true;
+        pendingMeshes = [];
+        lastRenderTime = now;
+        markFirstVisibleGeometry();
+        if (!final) setProgress({
+          phase: `Partial model (${totalMeshes} ${totalMeshes === 1 ? 'mesh' : 'meshes'})`,
+          percent: 50 + Math.min(45, (totalMeshes / Math.max(estimatedTotal / 10, totalMeshes, 1)) * 45),
+        });
+      };
+      const publishPending = () => publishMeshes(performance.now(), finalCoordinateInfo ?? undefined);
 
       // Declare at function scope so the catch block can always reach it.
       let closeGeometryIterator: (() => Promise<void>) | null = null;
@@ -1568,30 +1620,22 @@ export function useIfcLoader() {
       try {
         loadStage = 'geometry-stream';
         memoryAccounting.beginPhase('geometry');
-        // When the parser worker is in use, hand the geometry workers the
-        // same SAB so we don't pay the file-bytes copy twice.
-        const geometryView = sharedSource ? new Uint8Array(sharedSource) : new Uint8Array(buffer);
-        // Closing aborts: return() can't stop a pool parked on a hung worker (#4884).
-        const geometryAbort = new AbortController();
-        abortGeometry = () => geometryAbort.abort(); // #5849: a user Cancel stops the pool, not just the session
-        const geometryEvents = openGeometryEvents(geometryKernel, {
-          processor: geometryProcessor, view: geometryView, fileSizeMB, signal: geometryAbort.signal, stallPhaseHandle,
-          existingSab: sharedSource ?? undefined, sharedRtcOffset: target.kind === 'federated' ? target.sharedRtcOffset : undefined,
-          onEntityIndex: parserEntityIndexHandoff, sourceFingerprint, trace, modelId, activity, fastRun,
+        const geometryView = streamingFileOoc ? new Uint8Array(0) : (sharedSource ? new Uint8Array(sharedSource) : new Uint8Array(buffer));
+        const stream = createGeometryStreamScope(geometryKernel, () => {
+          parserEntityIndexHandoff.release();
+          if (!finalizePromise || isStale()) oocSession.cleanup(() => geometryHandle?.parseSettled()); // successful finalization still needs the identity
         });
-        const geometryIterator = geometryEvents[Symbol.asyncIterator]();
-        let geometryIteratorClosed = false;
-        closeGeometryIterator = async () => {
-          try { parserEntityIndexHandoff.release(); } finally {
-            geometryAbort.abort();
-            if (!geometryIteratorClosed && typeof geometryIterator.return === 'function') {
-              geometryIteratorClosed = true;
-              // return() cannot interrupt a stalled worker await; bound shutdown
-              // so the watchdog still escapes it, even if index delivery throws.
-              await boundedIteratorReturn(geometryIterator);
-            }
-          }
-        };
+        abortGeometry = stream.abort;
+        closeGeometryIterator = stream.close;
+        const admission = stream.admit(loadedBufferByteLength, isStale);
+        if (admission) await admission; // Queue time is outside the geometry stall watchdog.
+        const geometryIterator = stream.open({
+          processor: geometryProcessor, view: geometryView, fileSizeMB, stallPhaseHandle,
+          existingSab: sharedSource ?? undefined, sharedRtcOffset: target.kind === 'federated' ? target.sharedRtcOffset : undefined,
+          onEntityIndex: parserEntityIndexHandoff,
+          sourceFingerprint, trace, modelId, activity, fastRun,
+          ...(streamingFileOoc ? { file, onBlockedSource: handleBlockedSource } : {}),
+        });
 
         while (true) {
           const watchdogMs = getGeometryStreamWatchdogMs(
@@ -1599,7 +1643,14 @@ export function useIfcLoader() {
             batchCount,
             fileSizeMB,
           );
-          const nextResult = await pullWithStallWatchdog(geometryIterator.next(), watchdogMs, lastTotalMeshes, streamWatchdog);
+          // A slow worker can leave a batch buffered for seconds. Heartbeats
+          // restart the watchdog, but must never push back the paint deadline.
+          const afterMs = pendingMeshes.length ? lastRenderTime + RENDER_INTERVAL_MS - performance.now() : 0;
+          if (pendingMeshes.length && afterMs <= 0) publishPending();
+          const nextResult = await pullWithStallWatchdog(
+            geometryIterator.next(), watchdogMs, lastTotalMeshes, streamWatchdog, undefined,
+            pendingMeshes.length ? { afterMs, publish: publishPending } : undefined,
+          );
 
           if (nextResult.done) {
             await closeGeometryIterator();
@@ -1661,8 +1712,7 @@ export function useIfcLoader() {
               reportRefusedLengthUnit(file.name, toast.error);
               break;
             case 'workerMemory': {
-              // This report is sent once at the worker's session end.
-              parserEntityIndexHandoff.release();
+              if (!streamingFileOoc) parserEntityIndexHandoff.release(); // File handoff waits for source delivery.
               // Aggregated by memoryAccounting for per-load summaries.
               memoryAccounting.recordWorkerMemory(`geom-${event.workerIndex}`, event.wasmHeapBytes);
               memoryAccounting.addGeometryBytes(event.meshBytes);
@@ -1677,8 +1727,16 @@ export function useIfcLoader() {
               // same objects.
               attachTextureBitmaps(event.meshes, textureBitmaps);
 
-              // Collect meshes for cache persistence (use loop to avoid stack overflow with large batches)
-              for (let i = 0; i < event.meshes.length; i++) allMeshes.push(event.meshes[i]);
+              // Collect meshes for federated finalize or cache persistence (skip on non-cacheable primary loads).
+              seenMeshCount += event.meshes.length;
+              for (let i = 0; i < event.meshes.length; i++) {
+                const m = event.meshes[i];
+                seenVertexCount += meshVertexCount(m);
+                seenTriangleCount += meshTriangleCount(m);
+                if (retainForFinalizeOrCache) allMeshes.push(m);
+                if (!hasTexturedMeshes && (m.texture || m.textureRef)) hasTexturedMeshes = true;
+              }
+              compactRecords.add(event.meshes);
               // #924: fold instanced-only entity geometry hashes (no flat mesh
               // carries them) into the model map so compare can diff them.
               if (event.instancedGeometryHashIds && event.instancedGeometryHashValues) {
@@ -1703,59 +1761,31 @@ export function useIfcLoader() {
               totalMeshes = event.totalSoFar;
               lastTotalMeshes = event.totalSoFar;
 
-              // GPU-instancing: retain the raw IFNS shard bytes for BOTH target
-              // kinds — a primary load also writes them into the cache (the
-              // decode/upload only reads them, never detaches), and a federated
-              // load forwards them once at finalize (#1912), once its
-              // express-id offset is known (see the `target.kind === 'federated'`
-              // branch of `finalizeModel` below). Empty for non-instanced
-              // models / older wasm.
-              if (event.instancedShards && event.instancedShards.length > 0) {
-                for (let i = 0; i < event.instancedShards.length; i++) {
-                  allInstancedShards.push(event.instancedShards[i]);
-                }
+              // Primary loads queue shards live. Cache writes and federated finalize need the retained bytes.
+              if (event.instancedShards?.length) {
+                totalInstancedShardCount += event.instancedShards.length;
+                if (retainForFinalizeOrCache) for (const shard of event.instancedShards) allInstancedShards.push(shard);
               }
+              if (retainForFinalizeOrCache && event.gpuParametricBlobs?.length) for (const blob of event.gpuParametricBlobs) allGpuParametricBlobs.push(blob);
 
               if (target.kind === 'primary') {
-                // Live GPU-instancing: queue the batch's IFNS shards (outside the
-                // store, NEW-1) so the renderer drain decodes + uploads them
-                // AS THEY STREAM IN. Primary-only: its id-offset
-                // is always 0 (the federation registry is cleared before every
-                // primary load), so there is nothing to wait on.
-                if (event.instancedShards && event.instancedShards.length > 0) {
-                  enqueueInstancedShards(modelId, event.instancedShards, shardGeneration);
-                }
+                if (event.instancedShards?.length) { if (!earlyScout?.isProvisionalActive()) earlyScout?.supersede(); enqueueInstancedShards(modelId, event.instancedShards, shardGeneration); }
+                if (event.gpuParametricBlobs?.length) { if (!earlyScout?.isProvisionalActive()) earlyScout?.supersede(); enqueueGpuParametricBlobs(modelId, event.gpuParametricBlobs, gpuParamGen, gpuParamModelGen); }
                 // Accumulate meshes for batched rendering
                 for (let i = 0; i < event.meshes.length; i++) pendingMeshes.push(event.meshes[i]);
 
-                // FIRST BATCH: Render immediately for fast first frame
-                // SUBSEQUENT: Throttle to reduce React re-renders
-                const timeSinceLastRender = eventReceived - lastRenderTime;
-                const shouldRender = batchCount === 1 || timeSinceLastRender >= RENDER_INTERVAL_MS;
-
-                if (shouldRender && pendingMeshes.length > 0) {
-                  if (firstAppendGeometryBatchMs === null) {
-                    firstAppendGeometryBatchMs = trace.milestone('geometry.firstAppend');
-                    console.log(`[useIfc] First appendGeometryBatch for ${file.name}: ${firstAppendGeometryBatchMs.toFixed(0)}ms`);
-                  }
-                  appendGeometryBatch(modelId, pendingMeshes, event.coordinateInfo);
-                  pendingMeshes = [];
-                  lastRenderTime = eventReceived;
-                  markFirstVisibleGeometry();
-
-                  // Update progress
-                  const progressPercent = 50 + Math.min(45, (totalMeshes / Math.max(estimatedTotal / 10, totalMeshes)) * 45);
-                  setProgress({
-                    phase: `Rendering geometry (${totalMeshes} meshes)`,
-                    percent: progressPercent
-                  });
-                }
-                // #7955: only retained shard-only batches publish bounds and a first
-                // frame here. Exact keeps its original flat-batch throttle.
-                if (geometryKernel.kind === 'retained' && event.meshes.length === 0 && (event.instancedShards?.length ?? 0) > 0) {
+                if (eventReceived - lastRenderTime >= RENDER_INTERVAL_MS) publishMeshes(eventReceived, event.coordinateInfo);
+                // #7955: retained shard-only batches publish bounds and a first frame here. Under the
+                // global instance plan an exact load publishes its first one, before any flat mesh: an
+                // all-instanced scene has no flat batch to do it. Exact keeps its flat-batch throttle after.
+                if (event.meshes.length === 0 && ((event.instancedShards?.length ?? 0) > 0 && (geometryKernel.kind === 'retained'
+                  || (globalPlanArmed && !publishedAuthoritativeBatch && pendingMeshes.length === 0))
+                  || ((event.gpuParametricBlobs?.length ?? 0) > 0 && !publishedAuthoritativeBatch && pendingMeshes.length === 0))) {
+                  if (earlyScout?.isProvisionalActive()) earlyScout.clearProvisionalIfActive(setGeometryResult, 'shard-batch');
                   if (firstAppendGeometryBatchMs === null) {
                     firstAppendGeometryBatchMs = trace.milestone('geometry.firstAppend');
                   }
+                  publishedAuthoritativeBatch = true;
                   appendGeometryBatch(modelId, [], event.coordinateInfo);
                   markFirstVisibleGeometry();
                 }
@@ -1773,20 +1803,9 @@ export function useIfcLoader() {
               break;
             }
             case 'complete':
-              parserEntityIndexHandoff.release();
+              if (!streamingFileOoc) parserEntityIndexHandoff.release();
               streamCompleteMs = trace.milestone('geometry.streamComplete');
-              // Flush remaining pending meshes — PRIMARY only. A federated add
-              // never pushed to pendingMeshes; it paints atomically at finalize.
-              if (target.kind === 'primary' && pendingMeshes.length > 0) {
-                if (firstAppendGeometryBatchMs === null) {
-                  firstAppendGeometryBatchMs = trace.milestone('geometry.firstAppend');
-                  console.log(`[useIfc] First appendGeometryBatch for ${file.name}: ${firstAppendGeometryBatchMs.toFixed(0)}ms`);
-                }
-                appendGeometryBatch(modelId, pendingMeshes, event.coordinateInfo);
-                pendingMeshes = [];
-                markFirstVisibleGeometry();
-              }
-
+              if (target.kind === 'primary') publishMeshes(eventReceived, event.coordinateInfo, true);
               finalCoordinateInfo = event.coordinateInfo ?? null;
 
               // Geometry diagnostics (the typed GeometryDiagnostics contract on the
@@ -1804,7 +1823,7 @@ export function useIfcLoader() {
               omittedTypeRecords = event.omittedTypeRecords;
               reportOmittedTypeRecords(file.name, omittedTypeRecords, toast.info);
 
-              if (target.kind === 'primary') {
+              if (target.kind === 'primary') { if (seenMeshCount === 0) earlyScout?.clearProvisionalIfActive(setGeometryResult, 'instanced-only');
                 // Finalize the primary slot; federated geometry is published by addModel.
                 if (cumulativeColorUpdates.size > 0) {
                   updateMeshColors(cumulativeColorUpdates);
@@ -1833,7 +1852,7 @@ export function useIfcLoader() {
                 }
               }
 
-              setProgress({ phase: 'Finalizing model', percent: 100 }); // 'Complete' only once metadata is accepted (#12226 review)
+              setProgress({ phase: 'Finalizing model', percent: 100, indeterminate: true }); // 'Complete' only once metadata is accepted (#12226 review)
               memoryAccounting.endPhase('geometry');
               memoryAccounting.recordPhase({ phase: 'geometry-complete' });
               console.log(memoryAccounting.formatSummary());
@@ -1862,6 +1881,7 @@ export function useIfcLoader() {
               console.log(`[useIfc] Geometry streaming complete: ${batchCount} batches, ${lastTotalMeshes} meshes`);
               console.log(`[useIfc] Stream complete for ${file.name}: ${streamCompleteMs.toFixed(0)}ms`);
 
+              triggerOocParserFallback();
               // Finalize once the data model is ready (parses in parallel).
               finalizePromise = dataStorePromise.then(async dataStore => {
                 // Guard: skip if user loaded a new file since this load started
@@ -1871,19 +1891,19 @@ export function useIfcLoader() {
                 }
                 console.log(`[useIfc] finalizing: session=${currentSession} meshes=${useViewerStore.getState().geometryResult?.meshes?.length ?? 0} dataStore=${!!dataStore}`);
 
-                // Textured models are NOT cached (#1781): the binary cache format
-                // doesn't persist UVs/textures yet, so a hit would silently strip
-                // every texture. A recovered load is missing elements (#4884), and
-                // omitted type records (#8341) and dropped scan records keep no count:
-                // a hit would serve them silently, without the notice, so re-process instead.
-                const hasTexturedMeshes = allMeshes.some((m) => m.texture || m.textureRef);
+                // Neither cache format carries surface textures (#1781) or generated IFGP batches (#13182).
+                // Incomplete loads must reprocess so their recovery notices are preserved (#4884, #8341).
                 if (hasTexturedMeshes) console.log('[useIfc] Skipping cache write: model carries surface textures the cache format does not persist yet (#1781)');
                 const cacheCoordinateInfo = finalCoordinateInfo;
-                const cacheable = cachePlan.shouldCache && !hasTexturedMeshes && !isCompactCellSize(geometryProcessor.compactCellSize) && !(target.kind === 'primary' && useViewerStore.getState().boundedGeometryMode) && !skippedHungElements && !omittedTypeRecords && !scanOutcome.droppedRecords() && allMeshes.length > 0 && !!cacheCoordinateInfo;
-                const writeCache = (meshes: MeshData[]) => cacheCoordinateInfo && trace.span('cache.write', () => saveToCache(cacheKey, dataStore, {
+                const boundedPrimary = target.kind === 'primary' && useViewerStore.getState().boundedGeometryMode;
+                const cacheableGeometry = !hasTexturedMeshes && allGpuParametricBlobs.length === 0 && !boundedPrimary
+                  && !skippedHungElements && !omittedTypeRecords && !scanOutcome.droppedRecords() && allMeshes.length > 0 && !!cacheCoordinateInfo;
+                const cacheable = cachePlan.shouldCache && cacheableGeometry;
+                const writeCache = (meshes: MeshData[]) => cacheCoordinateInfo && trace.span('cache.write', () => saveToCache(cacheKeyFor(compactRecords.produced()), dataStore, {
                   meshes, coordinateInfo: cacheCoordinateInfo,
-                  totalVertices: meshes.reduce((sum, m) => sum + m.positions.length / 3, 0),
-                  totalTriangles: meshes.reduce((sum, m) => sum + m.indices.length / 3, 0),
+                  // A compact mesh is stored as its records (cache v29): counted from its row, never decoded.
+                  totalVertices: meshes.reduce((sum, m) => sum + meshVertexCount(m), 0),
+                  totalTriangles: meshes.reduce((sum, m) => sum + meshTriangleCount(m), 0),
                   // Persist the GPU-instancing shards too, else a cache reload would
                   // restore the flat meshes only and drop all instanced occurrences.
                   ...(allInstancedShards.length > 0 ? { instancedShards: allInstancedShards } : {}),
@@ -1924,27 +1944,44 @@ export function useIfcLoader() {
                   };
                   await trace.span('load.finalize', () => finalizeModel(dataStore, federatedGeometry, getViewerSchemaVersion(dataStore), {
                     loadState: 'complete', loadPath: 'wasm', tessellationTier: loadTessellationTier, skipSmallCuts: skipSmallCutsAtLoad,
-                  }, allInstancedShards));
+                  }, allInstancedShards, allGpuParametricBlobs));
                   // Background, like the primary write; compaction waits so the write keeps the raw length.
                   if (cacheMeshes && !isStale()) void whenSceneSettled(isCurrent).then((settled) => settled ? writeCache(cacheMeshes) : undefined).finally(() => compactSourceAfterLoad(dataStore));
                   else compactSourceAfterLoad(dataStore);
                   return;
                 }
 
-                completeInstancedShardSupply(modelId, allInstancedShards.length, shardGeneration); // every streamed shard is queued
-                await trace.span('load.finalize', () => finalizeModel(dataStore, useViewerStore.getState().geometryResult, getViewerSchemaVersion(dataStore), {
-                  loadState: 'complete',
-                  cacheState: cacheable ? 'writing' : 'none', loadPath: 'wasm', tessellationTier: loadTessellationTier, skipSmallCuts: skipSmallCutsAtLoad,
-                }, allInstancedShards));
-                if (isStale()) return; // finalize awaited the identity pass (#7022)
+                completeInstancedShardSupply(modelId, totalInstancedShardCount, shardGeneration); // every streamed shard is queued
+                const opfsCacheable = opfsWriteEligible && cacheableGeometry;
+                const setCacheTier = (tier: string) => { resolvedCacheTier = tier; trace.setAttrs({ cacheTier: tier }); };
+                resolvedCacheTier = opfsCacheable ? 'opfs' : cacheable ? cachePlan.tier : 'none';
+                try {
+                  await trace.span('load.finalize', () => finalizeModel(dataStore, useViewerStore.getState().geometryResult, getViewerSchemaVersion(dataStore), {
+                    loadState: 'complete',
+                    cacheState: (opfsCacheable || cacheable) ? 'writing' : 'none', loadPath: 'wasm', tessellationTier: loadTessellationTier, skipSmallCuts: skipSmallCutsAtLoad,
+                  }, allInstancedShards));
+                  if (isStale()) return; // finalize awaited the identity pass (#7022)
 
-                // Both tiers (`source` 10-150MB, `mesh-only` 150-400MB, kill switch `?meshCache=0`) cache
-                // tables + geometry WITHOUT the source; re-open rehydrates from the fresh buffer, validated
-                // by the mtime guard + off-thread full hash (cacheTier.ts) — the key only keys the lookup.
-                // Files above 400MB (or with the mesh-only kill switch set) are not cached.
-                if (cacheable && await whenSceneSettled(isCurrent)) { // not a load step: encode once the scene settles (a superseding load drops it)
-                  applyColorUpdatesToMeshes(allMeshes, cumulativeColorUpdates); // so the cache holds post-style colours
-                  coldSceneCapture?.entryWritten((await writeCache(allMeshes)) || null); // the stored scene waits for its entry
+                  if ((opfsCacheable || cacheable) && await whenSceneSettled(isCurrent)) {
+                    applyColorUpdatesToMeshes(allMeshes, cumulativeColorUpdates);
+                    let opfsWritten = false;
+                    if (opfsCacheable && opfsCapturedScene && coldCaptureMod) {
+                      const tv = allMeshes.reduce((s, m) => s + meshVertexCount(m), 0), tt = allMeshes.reduce((s, m) => s + meshTriangleCount(m), 0);
+                      opfsWritten = (await coldCaptureMod.writeOpfsCapturedScene({ captured: opfsCapturedScene, cacheKey: cacheKeyFor(compactRecords.produced()), sampledFingerprint: sourceKeyFingerprint.hex, file, headBuf, modelId, dataStore, allMeshes, totalVertices: tv, totalTriangles: tt, coordinateInfo: cacheCoordinateInfo, maxExpressId: getMaxExpressId(dataStore, allMeshes, undefined, allInstancedGeometryAabbs), instancedShards: allInstancedShards, instancedEvidence: { instancedGeometryHashes: allInstancedGeometryHashes, instancedGeometryAabbs: allInstancedGeometryAabbs, instancedGeometryVolumes: allInstancedGeometryVolumes }, placementIdentity, mergeLayers: mergeLayersAtLoad, skipSmallCuts: skipSmallCutsAtLoad, tessellationTier: loadTessellationTier, compact: compactRecords.produced(), isStale, trace })) === 'written';
+                    }
+                    if (!opfsWritten && cacheable && !isStale()) {
+                      const idbEntry = (await writeCache(allMeshes)) || null;
+                      coldSceneCapture?.entryWritten(idbEntry, { allowLegacyFallback: true });
+                      setCacheTier(idbEntry ? cachePlan.tier : 'none');
+                    } else {
+                      setCacheTier(opfsWritten ? 'opfs' : 'none');
+                    }
+                  } else setCacheTier('none');
+                } finally {
+                  const model = useViewerStore.getState().models.get(modelId);
+                  if (model?.ifcDataStore === dataStore && model.cacheState === 'writing') {
+                    updateModel(modelId, { cacheState: 'none' });
+                  }
                 }
 
                 compactSourceAfterLoad(dataStore);
@@ -1984,7 +2021,7 @@ export function useIfcLoader() {
         }
         await closeGeometryIterator?.();
       } catch (err) {
-        // Close the geometry iterator to release WASM resources on failure.
+        oocSession.cleanup(() => geometryHandle?.parseSettled());
         if (closeGeometryIterator) {
           await closeGeometryIterator();
         }
@@ -2046,12 +2083,10 @@ export function useIfcLoader() {
         }
       }
 
-      const totalElapsedMs = trace.finish({ loadPath: 'wasm', cacheTier: cachePlan.tier });
-      const totalVertices = allMeshes.reduce((sum, m) => sum + meshVertexCount(m), 0); // without decoding a compact mesh
-      console.log(
-        `[ifc-lite] ${file.name} (${fileSizeMB.toFixed(1)}MB) → ${allMeshes.length} meshes, ${(totalVertices / 1000).toFixed(0)}k verts in ${(totalElapsedMs / 1000).toFixed(1)}s`
-      );
-      const totalTriangles = allMeshes.reduce((sum, m) => sum + meshTriangleCount(m), 0);
+      const totalElapsedMs = trace.finish({ loadPath: 'wasm', cacheTier: resolvedCacheTier });
+      const totalVertices = seenVertexCount;
+      console.log(`[ifc-lite] ${file.name} (${fileSizeMB.toFixed(1)}MB) → ${seenMeshCount} meshes, ${(totalVertices / 1000).toFixed(0)}k verts in ${(totalElapsedMs / 1000).toFixed(1)}s`);
+      const totalTriangles = seenTriangleCount;
       // Single home for this payload — see `utils/loadTelemetry.ts` for why
       // `was_hidden: false` and `total_csg_failures: 0` must survive to the
       // wire. captureModelLoaded also retains the snapshot for the device-loss
@@ -2064,7 +2099,7 @@ export function useIfcLoader() {
             fileSizeMB,
             loadTarget: target.kind,
             loadPath: 'wasm',
-            meshCount: allMeshes.length,
+            meshCount: seenMeshCount,
             totalElapsedMs,
             totalVertices,
             totalTriangles,
@@ -2074,7 +2109,7 @@ export function useIfcLoader() {
             firstVisibleGeometryMs,
             streamCompleteMs,
             totalCsgFailures: finalCsgFailures,
-            wasHidden: wasHidden(),
+            wasHidden: wasHidden(), compactRecords: compactRecords.produced(),
           }),
           // Geometry attribution (#2388): the CSG-failure counts this load
           // actually recorded, plus the two fidelity inputs (tier + small-cut
@@ -2092,7 +2127,7 @@ export function useIfcLoader() {
             isResourceRetry: isResourceRetryLoad,
           }),
         },
-        { fileSizeMB, totalTriangles, meshCount: allMeshes.length }, trace,
+        { fileSizeMB, totalTriangles, meshCount: seenMeshCount }, trace,
       );
       // Steady-state draw-call/GPU-memory telemetry (issue #1682) — fired
       // separately from ifc_model_loaded because it must wait for the scene
@@ -2142,29 +2177,25 @@ export function useIfcLoader() {
       if (file) attachCapturedLoad(file, capture);
       settleLoadUi();
     } finally {
+      if (!activity.published && isCurrent()) earlyScout?.clearProvisionalIfActive(setGeometryResult);
+      earlyScout?.cancel();
       settleResumable?.(); primarySession?.settle(false);
       if (target.kind === 'primary' && pendingPrimarySessionRef.current === sessionOwner) pendingPrimarySessionRef.current = null;
       metadataAbort.abort();
       releaseCanceller(); // #1959: every exit releases its ownership; freeing waits for the parser's raw handle (geometryHandleDisposal)
       try { appearanceLoad?.finishForModel(useViewerStore.getState().models.get(modelId)); }
-      finally { geometryHandle?.release(); const restore = target.kind === 'primary' ? planReplacedSceneRestore(replacedScene, { initialized, current: isCurrent(), cancelled, modelId, file, freed: Promise.all([options?.freedBefore, geometryHandle?.disposed]) }, (source, reopen, kept) => loadModel(source, reopen, { ...kept, workflowOwner: options?.workflowOwner })) : undefined;
+      finally { oocSession.cleanup(() => geometryHandle?.parseSettled(), true); geometryHandle?.release(); const restore = target.kind === 'primary' ? planReplacedSceneRestore(replacedScene, { initialized, current: isCurrent(), cancelled, modelId, file, freed: Promise.all([options?.freedBefore, geometryHandle?.disposed]) }, (source, reopen, kept) => loadModel(source, reopen, { ...kept, workflowOwner: options?.workflowOwner })) : undefined;
         if (target.kind === 'primary') discardPhantom(file); if (restore) void restore(); } // decided before discardPhantom drops the failed row; the restore defers itself, so this load's caller reads the failure first
     }
-  }, [setLoading, setGeometryStreamingActive, setError, setProgress, setIfcDataStore, setGeometryResult, appendGeometryBatch, updateMeshColors, updateCoordinateInfo, loadFromCache, saveToCache, loadFromServer, revalidateServedCacheHit]);
+  }, [setLoading, setGeometryStreamingActive, setGeometryProgress, setMetadataProgress, setBoundedGeometryMode, registerModelOffset, upsertModel, updateModel, loadFederatedFromCache, setError, setProgress, setIfcDataStore, setGeometryResult, appendGeometryBatch, updateMeshColors, updateCoordinateInfo, loadFromCache, saveToCache, loadFromServer, revalidateServedCacheHit]);
 
-  const loadFile = useCallback((file: File, target?: LoadTarget, options?: ModelLoadOptions) =>
-    loadModel({ file }, target, options), [loadModel]);
-  const loadProcessedModel = useCallback((
-    { name, ...processedModel }: FiledProcessedModelRequest,
-    target?: LoadTarget,
-    options?: ModelLoadOptions,
-  ) => loadModel({ name, processedModel }, target, options), [loadModel]);
+  const loadFile = useCallback((file: File, target?: LoadTarget, options?: ModelLoadOptions) => { hydrateMutations(); return loadModel({ file }, target, options); }, [loadModel]);
+  const loadProcessedModel = useCallback(({ name, ...processedModel }: FiledProcessedModelRequest, target?: LoadTarget, options?: ModelLoadOptions) => {
+    hydrateMutations();
+    return loadModel({ name, processedModel }, target, options);
+  }, [loadModel]);
 
-  // Cache revalidation always uses the current file loader.
-  useEffect(() => {
-    loadFileRef.current = loadFile;
-  }, [loadFile]);
-
+  useEffect(() => { loadFileRef.current = loadFile; }, [loadFile]);
   return { loadFile, loadProcessedModel };
 }
 
