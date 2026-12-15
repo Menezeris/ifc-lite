@@ -23,6 +23,7 @@ import { AimRouteLayer } from './AimRouteLayer.js';
 import { useAimLegendStore } from './aimLegendStore.js';
 import { AimSiteNotePlacingBanner } from './AimSiteNotePins.js';
 import { usePlacedPins, viewOutline } from './capturePinPlace.js';
+import { pinAge } from './siteNoteGeometry.js';
 import { useCapturePinEdit } from './capturePinEdit.js';
 
 /** Malá legenda AIM chat lens (D-125) - modul až keď ju chat zapne. */
@@ -43,10 +44,14 @@ interface ProjectedPin {
   kind: 'photo' | 'pano360';
   name?: string;
   thumbUrl?: string;
+  count?: number;
+  takenAt?: string;
   screen: { x: number; y: number } | null;
   /** The view cone (photo with a heading) or ring (360) on screen, D-272. */
   outline: string | null;
 }
+
+const AGE_DOT = { fresh: 'bg-emerald-500', older: 'bg-amber-500', old: 'bg-slate-400' } as const;
 
 export function CapturePinLayer() {
   const placed = usePlacedPins();
@@ -55,6 +60,8 @@ export function CapturePinLayer() {
   const selectedId = useCapturePinsStore((s) => s.selectedId);
   // A thumbnail that does not load (file gone, a signed URL refused) falls back to the icon, never a broken image.
   const [brokenThumbs, setBrokenThumbs] = useState<ReadonlySet<string>>(() => new Set());
+  // AIM D-284: the age colour is in days, so the time the layer opened is enough.
+  const [now] = useState(() => Date.now());
   const clickPin = useCapturePinsStore((s) => s.clickPin);
   const cameraCallbacks = useViewerStore((s) => s.cameraCallbacks);
 
@@ -117,10 +124,10 @@ export function CapturePinLayer() {
         const outline = points.length > 2 && points.every(Boolean)
           ? points.map((q) => `${Math.round(q!.x)},${Math.round(q!.y)}`).join(' ')
           : null;
-        return { id: p.id, kind: p.kind, name: p.name, thumbUrl: p.thumbUrl, screen: project(p.world), outline };
+        return { id: p.id, kind: p.kind, name: p.name, thumbUrl: p.thumbUrl, count: p.count, takenAt: p.takenAt, screen: project(p.world), outline };
       });
       const serialized = next
-        .map((p) => `${p.id}:${p.screen?.x ?? 'x'}:${p.screen?.y ?? 'y'}:${p.outline ?? ''}`)
+        .map((p) => `${p.id}:${p.screen?.x ?? 'x'}:${p.screen?.y ?? 'y'}:${p.outline ?? ''}:${p.count ?? 1}:${p.takenAt ?? ''}`)
         .join(',');
       if (serialized !== lastSerialized) {
         lastSerialized = serialized;
@@ -176,7 +183,12 @@ export function CapturePinLayer() {
         const isSelected = selectedId === pin.id;
         const isPano = pin.kind === 'pano360';
         const Icon = isPano ? Orbit : Camera;
-        const label = pin.name ?? (isPano ? '360° panoráma' : 'Fotka');
+        // AIM D-284: a pin is a place; the badge counts its shots, the dot tells the age of the newest one.
+        const count = typeof pin.count === 'number' && pin.count > 1 ? Math.floor(pin.count) : null;
+        const age = pinAge(pin.takenAt, now);
+        const label = [pin.name ?? (isPano ? '360° panoráma' : 'Fotka'), count ? `${count} ×` : null, pin.takenAt ? pin.takenAt.slice(0, 10) : null]
+          .filter(Boolean)
+          .join(' · ');
         const thumb = pin.thumbUrl && !brokenThumbs.has(pin.thumbUrl) ? pin.thumbUrl : null;
         // A map marker (15 Dec): a rounded head with the photo or a pictogram, a tip on the exact place, a badge
         // with the kind. Photo = sky, 360 = violet, the selected pin orange; the name shows on hover.
@@ -201,7 +213,7 @@ export function CapturePinLayer() {
               title={label}
               aria-label={label}
               onClick={() => clickPin(pin.id)}
-              className="flex flex-col items-center drop-shadow-md transition-transform duration-150 hover:-translate-y-0.5 hover:scale-110 focus-visible:outline-none focus-visible:scale-110"
+              className="relative flex flex-col items-center drop-shadow-md transition-transform duration-150 hover:-translate-y-0.5 hover:scale-110 focus-visible:outline-none focus-visible:scale-110"
             >
               <span
                 className={`relative flex size-9 items-center justify-center overflow-visible rounded-xl border-2 text-white ${head}`}
@@ -226,6 +238,17 @@ export function CapturePinLayer() {
                   </span>
                 )}
               </span>
+              {count && (
+                <span className="absolute -top-2 -right-2 min-w-4 rounded-full border border-white bg-foreground px-1 text-center text-[10px] leading-4 font-semibold text-background">
+                  {count > 99 ? '99+' : count}
+                </span>
+              )}
+              {age && (
+                <span
+                  data-capture-pin-age={age}
+                  className={`absolute -top-1 -left-1 size-2.5 rounded-full border border-white ${AGE_DOT[age]}`}
+                />
+              )}
               <span className={`-mt-px size-0 border-x-[6px] border-t-[7px] border-x-transparent ${tip}`} />
             </button>
             <span className="pointer-events-none absolute bottom-full left-1/2 mb-1 hidden max-w-48 -translate-x-1/2 truncate whitespace-nowrap rounded bg-foreground/85 px-1.5 py-0.5 text-[11px] text-background group-hover/pin:block">

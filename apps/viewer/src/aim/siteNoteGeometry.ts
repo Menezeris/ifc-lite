@@ -156,3 +156,13 @@ function clamp01(n: number): number {
   return Math.min(1, Math.max(0, n));
 }
 
+
+/** AIM D-284: how old the newest shot of a place is: up to 30 days fresh, up to 180 days older, then old. */
+export type PinAge = 'fresh' | 'older' | 'old';
+
+export function pinAge(takenAt: string | undefined, now: number): PinAge | null {
+  const at = takenAt ? Date.parse(takenAt) : NaN;
+  if (!Number.isFinite(at)) return null;
+  const days = (now - at) / 86_400_000;
+  return days <= 30 ? 'fresh' : days <= 180 ? 'older' : 'old';
+}

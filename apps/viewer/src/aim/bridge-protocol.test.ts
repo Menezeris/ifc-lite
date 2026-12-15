@@ -181,6 +181,9 @@ describe('isInboundMessage', () => {
       type: 'CAPTURES_LOAD',
       captures: [{ ...pin, kind: 'pano360', name: 'Vstup', thumbUrl: 'https://x/t.jpg' }],
     }));
+    // AIM D-284: places with a count and the newest shot's time; `show` turns the pins on for a host filter.
+    assert.ok(isInboundMessage({ source: SOURCE, type: 'CAPTURES_LOAD', captures: [{ ...pin, count: 3, takenAt: '2026-12-15T08:00:00Z' }], show: true }));
+    assert.equal(isInboundMessage({ source: SOURCE, type: 'CAPTURES_LOAD', captures: [], show: 'yes' }), false);
     assert.equal(isInboundMessage({ source: SOURCE, type: 'CAPTURES_LOAD' }), false); // no captures
     assert.equal(isInboundMessage({ source: SOURCE, type: 'CAPTURES_LOAD', captures: 'x' }), false);
     assert.equal(
