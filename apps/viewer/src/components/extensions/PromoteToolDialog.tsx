@@ -15,8 +15,9 @@
  */
 
 import { useAsyncRun } from '@/hooks/useAsyncRun';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, Sparkles, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { useChanged } from '@/hooks/useChanged';
+import { ChevronRight, X, Wrench, Check } from 'lucide-react';
 import {
   inferCapabilities,
   packBundle,
@@ -64,25 +65,21 @@ export function PromoteToolDialog({ open, source, initialName, onClose }: Promot
   const { t } = useTranslation();
   const host = useExtensionHost();
   const defaultName = t('extensionsPanels.promoteToolDialog.defaultName');
-  const [name, setName] = useState(initialName ?? defaultName);
-  const nameEditedRef = useRef(false);
+  const [editedName, setEditedName] = useState<string | null>(null);
+  const name = editedName ?? initialName ?? defaultName;
   const [hotkey, setHotkey] = useState('');
-  const [icon, setIcon] = useState<string>('sparkles');
+  const [icon, setIcon] = useState<string>('wrench');
   const [pending, setPending] = useState<{ bytes: Uint8Array; summary: ExtensionInstallSummary } | null>(null);
   const { busy, start } = useAsyncRun({ key: open });
 
   const inference = useMemo(() => inferCapabilities(source), [source]);
 
-  useEffect(() => {
-    if (!open) {
-      setPending(null);
-      nameEditedRef.current = false;
-      return;
-    }
-    if (!nameEditedRef.current) {
-      setName(initialName ?? defaultName);
-    }
-  }, [defaultName, initialName, open]);
+  if (useChanged([open]) && !open) {
+    if (pending !== null) setPending(null);
+    if (editedName !== null) setEditedName(null);
+    if (hotkey !== '') setHotkey('');
+    if (icon !== 'wrench') setIcon('wrench');
+  }
 
   const handlePromote = () => start(async ({ isCurrent }) => {
     try {
@@ -152,7 +149,7 @@ export function PromoteToolDialog({ open, source, initialName, onClose }: Promot
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-primary" />
+            <Wrench className="h-5 w-5 text-primary" />
             <DialogTitle>{t('extensionsPanels.promoteToolDialog.title')}</DialogTitle>
           </div>
           <DialogDescription>
@@ -166,10 +163,7 @@ export function PromoteToolDialog({ open, source, initialName, onClose }: Promot
             <Input
               id="tool-name"
               value={name}
-              onChange={(e) => {
-                nameEditedRef.current = true;
-                setName(e.target.value);
-              }}
+              onChange={(e) => setEditedName(e.target.value)}
               placeholder={t('extensionsPanels.promoteToolDialog.namePlaceholder')}
             />
           </div>
@@ -249,10 +243,10 @@ export function PromoteToolDialog({ open, source, initialName, onClose }: Promot
         <DialogFooter>
           <Button variant="ghost" disabled={busy} onClick={onClose}>
             <X className="mr-1 h-4 w-4" />
-            {t('extensionsPanels.promoteToolDialog.cancelButton')}
+            {t('common.cancel')}
           </Button>
           <Button onClick={handlePromote} disabled={busy || name.trim().length === 0}>
-            <Sparkles className="mr-1 h-4 w-4" />
+            <Check className="mr-1 h-4 w-4" />
             {t('extensionsPanels.promoteToolDialog.reviewInstallButton')}
           </Button>
         </DialogFooter>
@@ -284,6 +278,7 @@ async function synthesiseBundle(
     typeof __APP_VERSION__ === 'string' && __APP_VERSION__.length > 0
       ? __APP_VERSION__
       : '1.0.0';
+  const trimmedHotkey = args.hotkey.trim();
   const manifest: ExtensionManifest = {
     manifestVersion: 1,
     id,
@@ -296,8 +291,8 @@ async function synthesiseBundle(
     contributes: {
       commands: [{ id: commandId, title: args.name, icon: args.icon }],
       toolbar: [{ command: commandId, slot: 'toolbar.right' }],
-      ...(args.hotkey
-        ? { keybindings: [{ command: commandId, key: args.hotkey.trim() }] }
+      ...(trimmedHotkey
+        ? { keybindings: [{ command: commandId, key: trimmedHotkey }] }
         : {}),
     },
     entry: { commands: { [commandId]: 'src/commands/run.js' } },

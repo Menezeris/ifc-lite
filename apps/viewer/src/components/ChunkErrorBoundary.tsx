@@ -25,6 +25,7 @@ import { offerErrorReport } from '@/lib/error-reports/context';
 
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { useTranslation, type TranslationKey } from '@/i18n';
 import { posthog } from '@/lib/analytics';
 import { reloadKeepingOpenModels } from '@/lib/reload-resume';
@@ -54,7 +55,13 @@ const CHUNK_LABEL_KEYS = {
   'Gantt panel': 'workspacePanels.bottom.gantt',
   'Lists panel': 'lists.panel.title',
   'Extensions panel': 'extensionsFlavors.extensionsPanel.heading',
+  'Profiles': 'extensionsFlavors.flavorDialog.title',
   'Command palette': 'commandPalette.ariaLabel',
+  'File tab': 'ribbon.tab.file',
+  'View tab': 'ribbon.tab.view',
+  'Elements tab': 'ribbon.tab.elements',
+  'Analyze tab': 'ribbon.tab.analyze',
+  'Author tab': 'ribbon.tab.author',
   'Bulk Property Editor': 'bulkPropertyEditor.title',
   'Data Connector': 'dataConnector.dialogTitle',
   'Compare models': 'comparePanel.panel.title',
@@ -62,6 +69,7 @@ const CHUNK_LABEL_KEYS = {
   'Linked records panel': 'semantic.title',
   'Appearance panel': 'viewerShell.chunkLabel.appearancePanel',
   'Charts panel': 'viewerShell.chunkLabel.chartsPanel',
+  'Environment panel': 'viewportLighting.sunSkyPanel.header.title',
   'Assistant panel': 'assistant.title',
   'Point cloud panel': 'pointCloudPanel.title',
   'Load report panel': 'loadReportPanel.title',
@@ -71,8 +79,10 @@ const CHUNK_LABEL_KEYS = {
   'Flow panel': 'viewerShell.chunkLabel.flowPanel',
   'Drawing panel': 'viewerShell.chunkLabel.drawingPanel',
   'Document panel': 'viewerShell.chunkLabel.documentPanel',
+  'Render panel': 'ribbon.view.render',
   'Presentation panel': 'viewerShell.chunkLabel.presentationPanel',
   'InfluxDB 2': 'influx.title',
+  'LCA panel': 'lcaPanel.title',
   'Layers panel': 'viewerShell.chunkLabel.layersPanel',
   'MCP page': 'viewerShell.chunkLabel.mcpPage',
   'MCP playground': 'viewerShell.chunkLabel.mcpPlayground',
@@ -82,14 +92,33 @@ const CHUNK_LABEL_KEYS = {
   'Material layers': 'modelInspector.layers.title',
   'Storey manager': 'storeyManager.title',
   'Structural Analysis card': 'properties.structural.heading',
+  'Task editor': 'properties.taskEdit.heading',
+  'Raw STEP inspector': 'properties.panel.tab.rawStepTitle',
   'Structural derivation': 'commandPalette.tool.deriveStructural.label',
   'Viewer help': 'keyboardShortcuts.header.title',
   "What's New tab": 'keyboardShortcuts.tabs.whatsNew',
+<<<<<<< HEAD
   // >>> AIM-FORK: lazy fork-only panels (D-072, D-075, D-104), named by their panel titles
   'Drawing underlays panel': 'aimFork.panel.drawingUnderlay',
   'Documents panel': 'aimFork.panel.documents',
   'AIM layers panel': 'aimFork.panel.aimLayers',
   // <<< AIM-FORK
+=======
+  'Room panel': 'workspacePanels.panel.collab',
+  'Changes panel': 'changesPanel.title',
+  'Change sets panel': 'changeSets.panel.title',
+  'Placement panel': 'placementPanel.title',
+  'Model panel': 'modelInspector.panel.title',
+  'Plan view': 'modelWorkspace.plan.title',
+  '3D view': 'classVisibility.viewHeading',
+  'Hierarchy panel': 'hierarchy.panel.title',
+  'Properties panel': 'properties.panel.title',
+  'Zones panel': 'zonesPanel.header.title',
+  'Cost panel': 'costPanel.title',
+  'Measurements panel': 'measure.panel.title',
+  'Settings': 'common.settings',
+  'Libraries': 'searchModal.library.title',
+>>>>>>> upstream/main
 } as const satisfies Record<string, TranslationKey>;
 
 type ChunkLabel = keyof typeof CHUNK_LABEL_KEYS;
@@ -98,6 +127,12 @@ interface ChunkErrorBoundaryProps {
   /** What failed, in the user's words: "Layers panel", "MCP playground". */
   label: ChunkLabel;
   tone?: ChunkErrorTone;
+  /**
+   * `inline` fits the fallback on one row for fixed-height hosts such as the
+   * 48px ribbon band, whose `overflow-y-hidden` would otherwise clip the
+   * stacked message and its reload button.
+   */
+  layout?: 'block' | 'inline';
   children: ReactNode;
   /** Keep an overlay failure inside its dismissible overlay instead of panel flow. */
   renderFallback?: (fallback: ReactNode) => ReactNode;
@@ -154,6 +189,7 @@ export class ChunkErrorBoundary extends Component<
       <ChunkErrorFallback
         label={this.props.label}
         tone={this.props.tone}
+        layout={this.props.layout}
         chunk={isStaleDeploymentError(error)}
       />
     );
@@ -170,15 +206,36 @@ export class ChunkErrorBoundary extends Component<
 function ChunkErrorFallback({
   label,
   tone,
+  layout,
   chunk,
 }: {
   label: ChunkLabel;
   tone: ChunkErrorTone | undefined;
+  layout: 'block' | 'inline' | undefined;
   chunk: boolean;
 }): ReactNode {
   const { t } = useTranslation();
   const night = tone === 'night';
   const translatedLabel = t(CHUNK_LABEL_KEYS[label]);
+  const message = chunk ? t('viewerShell.chunkError.loadFailed', { label: translatedLabel }) : t('viewerShell.chunkError.crashed', { label: translatedLabel });
+  const detail = chunk ? t('viewerShell.chunkError.loadFailedDetail') : t('viewerShell.chunkError.crashedDetail');
+  const reload = () => (chunk ? reloadKeepingOpenModels('user') : window.location.reload());
+  if (layout === 'inline') {
+    return (
+      <div role="alert" className="flex h-full items-center gap-2 px-3 whitespace-nowrap">
+        <span className="text-xs text-muted-foreground" title={detail}>{message}</span>
+        <Button
+          type="button"
+          onClick={reload}
+          variant="outline"
+          size="sm"
+        >
+          <RefreshCw aria-hidden />
+          {t('viewerShell.chunkError.reload')}
+        </Button>
+      </div>
+    );
+  }
   return (
     <div
       // The fallback swaps in asynchronously, so without this a screen reader
@@ -188,8 +245,9 @@ function ChunkErrorFallback({
       style={night ? { background: '#0a0a0c' } : undefined}
     >
       <span
-        className={night ? 'text-xs' : 'text-xs text-muted-foreground'}
-        style={night ? { color: NIGHT_TONE.fg } : undefined}
+        // Weight and a rule in both tones; the night tone draws them in its own ink.
+        className={`border-b-2 pb-1 font-mono text-xs font-medium${night ? '' : ' border-foreground text-foreground'}`}
+        style={night ? { color: NIGHT_TONE.fg, borderColor: NIGHT_TONE.fg } : undefined}
       >
         {chunk ? t('viewerShell.chunkError.loadFailed', { label: translatedLabel }) : t('viewerShell.chunkError.crashed', { label: translatedLabel })}
       </span>
@@ -209,7 +267,7 @@ function ChunkErrorFallback({
         className={
           night
             ? 'mt-1 inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-2xs transition-opacity hover:opacity-80'
-            : 'mt-1 inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-2xs transition-colors hover:bg-accent'
+            : 'mt-1 inline-flex items-center gap-1.5 border border-input px-2.5 py-1 font-mono text-2xs transition-colors hover:bg-accent'
         }
         style={night ? { borderColor: NIGHT_TONE.dim, color: NIGHT_TONE.fg } : undefined}
       >

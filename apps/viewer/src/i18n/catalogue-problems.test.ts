@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkCatalogue, isCatalogueRecord } from './catalogue-problems';
 import { flowReviewEn } from './catalogues/flow-review.en';
 import { registerEnglish } from './registry';
+import { messageParameters } from './__tests__/message-parameters';
 import { lazyMessageParameters } from './lazy-catalogue-shape';
 
 describe('checkCatalogue (#4785)', () => {
@@ -130,6 +131,20 @@ it('#9523 startup metadata matches every lazy agent bridge key and placeholder',
   assert.equal(lazyMessageParameters('agentBridge.notAKey'), null);
 });
 
+it('#13687 validates Render translations before the panel registers its English catalogue', async () => {
+  const { renderPanelEn } = await import('./catalogues/render-panel.en');
+  assert.deepEqual(checkCatalogue(renderPanelEn).problems, []);
+  assert.equal(lazyMessageParameters('renderPanel.notAKey'), null);
+});
+
+it('#13352 validates AI Render keys and placeholders before the panel loads', async () => {
+  const { ifcrenderEn } = await import('./catalogues/ifcrender.en');
+  for (const [key, message] of Object.entries(ifcrenderEn)) {
+    assert.deepEqual(lazyMessageParameters(key), messageParameters(message), key);
+  }
+  assert.equal(lazyMessageParameters('ifcrender.notAKey'), null);
+});
+
 it('A2UI startup metadata matches every lazy a2ui key and placeholder', async () => {
   const { a2uiEn } = await import('./catalogues/a2ui.en');
   for (const [key, value] of Object.entries(a2uiEn)) {
@@ -168,4 +183,39 @@ it('#9352 attachment notices cover each shipped locale plural category', async (
   const ru = locales[3][1];
   assert.match(ru['storeyManager.notice.columnNotResized'].many, /\{count\} колонн:/);
   assert.match(ru['storeyManager.notice.memberNotResized'].few, /\{count\} стержня:/);
+});
+
+it('shared common.* UI labels exist across all shipped locales without retired duplicates', async () => {
+  const { en } = await import('./en');
+  const locales = [
+    ['en', en as Record<string, unknown>],
+    ['de', (await import('./locales/de')).default as Record<string, unknown>],
+    ['fr', (await import('./locales/fr')).default as Record<string, unknown>],
+    ['it', (await import('./locales/it')).default as Record<string, unknown>],
+    ['ru', (await import('./locales/ru')).default as Record<string, unknown>],
+  ] as const;
+  const requiredCommonKeys = [
+    'common.add', 'common.all', 'common.apply', 'common.cancel', 'common.clear',
+    'common.close', 'common.copy', 'common.delete', 'common.discard', 'common.done',
+    'common.edit', 'common.error', 'common.hide', 'common.loading', 'common.model',
+    'common.none', 'common.open', 'common.preview', 'common.remove', 'common.reset',
+    'common.retry', 'common.run', 'common.save', 'common.settings', 'common.show',
+    'common.undo', 'common.unknown',
+  ] as const;
+  for (const [locale, catalogue] of locales) {
+    for (const key of requiredCommonKeys) {
+      assert.equal(typeof catalogue[key], 'string', `${locale} missing ${key}`);
+      assert.ok((catalogue[key] as string).length > 0, `${locale} empty ${key}`);
+    }
+  }
+  const retiredDuplicates = [
+    'geometryExport.kmz.cancelButton',
+    'geometryExport.kmz.errorTitle',
+    'geometryExport.glb.cancelButton',
+    'lensPanel.editor.save',
+    'lensPanel.editor.cancel',
+  ] as const;
+  for (const key of retiredDuplicates) {
+    assert.equal(key in en, false, `retired duplicate key still present in en: ${key}`);
+  }
 });

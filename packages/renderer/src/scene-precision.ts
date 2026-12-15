@@ -34,7 +34,7 @@ export function worldBounds(meshes: readonly MeshData[]): {
  * absolute nodes the wasm compact encoder writes, so a mesh lands on the same
  * node whether it is drawn from a bucket or from a compact page.
  */
-export const BATCH_ORIGIN_STEP = 2 ** -9;
+const BATCH_ORIGIN_STEP = 2 ** -9;
 
 /** `v` rounded to the `BATCH_ORIGIN_STEP` lattice. */
 const snap = (v: number): number => Math.round(v / BATCH_ORIGIN_STEP) * BATCH_ORIGIN_STEP;
@@ -80,7 +80,7 @@ function meshNearFrame(mesh: MeshData, frame: readonly [number, number, number])
 }
 
 /** World-space bbox centre selected by the automatic batch-frame path, on the `BATCH_ORIGIN_STEP` lattice. */
-export function automaticBatchOrigin(meshes: readonly MeshData[]): [number, number, number] {
+function automaticBatchOrigin(meshes: readonly MeshData[]): [number, number, number] {
   const { minX, minY, minZ, maxX, maxY, maxZ } = worldBounds(meshes);
   return Number.isFinite(minX)
     ? [snap((minX + maxX) / 2), snap((minY + maxY) / 2), snap((minZ + maxZ) / 2)]
@@ -171,8 +171,9 @@ export function topologySafeBatchOrigin(
   routing: [number, number, number] | undefined = undefined,
   memo?: TopologyMemo,
 ): [number, number, number] | undefined {
-  const preserves = (origin: readonly [number, number, number]): boolean =>
-    memo ? memo.all(meshes, origin) : originPreservesTriangleTopology(meshes, origin);
+  // Every frame must also cross the finite f32 GPU boundary (#5010, #12668).
+  const preserves = (origin: readonly [number, number, number]): boolean => renderableCoordinates(origin)
+    && (memo ? memo.all(meshes, origin) : originPreservesTriangleTopology(meshes, origin));
   for (const requested of [inherited, shared, routing]) {
     if (requested && preserves(requested)) return requested;
   }
@@ -185,8 +186,11 @@ export function topologySafeBatchOrigin(
   // of all frames. GPU high/low origin lanes must remain finite too (#5010).
   // The exact authored origin first: it keeps these wide meshes' f32 positions bit-exact, as before the
   // lattice. Its `BATCH_ORIGIN_STEP` snap only when the authored frame itself is unusable.
-  const authored: [number, number, number] = meshes[0]?.origin ?? [0, 0, 0];
+  // Read as `drawableOrigin` reads it: for one mesh whose placed origin passes that rule this frame shifts
+  // by exactly 0, so it always holds, and the scene refuses a mesh for its origin alone (#12668).
+  const o = meshes[0]?.origin;
+  const authored: [number, number, number] = [o?.[0] ?? 0, o?.[1] ?? 0, o?.[2] ?? 0];
   const snapped: [number, number, number] = [snap(authored[0]), snap(authored[1]), snap(authored[2])];
-  for (const frame of [authored, snapped]) if (renderableCoordinates(frame) && preserves(frame)) return frame;
+  for (const frame of [authored, snapped]) if (preserves(frame)) return frame;
   return undefined;
 }

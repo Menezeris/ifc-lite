@@ -37,7 +37,6 @@ import type { LoadedPlaygroundModel } from './playground-dispatcher';
 import { playgroundGeometrySource } from './playground-geometry-source';
 import type { IfcDataStore } from '@ifc-lite/parser';
 
-const ACCENT = 0xd6ff3f;
 const BG_COLOR = '#0e0e12';
 
 // ── geometry loading (extracted for direct testing — see
@@ -249,8 +248,7 @@ export const PlaygroundViewer = forwardRef<ViewerController, PlaygroundViewerPro
           replaced by an unrecoverable "Reload" card, which is what an
           unguarded `new THREE.WebGLRenderer` produced. */}
       {unavailable && (
-        <div
-          role="status"
+        <output
           style={{
             position: 'absolute',
             inset: 0,
@@ -271,7 +269,7 @@ export const PlaygroundViewer = forwardRef<ViewerController, PlaygroundViewerPro
           <span style={{ fontSize: 10, opacity: 0.75, maxWidth: 320 }}>
             {t('mcp.playgroundViewer.webglUnavailableBody')}
           </span>
-        </div>
+        </output>
       )}
       {/* phase HUD — small hairline tag so the user can see whether
           geometry processing actually landed even when the canvas is dark */}

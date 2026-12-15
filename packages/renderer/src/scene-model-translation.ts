@@ -80,7 +80,7 @@ export function translateSceneModel(scene: TranslationScene, modelIndex: number,
  * the current translation + yaw) and refold the affected bounds. Shared by
  * `translateSceneModel` and `rotateSceneModelInstances` — the two writers of
  * an instanced occurrence's transform (#4890). */
-export function placeSceneInstances(scene: TranslationScene, modelIndex: number): void {
+function placeSceneInstances(scene: TranslationScene, modelIndex: number): void {
   for (let i = 0; i < scene.templates.length; i++) {
     const gpu = scene.templates[i], cpu = scene.cpu[i];
     if (!gpu || !cpu || gpu.modelIndex !== modelIndex) continue;
@@ -91,7 +91,7 @@ export function placeSceneInstances(scene: TranslationScene, modelIndex: number)
       cpu.canonicalAnchors,
       cpu.canonicalMatrixTranslations,
     )) {
-      // A GPU-pool template keeps a 16 B stand-in; the pool re-uploads via placedTemplate.
+      // A GPU-pool template holds the shared 16 B stand-in (never written); the pool re-uploads via placedTemplate.
       if (gpu.instanceBuffer.size >= cpu.instanceData.byteLength) scene.device?.queue.writeBuffer(gpu.instanceBuffer, 0, cpu.instanceData);
       // placeInstances moved the canonical anchors the delta stream derives from.
       invalidateInstancedRteDeltas(gpu.rteDeltas);

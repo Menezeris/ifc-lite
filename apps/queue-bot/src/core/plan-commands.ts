@@ -10,11 +10,12 @@
  * actions for GitHub.
  */
 
+import { batchSizeText } from './batching.js';
 import { evaluateBudgets, grokRetryAllowed } from './budgets.js';
 import { authorize, commandLabel, HOOK_VERDICTS, orderCommands, type QueueCommand } from './commands.js';
 import { isQueueLabelled } from './order.js';
 import type { PlanContext } from './plan-context.js';
-import { activePause, emptyGrokMemory, type Command, type GrokMemory, type PrState } from './world.js';
+import { activePause, emptyGrokMemory, type Action, type Command, type GrokMemory, type PrState } from './world.js';
 
 function grokMem(ctx: PlanContext): GrokMemory {
   ctx.mem.grok ??= emptyGrokMemory();
@@ -29,8 +30,8 @@ export function safeReply(text: string): string {
     .join('\n');
 }
 
-function reply(ctx: PlanContext, cmd: Command, text: string): void {
-  ctx.emit({ kind: 'comment', target: cmd.target, inReplyTo: cmd.commentId, body: safeReply(text) });
+function reply(ctx: PlanContext, cmd: Command, text: string, confirms?: Extract<Action, { kind: 'comment' }>['confirms']): void {
+  ctx.emit({ kind: 'comment', target: cmd.target, inReplyTo: cmd.commentId, body: safeReply(text), confirms });
 }
 
 function setHoldLabel(ctx: PlanContext, pr: PrState, on: boolean): void {
@@ -49,10 +50,13 @@ export function applyCommands(ctx: PlanContext): void {
       reply(ctx, cmd, auth.reply);
       continue;
     }
+    const from = ctx.actions.length;
     let text = run(ctx, cmd, auth.command, auth.grokRun);
     if (!ctx.enabled && auth.command.verb !== 'status') text += '\n\n(Report-only mode: the queue bot is not acting yet.)';
     if (auth.note) text += `\n\n${auth.note}`;
-    reply(ctx, cmd, text);
+    // The reply reports what this command changed; if a change fails, the runtime says so instead.
+    const to = ctx.actions.length;
+    reply(ctx, cmd, text, to > from ? { from, to, command: commandLabel(auth.command) } : undefined);
   }
 }
 
@@ -98,7 +102,14 @@ function run(ctx: PlanContext, cmd: Command, c: QueueCommand, grokRun: string | 
     case 'decide': {
       const d = mem.decisions.find((x) => x.id === c.decisionId);
       if (!d) return `No pending decision \`${c.decisionId}\`.`;
-      if (typeof cmd.target === 'number' && d.subject !== cmd.target) {
+      const forBatchPr =
+        typeof cmd.target === 'number' &&
+        mem.batches.some(
+          (b) =>
+            Object.values(b.failures ?? {}).some((f) => f.decisionId === d.id) &&
+            b.entries.some((e) => !e.merged && e.pr === cmd.target),
+        );
+      if (typeof cmd.target === 'number' && d.subject !== cmd.target && !forBatchPr) {
         return `Decision \`${d.id}\` is not about this PR; answer it on its PR or on the queue control issue.`;
       }
       if (!HOOK_VERDICTS[d.hook].includes(c.verdict)) {
@@ -126,7 +137,7 @@ function run(ctx: PlanContext, cmd: Command, c: QueueCommand, grokRun: string | 
         return `Not approved: the comment was made at ${cmd.prHeadSha.slice(0, 7)}, the PR is now at ${pr.headSha.slice(0, 7)}. Review the new commits and comment again.`;
       }
       ctx.patchPr(pr.number, (p) => ({ ...p, workflowApproval: { by: cmd.author, atHeadSha: cmd.prHeadSha ?? '', grokRun: null } }));
-      return `Workflow changes in #${pr.number} approved at ${pr.headSha.slice(0, 7)}. A new push needs a new approval.`;
+      return `Workflow changes in #${pr.number} approved at ${pr.headSha.slice(0, 7)}. This approval carries forward when the queue can verify that the workflow files are unchanged.`;
     }
     case 'train':
       ctx.mutate({ kind: 'startTrain', train: c.train });
@@ -170,6 +181,9 @@ function resumeSafety(ctx: PlanContext, cmd: Command): string {
     mem.baseSha = world.base.sha;
     mem.baseEquivalent = null;
   }
+  for (const b of mem.batches) {
+    if (b.entries.some((e) => e.merged)) b.lastMergedAt = world.now;
+  }
   ctx.mutate({ kind: 'resume', scope: 'safety', reason: `safety pause lifted by ${cmd.author}` });
   const manual = mem.pause.manual ? ` The manual pause (${mem.pause.manual.reason}) is still on.` : '';
   return `Safety pause lifted (${was}). main is adopted at ${world.base.sha.slice(0, 7)}; batches on an older base are rebuilt.${manual}`;
@@ -183,6 +197,7 @@ function statusText(ctx: PlanContext): string {
     `Pause: ${pause ? `${pause.kind} (${pause.reason})` : 'none'}.`,
     `Batches: ${mem.batches.length === 0 ? 'none' : mem.batches.map((b) => `${b.ref} [${b.entries.map((e) => `#${e.pr}`).join(', ')}] ${b.status}`).join('; ')}.`,
     `Admitted and waiting: ${Object.values(mem.entries).filter((e) => e.admitted).length}.`,
+    batchSizeText(mem, ctx.policy),
   ];
   return lines.join('\n');
 }

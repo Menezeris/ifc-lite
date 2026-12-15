@@ -48,21 +48,19 @@ import '@assetinspace/design-kit/css/tokens.css';
 import './aim/assetin-theme.css';
 // <<< AIM-FORK
 import 'maplibre-gl/dist/maplibre-gl.css';
-// Wire the placement-edit helpers' parser-backed source reader. Pure
-// side-effect import; keeps `@ifc-lite/parser` out of placement-edit
-// itself so its overlay-path logic stays unit-testable.
-import './lib/placement-edit.boot';
 // Discover contributed `i18n/locales/<tag>.ts` catalogues; `startLocales` activates the
 // negotiated one at mount (Settings choice, host locale, browser languages; English default).
 import { startLocales } from './i18n/locales.boot';
 import { installWasmVersionSkewRecovery } from './lib/wasm-version-skew';
-import { installChunkVersionSkewRecovery } from './lib/chunk-version-skew';
+import { importOptionalChunk, installChunkVersionSkewRecovery } from './lib/chunk-version-skew';
 import { scheduleWasmPrewarm, scheduleFastPath } from './lib/wasm-prewarm';
 import { initializeUserContent } from './lib/storage/content-boot';
 import type { FileSourceProviderFactory } from './services/sources/source-host';
 // After the pairing-fragment strip, like every module that may report (pairing-fragment.boot.test.ts).
 import './lib/analytics';
 import { applyRuntimeConfig } from './lib/features/runtime-start';
+import { isFeatureEnabled } from './lib/features';
+import { setPhotorealProject } from './lib/photoreal/photoreal-settings-store';
 import {
   applyProcessingConfig,
   effectiveFederation,
@@ -190,6 +188,12 @@ export function mountViewer(container: HTMLElement, options: ViewerBootstrapOpti
   prepareViewer();
   // The feature set and analytics, then the locale, before anything renders.
   const config = applyRuntimeConfig(options.config);
+  if (isFeatureEnabled('view.render')) {
+    setPhotorealProject(useViewerStore.getState().models.values());
+    useViewerStore.subscribe((state, previous) => {
+      if (state.models !== previous.models) setPhotorealProject(state.models.values());
+    });
+  }
   void startLocales(config?.locale);
   // The processing server and a start model; the viewer's autoload takes the request once it mounts.
   const handle: ViewerHandle = { ...applyProcessingConfig(config, options.processedModel), onClashRunComplete, onClashDecision, applyClashDecisions, applyView, captureView, onViewSaved };
@@ -222,12 +226,24 @@ export function mountViewer(container: HTMLElement, options: ViewerBootstrapOpti
     import('./lib/a2ui/demo').then((m) => m.armA2uiDemo(useViewerStore), (error: unknown) => console.warn('[a2ui] demo unavailable', error));
   }
 
-  // Decode the schema tables a first interaction reads once a load has
-  // settled and the page is idle (lib/schema-tables/warm-schema-tables.ts).
-  // Loaded on demand so it adds nothing to the startup graph; it does nothing
-  // until a model has loaded.
-  void import('./lib/schema-tables/warm-schema-tables').then(({ startSchemaTableWarm }) => { startSchemaTableWarm(); })
-    .catch((err: unknown) => { console.warn('[schema-table warm] not started:', err); });
+  // Wait for a model before downloading the idle schema warmer and its tables.
+  const startSchemaWarm = ({ loading, geometryStreamingActive, models, ifcDataStore }: ReturnType<typeof useViewerStore.getState>) => {
+    if (loading || geometryStreamingActive || (models.size === 0 && !ifcDataStore)) return;
+    unsubscribeSchemaWarm();
+    void import('./lib/schema-tables/warm-schema-tables').then(({ startSchemaTableWarm }) => { startSchemaTableWarm(); })
+      .catch((err: unknown) => { console.warn('[schema-table warm] not started:', err); });
+  };
+  const unsubscribeSchemaWarm = useViewerStore.subscribe(startSchemaWarm);
+  startSchemaWarm(useViewerStore.getState());
+
+  const scheduleOfflineBoot = () => {
+    void importOptionalChunk(async () => {
+      const { startOfflineAndOpfsBoot } = await import('./lib/offline-opfs-boot');
+      startOfflineAndOpfsBoot();
+    }, (err) => { console.warn('[offline-opfs-boot] skipped:', err); });
+  };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(scheduleOfflineBoot, { timeout: 1500 });
+  else setTimeout(scheduleOfflineBoot, 0);
 
   return handle;
 }

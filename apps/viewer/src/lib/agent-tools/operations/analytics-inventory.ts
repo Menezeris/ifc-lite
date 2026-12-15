@@ -30,6 +30,10 @@ export const analyticsControlInventory = [
     { control: 'Saved Rules/auto-color configurations, import/update/delete and effective rule counts/colors/hidden IDs', operations: ['lens.state', 'lens.import', 'lens.delete'] },
     { control: 'Await native evaluation and apply/clear owned color/hide/isolation output without mounted panel', operations: ['lens.apply', 'lens.clear', 'lens.ruleMembers', 'lens.discover'] },
   ], notes: [], presentationOnly: ['Rule/card expansion, local draft editing before save. Native import/upsert is the persisted configuration workflow.'] },
+  { panel: 'lca', controls: [
+    { control: 'Assessment against the bundled KBOB edition: edition, totals, per-material impacts, uncalculated shares by reason', operations: ['lca.assess'] },
+    { control: 'Indicator, what-if overrides with undo/redo/clear, and colour by impact without mounted panel', operations: ['lca.setIndicator', 'lca.setOverride', 'lca.history', 'lca.setColours'] },
+  ], notes: [], presentationOnly: ['What-if editor open state and its draft entry and factor before Apply; row selection uses the shared selection operations.'] },
   { panel: 'appearance', controls: [
     { control: 'Registered source/draft/committed recipe inspection and source removal', operations: ['appearance.state', 'appearance.removeSource'] },
     { control: 'Existing-UV/planar/box settings on explicit products; native Rust preview, revision-bound apply and discard', operations: ['appearance.preview', 'appearance.applyPreview', 'appearance.cancelPreview', 'appearance.configureDraft'] },
@@ -66,6 +70,10 @@ export const analyticsControlInventory = [
 
 /** Native input/workflow boundaries and presentation equivalents in the finite audit. */
 export const analyticsControlBoundaries = [
+  { panel: 'render', control: 'Path-traced preview, quality, grading, lighting, background, ground and focus settings',
+    classification: 'human-observation', native: 'The preview and its controls use the browser’s WebGPU render session.' },
+  { panel: 'render', control: 'Select, replace or remove a Radiance HDRI',
+    classification: 'native-input-boundary', native: 'The browser file picker and IndexedDB own the local HDRI.' },
   { panel: 'gantt', control: 'Replace source-backed/edited schedule from an imported file', classification: 'native-confirmation-boundary', native: 'useScheduleFileImport.shouldConfirmClobber; operation refuses replacement' },
   { panel: 'appearance', control: 'Local image/PDF/scan chooser, encrypted PDF password prompt and reference image relink chooser', classification: 'native-input-boundary', native: 'useAppearancePanel.upload and usePdfAppearanceSource' },
   { panel: 'drawing', control: 'Browser Print dialog', classification: 'native-user-gesture-boundary', native: 'useDrawingExport.handlePrint; file artifacts are exposed independently' },

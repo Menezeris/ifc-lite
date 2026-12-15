@@ -157,15 +157,17 @@ Export IFC to GLB directly in the browser with zero setup:
             const file = e.target.files[0];
             if (!file) return;
 
+            const processor = new GeometryProcessor();
             try {
-                const processor = new GeometryProcessor();
                 await processor.init();
 
                 const buffer = new Uint8Array(await file.arrayBuffer());
                 const result = await processor.process(buffer);
 
                 // GLB is assembled in Rust (ifc-lite-export) over the meshes the
-                // processor already produced — no re-meshing.
+                // processor already produced — no re-meshing. Load the lazy extras
+                // WASM module once before calling Rust exporters in the browser.
+                await processor.ensureExtras();
                 const glb = processor.exportGlbFromMeshes(result.meshes);
 
                 // Download the GLB file
@@ -178,9 +180,10 @@ Export IFC to GLB directly in the browser with zero setup:
                 URL.revokeObjectURL(url);
 
                 document.getElementById("status").textContent = "Done!";
-                processor.dispose();
             } catch (error) {
                 document.getElementById("status").textContent = "Error: " + error.message;
+            } finally {
+                processor.dispose();
             }
         });
     </script>
@@ -243,6 +246,7 @@ import { renderFrameWorldMatrix } from '@ifc-lite/geometry/world-frame';
 
 const gp = new GeometryProcessor();
 await gp.init();
+await gp.ensureExtras();
 
 // From IFC bytes (meshes internally):
 const glb = gp.exportGlb(
@@ -269,6 +273,9 @@ const glb2 = gp.exportGlbFromMeshes(
 
 `exportGlb` always emits a single binary **GLB** (`model/gltf-binary`). Per-element
 RTC origins ride a glTF node translation so large-coordinate models stay precise.
+For both IFC bytes and loaded meshes, the exporter carries available metallic and
+roughness values into the glTF material. Meshes without these values use metallic
+`0` and roughness `1`.
 
 ### glTF Options
 
@@ -523,6 +530,7 @@ import { GeometryProcessor } from '@ifc-lite/geometry';
 
 const gp = new GeometryProcessor();
 await gp.init();
+await gp.ensureExtras();
 
 const jsonld = gp.exportJsonld(
   bytes,                 // Uint8Array of the .ifc
@@ -622,6 +630,7 @@ import { GeometryProcessor } from '@ifc-lite/geometry';
 
 const gp = new GeometryProcessor();
 await gp.init();
+await gp.ensureExtras();
 
 // mode ∈ 'entities' | 'properties' | 'quantities' | 'spatial'
 const entitiesCsv = gp.exportCsv(bytes, 'entities', ',', /* includeProperties */ true);
@@ -688,6 +697,12 @@ For quick scripts there is also `exportToStep(dataStore, options?)`, which
 returns the STEP text as a string (defaults `schema` to the source model's own
 schema, so a round-trip preserves it; pass `schema` explicitly to convert.
 Prefer `StepExporter` and its `Uint8Array` output for very large files).
+
+#### Save with source bytes preserved
+
+Set `preserveSource: true` on `StepExporter.export()` or `exportAsync()` for a whole-file save to the loaded schema. When the loaded STEP file passes the Part 21 terminator tail check (`ENDSEC; END-ISO-10303-21;`), a save with no edits and no header overrides (including `timeStamp`) copies the original STEP file verbatim, including the header timestamp; missing terminators or header overrides on an unchanged save use the regular STEP writer. A single edit to a privately owned `IfcPropertySingleValue` can replace only the `FILE_NAME` timestamp (using `timeStamp` when supplied) and `NominalValue` in the original record. Editing a shared set for one occurrence still uses copy-on-write so other occurrences retain their values.
+
+The viewer uses `preserveSource: 'prefer'` for a whole-model STEP export to the loaded schema when geometry is included: explicit `description` and `application` values do not force a rewrite (they are ignored when the source save is eligible and applied only if export falls back to the regular STEP writer). Other explicit header overrides (`author`, `organization`, `authorization`, `originatingSystem`, `filename`, and `timeStamp` on an unchanged save), missing terminators, filters, normalization and schema conversion use the regular STEP writer.
 
 #### Map units for interoperability
 
@@ -1022,7 +1037,7 @@ in `result.stats.droppedPropertySetIds`. The CLI equivalent is
 Export a parsed model as an IFC5 IFCX document (JSON with USD-style composition):
 
 ```typescript
-import { Ifc5Exporter } from '@ifc-lite/export';
+import { Ifc5Exporter, exportIfcxToStep } from '@ifc-lite/export';
 
 // geometryResult and mutationView are optional
 const exporter = new Ifc5Exporter(dataStore, geometryResult);
@@ -1030,9 +1045,24 @@ const result = exporter.export({
   includeGeometry: true,     // USD meshes (default true)
   includeProperties: true,   // default true
   prettyPrint: true,         // default true
+  preserveStep: true,        // requires original STEP source bytes for lossless IFCX -> STEP
 });
 await saveFile('model.ifcx', result.content);  // string; result.stats has counts
+
+// Convert STEP-backed IFCX back to its preserved STEP schema (or native IFC5 to IFC4)
+const restored = exportIfcxToStep(result.content);
+await saveFile('restored.ifc', restored.content);
 ```
+
+When `exportIfcxToStep` receives a native IFCX document without `ifclite::step::*`
+provenance, it writes schema-valid IFC4 STEP entities (spatial hierarchy,
+concrete IFC4 product classes, `IfcTriangulatedFaceSet` meshes, surface styles,
+materials, property sets, and georeferencing) plus a compact
+`IfcLite_IfcxDocument` property set on `IfcProject` referencing the native
+`IfcTriangulatedFaceSet` records. Re-exporting that STEP model with
+`Ifc5Exporter.export({ preserveStep: true })` re-hydrates those meshes and
+restores the exact IFCX document while reconciling pending `MutablePropertyView`
+attribute, property, property-set, and entity-deletion edits.
 
 A Rust-side variant is also available as `GeometryProcessor.exportIfcx(bytes, onlyKnownProperties?, pretty?)`.
 
@@ -1090,6 +1120,7 @@ import { terrainRefusalReason } from '@ifc-lite/geometry';
 
 const terrainIds = new Uint32Array([1234]); // express ids, one <Surface> each
 try {
+  await gp.ensureExtras();
   // Every option is optional: metres, 6 decimals and the IFC names by default.
   const terrain = gp.exportLandXmlTerrain(bytes, terrainIds, {
     linearUnit: 'usSurveyFoot', // or 'metre' | 'internationalFoot'
@@ -1113,7 +1144,9 @@ context, and are written as northing, easting, elevation in the chosen unit (US 
 heights in international feet; both units are declared). The header `date` and `time` are the
 export time in UTC; pass `now` in the options to fix them. Missing or ambiguous
 georeferencing refuses the export with a `TERRAIN_REFUSED:` error instead of guessing a CRS, unit
-or scale. The mapping table and the full list of refusals are in the
+or scale. Terrains whose `IfcProjectedCRS` declarations differ (for example in
+`MapZone`) are refused rather than merged under one `CoordinateSystem`; export them separately.
+The mapping table and the full list of refusals are in the
 [LandXML guide](landxml.md#ifc-terrain-landxml). The map conversion is interpreted the same way
 as in [map units](#map-units-for-interoperability) and
 [map rotation and scale](#map-rotation-and-scale-for-interoperability).
@@ -1417,6 +1450,7 @@ const isolated = new Uint32Array(externalWalls.map((w) => w.expressId));
 
 const gp = new GeometryProcessor();
 await gp.init();
+await gp.ensureExtras();
 
 // GLB of just the matched walls …
 const glb = gp.exportGlb(bytes, true, new Uint32Array(), isolated, '');
@@ -1439,6 +1473,7 @@ them natively, streaming every record the log does not touch:
 
 ```typescript
 // `view` is the session's MutablePropertyView, `bytes` the source file.
+await gp.ensureExtras();
 const saved = gp.exportStep(bytes, '', undefined, view.exportMutations());
 ```
 
@@ -1498,6 +1533,7 @@ import { ParquetExporter } from '@ifc-lite/export';
 
 const gp = new GeometryProcessor();
 await gp.init();
+await gp.ensureExtras();
 
 // There is no single pipeline class — compose the real exporters you need.
 const glb = gp.exportGlb(bytes, true, new Uint32Array(), undefined, '');

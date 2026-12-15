@@ -16,6 +16,7 @@ import { isFeatureEnabled } from '@/lib/features';
 import { PositionedDownload } from '../PositionedDownload';
 import { Move3D, ChevronRight, Eye, EyeOff, FileBox, RefreshCw, X } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Button } from '@/components/ui/button';
 import { openRepositionModels } from '@/lib/model-placement/commands';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/i18n';
@@ -32,10 +33,13 @@ const SourceWriteBackAction = lazyChunk(() =>
 const ModelSourceSyncIcon = lazyChunk(() =>
   import('@/components/sources/SourceDownloadStatus').then(module => ({ default: module.ModelSourceSyncIcon })),
 );
+<<<<<<< HEAD
 const SOURCE_SYNC_ICON_COLOR = 'text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100';
 // >>> AIM-FORK: AIM model revision pill (D-089)
 import { AimModelRevision } from '@/aim/AimModelRevision';
 // <<< AIM-FORK
+=======
+>>>>>>> upstream/main
 
 export interface ModelHeaderRowProps extends HierarchyNodeAriaProps {
   node: TreeNode;
@@ -96,7 +100,7 @@ export function ModelHeaderRow({
         onFocus={onRowFocus}
         className={cn(
           'flex items-center gap-1 px-2 py-1.5 border-l-4 transition-all group',
-          'hover:bg-zinc-50 dark:hover:bg-zinc-900',
+          'hover:bg-muted',
           'focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2',
           'border-transparent',
           !modelVisible && 'opacity-50',
@@ -112,7 +116,7 @@ export function ModelHeaderRow({
         {node.hasChildren ? (
           <ChevronRight
             className={cn(
-              'h-3.5 w-3.5 text-zinc-400 transition-transform shrink-0',
+              'h-3.5 w-3.5 text-muted-foreground transition-transform shrink-0',
               node.isExpanded && 'rotate-90'
             )}
           />
@@ -121,12 +125,12 @@ export function ModelHeaderRow({
         )}
 
         <FileBox className="h-3.5 w-3.5 text-primary shrink-0" />
-        <span className="flex-1 text-sm truncate ml-1.5 text-zinc-900 dark:text-zinc-100">
+        <span className="flex-1 text-sm truncate ml-1.5 text-foreground">
           {node.name}
         </span>
 
         {node.elementCount !== undefined && (
-          <span className="text-2xs font-mono bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 text-zinc-500 dark:text-zinc-400 rounded-none">
+          <span className="text-2xs font-mono bg-muted px-1.5 py-0.5 text-muted-foreground rounded-none">
             {formatLocaleNumber(locale, node.elementCount)}
           </span>
         )}
@@ -138,21 +142,25 @@ export function ModelHeaderRow({
         <AimModelRevision modelName={node.name} />
         {/* <<< AIM-FORK */}
 
-        {isFeatureEnabled('edit.placement') && <button
-          // 14px icon, `p-[5px]` a side: 14 + 2*5 = 24, the WCAG 2.2 2.5.8
+        {isFeatureEnabled('edit.placement') && <Button
+          variant="ghost"
+          type="button"
+          // 14px icon, `p-1.25` (5px) a side: 14 + 2*5 = 24, the WCAG 2.2 2.5.8
           // minimum with no headroom to spare — these buttons sit `gap-1`
           // (4px) apart, so a bigger hit area (via padding or slop) would
           // overlap the next one (#5826 review round).
-          className="p-[5px] relative focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="relative h-auto rounded-none p-1.25 hover:bg-transparent [&_svg]:size-3.5"
           aria-label={t('hierarchy.node.repositionAriaLabel', { name: node.name })}
           title={t('hierarchy.node.repositionTooltip')}
           onClick={(event) => { event.stopPropagation(); openRepositionModels([modelId]); }}
         >
           <Move3D className="h-3.5 w-3.5" />
-        </button>}
+        </Button>}
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
+            <Button
+              variant="ghost"
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 onModelVisibilityToggle(modelId, e);
@@ -162,14 +170,14 @@ export function ModelHeaderRow({
                   ? t('hierarchy.node.hideModelAriaLabel', { name: node.name })
                   : t('hierarchy.node.showModelAriaLabel', { name: node.name })
               }
-              className="p-[5px] opacity-0 group-hover:opacity-100 transition-opacity focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:opacity-100"
+              className="h-auto rounded-none p-1.25 text-muted-foreground opacity-0 transition-opacity hover:bg-transparent hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100 [&_svg]:size-3.5"
             >
               {modelVisible ? (
-                <Eye className="h-3.5 w-3.5 text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100" />
+                <Eye className="h-3.5 w-3.5" />
               ) : (
-                <EyeOff className="h-3.5 w-3.5 text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100" />
+                <EyeOff className="h-3.5 w-3.5" />
               )}
-            </button>
+            </Button>
           </TooltipTrigger>
           <TooltipContent>
             <p className="text-xs">{modelVisible ? t('hierarchy.node.hideModel') : t('hierarchy.node.showModel')}</p>
@@ -179,29 +187,30 @@ export function ModelHeaderRow({
         {sourceBacked && onSyncSourceModel && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <Button
+                variant="ghost"
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   onSyncSourceModel(modelId, e);
                 }}
                 aria-label={t('hierarchy.node.syncModelAriaLabel', { name: node.name })}
                 className={cn(
-                  'p-[5px] opacity-0 group-hover:opacity-100 transition-opacity focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:opacity-100',
+                  'h-auto rounded-none p-1.25 text-muted-foreground opacity-0 transition-opacity hover:bg-transparent hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100 disabled:pointer-events-auto disabled:opacity-100 [&_svg]:size-3.5',
                   sourceSyncing && 'opacity-100',
                 )}
                 disabled={sourceSyncing}
               >
                 <Suspense fallback={
-                  <RefreshCw aria-hidden className={cn('h-3.5 w-3.5', SOURCE_SYNC_ICON_COLOR, sourceSyncing && 'animate-spin')} />
+                  <RefreshCw aria-hidden className={cn('h-3.5 w-3.5', sourceSyncing && 'animate-spin')} />
                 }>
                   <ModelSourceSyncIcon
                     modelId={modelId}
                     name={node.name}
                     syncing={sourceSyncing}
-                    className={SOURCE_SYNC_ICON_COLOR}
                   />
                 </Suspense>
-              </button>
+              </Button>
             </TooltipTrigger>
             <TooltipContent>
               <p className="text-xs">
@@ -214,16 +223,18 @@ export function ModelHeaderRow({
         {modelsCount > 1 && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <Button
+                variant="ghost"
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   onRemoveModel(modelId, e);
                 }}
                 aria-label={t('hierarchy.node.removeModelAriaLabel', { name: node.name })}
-                className="p-[5px] opacity-0 group-hover:opacity-100 transition-opacity focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:opacity-100"
+                className="h-auto rounded-none p-1.25 text-muted-foreground opacity-0 transition-opacity hover:bg-transparent hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100 [&_svg]:size-3.5"
               >
-                <X className="h-3.5 w-3.5 text-zinc-400 hover:text-red-500" />
-              </button>
+                <X className="h-3.5 w-3.5" />
+              </Button>
             </TooltipTrigger>
             <TooltipContent>
               <p className="text-xs">{t('hierarchy.node.removeModel')}</p>

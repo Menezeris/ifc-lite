@@ -48,6 +48,7 @@ import { measuredDimensionValue } from '@/store/slices/drawing2DDimensions';
 import { blankDocument } from '@/lib/document/presets';
 import { modelOverviewDashboard } from '@/lib/charts/presets';
 import { listRunDefinition, listRunModels } from '@/lib/lists/run-provenance';
+import { parseStep } from '@/test/agent-tools-fixture';
 
 const entries = [...analyticsListControlOperations, ...analyticsLensControlOperations, ...analyticsScheduleControlOperations, ...analyticsDrawingControlOperations, ...analyticsListOperations, ...analyticsChartOperations, ...analyticsLensOperations, ...analyticsMeasurementOperations, ...analyticsDocumentOperations, ...analyticsCostScheduleOperations, ...analyticsDrawingAppearanceOperations, ...analyticsScheduleEditOperations, ...analyticsAppearanceOperations, ...analyticsScheduleGenerateOperations, ...analyticsDrawingMarkupOperations, ...analyticsDrawingSheetOperations, ...analyticsSchedulePlaybackOperations, ...analyticsPresentationOperations, ...analyticsDrawingExportOperations, ...analyticsChartReportOperations, ...analyticsMeasurementSettingOperations, ...analyticsAppearanceSettingOperations, ...analyticsDrawingSettingOperations];
 let context: OperationContext;
@@ -96,6 +97,27 @@ describe('native analytics operations (#10525 deeper automation)', () => {
     useViewerStore.setState({ listDefinitions: [{ ...list, entityTypes: [IfcTypeEnum.IfcDoor] }] });
     await assert.rejects(run('lists.run', next), { code: 'STATE_CHANGED' });
     assert.equal(useViewerStore.getState().listResult, stored);
+  });
+  it('lists.run reports incomplete material coverage like lists.export (#13351)', async () => {
+    const ifc = `ISO-10303-21;
+HEADER;FILE_DESCRIPTION((''),'2;1');FILE_NAME('t','',(''),(''),'','','');FILE_SCHEMA(('IFC4'));ENDSEC;
+DATA;
+#1=IFCPROJECT('0Proj000000000000000001',$,'Demo',$,$,$,$,$,$);
+#10=IFCWALL('0Wall000000000000000010',$,'Panel',$,$,$,$,$,$);
+#11=IFCMATERIAL('Board',$,$);
+#12=IFCMATERIALLAYER(#11,0.025,$,'Face',$,$,$);
+#13=IFCMATERIALLAYERSET((#999,#12),'Stack',$);
+#14=IFCRELASSOCIATESMATERIAL('0Mat000000000000000014',$,$,$,(#10),#13);
+ENDSEC;
+END-ISO-10303-21;`;
+    const store = await parseStep(new TextEncoder().encode(ifc));
+    const models = new Map(useViewerStore.getState().models);
+    const a = models.get('A'); assert.ok(a); models.set('A', { ...a, ifcDataStore: store });
+    const layers: ListDefinition = { ...list, materialLayers: true, columns: [...list.columns, { id: 't', source: 'material', propertyName: 'LayerThickness' }] };
+    useViewerStore.setState({ models, listDefinitions: [layers] });
+    const result = await run<{ incompleteMaterials?: boolean; totalCount: number }>('lists.run', { id: layers.id, offset: 0, limit: 5 });
+    assert.equal(result.totalCount, 1);
+    assert.equal(result.incompleteMaterials, true);
   });
   it('native group X-ray uses exact federated members, toggles off and never releases a successor visibility owner', async () => {
     await seed(2); const { model: _model, ...viewer } = context;
@@ -377,6 +399,9 @@ describe('native analytics operations (#10525 deeper automation)', () => {
     await run('schedule.import', { format: 'csv', text: 'Name,Start,Finish\nFoundation,2026-01-05,2026-01-06\nWalls,2026-01-07,2026-01-08\n' });
     const before = structuredClone(useViewerStore.getState().scheduleData); assert.equal(before?.tasks.length, 2);
     const row = before!.tasks[0];
+    await assert.rejects(run('schedule.updateTaskTime', { id: row.globalId, expected_start: row.taskTime?.scheduleStart ?? '', expected_finish: row.taskTime?.scheduleFinish ?? '',
+      ScheduleStart: '2026-01-05T08:00:00', ScheduleFinish: '+010000-01-01T00:00:00' }), /years 0000-9999/);
+    assert.deepEqual(useViewerStore.getState().scheduleData?.tasks[0].taskTime, row.taskTime);
     await run('schedule.updateTask', { id: row.globalId, expected_name: row.name ?? '', Name: 'Revised foundation', Identification: 'F01', IsMilestone: false });
     assert.equal(useViewerStore.getState().scheduleData?.tasks[0].name, 'Revised foundation');
     assert.equal(useViewerStore.getState().scheduleSourceModelId, 'A');
@@ -397,6 +422,10 @@ describe('native analytics operations (#10525 deeper automation)', () => {
     assert.equal(preview.groups, 1); assert.equal(preview.products, 4); assert.equal(preview.extraction.tasks.length, 1);
     assert.equal(preview.extraction.workSchedules.length, 2);
     useViewerStore.setState({ editEnabled: true, scheduleData: null, scheduleSourceModelId: null });
+    const pastYear9999 = { ...input.settings, startDate: '9999-12-31T08:00:00' };
+    await assert.rejects(run('schedule.generatePreview', { ...input, settings: pastYear9999 }), /outside years 0000-9999/);
+    await assert.rejects(run('schedule.generate', { ...input, settings: pastYear9999, expected_json: 'null' }), /outside years 0000-9999/);
+    assert.equal(useViewerStore.getState().scheduleData, null);
     await run('schedule.generate', { ...input, expected_json: 'null' }); assert.equal(useViewerStore.getState().scheduleSourceModelId, 'A');
     await assert.rejects(run('schedule.generate', { ...input, expected_json: 'null' }), /changed since inspection/);
   });

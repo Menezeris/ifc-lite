@@ -42,7 +42,6 @@ const BASELINE = {
   'viewer/drawing/DrawingExportMenu.tsx': 1,
   'viewer/drawing/DrawingPanel.tsx': 2,
   'viewer/drawing/DrawingToolbar.tsx': 1,
-  'viewer/ribbon/RibbonToolbar.tsx': 2,
   'viewer/tools/MeasureToolbar.tsx': 2,
   'viewer/tools/SectionToolbar.tsx': 1,
   // >>> AIM-FORK: fork-owned panels predating this gate (D-072 / D-075 / D-076);

@@ -53,6 +53,9 @@ patchedDependencies:
   '@luma.gl/splats@9.4.2':
     hash: 62063d8da0f897f01d71589c2e5bab67e35eb0a4a096313aa2ca4a6c28883ea2
     path: patches/@luma.gl__splats@9.4.2.patch
+  '@meimu/mutracer@0.4.0':
+    hash: 8ce1b034bc660246ce7c09e89e245db1375e6b658cc5781a209f2febe4e4299f
+    path: patches/@meimu__mutracer@0.4.0.patch
   '@radix-ui/react-popover@1.1.23':
     hash: fe213643c8f6f0681916d1b1e8e6853f5c4f70f0b6b2b9a8f27de5eb8a3a2506
     path: patches/@radix-ui__react-popover@1.1.23.patch
@@ -81,8 +84,8 @@ importers:
         specifier: 4.14.1
         version: 4.14.1(playwright-core@1.65.1)
       '@changesets/changelog-github':
-        specifier: ^1.0.1
-        version: 1.0.1
+        specifier: ^2.0.1
+        version: 2.0.1
       '@changesets/cli':
         specifier: ^3.0.3
         version: 3.1.0
@@ -102,8 +105,8 @@ importers:
         specifier: ^26.6.6
         version: 26.6.11
       '@vercel/functions':
-        specifier: 3.12.0
-        version: 3.12.0(@aws-sdk/credential-provider-web-identity@3.972.92)(ws@8.23.1)
+        specifier: 4.0.0
+        version: 4.0.0(@aws-sdk/credential-provider-web-identity@3.972.92)(ws@8.23.1)
       gltf-validator:
         specifier: 2.0.0-dev.3.10
         version: 2.0.0-dev.3.10
@@ -360,6 +363,9 @@ importers:
       '@ifc-lite/geometry':
         specifier: workspace:^
         version: link:../../packages/geometry
+      '@ifc-lite/georef-check':
+        specifier: workspace:^
+        version: link:../../packages/georef-check
       '@ifc-lite/host-protocol':
         specifier: workspace:^
         version: link:../../packages/host-protocol
@@ -375,6 +381,9 @@ importers:
       '@ifc-lite/ifcx':
         specifier: workspace:^
         version: link:../../packages/ifcx
+      '@ifc-lite/lca':
+        specifier: workspace:^
+        version: link:../../packages/lca
       '@ifc-lite/lens':
         specifier: workspace:^
         version: link:../../packages/lens
@@ -399,6 +408,9 @@ importers:
       '@ifc-lite/oci':
         specifier: workspace:^
         version: link:../../packages/oci
+      '@ifc-lite/param-runtime':
+        specifier: workspace:^
+        version: link:../../packages/param-runtime
       '@ifc-lite/parser':
         specifier: workspace:^
         version: link:../../packages/parser
@@ -468,6 +480,9 @@ importers:
       '@ifc-lite/wasm':
         specifier: workspace:^
         version: link:../../packages/wasm
+      '@meimu/mutracer':
+        specifier: 0.4.0
+        version: 0.4.0(patch_hash=8ce1b034bc660246ce7c09e89e245db1375e6b658cc5781a209f2febe4e4299f)(@types/three@0.187.0)(three@0.187.0)
       '@playcanvas/splat-transform':
         specifier: 3.12.0
         version: 3.12.0(playcanvas@2.24.3)
@@ -561,6 +576,9 @@ importers:
       maplibre-gl:
         specifier: ^6.18.0
         version: 6.20.0(@types/react@19.3.3)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+      mediabunny:
+        specifier: ^1.66.5
+        version: 1.66.5
       parquet-wasm:
         specifier: ^0.9.0
         version: 0.9.0
@@ -600,6 +618,9 @@ importers:
       rhino3dm:
         specifier: 8.35.0
         version: 8.35.0
+      saxes:
+        specifier: ^5.0.1
+        version: 5.0.1
       svg2pdf.js:
         specifier: ^2.9.0
         version: 2.9.0(jspdf@4.2.1)
@@ -682,9 +703,6 @@ importers:
       vite:
         specifier: ^8.1.0
         version: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
-      vite-plugin-static-copy:
-        specifier: ^4.1.1
-        version: 4.1.1(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       vite-plugin-top-level-await:
         specifier: ^1.6.0
         version: 1.6.0(patch_hash=623974a52d27420c80972a0c5b93427d3208cc4bc31d93b1505d3fc59fb430ce)(@swc/helpers@0.5.21)(rollup@4.62.2)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -769,6 +787,9 @@ importers:
       '@ifc-lite/geometry':
         specifier: workspace:^
         version: link:../../packages/geometry
+      '@ifc-lite/georef-check':
+        specifier: workspace:^
+        version: link:../../packages/georef-check
       '@ifc-lite/host-protocol':
         specifier: workspace:^
         version: link:../../packages/host-protocol
@@ -784,6 +805,9 @@ importers:
       '@ifc-lite/ifcx':
         specifier: workspace:^
         version: link:../../packages/ifcx
+      '@ifc-lite/lca':
+        specifier: workspace:^
+        version: link:../../packages/lca
       '@ifc-lite/lens':
         specifier: workspace:^
         version: link:../../packages/lens
@@ -927,14 +951,14 @@ importers:
         specifier: ^9.36.0
         version: 9.38.0
       '@ifc-lite/data':
-        specifier: ^6.4.0
-        version: 6.4.0
+        specifier: ^7.1.0
+        version: 7.1.0
       '@ifc-lite/geometry':
-        specifier: ^8.1.0
-        version: 8.1.0
+        specifier: ^10.1.0
+        version: 10.1.0
       '@ifc-lite/parser':
-        specifier: ^10.0.0 || ^9.9.0
-        version: 9.9.0
+        specifier: ^11.2.0
+        version: 11.2.0
     devDependencies:
       typescript:
         specifier: ^6.0.3
@@ -1055,14 +1079,14 @@ importers:
   examples/threejs-viewer:
     dependencies:
       '@ifc-lite/data':
-        specifier: ^6.4.0
-        version: 6.4.0
+        specifier: ^7.1.0
+        version: 7.1.0
       '@ifc-lite/geometry':
-        specifier: ^8.1.0
-        version: 8.1.0
+        specifier: ^10.1.0
+        version: 10.1.0
       '@ifc-lite/parser':
-        specifier: ^10.0.0 || ^9.9.0
-        version: 9.9.0
+        specifier: ^11.2.0
+        version: 11.2.0
       three:
         specifier: ^0.187.0
         version: 0.187.0
@@ -1296,9 +1320,6 @@ importers:
       '@ifc-lite/bcf':
         specifier: workspace:^
         version: link:../bcf
-      '@ifc-lite/cache':
-        specifier: workspace:^
-        version: link:../cache
       '@ifc-lite/clash':
         specifier: workspace:^
         version: link:../clash
@@ -1724,9 +1745,6 @@ importers:
 
   packages/encoding:
     devDependencies:
-      '@ifc-lite/timing-ladder':
-        specifier: workspace:^
-        version: link:../timing-ladder
       '@mergifyio/vitest':
         specifier: ^2026.11.8
         version: 2026.11.26(vitest@5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
@@ -1959,6 +1977,9 @@ importers:
       '@mergifyio/vitest':
         specifier: ^2026.11.8
         version: 2026.11.26(vitest@5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
+      '@xmldom/xmldom':
+        specifier: ^0.9.12
+        version: 0.9.12
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -1980,6 +2001,9 @@ importers:
       '@ifc-lite/wasm-lifecycle':
         specifier: workspace:^
         version: link:../wasm-lifecycle
+      fflate:
+        specifier: ^0.8.3
+        version: 0.8.3
     devDependencies:
       '@mergifyio/vitest':
         specifier: ^2026.11.8
@@ -2123,6 +2147,9 @@ importers:
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
     devDependencies:
       '@ifc-lite/parser':
         specifier: workspace:*
@@ -2148,6 +2175,9 @@ importers:
       '@ifc-lite/data':
         specifier: workspace:^
         version: link:../data
+      '@ifc-lite/encoding':
+        specifier: workspace:^
+        version: link:../encoding
       '@ifc-lite/mutations':
         specifier: workspace:^
         version: link:../mutations
@@ -2158,15 +2188,31 @@ importers:
         specifier: ^2.4.0
         version: 2.4.0
     devDependencies:
-      esbuild:
-        specifier: ^0.28.1
-        version: 0.28.2
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
+
+  packages/lca:
+    dependencies:
+      '@ifc-lite/ai':
+        specifier: workspace:^
+        version: link:../ai
+    devDependencies:
+      '@mergifyio/vitest':
+        specifier: ^2026.11.8
+        version: 2026.11.26(vitest@5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
+      exceljs:
+        specifier: ^4.4.0
+        version: 4.4.0
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^5.0.3
+        version: 5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/lens:
     dependencies:
@@ -2324,7 +2370,7 @@ importers:
         version: 2.4.0
       cross-spawn:
         specifier: ^7.0.6
-        version: 7.1.0
+        version: 7.1.1
       ws:
         specifier: ^8.23.0
         version: 8.23.1
@@ -2439,6 +2485,25 @@ importers:
       vitest:
         specifier: ^5.0.3
         version: 5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/param-runtime:
+    dependencies:
+      '@ifc-lite/ifcx':
+        specifier: workspace:^
+        version: link:../ifcx
+      '@ifc-lite/wasm':
+        specifier: workspace:^
+        version: link:../wasm
+      '@ifc-lite/wasm-lifecycle':
+        specifier: workspace:^
+        version: link:../wasm-lifecycle
+    devDependencies:
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
 
   packages/parser:
     dependencies:
@@ -2755,6 +2820,9 @@ importers:
       '@ifc-lite/geo':
         specifier: workspace:^
         version: link:../geo
+      '@ifc-lite/geometry':
+        specifier: workspace:^
+        version: link:../geometry
       '@ifc-lite/georef-check':
         specifier: workspace:^
         version: link:../georef-check
@@ -2782,9 +2850,6 @@ importers:
       '@ifc-lite/rules':
         specifier: workspace:^
         version: link:../rules
-      '@ifc-lite/spatial':
-        specifier: workspace:^
-        version: link:../spatial
     devDependencies:
       '@ifc-lite/wasm':
         specifier: workspace:^
@@ -2813,6 +2878,9 @@ importers:
       '@ifc-lite/sandbox':
         specifier: workspace:^
         version: link:../sandbox
+      '@ifc-lite/wasm':
+        specifier: workspace:^
+        version: link:../wasm
       '@traqula/parser-sparql-1-1':
         specifier: ^1.3.1
         version: 1.5.0
@@ -3142,9 +3210,6 @@ importers:
 
   packages/viewer:
     dependencies:
-      '@ifc-lite/create':
-        specifier: workspace:^
-        version: link:../create
       '@ifc-lite/sdk':
         specifier: workspace:^
         version: link:../sdk
@@ -3444,8 +3509,8 @@ packages:
     resolution: {integrity: sha512-FdS99KzRb4fVUCeMcXcIyUCa6wkUHVyIqFEd1joVERZ+dOVHV77Aq4owRKnfb5LDJ1Ank1ZY+9b0qJG6jGHDIg==}
     engines: {node: ^22.11 || ^24 || >=26}
 
-  '@changesets/changelog-github@1.0.1':
-    resolution: {integrity: sha512-QUcrV7878yHlWPXXPA6gqSxNKwtVHCd1K22L7ZAoJw2yGy8K4QvjwOStD75+1Q9KD9ZSUgGS94HuYdd7HOVtpA==}
+  '@changesets/changelog-github@2.0.1':
+    resolution: {integrity: sha512-mIHmO9iMRPcdORzrhY1ZwyQ+rPj6PxjzjjidyIhYEYepr4Sqy9cZiVpzPCd5YMywEa3XR2t7BJk5CHVmtCx/DQ==}
     engines: {node: ^22.11 || ^24 || >=26}
 
   '@changesets/cli@3.1.0':
@@ -3491,10 +3556,6 @@ packages:
 
   '@changesets/should-skip-package@1.0.1':
     resolution: {integrity: sha512-dWyV0BrdwMYEhUYOa/qqjiXak/G/YKNJJj9bJQXFW9mwar0edWf/IZUmNpFqjKB/lEopbepvrQkXdR6Gx0jgWw==}
-    engines: {node: ^22.11 || ^24 || >=26}
-
-  '@changesets/types@7.0.0':
-    resolution: {integrity: sha512-c5GoiQyt3pxiXjrWSNoP8/GRf4kG+VnKzovx1OQM8dYYALlSwgedmkPmJ+ZqGxqwg9D3Bkj85Uo4KLd5BN3A0w==}
     engines: {node: ^22.11 || ^24 || >=26}
 
   '@changesets/types@7.1.0':
@@ -3815,38 +3876,51 @@ packages:
   '@iconify/utils@3.1.7':
     resolution: {integrity: sha512-JZHlwdID+dy+lTgbYC8NEC4zeugqeYsc6jewvzb4c58kHauJn+X7rNwQjxz5p2qSjqaEeQoLkCIQ9v/H4PK0/w==}
 
-  '@ifc-lite/data@6.4.0':
-    resolution: {integrity: sha512-TaWu3ZCza02xmufl/KUq2ppp7z805NkW4a3ggGhf6lLebN7BqInZaJEF77S/kDwu1G4Xv5imrusJEShj6gGSJg==}
+  '@ifc-lite/data@7.1.0':
+    resolution: {integrity: sha512-K1f86EJwrModY9fyUv6txTy86HswnrCrREtRsC/Wc93aKxbO3jtDxOocfX4uH/ikAVlF/Q8N1b/pxo9JESWirw==}
+
+  '@ifc-lite/data@7.2.0':
+    resolution: {integrity: sha512-S8NmNWpJrgg/koeV7voorl9ASoh8WZl78B0YuFJrdm9y9RW9ZH42zz3NztQNDMOzTh/6DxejzGAfm54Jrlwo6Q==}
 
   '@ifc-lite/encoding@2.4.0':
     resolution: {integrity: sha512-nrwbL4rvjKH7MR+YWVuV+rYj2oGbzW3QM5UfHYPgZWpA1koBDU1kH3mqTeaL//yxYV7cQmx2eKDEP66IyAzjbQ==}
 
-  '@ifc-lite/geometry@8.1.0':
-    resolution: {integrity: sha512-sYlg1yVB/vxVYijuANwllQfibzSrIZV7gVKTRYpcL9YRMlhXSsUhFSDF79vs2uXSeE6Ipx25vEoLNl1J5ijp+A==}
+  '@ifc-lite/encoding@2.5.0':
+    resolution: {integrity: sha512-waKUExOp0bfrWi5sFCFfFxiQR3FqMC0MrFpfOYrj04XKImZ00FyIU4m24TeTjSEEaurlI4m57ylq8utCfZ7qmw==}
 
-  '@ifc-lite/ifcx@4.6.0':
-    resolution: {integrity: sha512-hYBuNph+hgTWfhZ5HAJ9mD20/Yh7hf6wEUT6UIZwjZ02aP4Vok+tFjVEWmdSlAZ+87k+EQOS6eEiVQjrHz7D/w==}
+  '@ifc-lite/geo@0.2.0':
+    resolution: {integrity: sha512-SYAueXITWIXcJLqAfeYXvJ+A6HMPgByZt7y/DpZRw1lgOETUfkLFbaYa99vOLLO3VXK2lr31U4RH4ID+SoiiCg==}
+    engines: {node: '>=18.0.0'}
 
-  '@ifc-lite/load-trace@0.3.0':
-    resolution: {integrity: sha512-PJhQ/W13JeZaNubVIZeX7hqnSDbt7DKzB2P7NFR15vI22qmvTaL7dqAljcpBeAfEqI67C1kMrjyxuc8frHi15A==}
+  '@ifc-lite/geometry@10.1.0':
+    resolution: {integrity: sha512-IoHib1tR6T8/LP05fegpS6TAq6AWEJkHyCaXG4+KKX9vyXVilHoHjHuq1Y782YMyfKVJnP5pmvJTsNVnT0GayA==}
 
-  '@ifc-lite/mutations@3.2.0':
-    resolution: {integrity: sha512-3wdkLGuFOTLZ38SvxEQ7rwr4jVe1rbha+eyHxW3fPCEWZjNMN6zNnpEwm6HmnKr8mvwRbd8G36qzcgVuqL/HNQ==}
+  '@ifc-lite/ifcx@4.7.1':
+    resolution: {integrity: sha512-Y8qTn7CeY/6WXrfwGljFZOftieAyRROgdLmXuQB0ouBGq3LyMaGiSC9wYJ5ZzGiSYcLoAP5fhxmlVRRVy8RQ6A==}
 
-  '@ifc-lite/parser@9.9.0':
-    resolution: {integrity: sha512-350wC9sSa89EBlK+TUsGWJh4wq4M1dRpuUykc+PszPJqmlRM1/zRerLWimTN1p9E8bKP+qUCutQfPqyBv9TzRA==}
+  '@ifc-lite/load-trace@0.4.0':
+    resolution: {integrity: sha512-Y5THw7nMWTzpb/VwDgtYqg4VaR78fvd5qr6UurAEh+PkFgtH4C/KLHyMlRZ5lyrTMLC7X7VYyDhOeva6CO+K/A==}
 
-  '@ifc-lite/pointcloud@0.14.0':
-    resolution: {integrity: sha512-vdzCgSJbzmTBKo4MXbOTnDBrkM99FAzZ/tzk2a1+K555DRpiCL8chYudnO+hFJ6PMN22dtGVMinwtzXd/W90mg==}
+  '@ifc-lite/mutations@4.2.0':
+    resolution: {integrity: sha512-CUNWCIZz5B6JYCe9oqDF0wkYfv9+hyx64246h8OjCYjeY4E4N67KNWTspBS1QIG2wtN+qoCbNdPU8Sc/e9Wjlg==}
+
+  '@ifc-lite/parser@11.2.0':
+    resolution: {integrity: sha512-povRPvnCxJWzWypYc3r7cichD6oWls88NkcyOm4FZsQsgvVEaD94ayzPux4xWEU4TmqvBX7GMKrjO2BU5yX5MQ==}
+
+  '@ifc-lite/pointcloud@0.16.0':
+    resolution: {integrity: sha512-fkOQ2YJWqbb71XHe2/hYeNNfQx6rzwlHn6323j9nCTpjqHcWPNCK5ZzVWRlKvS4cBFM0Lb/DPUoeUcoZXaoSVQ==}
 
   '@ifc-lite/regex-guard@0.3.0':
     resolution: {integrity: sha512-YbnbFjWfLzorpSJ071uwpOidCjshiKzPmT5ATKI48tpxcOffiX0mUOTHOMx+EktIG3ELxGh7VD5qZJPpAFoiGQ==}
 
-  '@ifc-lite/wasm-lifecycle@0.2.0':
-    resolution: {integrity: sha512-PEmr5+DfXMnjZLzeupQtiW2b7RcxjmpgLvE73lqnzeq+DUQg9dOrfkyatOQOoLW+1r3gMD3CaOFJBIB7N6L5Kg==}
+  '@ifc-lite/wasm-lifecycle@0.3.0':
+    resolution: {integrity: sha512-+ct/FwFMwdDqB/AU5xZ3xxqkpApBEcpzrltqF6PgNvUgf1mdNHqdhhByJ5/5lj73HaO9Tug/fUMeAFNp6XHu+g==}
 
-  '@ifc-lite/wasm@12.2.0':
-    resolution: {integrity: sha512-REOyQ/iQGQEh4aV8aPYJudiT147+Kr93z9il2OTYYJuAVZH8RRb6BfZ8p1yLFXen/9U6qlAloB0I+/jtMAdaSw==}
+  '@ifc-lite/wasm@14.1.1':
+    resolution: {integrity: sha512-a4dkG0LyBC4wFAbL3T3H9pF3OoL+RNluXBRyJYihvrYxskFL3Pz95E5sEYrHEvvI7Cs15w5aNoPgAPsnNKz9kQ==}
+
+  '@ifc-lite/wasm@16.0.0':
+    resolution: {integrity: sha512-jDqsKL8vVYgHxlnlOey7nkrPJA5vvhoP14X3hGPMgMguD4csGubYMkOL8ld7OTtiT2HQcw5XUpvpZHPhU/3wfg==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -4149,6 +4223,17 @@ packages:
 
   '@math.gl/types@4.1.0':
     resolution: {integrity: sha512-clYZdHcmRvMzVK5fjeDkQlHUzXQSNdZ7s4xOqC3nJPgz4C/TZkUecTo9YS4PruZqtDda/ag4erndP0MIn40dGA==}
+
+  '@meimu/mutracer@0.4.0':
+    resolution: {integrity: sha512-V8x7vfjfpHljQ3BuD1AL4uCAnIaSADZDH2YJ7tKGKO7/bwWRggobkvsVRapcTiZXWVhkQgY8U1+RuuLE/H8BgQ==}
+    peerDependencies:
+      '@types/three': '>=0.150.0'
+      three: '>=0.150.0'
+    peerDependenciesMeta:
+      '@types/three':
+        optional: true
+      three:
+        optional: true
 
   '@mergifyio/ci-core@2026.11.26':
     resolution: {integrity: sha512-2Zt/y5yF/T0Q6QhFkkuzi44nGUrXQbWAtoh11qyJggzs48hRTbaLjD7CF4/WqLPU5RreI5oU+HV3Nx2RhsBYPQ==}
@@ -5704,9 +5789,6 @@ packages:
   '@tanstack/virtual-core@3.19.13':
     resolution: {integrity: sha512-CyCvMm7m5JuvPW6eMPZkZBZk6diySrlUQNNRpQPiEnh2vakyghx82Hw3wW2THFUsl6xJ6uM4lSUaiA2T0oYW8w==}
 
-  '@tauri-apps/api@2.12.4':
-    resolution: {integrity: sha512-pVmfis+4zT8H0Qhp3xPZx9Ju7kpzvA6rr/PSJPyuwfvucTQ8sVt61NYU9KMkK703UFlYadFmjKA4HhybOtN0gg==}
-
   '@tauri-apps/api@2.12.5':
     resolution: {integrity: sha512-G9QIMt5fzED+aS4QhVK3w1HWLKpLIwH/MnpCr9z1ugGEHnS2ORmqrLkc0uALOjRK4qXJy+4Yiw8LDl/KicC1Hg==}
 
@@ -5803,6 +5885,12 @@ packages:
 
   '@types/deep-eql@4.0.2':
     resolution: {integrity: sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw==}
+
+  '@types/dom-mediacapture-transform@0.1.12':
+    resolution: {integrity: sha512-d7/QsLRwF864A5mgIM/YrfiglHoYn7zgCcAoJgW404r+2DwnNr7EBbLnCWpmOMgH8y0te73L1AV6H1bmauaWFw==}
+
+  '@types/dom-webcodecs@0.1.13':
+    resolution: {integrity: sha512-O5hkiFIcjjszPIYyUSyvScyvrBoV3NOEEZx/pMlsu44TKzWNkLVBBxnxJz42in5n3QIolYOcBYFCPZZ0h8SkwQ==}
 
   '@types/estree-jsx@1.0.5':
     resolution: {integrity: sha512-52CcUVNFyfb1A2ALocQw/Dd1BQFNmSdkuC3BkZ6iqhdMfQz7JWOFRuJFloOzjk+6WijU56m9oKXFAXc7o3Towg==}
@@ -6060,16 +6148,16 @@ packages:
       vue-router:
         optional: true
 
-  '@vercel/cli-config@0.4.0':
-    resolution: {integrity: sha512-7+DnWjfcHA/u2FjiPMknhlqZFmJZZq1qS5ziIxNH+3zNBo2U4NQjkJABKDGMZlLBlBLK94RXuA2dceC4SCFumA==}
+  '@vercel/cli-config@0.5.1':
+    resolution: {integrity: sha512-vysmbQNNeR01xcp9DMZlKJusTHAQ7H6nwTKgOgIy5u6Q8gmjkRa/cW16wYOCABnMCqtgv1p8no9bDFUphsr6hA==}
 
-  '@vercel/cli-exec@1.0.1':
-    resolution: {integrity: sha512-g9XerViJ/paZujufXYcu5XYI2vU2rtB4sgdpjUHde5RnOkdmpu0ngH46LCFGHoPXO/C+qDPSczIHIRN+8Q2YKQ==}
-    engines: {node: '>= 18'}
+  '@vercel/cli-exec@2.0.0':
+    resolution: {integrity: sha512-qB5O22IFMCOV5AC783P0SSIzn6+MNM8WJYkxDZP8TkAtn/sH03aJovyhRHMPk578kD8A/3RTJmCG4iSyB3JrPg==}
+    engines: {node: '>= 22'}
 
-  '@vercel/functions@3.12.0':
-    resolution: {integrity: sha512-nblcv/WNBBgiqPbD0bYywmPsQ8gYzfqDmuWFHnGSoD1kkO29C6AfTyQ5ZBpv0mpeaw9XK5dkfMvWAyw8TBogyA==}
-    engines: {node: '>= 20'}
+  '@vercel/functions@4.0.0':
+    resolution: {integrity: sha512-83eeOMVx2yL9fPUzQljXuqYsU+tOwbfbyhFk1CsYL2Uq7L/oDgUz9IuHsrQtOoin+rkxdF4kSwkZaISPR8BQkg==}
+    engines: {node: '>= 22'}
     peerDependencies:
       '@aws-sdk/credential-provider-web-identity': '*'
       ws: '>=8'
@@ -6079,9 +6167,9 @@ packages:
       ws:
         optional: true
 
-  '@vercel/oidc@5.0.0':
-    resolution: {integrity: sha512-lDKpcgVemApinr+DfFd3LYUac9yarx+Q/I0yJpdSfTdYQMK/Qso7BBYIc1YIgo6czRnpBi3hZTGBrmOrm/A+Xg==}
-    engines: {node: '>= 20'}
+  '@vercel/oidc@6.0.0':
+    resolution: {integrity: sha512-xO3ya5a7JiX5YxKbt36U1l5tEEvAEqTLjz6xwpugo17EBEU3lStln3BUG1+RYVIbGWgpS96nGLM+XGdAfcnDLw==}
+    engines: {node: '>= 22'}
 
   '@vitejs/plugin-react@6.3.0':
     resolution: {integrity: sha512-H9E955aVvD2F4zNHCw4eIZbIfF6xKldlh7MNu+hSU7xwQzh65lI/N+CJWqmfhi0PEjDXIt/H7T7J/4wU63KJiw==}
@@ -6177,10 +6265,6 @@ packages:
   antlr4ng@3.0.16:
     resolution: {integrity: sha512-DQuJkC7kX3xunfF4K2KsWTSvoxxslv+FQp/WHQZTJSsH2Ec3QfFmrxC3Nky2ok9yglXn6nHM4zUaVDxcN5f6kA==}
 
-  anymatch@3.1.3:
-    resolution: {integrity: sha512-KMReFUr0B4t+D+OBkjR3KYqvocp2XaSzO55UcB6mgQMd3KbcE+mWTyvVV7D/zsdEbNnV6acZUutkiHQXvTr1Rw==}
-    engines: {node: '>= 8'}
-
   apache-arrow@14.0.2:
     resolution: {integrity: sha512-EBO2xJN36/XoY81nhLcwCJgFwkboDZeyNQ+OPsG7bCoQjc2BT0aTyH/MR6SrL+LirSNz+cYqjGRlupMMlP1aEg==}
     hasBin: true
@@ -6267,10 +6351,6 @@ packages:
   bidi-js@1.1.0:
     resolution: {integrity: sha512-fX1Onk0tdVPC7obPWB5EbJ1z7NVhLq4m2xZLq2YXBkxzMXIGRpNMU88n0EPgWseKl12J7zXs7qrDxPK4sRs2fg==}
 
-  binary-extensions@2.3.0:
-    resolution: {integrity: sha512-Ceh+7ox5qe7LJuLHoY0feh3pHuUDHAcRUeyL2VYghZwfpkNIy/+8Ocg0a3UuSoYzavmylwuLWQOf3hl0jjMMIw==}
-    engines: {node: '>=8'}
-
   bitmap-sdf@1.0.4:
     resolution: {integrity: sha512-1G3U4n5JE6RAiALMxu0p1XmeZkTeCwGKykzsLTCqVzfSDaN6S7fKnkIkfejogz+iwqBWc0UYAIKnKHNN7pSfDg==}
 
@@ -6289,10 +6369,6 @@ packages:
   brace-expansion@5.0.12:
     resolution: {integrity: sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ==}
     engines: {node: 20 || >=22}
-
-  braces@3.0.3:
-    resolution: {integrity: sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA==}
-    engines: {node: '>=8'}
 
   browserslist@4.29.6:
     resolution: {integrity: sha512-CmVVIQ3RVc5HxYEc9X84GvxK/C8C1wH8TlKAiO7uTxF8PDwt7r8t9Qk3J9NkMOVzX5O/HbLv3yzxZg9HPrnI9w==}
@@ -6373,10 +6449,6 @@ packages:
 
   character-reference-invalid@2.0.1:
     resolution: {integrity: sha512-iBZ4F4wRbyORVsu0jPV7gXkOsGYjGHPmAyv+HiHG8gi5PtC9KI2j1+v8/tlibRvjoWX027ypmG/n0HtO5t7unw==}
-
-  chokidar@3.6.0:
-    resolution: {integrity: sha512-7VT13fmjotKpGipCW9JEQAusEPE+Ei8nl6/g4FBAmIm0GOOLMua9NDDo/DWp0ZAxCr3cPq5ZpBqmPAQgDda2Pw==}
-    engines: {node: '>= 8.10.0'}
 
   chownr@3.0.0:
     resolution: {integrity: sha512-+IxzY9BZOQd/XuYPRmrvEVjF/nqj5kgT4kEq7VofrDoM1MxoRjEWkrCC3EtLi59TVawxTAn+orJwFQcrqEN1+g==}
@@ -6482,8 +6554,8 @@ packages:
   crelt@1.0.7:
     resolution: {integrity: sha512-aK6BbWfhf4U/wCcLHKPJl/xa6VkVstRaPywWtMKGwuOLc/wZTyQYuoxgvZnNsBvv7Kg3YTBQYYBCggcviQczuA==}
 
-  cross-spawn@7.1.0:
-    resolution: {integrity: sha512-/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw==}
+  cross-spawn@7.1.1:
+    resolution: {integrity: sha512-5C1f5EJPk6MZcJQRmWrfv8T5Vo+9H/OIZTOJdrTAZlmQDeMdmZxMQD6IHJMkvmF253SajbDvJ8UHJy3xjj9tyA==}
     engines: {node: '>= 8'}
 
   cross-spawn@7.1.2:
@@ -6797,10 +6869,6 @@ packages:
   fflate@0.8.3:
     resolution: {integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==}
 
-  fill-range@7.1.1:
-    resolution: {integrity: sha512-YsGpe3WHLK8ZYi4tWDg2Jy3ebRz2rXowDxnld4bkQB00cc/1Zw9AWnC0i9ztDJitivtQvaI9KaLyKrc+hBW0yg==}
-    engines: {node: '>=8'}
-
   find-replace@3.0.0:
     resolution: {integrity: sha512-6Tb2myMioCAgv5kfvP5/PkZZ/ntTpVK39fHY7WkWBgvbeE+VHd/tZuZ4mrC+bxh4cfOZeYKVPaJIZtZXV7GNCQ==}
     engines: {node: '>=4.0.0'}
@@ -6877,10 +6945,6 @@ packages:
 
   gl-matrix@3.4.4:
     resolution: {integrity: sha512-latSnyDNt/8zYUB6VIJ6PCh2jBjJX6gnDsoCZ7LyW7GkqrD51EWwa9qCoGixj8YqBtETQK/xY7OmpTF8xz1DdQ==}
-
-  glob-parent@5.1.2:
-    resolution: {integrity: sha512-AOIgSQCepiJYwP3ARnGx+5VnTu2HBYdzbGP45eLw1vr3zB3vZLeyed1sC9hnbcOc9/SrMyM5RPQrkGz4aS9Zow==}
-    engines: {node: '>= 6'}
 
   glob@14.0.3:
     resolution: {integrity: sha512-A1vjIwC3qpdCso45Iw127gnp7sPhqgY8lUQhDrArIs+GbmfaaVPFuoyy7WyLT9EPZCRZ7j7aLdwUhQmHWesEow==}
@@ -6977,27 +7041,11 @@ packages:
   is-arrayish@0.2.1:
     resolution: {integrity: sha512-zz06S8t0ozoDXMG+ube26zeCTNXcKIPJZJi8hBrF4idCLms4CG9QtK7qBl1boi5ODzFpjswb5JPmHCbMpjaYzg==}
 
-  is-binary-path@2.1.0:
-    resolution: {integrity: sha512-ZMERYes6pDydyuGidse7OsHxtbI7WVeUEozgR/g7rd0xUimYNlvZRE/K2MgZTjWy725IfelLeVcEM97mmtRGXw==}
-    engines: {node: '>=8'}
-
   is-decimal@2.0.1:
     resolution: {integrity: sha512-AAB9hiomQs5DXWcRB1rqsxGUstbRroFOPPVAomNk/3XHR5JyEZChOyTWe2oayKnsSsr/kcGqF+z6yuH6HHpN0A==}
 
-  is-extglob@2.1.1:
-    resolution: {integrity: sha512-SbKbANkN603Vi4jEZv49LeVJMn4yGwsbzZworEoyEiutsN3nJYdbO36zfhGJ6QEDpOZIFkDtnq5JRxmvl3jsoQ==}
-    engines: {node: '>=0.10.0'}
-
-  is-glob@4.0.3:
-    resolution: {integrity: sha512-xelSayHH36ZgE7ZWhli7pW34hNbNl8Ojv5KVmkJD4hBdD3th8Tfk9vYasLM+mXWOZhFkgZfxhLSnrwRr4elSSg==}
-    engines: {node: '>=0.10.0'}
-
   is-hexadecimal@2.0.1:
     resolution: {integrity: sha512-DgZQp241c8oO6cA1SbTEWiXeoxV42vlcJxgH+B3hi1AiqqKruZR3ZGF8In3fj4+/y/7rHvlOZLZtgJ/4ttYGZg==}
-
-  is-number@7.0.0:
-    resolution: {integrity: sha512-41Cifkg6e8TylSpdtTpeLVMqvSBEVzTttHvERD741+pnZ8ANv0004MRL43QKPDlK9cGvNp6NZWZUBlbGXYxxng==}
-    engines: {node: '>=0.12.0'}
 
   is-plain-obj@4.1.0:
     resolution: {integrity: sha512-+Pgi+vMuUNkJyExiMBt5IlFoMyKnr5zhJ4Uspz58WOhBF5QoIZkFyNHIbBAtHwzVAgk5RtndVNsDRN61/mmDqg==}
@@ -7380,6 +7428,9 @@ packages:
   mdurl@2.1.0:
     resolution: {integrity: sha512-1+HBaOx0zi/dQWht8rNv9MYf9qqpqL/kxI0hXImU6Y547zM6Sni8BQibt7ifgMcYtQg41ao3Ivd6cnSM86inpg==}
 
+  mediabunny@1.66.5:
+    resolution: {integrity: sha512-g2H+TdA0cKszM4ZKae9JszxWKLUpmte1Je/F9TY5Et0uO9a6k82V7HGrI3X9RT6ILFOK3Vi2nB9SjifWn5yyPw==}
+
   merge-stream@2.0.0:
     resolution: {integrity: sha512-abv/qOcuPfk3URPfDzmZU1LKmuw8kT+0nIHvKrKgFrwifol/doWcdA4ZqsWQ8ENrFKkd67Mfpo/LovbIUsbt3w==}
 
@@ -7589,6 +7640,9 @@ packages:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
 
+  oidn-webgpu@0.6.1:
+    resolution: {integrity: sha512-lb9ro4PUbJrzWc0CB0WUGfz4tR8StM+FIo6+/1xS+tHgRshucegU3YHlsmOLDbRmNXVMlahYz6ZUyuguQs4m0Q==}
+
   once@1.4.0:
     resolution: {integrity: sha512-lNaJgI+2Q5URQBkccEKHTQOPaXdUxnZZElQTZY0MFUAuaEqe1E+Nyvgdz/aIyNi6Z9MzO5dv1H8n58/GELp3+w==}
 
@@ -7622,10 +7676,6 @@ packages:
         optional: true
       vite-plus:
         optional: true
-
-  p-map@7.0.4:
-    resolution: {integrity: sha512-tkAQEw8ysMzmkhgw8k+1U/iPhWNhykKnSk4Rd5zLoPJCuJaGRPo6YposrZgaxHKzDHdDWWZvE/Sk7hsL2X/CpQ==}
-    engines: {node: '>=18'}
 
   package-manager-detector@1.10.0:
     resolution: {integrity: sha512-FlC7wr4YYRfVyk1E3u3qwi7Vh6qVvPowYkHQSDEoSKCN0o0F7w0TzNfJSBb/1rwEQbU3c96Exx/2vMYiCIx+wQ==}
@@ -7743,10 +7793,6 @@ packages:
 
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
-
-  picomatch@2.3.2:
-    resolution: {integrity: sha512-V7+vQEJ06Z+c5tSye8S+nHUfI51xoXIXjHQ99cQtKUkQqqO1kO/KCJUfZXuB47h/YBlDhah2H3hdUGXn8ie0oA==}
-    engines: {node: '>=8.6'}
 
   picomatch@4.0.7:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
@@ -7995,10 +8041,6 @@ packages:
 
   readdir-glob@1.1.3:
     resolution: {integrity: sha512-v05I2k7xN8zXvPD9N+z/uhXPaj0sUFCe2rcWZIpBsqxfP7xXFQ0tipAd/wjj1YxWyWtUS5IDJpOG82JKt2EAVA==}
-
-  readdirp@3.6.0:
-    resolution: {integrity: sha512-hOS089on8RduqdbhvQ5Z37A0ESjsqz6qnRcffsMU3495FuTdqSm+7bhJ29JvIOsBDEEnan5DPu9t3To9VRlMzA==}
-    engines: {node: '>=8.10.0'}
 
   regenerator-runtime@0.13.11:
     resolution: {integrity: sha512-kY1AZVr2Ra+t+piVaJ4gxaFaReZVH40AKNo7UCX6W+dEwBo/2oZJzqfuN1qLq1oL45o56cPaTXELwrTh8Fpggg==}
@@ -8252,10 +8294,6 @@ packages:
     resolution: {integrity: sha512-e0votIpp4Uo2AJYSzVHV6xCcawuiez3DzqDAbrTc3YxBkplN6e+dM13ZeIcZnDg/QpSuU2zfZ3rzwY8ukEnaXw==}
     engines: {node: '>=14.14'}
 
-  to-regex-range@5.0.1:
-    resolution: {integrity: sha512-65P7iz6X5yEr1cwcgvQxbbIw7Uk3gOy5dIdtZ4rDveLqhrdJP+Li/Hx6tyK0NEb+2GCyneCMJiGqrADCSNk8sQ==}
-    engines: {node: '>=8.0'}
-
   topojson-client@3.1.0:
     resolution: {integrity: sha512-605uxS6bcYxGXw9qi62XyrV6Q3xwbndjachmNxu8HWTtVPxZfEJN9fd/SZS1Q54Sn2y0TMyMxFj/cJINqGHrKw==}
     hasBin: true
@@ -8483,12 +8521,6 @@ packages:
 
   vfile@6.0.3:
     resolution: {integrity: sha512-KzIbH/9tXat2u30jf+smMwFCsno4wHVdNmzFyL+T/L3UGqqk6JKfVqOFOZEpZSHADH1k40ab6NUIXZq422ov3Q==}
-
-  vite-plugin-static-copy@4.1.1:
-    resolution: {integrity: sha512-GrlA8YklrAfSyxJ4M3fdQLOo9oNkp56IM9FYgX/WtEgeIFkPwhu4wzpufBCIuNKCa6Fn77FkRdYxkHqV0FwjAw==}
-    engines: {node: ^22.0.0 || >=24.0.0}
-    peerDependencies:
-      vite: ^8.1.0
 
   vite-plugin-top-level-await@1.6.0:
     resolution: {integrity: sha512-bNhUreLamTIkoulCR9aDXbTbhLk6n1YE8NJUTTxl5RYskNRtzOR0ASzSjBVRtNdjIfngDXo11qOsybGLNsrdww==}
@@ -9216,10 +9248,10 @@ snapshots:
     dependencies:
       '@changesets/types': 7.1.0
 
-  '@changesets/changelog-github@1.0.1':
+  '@changesets/changelog-github@2.0.1':
     dependencies:
       '@changesets/get-github-info': 1.0.1
-      '@changesets/types': 7.0.0
+      '@changesets/types': 7.1.0
 
   '@changesets/cli@3.1.0':
     dependencies:
@@ -9297,8 +9329,6 @@ snapshots:
   '@changesets/should-skip-package@1.0.1':
     dependencies:
       '@changesets/types': 7.1.0
-
-  '@changesets/types@7.0.0': {}
 
   '@changesets/types@7.1.0': {}
 
@@ -9593,57 +9623,74 @@ snapshots:
       '@iconify/types': 2.0.0
       import-meta-resolve: 4.2.0
 
-  '@ifc-lite/data@6.4.0':
+  '@ifc-lite/data@7.1.0':
     dependencies:
       '@ifc-lite/encoding': 2.4.0
+
+  '@ifc-lite/data@7.2.0':
+    dependencies:
+      '@ifc-lite/encoding': 2.5.0
 
   '@ifc-lite/encoding@2.4.0': {}
 
-  '@ifc-lite/geometry@8.1.0':
-    dependencies:
-      '@ifc-lite/data': 6.4.0
-      '@ifc-lite/load-trace': 0.3.0
-      '@ifc-lite/wasm': 12.2.0
-      '@ifc-lite/wasm-lifecycle': 0.2.0
-    optionalDependencies:
-      '@tauri-apps/api': 2.12.4
+  '@ifc-lite/encoding@2.5.0': {}
 
-  '@ifc-lite/ifcx@4.6.0':
+  '@ifc-lite/geo@0.2.0':
     dependencies:
-      '@ifc-lite/data': 6.4.0
-      '@ifc-lite/mutations': 3.2.0
-      '@ifc-lite/pointcloud': 0.14.0
+      '@ifc-lite/data': 7.1.0
+      geotiff: 3.0.5
+      proj4: 2.23.0(geotiff@3.0.5)
+      wkt-parser: 1.9.0
+
+  '@ifc-lite/geometry@10.1.0':
+    dependencies:
+      '@ifc-lite/data': 7.2.0
+      '@ifc-lite/load-trace': 0.4.0
+      '@ifc-lite/wasm': 16.0.0
+      '@ifc-lite/wasm-lifecycle': 0.3.0
+    optionalDependencies:
+      '@tauri-apps/api': 2.12.5
+
+  '@ifc-lite/ifcx@4.7.1':
+    dependencies:
+      '@ifc-lite/data': 7.1.0
+      '@ifc-lite/mutations': 4.2.0
+      '@ifc-lite/pointcloud': 0.16.0
       '@noble/hashes': 2.4.0
 
-  '@ifc-lite/load-trace@0.3.0': {}
+  '@ifc-lite/load-trace@0.4.0': {}
 
-  '@ifc-lite/mutations@3.2.0':
+  '@ifc-lite/mutations@4.2.0':
     dependencies:
-      '@ifc-lite/data': 6.4.0
+      '@ifc-lite/data': 7.1.0
       '@ifc-lite/regex-guard': 0.3.0
       '@noble/hashes': 2.4.0
 
-  '@ifc-lite/parser@9.9.0':
+  '@ifc-lite/parser@11.2.0':
     dependencies:
-      '@ifc-lite/data': 6.4.0
-      '@ifc-lite/encoding': 2.4.0
-      '@ifc-lite/ifcx': 4.6.0
-      '@ifc-lite/load-trace': 0.3.0
-      '@ifc-lite/wasm': 12.2.0
-      '@ifc-lite/wasm-lifecycle': 0.2.0
+      '@ifc-lite/data': 7.1.0
+      '@ifc-lite/encoding': 2.5.0
+      '@ifc-lite/ifcx': 4.7.1
+      '@ifc-lite/load-trace': 0.4.0
+      '@ifc-lite/wasm': 14.1.1
+      '@ifc-lite/wasm-lifecycle': 0.3.0
       decimal.js: 10.6.0
       fflate: 0.8.3
       jszip: 3.10.2
 
-  '@ifc-lite/pointcloud@0.14.0':
+  '@ifc-lite/pointcloud@0.16.0':
     dependencies:
+      '@ifc-lite/geo': 0.2.0
+      '@ifc-lite/wasm-lifecycle': 0.3.0
       laz-perf: 0.0.7
 
   '@ifc-lite/regex-guard@0.3.0': {}
 
-  '@ifc-lite/wasm-lifecycle@0.2.0': {}
+  '@ifc-lite/wasm-lifecycle@0.3.0': {}
 
-  '@ifc-lite/wasm@12.2.0': {}
+  '@ifc-lite/wasm@14.1.1': {}
+
+  '@ifc-lite/wasm@16.0.0': {}
 
   '@img/colour@1.1.0': {}
 
@@ -9950,6 +9997,14 @@ snapshots:
       '@math.gl/types': 4.1.0
 
   '@math.gl/types@4.1.0': {}
+
+  '@meimu/mutracer@0.4.0(patch_hash=8ce1b034bc660246ce7c09e89e245db1375e6b658cc5781a209f2febe4e4299f)(@types/three@0.187.0)(three@0.187.0)':
+    dependencies:
+      '@webgpu/types': 0.1.74
+      oidn-webgpu: 0.6.1
+    optionalDependencies:
+      '@types/three': 0.187.0
+      three: 0.187.0
 
   '@mergifyio/ci-core@2026.11.26':
     dependencies:
@@ -11196,9 +11251,6 @@ snapshots:
 
   '@tanstack/virtual-core@3.19.13': {}
 
-  '@tauri-apps/api@2.12.4':
-    optional: true
-
   '@tauri-apps/api@2.12.5':
     optional: true
 
@@ -11292,6 +11344,12 @@ snapshots:
       '@types/ms': 2.1.0
 
   '@types/deep-eql@4.0.2': {}
+
+  '@types/dom-mediacapture-transform@0.1.12':
+    dependencies:
+      '@types/dom-webcodecs': 0.1.13
+
+  '@types/dom-webcodecs@0.1.13': {}
 
   '@types/estree-jsx@1.0.5':
     dependencies:
@@ -11467,26 +11525,26 @@ snapshots:
     optionalDependencies:
       react: 19.3.1
 
-  '@vercel/cli-config@0.4.0':
+  '@vercel/cli-config@0.5.1':
     dependencies:
       xdg-app-paths: 5.1.0
       zod: 4.6.7
 
-  '@vercel/cli-exec@1.0.1':
+  '@vercel/cli-exec@2.0.0':
     dependencies:
       execa: 5.1.1
 
-  '@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.972.92)(ws@8.23.1)':
+  '@vercel/functions@4.0.0(@aws-sdk/credential-provider-web-identity@3.972.92)(ws@8.23.1)':
     dependencies:
-      '@vercel/oidc': 5.0.0
+      '@vercel/oidc': 6.0.0
     optionalDependencies:
       '@aws-sdk/credential-provider-web-identity': 3.972.92
       ws: 8.23.1
 
-  '@vercel/oidc@5.0.0':
+  '@vercel/oidc@6.0.0':
     dependencies:
-      '@vercel/cli-config': 0.4.0
-      '@vercel/cli-exec': 1.0.1
+      '@vercel/cli-config': 0.5.1
+      '@vercel/cli-exec': 2.0.0
 
   '@vitejs/plugin-react@6.3.0(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))':
     dependencies:
@@ -11569,11 +11627,6 @@ snapshots:
       color-convert: 2.0.1
 
   antlr4ng@3.0.16: {}
-
-  anymatch@3.1.3:
-    dependencies:
-      normalize-path: 3.0.0
-      picomatch: 2.3.2
 
   apache-arrow@14.0.2:
     dependencies:
@@ -11679,8 +11732,6 @@ snapshots:
     dependencies:
       require-from-string: 2.0.2
 
-  binary-extensions@2.3.0: {}
-
   bitmap-sdf@1.0.4: {}
 
   bl@4.1.0:
@@ -11698,10 +11749,6 @@ snapshots:
   brace-expansion@5.0.12:
     dependencies:
       balanced-match: 4.0.4
-
-  braces@3.0.3:
-    dependencies:
-      fill-range: 7.1.1
 
   browserslist@4.29.6:
     dependencies:
@@ -11784,18 +11831,6 @@ snapshots:
   character-entities@2.0.2: {}
 
   character-reference-invalid@2.0.1: {}
-
-  chokidar@3.6.0:
-    dependencies:
-      anymatch: 3.1.3
-      braces: 3.0.3
-      glob-parent: 5.1.2
-      is-binary-path: 2.1.0
-      is-glob: 4.0.3
-      normalize-path: 3.0.0
-      readdirp: 3.6.0
-    optionalDependencies:
-      fsevents: 2.3.3
 
   chownr@3.0.0: {}
 
@@ -11904,7 +11939,7 @@ snapshots:
 
   crelt@1.0.7: {}
 
-  cross-spawn@7.1.0:
+  cross-spawn@7.1.1:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -12232,10 +12267,6 @@ snapshots:
 
   fflate@0.8.3: {}
 
-  fill-range@7.1.1:
-    dependencies:
-      to-regex-range: 5.0.1
-
   find-replace@3.0.0:
     dependencies:
       array-back: 3.1.0
@@ -12326,10 +12357,6 @@ snapshots:
       resolve-pkg-maps: 1.0.0
 
   gl-matrix@3.4.4: {}
-
-  glob-parent@5.1.2:
-    dependencies:
-      is-glob: 4.0.3
 
   glob@14.0.3:
     dependencies:
@@ -12438,21 +12465,9 @@ snapshots:
 
   is-arrayish@0.2.1: {}
 
-  is-binary-path@2.1.0:
-    dependencies:
-      binary-extensions: 2.3.0
-
   is-decimal@2.0.1: {}
 
-  is-extglob@2.1.1: {}
-
-  is-glob@4.0.3:
-    dependencies:
-      is-extglob: 2.1.1
-
   is-hexadecimal@2.0.1: {}
-
-  is-number@7.0.0: {}
 
   is-plain-obj@4.1.0: {}
 
@@ -12925,6 +12940,11 @@ snapshots:
 
   mdurl@2.1.0: {}
 
+  mediabunny@1.66.5:
+    dependencies:
+      '@types/dom-mediacapture-transform': 0.1.12
+      '@types/dom-webcodecs': 0.1.13
+
   merge-stream@2.0.0: {}
 
   mersenne-twister@1.1.0: {}
@@ -13214,6 +13234,10 @@ snapshots:
 
   obug@3.0.0: {}
 
+  oidn-webgpu@0.6.1:
+    dependencies:
+      '@petamoriken/float16': 3.9.3
+
   once@1.4.0:
     dependencies:
       wrappy: 1.0.2
@@ -13293,8 +13317,6 @@ snapshots:
       '@oxlint/binding-win32-arm64-msvc': 1.95.0
       '@oxlint/binding-win32-ia32-msvc': 1.95.0
       '@oxlint/binding-win32-x64-msvc': 1.95.0
-
-  p-map@7.0.4: {}
 
   package-manager-detector@1.10.0: {}
 
@@ -13410,8 +13432,6 @@ snapshots:
       split2: 4.2.0
 
   picocolors@1.1.1: {}
-
-  picomatch@2.3.2: {}
 
   picomatch@4.0.7: {}
 
@@ -13696,10 +13716,6 @@ snapshots:
   readdir-glob@1.1.3:
     dependencies:
       minimatch: 11.0.3
-
-  readdirp@3.6.0:
-    dependencies:
-      picomatch: 2.3.2
 
   regenerator-runtime@0.13.11:
     optional: true
@@ -14014,10 +14030,6 @@ snapshots:
 
   tmp@0.2.7: {}
 
-  to-regex-range@5.0.1:
-    dependencies:
-      is-number: 7.0.0
-
   topojson-client@3.1.0:
     dependencies:
       commander: 2.20.3
@@ -14235,14 +14247,6 @@ snapshots:
     dependencies:
       '@types/unist': 3.0.3
       vfile-message: 4.0.3
-
-  vite-plugin-static-copy@4.1.1(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
-    dependencies:
-      chokidar: 3.6.0
-      p-map: 7.0.4
-      picocolors: 1.1.1
-      tinyglobby: 0.2.17
-      vite: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
 
   vite-plugin-top-level-await@1.6.0(patch_hash=623974a52d27420c80972a0c5b93427d3208cc4bc31d93b1505d3fc59fb430ce)(@swc/helpers@0.5.21)(rollup@4.62.2)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:

@@ -17,9 +17,11 @@
  * columns print.
  */
 import { BlockTitleEditor } from './BlockTitleEditor';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { groupingColumnIds, type ListDefinition } from '@ifc-lite/lists';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/toast';
 import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
@@ -72,13 +74,14 @@ function ListSourceEditor({ block, source, onChange }: { block: TableBlock; sour
   // A copy of a preset (or of a list this browser no longer has) edited in Lists becomes a NEW saved
   // list; the block points at it only once it exists — cancelling in the builder must not leave the
   // block pointing at nothing (review finding).
-  const [pendingDraftId, setPendingDraftId] = useState<string | null>(null);
+  const pendingDraftId = useRef<string | null>(null);
   useEffect(() => {
-    if (pendingDraftId && listDefinitions.some((d) => d.id === pendingDraftId)) {
-      setPendingDraftId(null);
-      onChange({ ...block, source: { ...source, fromListId: pendingDraftId } });
+    const draftId = pendingDraftId.current;
+    if (draftId && listDefinitions.some((d) => d.id === draftId)) {
+      pendingDraftId.current = null;
+      onChange({ ...block, source: { ...source, fromListId: draftId } });
     }
-  }, [pendingDraftId, listDefinitions, block, onChange]);
+  }, [listDefinitions, block, source, onChange]);
 
   const editInLists = (): void => {
     const saved = listDefinitions.find((d) => d.id === source.fromListId);
@@ -89,7 +92,7 @@ function ListSourceEditor({ block, source, onChange }: { block: TableBlock; sour
     void _none;
     const draftId = saved ? saved.id : crypto.randomUUID();
     setPendingListDraft({ ...content, id: draftId, updatedAt: Date.now() });
-    if (!saved) setPendingDraftId(draftId);
+    if (!saved) pendingDraftId.current = draftId;
     setListPanelVisible(true);
     toast.info(t('document.block.tableEditInListsHint'));
   };
@@ -177,7 +180,7 @@ function ValidationSourceEditor({ block, source, onChange }: { block: TableBlock
       <fieldset className="m-0 flex min-w-0 flex-wrap gap-x-2 gap-y-1 border-0 p-0" aria-label={t('document.block.tableColumnsLabel')} data-table-columns>
         {TABLE_COLUMN_IDS.map((c) => (
           <label key={c} className="inline-flex items-center gap-1 text-muted-foreground">
-            <input type="checkbox" checked={source.columns.includes(c)} onChange={() => toggleColumn(c)} className="accent-[#7aa2f7]" />
+            <Checkbox checked={source.columns.includes(c)} onCheckedChange={() => toggleColumn(c)} />
             {t(TABLE_COLUMN_LABEL_KEY[c])}
           </label>
         ))}
@@ -229,7 +232,7 @@ export function TableBlockEditor({ block, onChange }: TableBlockEditorProps) {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <BlockTitleEditor block={block} onChange={onChange} table placeholder={source.kind === 'list' ? source.list.name : source.kind === 'comparison' ? source.comparison.name : t('document.block.tableSourceValidation')} />
-        <input className={`${field} min-w-0 flex-1`} value={block.caption ?? ''} placeholder={t('document.block.captionPlaceholder')} onChange={(e) => onChange({ ...block, caption: e.target.value || undefined })} aria-label={t('document.block.tableCaptionAriaLabel')} />
+        <Input className={`${field} w-auto flex-1`} value={block.caption ?? ''} placeholder={t('document.block.captionPlaceholder')} onChange={(e) => onChange({ ...block, caption: e.target.value || undefined })} aria-label={t('document.block.tableCaptionAriaLabel')} />
         <label className="inline-flex items-center gap-1 text-muted-foreground">{t('document.block.tableRowsLabel')}
           <ClampedNumberInput value={block.maxRows} min={1} max={TABLE_ROWS_MAX} placeholder={String(TABLE_ROWS_DEFAULT)} allowUndefined ariaLabel={t('document.block.tableRowsAriaLabel')} onCommit={(maxRows) => onChange({ ...block, maxRows })} />
         </label>

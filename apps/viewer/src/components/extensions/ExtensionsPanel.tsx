@@ -21,7 +21,8 @@
 import { isAiChatAvailable } from '@/components/viewer/surface-command-features';
 import { useBundleReview } from './useBundleReview';
 import { useEffect, useRef, useState } from 'react';
-import { Beaker, FilePlus, FileText, GitFork, Lightbulb, Puzzle, Sparkles, Trash2, Upload, Wrench, X } from 'lucide-react';
+import { useChanged } from '@/hooks/useChanged';
+import { Beaker, FilePlus, FileText, GitFork, Lightbulb, Palette, Puzzle, Trash2, Upload, Wrench, X, MessageSquare } from 'lucide-react';
 import { toast } from '@/components/ui/toast';
 import { useDialogs } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
@@ -55,29 +56,34 @@ export function ExtensionsPanel({ onClose }: ExtensionsPanelProps) {
   const installed = useInstalledExtensions();
   const handleFork = useForkExtension();
   const { runTests, isRunning } = useRunExtensionTests();
-  /** Empty-state "describe in chat" CTA + Sparkles button. */
+  /** Empty-state "describe in chat" CTA + chat button. */
   const queueChatPrompt = useViewerStore((s) => s.queueChatPrompt);
   const setChatPanelVisible = useViewerStore((s) => s.setChatPanelVisible);
-  const setScriptPanelVisible = useViewerStore((s) => s.setScriptPanelVisible);
+  const openPanelInHome = useViewerStore((s) => s.openPanelInHome);
   const setFlavorDialogRequested = useViewerStore((s) => s.setFlavorDialogRequested);
   const activeFlavor = useActiveFlavor(host);
   const activeFlavorName = activeFlavor ? localizedFlavorName(activeFlavor, t) : undefined;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { pending, setPending, handleFiles, handleApprove, busy } = useBundleReview(host);
   const [dragOver, setDragOver] = useState(false);
-  const [view, setView] = useState<'installed' | 'ideas' | 'audit' | 'repair'>('installed');
-  // Ideas, chat authoring and forks land in the AI chat; a host can switch it off (`lib/features`).
-  const ai = isAiChatAvailable();
   /** Deep-link entry point (Command Palette "Author an extension…"). */
   const extensionsRequestedView = useViewerStore((s) => s.extensionsRequestedView);
-  const setExtensionsRequestedView = useViewerStore((s) => s.setExtensionsRequestedView);
+  const [view, setView] = useState<'installed' | 'ideas' | 'audit' | 'repair'>(
+    () => extensionsRequestedView ?? 'installed',
+  );
+  // Ideas, chat authoring and forks land in the AI chat; a host can switch it off (`lib/features`).
+  const ai = isAiChatAvailable();
 
+  if (useChanged([extensionsRequestedView]) && extensionsRequestedView) {
+    setView(extensionsRequestedView);
+  }
   useEffect(() => {
-    if (extensionsRequestedView) {
-      setView(extensionsRequestedView);
-      setExtensionsRequestedView(null);
+    if (!extensionsRequestedView) return;
+    const state = useViewerStore.getState();
+    if (state.extensionsRequestedView === extensionsRequestedView) {
+      state.setExtensionsRequestedView(null);
     }
-  }, [extensionsRequestedView, setExtensionsRequestedView]);
+  }, [extensionsRequestedView]);
 
 
   return (
@@ -89,17 +95,21 @@ export function ExtensionsPanel({ onClose }: ExtensionsPanelProps) {
         <div className="flex items-center gap-2 min-w-0">
           <Puzzle className="h-4 w-4 shrink-0" />
           <h2 className="text-sm font-semibold shrink-0">{t('extensionsFlavors.extensionsPanel.heading')}</h2>
-          {activeFlavorName && (
-            <button
-              type="button"
-              onClick={() => setFlavorDialogRequested(true)}
-              className="shrink-0 text-2xs uppercase tracking-wide bg-primary/10 text-primary hover:bg-primary/20 rounded px-1.5 py-0.5 font-semibold transition-colors max-w-[110px] truncate"
-              title={t('extensionsFlavors.extensionsPanel.activeFlavorTitle', { name: activeFlavorName })}
-              aria-label={t('extensionsFlavors.extensionsPanel.activeFlavorAriaLabel', { name: activeFlavorName })}
-            >
-              {activeFlavorName}
-            </button>
-          )}
+          {(() => {
+            const pillLabel = activeFlavorName ?? t('extensionsFlavors.flavorDialog.title');
+            return (
+              <button
+                type="button"
+                onClick={() => setFlavorDialogRequested(true)}
+                className="shrink-0 inline-flex items-center gap-1 text-2xs uppercase tracking-wide bg-primary/10 text-primary hover:bg-primary/20 rounded px-1.5 py-0.5 font-semibold transition-colors max-w-[120px] truncate"
+                title={t('extensionsFlavors.extensionsPanel.activeFlavorTitle', { name: pillLabel })}
+                aria-label={t('extensionsFlavors.extensionsPanel.activeFlavorAriaLabel', { name: pillLabel })}
+              >
+                <Palette className="h-3 w-3 shrink-0" />
+                <span className="truncate">{pillLabel}</span>
+              </button>
+            );
+          })()}
           <HelpHint
             label={t('extensionsFlavors.extensionsPanel.heading')}
             docLink={{
@@ -162,7 +172,7 @@ export function ExtensionsPanel({ onClose }: ExtensionsPanelProps) {
             <TabsTrigger
               key={id}
               value={id}
-              className="shrink-0 flex items-center gap-1 rounded-none px-3 py-1.5 text-xs font-medium border-b-2 border-transparent bg-transparent shadow-none transition-colors data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+              className="shrink-0 flex items-center gap-1 px-3 py-1.5 font-medium"
             >
               <Icon className="h-3.5 w-3.5" />
               {label}
@@ -214,10 +224,10 @@ export function ExtensionsPanel({ onClose }: ExtensionsPanelProps) {
                 onClick={() => {
                   queueChatPrompt(t('extensionsFlavors.extensionsPanel.emptyState.authoringPrompt'));
                   setChatPanelVisible(true);
-                  setScriptPanelVisible(true);
+                  openPanelInHome('script', 'programmatic');
                 }}
               >
-                <Sparkles className="mr-2 h-3.5 w-3.5" />
+                <MessageSquare className="mr-2 h-3.5 w-3.5" />
                 {t('extensionsFlavors.extensionsPanel.emptyState.describeInChat')}
               </Button>}
 
@@ -266,13 +276,14 @@ export function ExtensionsPanel({ onClose }: ExtensionsPanelProps) {
                     {ai && <IconButton
                       label={t('extensionsFlavors.extensionsPanel.row.forkAriaLabel', { id: record.id })}
                       tooltip={t('extensionsFlavors.extensionsPanel.row.forkTitle')}
+                      disabled={!record.enabled}
                       onClick={() => handleFork(record.id)}
                     >
                       <GitFork className="h-3.5 w-3.5" />
                     </IconButton>}
                     <IconButton
                       label={t('extensionsFlavors.extensionsPanel.row.runTestsAriaLabel', { id: record.id })}
-                      disabled={isRunning(record.id)}
+                      disabled={!record.enabled || isRunning(record.id)}
                       onClick={() => runTests(record.id)}
                     >
                       <Beaker className={`h-3.5 w-3.5 ${isRunning(record.id) ? 'animate-pulse' : ''}`} />

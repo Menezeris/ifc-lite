@@ -24,7 +24,8 @@ import { createMeasurementSlice, type MeasurementSlice } from './slices/measurem
 import { createDataSlice, type DataSlice } from './slices/dataSlice.js';
 import { createModelSlice, type ModelSlice } from './slices/modelSlice.js';
 import { createServerPropertiesSlice, type ServerPropertiesSlice } from './slices/serverPropertiesSlice.js';
-import { createMutationSlice, type MutationSlice } from './slices/mutationSlice.js';
+import { createMutationSlice } from '@/store/slices/mutationSlice.entry';
+import type { MutationSlice } from './slices/mutationSlice.js';
 import { createDrawing2DSlice, type Drawing2DSlice } from './slices/drawing2DSlice.js';
 // >>> AIM-FORK: fork-only store slices — D-072 underlays, D-075 documents, D-076 identifier links
 import { createDrawingUnderlaySlice, type DrawingUnderlaySlice } from './slices/drawingUnderlaySlice.js';
@@ -63,6 +64,7 @@ import { createGlobePlacementSlice, type GlobePlacementSlice } from './slices/gl
 import { createSolarSlice, type SolarSlice } from './slices/solarSlice.js';
 import { createSiteContextSlice, type SiteContextSlice } from './slices/siteContextSlice.js';
 import { createFloodCheckSlice, type FloodCheckSlice } from './slices/floodCheckSlice.js';
+import { createLcaSlice, type LcaSlice } from './slices/lcaSlice.js';
 import { createEnvironmentSlice, type EnvironmentSlice } from './slices/environmentSlice.js';
 import { createScheduleSlice, type ScheduleSlice } from './slices/scheduleSlice.js';
 import { createPlaybackSlice, type PlaybackSlice } from './slices/playbackSlice.js';
@@ -193,7 +195,7 @@ export type ViewerState = AppearanceSlice & LoadingSlice &
   ScriptSlice &
   ChatSlice &
   CesiumSlice & GlobePlacementSlice &
-  SolarSlice & SiteContextSlice & FloodCheckSlice &
+  SolarSlice & SiteContextSlice & FloodCheckSlice & LcaSlice &
   EnvironmentSlice &
   ScheduleSlice &
   PlaybackSlice &
@@ -264,6 +266,7 @@ const createViewerStore = () => create<ViewerState>()(withStoreChurnCounters(wit
   ...createSolarSlice(...args),
   ...createSiteContextSlice(...args),
   ...createFloodCheckSlice(...args),
+  ...createLcaSlice(...args),
   ...createEnvironmentSlice(...args),
   ...createScheduleSlice(...args),
   ...createPlaybackSlice(...args),

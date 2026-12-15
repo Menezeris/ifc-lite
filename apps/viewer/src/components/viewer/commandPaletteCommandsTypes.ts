@@ -14,17 +14,19 @@ import type { ExtensionHostService } from '@/services/extensions/host.js';
 import type { RecentFileEntry } from '@/lib/recent-files';
 import type { BottomPanelId } from '@/lib/panels/bottom-panels';
 import type { TranslationKey, TranslationParameters } from '@/i18n';
-import { resolveEnglish } from '@/i18n/registry';
-import { panelTitleKey, type WorkspacePanelId } from '@/lib/panels/registry';
 import type { ExportRequest } from './useExportRunner';
 import type { ExtensionExporter } from '@/components/extensions/useExtensionExporters';
 
 export type RightPanel =
   | 'bcf' | 'validation' | 'lens' | 'clash' | 'compare' | 'cost' | 'extensions' | 'layers'
+<<<<<<< HEAD
   | 'collab' | 'sources' | 'zones' | 'loadReport' | 'appearance' | 'pointclouds' | 'measurements' | 'changes' | 'model' | 'changeSets' | 'semantic' | 'review' | 'assistant' | 'idsStudio' | 'influx'
   // >>> AIM-FORK: fork-only panels (D-072 underlays, D-075 documents, D-089 AIM layers)
   | 'drawing-underlay' | 'documents' | 'aim-layers';
   // <<< AIM-FORK
+=======
+  | 'collab' | 'sources' | 'zones' | 'loadReport' | 'appearance' | 'pointclouds' | 'measurements' | 'changes' | 'model' | 'changeSets' | 'semantic' | 'review' | 'assistant' | 'idsStudio' | 'influx' | 'lca';
+>>>>>>> upstream/main
 
 import type { SurfaceCommandContext } from './surface-command-types';
 
@@ -39,6 +41,7 @@ export interface CommandPaletteBuildParams {
   extensionHostIsCurrent?: () => boolean;
   canEditInSession: boolean;
   cesiumAvailable: boolean;
+  renderActive?: boolean;
   activateRightPanel: (panel: RightPanel) => void;
   activateBottomPanel: (panel: BottomPanelId) => void;
   /** Runs an Export row through the toolbars' handlers and dialogs (`useExportRunner`). */
@@ -52,10 +55,4 @@ export interface CommandPaletteBuildParams {
  *  render `label` as-is (see `commandPaletteCommandsCore.ts`'s docblock). */
 export function withKey(labelKey: TranslationKey, labelKeyParams?: TranslationParameters) {
   return { labelKey, labelKeyParams };
-}
-
-/** Display and English search text from the one workspace-panel name. */
-export function withPanelTitle(id: WorkspacePanelId) {
-  const labelKey = panelTitleKey(id);
-  return { labelKey, label: resolveEnglish(labelKey) };
 }

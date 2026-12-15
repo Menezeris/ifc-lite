@@ -9,7 +9,7 @@
  * committed `hello-wall.ifc` sample.
  */
 
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { link, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -179,6 +179,26 @@ describe('model_merge', () => {
     expect(await readFile(out, 'utf-8')).toContain("FILE_SCHEMA(('IFC2X3'))");
   });
 
+  it('refuses an IFC4 face set in its IFC2X3 pre-check, as the merge does not convert it (#12692)', async () => {
+    const faceSet = `#90= IFCCARTESIANPOINTLIST3D(((0.,0.,0.),(1.,0.,0.),(0.,1.,0.)));
+#91= IFCTRIANGULATEDFACESET(#90,$,.F.,((1,2,3)),$);
+#92= IFCSHAPEREPRESENTATION(#20,'Body','Tessellation',(#91));
+`;
+    await writeFile(join(tmp, 'f.ifc'), model('F', 'Level 1', faceSet), 'utf-8');
+    ctx.registry.add(await loadIfcModel(join(tmp, 'f.ifc'), { modelId: 'f' }));
+    const out = join(tmp, 'merged-face-set.ifc');
+    await expect(call('model_merge', { model_ids: ['a', 'f'], schema: 'IFC2X3', file_path: out })).rejects.toMatchObject({
+      code: 'UNSUPPORTED_OPERATION',
+      message: expect.stringContaining("Cannot merge 'f' into IFC2X3"),
+      details: { modelId: 'f', lossReport: expect.arrayContaining([expect.objectContaining({ type: 'IFCTRIANGULATEDFACESET', kind: 'blocked' })]) },
+    });
+    await expect(stat(out)).rejects.toMatchObject({ code: 'ENOENT' });
+    // A whole model_convert does convert it, so its pre-check lets it through.
+    const converted = join(tmp, 'face-set-2x3.ifc');
+    await call('model_convert', { model_id: 'f', schema: 'IFC2X3', file_path: converted });
+    expect(await readFile(converted, 'utf-8')).toMatch(/#91=\s*IFCFACEBASEDSURFACEMODEL\(/);
+  });
+
   it('leaves an IFC5 model out of the default list', async () => {
     ctx.registry.add(await loadIfcModel(join(tmp, 'b.ifc'), { modelId: 'b' }));
     ctx.registry.add(await loadIfcModel(join(tmp, 'b.ifc'), { modelId: 'x' }));
@@ -234,6 +254,47 @@ describe('model_convert', () => {
     expect(text).toContain("'Renamed wall'");
     const reloaded = await loadIfcModel(out, { modelId: 'c' });
     expect(reloaded.store.schemaVersion).toBe('IFC2X3');
+  });
+
+  it('says how many indexed poly curves became polylines, though nothing was lost (#12611)', async () => {
+    const source = join(tmp, 'curve.ifc');
+    await writeFile(source, model('C', 'Level 1', '#90= IFCCARTESIANPOINTLIST2D(((0.,0.),(1.,0.)));\n#91= IFCINDEXEDPOLYCURVE(#90,$,$);\n'), 'utf-8');
+    ctx.registry.add(await loadIfcModel(source, { modelId: 'c' }));
+    const res = await call('model_convert', { model_id: 'c', schema: 'IFC2X3', file_path: join(tmp, 'curve-x3.ifc') });
+    expect(res.content[0]).toMatchObject({ text: expect.stringContaining('1 × IFCINDEXEDPOLYCURVE (#91) will be written as IFCPOLYLINE, nothing lost.') });
+    expectMatchesOutputSchema('model_convert', res.structuredContent);
+    expect(res.structuredContent.lossReport).toEqual([]);
+    expect(res.structuredContent.converted).toEqual([{ type: 'IFCINDEXEDPOLYCURVE', targetType: 'IFCPOLYLINE', kind: 'renamed', count: 1, droppedAttributes: [] }]);
+    const written = await readFile(join(tmp, 'curve-x3.ifc'), 'utf-8'); // the report describes this payload
+    expect(written).toMatch(/^#91=\s*IFCPOLYLINE\(\(#\d+,#\d+\)\);$/m);
+    expect(written).not.toMatch(/IFCINDEXEDPOLYCURVE|IFCCARTESIANPOINTLIST2D/);
+  });
+
+  it('reports lossless tessellated face sets in converted without setting lossReport', async () => {
+    const source = join(tmp, 'face-set.ifc');
+    await writeFile(
+      source,
+      model(
+        'E',
+        'Level 1',
+        "#90= IFCCARTESIANPOINTLIST3D(((0.,0.,0.),(1.,0.,0.),(1.,1.,0.)));\n#91= IFCTRIANGULATEDFACESET(#90,$,.F.,((1,2,3)),$);\n#92= IFCSHAPEREPRESENTATION(#20,'Body','Tessellation',(#91));\n",
+      ),
+      'utf-8',
+    );
+    ctx.registry.add(await loadIfcModel(source, { modelId: 'e' }));
+    const res = await call('model_convert', { model_id: 'e', schema: 'IFC2X3', file_path: join(tmp, 'face-set-x3.ifc') });
+    expect(res.content[0]).toMatchObject({
+      text: expect.stringContaining('1 × IFCTRIANGULATEDFACESET (#91) will be written as IFCFACEBASEDSURFACEMODEL, nothing lost.'),
+    });
+    expectMatchesOutputSchema('model_convert', res.structuredContent);
+    expect(res.structuredContent.lossReport).toEqual([]);
+    expect(res.structuredContent.converted).toEqual([
+      { type: 'IFCTRIANGULATEDFACESET', targetType: 'IFCFACEBASEDSURFACEMODEL', kind: 'renamed', count: 1, droppedAttributes: [] },
+    ]);
+    const written = await readFile(join(tmp, 'face-set-x3.ifc'), 'utf-8');
+    expect(written).toMatch(/^#91=\s*IFCFACEBASEDSURFACEMODEL\(/m);
+    expect(written).toMatch(/^#92=\s*IFCSHAPEREPRESENTATION\(#20,'Body','SurfaceModel',\(#91\)\);$/m);
+    expect(written).not.toMatch(/IFCTRIANGULATEDFACESET|IFCCARTESIANPOINTLIST3D/);
   });
 });
 
@@ -400,21 +461,13 @@ describe('model_anonymize', () => {
     const map = join(tmp, 'revoked-map.json');
     await writeFile(out, 'old IFC');
     await writeFile(map, 'old map');
-    let revoked = false;
-    ctx.currentScope = () => revoked ? { ...fullScope(), scopes: [] } : fullScope();
-    const { writeFile: originalWrite } = await vi.importActual<typeof fs>('node:fs/promises');
-    const writeSpy = vi.spyOn(fs, 'writeFile').mockImplementation(async (...args) => {
-      await originalWrite(...args);
-      if (args[0] === out) revoked = true;
-    });
-    try {
-      await expect(call('model_anonymize', { express_ids: [72], file_path: out, guid_map_path: map }))
-        .rejects.toMatchObject({ code: 'PERMISSION_DENIED', message: expect.stringMatching(/writing .* failed/) });
-      expect(await readFile(out, 'utf-8')).toContain('IFCWALL(');
-      await expect(readFile(map)).rejects.toMatchObject({ code: 'ENOENT' });
-    } finally {
-      writeSpy.mockRestore();
-    }
+    // Withdraw access once the primary is on disk. Observed through the file
+    // itself, so it holds wherever the write happens (in-process or helper).
+    ctx.currentScope = () => readFileSync(out, 'utf-8').includes('IFCWALL(') ? { ...fullScope(), scopes: [] } : fullScope();
+    await expect(call('model_anonymize', { express_ids: [72], file_path: out, guid_map_path: map }))
+      .rejects.toMatchObject({ code: 'PERMISSION_DENIED', message: expect.stringMatching(/writing .* failed/) });
+    expect(await readFile(out, 'utf-8')).toContain('IFCWALL(');
+    await expect(readFile(map)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('excludes spatial IfcRelAggregates ancestors while keeping containment (#11583)', async () => {

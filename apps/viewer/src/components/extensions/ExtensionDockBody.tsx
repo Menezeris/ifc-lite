@@ -2,7 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useChanged } from '@/hooks/useChanged';
 import { lazyChunk } from '@/lib/lazy-chunk';
 import { validateWidget, type DockContribution, type SlotContribution } from '@ifc-lite/extensions';
 import { useExtensionHost } from '@/sdk/ExtensionHostProvider';
@@ -19,6 +20,8 @@ const WidgetRenderer = lazyChunk(() => import('./widget/WidgetRenderer').then(mo
 export function ExtensionDockBody({ contribution, beforeCommand }: { contribution: SlotContribution<DockContribution>; beforeCommand?: () => boolean }) {
   const { t } = useTranslation();
   const host = useExtensionHost();
+  const [widgetState, setWidgetState] = useState<Record<string, unknown>>({});
+  if (useChanged([host, contribution])) setWidgetState({});
   // A committed lifetime prevents pending commands surviving provider, slot or
   // mount replacement, including a switch away and back to the same identities.
   const lifetime = useRef<{ host: typeof host; contribution: typeof contribution } | null>(null);
@@ -27,8 +30,6 @@ export function ExtensionDockBody({ contribution, beforeCommand }: { contributio
     lifetime.current = current;
     return () => { if (lifetime.current === current) lifetime.current = null; };
   }, [host, contribution]);
-  const [widget, setWidget] = useState<unknown>();
-  const [error, setError] = useState<string | undefined>();
   // A dock widget's buttons may invoke only its OWN extension's commands.
   //
   // This is a deliberate behaviour restriction. Before it, `invokeCommand`
@@ -54,7 +55,7 @@ export function ExtensionDockBody({ contribution, beforeCommand }: { contributio
   // check at this call site, not a redesign.
   const ctx: WidgetRendererContext = useMemo(
     () => ({
-      state: {},
+      state: widgetState,
       invokeCommand: (commandId: string, args?: Record<string, unknown>) => {
         if (beforeCommand && !beforeCommand()) return;
         const current = lifetime.current;
@@ -65,49 +66,36 @@ export function ExtensionDockBody({ contribution, beforeCommand }: { contributio
           toast.error(t('commandPalette.availability.feature'));
           return;
         }
-        host.runCommand(commandId, contribution.extensionId, args, isCurrent).catch((err) => {
+        host.runCommand(commandId, contribution.extensionId, args, isCurrent).then((result) => {
+          if (!isCurrent() || !result || result.value === null || typeof result.value !== 'object' || Array.isArray(result.value)) {
+            return;
+          }
+          setWidgetState((prev) => ({ ...prev, ...(result.value as Record<string, unknown>) }));
+        }).catch((err) => {
           console.warn('[ExtensionDockHost] command failed:', err);
           toast.error(describeRunCommandError(commandId, err));
         });
       },
     }),
-    [host, contribution, t, beforeCommand],
+    [host, contribution, t, beforeCommand, widgetState],
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    setWidget(undefined);
-    setError(undefined);
-    void (async () => {
-      try {
-        const bundle = host.loader.getBundle(contribution.extensionId);
-        if (!bundle) {
-          if (!cancelled) setError(`Bundle for ${contribution.extensionId} not loaded.`);
-          return;
-        }
-        const file = bundle.files.get(contribution.payload.widget);
-        if (!file) {
-          if (!cancelled) setError(`Widget "${contribution.payload.widget}" not found in bundle.`);
-          return;
-        }
-        const text = file.text ?? new TextDecoder().decode(file.bytes);
-        const json = JSON.parse(text);
-        // Validate the shape before handing it to the renderer so we
-        // surface a clean structured error instead of a deep crash.
-        const validated = validateWidget(json, contribution.payload.widget);
-        if (!validated.ok) {
-          const first = validated.errors[0];
-          if (!cancelled) setError(`Widget ${first?.path || ''} ${first?.message ?? 'failed validation'}`);
-          return;
-        }
-        if (!cancelled) setWidget(validated.value);
-      } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+  const { widget, error } = useMemo(() => {
+    try {
+      const bundle = host.loader.getBundle(contribution.extensionId);
+      if (!bundle) return { error: `Bundle for ${contribution.extensionId} not loaded.` };
+      const file = bundle.files.get(contribution.payload.widget);
+      if (!file) return { error: `Widget "${contribution.payload.widget}" not found in bundle.` };
+      const json = JSON.parse(file.text ?? new TextDecoder().decode(file.bytes));
+      const validated = validateWidget(json, contribution.payload.widget);
+      if (!validated.ok) {
+        const first = validated.errors[0];
+        return { error: `Widget ${first?.path || ''} ${first?.message ?? 'failed validation'}` };
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
+      return { widget: validated.value };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
   }, [host, contribution]);
 
   if (error) {

@@ -3,8 +3,9 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { useId, useState } from 'react';
-import { RefreshCw, Sparkles } from 'lucide-react';
+import { RefreshCw, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useTranslation, type TranslationKey } from '@/i18n';
 import { aiBlockOrigin, type AiClaimStatus } from '@/lib/document/ai-report-types';
 import type { DocumentSpec } from '@/lib/document/types';
@@ -56,7 +57,7 @@ export function AiReportRefresh({ document, onChange }: { document: DocumentSpec
     return next;
   });
   return <section aria-label={t('aiReports.refreshEvidence')} className="rounded-md border border-border p-2 space-y-2">
-    <p className="flex items-center gap-1 font-semibold"><Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+    <p className="flex items-center gap-1 font-semibold"><FileText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
       {t('aiReports.reportRecord', { language: reportLanguageName(record.language, locale), revision: record.revision, capturedAt: record.evidence.capturedAt })}</p>
     <p className="text-muted-foreground">{t('aiReports.blockOrigins', { generated: texts.filter(origin => origin === 'ai-generated').length,
       edited: texts.filter(origin => origin === 'human-edited').length })}</p>
@@ -79,8 +80,8 @@ export function AiReportRefresh({ document, onChange }: { document: DocumentSpec
           <p className="text-2xs text-muted-foreground">{t('aiReports.regeneratedText')}</p>
           <p className="whitespace-pre-wrap break-words">{conflict.regenerated}</p>
         </>}
-        <label className="flex items-start gap-2"><input type="checkbox" aria-describedby={`${conflictId}-${conflict.blockId}`} checked={replace.has(conflict.blockId)}
-          onChange={event => toggle(conflict.blockId, event.target.checked)} />
+        <label className="flex items-start gap-2"><Checkbox aria-describedby={`${conflictId}-${conflict.blockId}`} checked={replace.has(conflict.blockId)}
+          onCheckedChange={checked => toggle(conflict.blockId, checked)} />
           {t(conflict.regenerated === null ? 'aiReports.removeEdit' : 'aiReports.replaceEdit')}</label>
       </div>)}
       <div className="flex flex-wrap gap-1">

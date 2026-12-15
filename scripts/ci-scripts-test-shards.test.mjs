@@ -4,102 +4,190 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { SHARD_COUNT, PINNED, ShardError, filesForShard, parseArgs } from './ci-scripts-test-shards.mjs';
+import { buildCodegen } from './check-codegen-sync.mjs';
 
-import { PINNED, SHARD_COUNT, ShardError, filesForShard, parseArgs } from './ci-scripts-test-shards.mjs';
+const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
+const SHARD_SCRIPT = join(REPO_ROOT, 'scripts/ci-scripts-test-shards.mjs');
+const ALL_FILES = [...PINNED, 'scripts/other.test.mjs'];
 
-const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'ci-scripts-test-shards.mjs');
-const PINS = [...PINNED];
-const OTHERS = ['scripts/a.test.mjs', 'scripts/lib/b.test.mjs', 'scripts/zz/new-unmeasured.test.mjs'];
-const LIST = [...OTHERS, ...PINS].sort();
-
-test('every file runs on exactly one shard', () => {
-  const shards = Array.from({ length: SHARD_COUNT }, (_, i) => filesForShard(LIST, i + 1, SHARD_COUNT).files);
-  assert.deepEqual(shards.flat().sort(), LIST);
-});
-
-test('pinned files run on their shard, and a new unmeasured file lands on the catch-all', () => {
-  assert.deepEqual(filesForShard(LIST, 1, SHARD_COUNT).files.sort(), [...PINS].sort());
-  assert.ok(filesForShard(LIST, 2, SHARD_COUNT).files.includes('scripts/zz/new-unmeasured.test.mjs'));
-});
-
-test('a pin naming no listed file costs balance only: reported, and every listed file still runs once', () => {
-  // A PR that renames a pinned test must not be blocked on editing PINNED.
-  const renamed = [...LIST.filter((f) => f !== PINS[0]), 'scripts/renamed.test.mjs'].sort();
-  const shards = [1, 2].map((n) => filesForShard(renamed, n, SHARD_COUNT));
-  assert.deepEqual(shards[0].stale, [PINS[0]]);
-  assert.deepEqual(shards.flatMap((x) => x.files).sort(), renamed);
-  assert.ok(shards[1].files.includes('scripts/renamed.test.mjs'));
-});
-
-test('with every pin gone, the shards split by position and still cover every file once', () => {
-  const moved = [...OTHERS, ...PINS.map((f) => f.replace('scripts/', 'scripts/moved/'))].sort();
-  const shards = [1, 2].map((n) => filesForShard(moved, n, SHARD_COUNT));
-  assert.deepEqual(shards[0].stale, [...PINS]);
-  assert.ok(shards.every((x) => x.files.length > 0));
-  assert.deepEqual(shards.flatMap((x) => x.files).sort(), moved);
-});
-
-test('refuses a matrix that no longer matches SHARD_COUNT', () => {
-  // A matrix trimmed to one shard would otherwise run only the pinned files.
-  assert.throws(() => filesForShard(LIST, 1, 1), /change both together/);
-  assert.throws(() => filesForShard(LIST, 3, 3), ShardError);
-});
-
-test('refuses an out-of-range shard, duplicates, and a shard with nothing to run', () => {
-  assert.throws(() => filesForShard(LIST, 0, SHARD_COUNT), ShardError);
-  assert.throws(() => filesForShard(LIST, Number.NaN, SHARD_COUNT), ShardError);
-  assert.throws(() => filesForShard([...LIST, LIST[0]], 1, SHARD_COUNT), /duplicates/);
-  assert.throws(() => filesForShard([...PINS], 2, SHARD_COUNT), /no test file/);
-});
-
-test('parses shard flags, passes reporter flags through, and refuses anything else', () => {
-  assert.deepEqual(parseArgs(['--shard=2', '--of=2', '--test-reporter=tap', 'scripts/a.test.mjs']), {
-    shard: 2,
-    total: 2,
-    flags: ['--test-reporter=tap'],
-    files: ['scripts/a.test.mjs'],
-  });
-  assert.throws(() => parseArgs(['--of=2', 'scripts/a.test.mjs']), /required/);
-  assert.throws(() => parseArgs(['--shard=1', '--of=2', '--watch']), /unknown option/);
-  // Anything that would let node run less than the shard's files is refused.
-  for (const narrowing of ['--test-shard=1/2', '--test-name-pattern=x', '--test-skip-pattern=x', '--test-only']) {
-    assert.throws(() => parseArgs(['--shard=1', '--of=2', narrowing, 'scripts/a.test.mjs']), /unknown option/, narrowing);
-  }
-  assert.deepEqual(parseArgs(['--shard=1', '--of=2', '--test-reporter-destination=stdout']).flags, ['--test-reporter-destination=stdout']);
-});
-
-test('the CLI runs exactly its shard, and fails closed on a bad plan', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'scripts-test-shards-'));
+function withTempDir(prefix, fn) {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
   try {
-    for (const f of LIST) {
-      mkdirSync(join(dir, dirname(f)), { recursive: true });
-      writeFileSync(join(dir, f), `import { test } from 'node:test';\ntest(${JSON.stringify(`RAN ${f}`)}, () => {});\n`);
-    }
-    const ran = (shard, total = SHARD_COUNT, files = LIST) => {
-      // Without this the inner `node --test` sees the outer runner and reports to it, not to stdout.
-      const { NODE_TEST_CONTEXT, ...env } = process.env;
-      const res = spawnSync(process.execPath, [SCRIPT, `--shard=${shard}`, `--of=${total}`, '--test-reporter=tap', ...files], { cwd: dir, encoding: 'utf8', env });
-      return { status: res.status, stderr: res.stderr, files: [...res.stdout.matchAll(/^ok \d+ - RAN (\S+)$/gm)].map((m) => m[1]).sort() };
-    };
-    const one = ran(1);
-    const two = ran(2);
-    assert.equal(one.status, 0);
-    assert.equal(two.status, 0);
-    assert.deepEqual([...one.files, ...two.files].sort(), LIST);
-    assert.equal(ran(1, 1).status, 2);
-    // A stale pin warns and still runs: exit 0, and the other pins stay on shard 1.
-    const stale = ran(1, SHARD_COUNT, LIST.filter((f) => f !== PINS[1]));
-    assert.equal(stale.status, 0);
-    assert.match(stale.stderr, /::warning title=scripts-tests pins::/);
-    assert.equal(stale.files.length, PINS.length - 1);
-    // Only shard 1 reports it, so each stale pin is one annotation, not two.
-    assert.doesNotMatch(ran(2, SHARD_COUNT, LIST.filter((f) => f !== PINS[1])).stderr, /::warning/);
+    return fn(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function writeStubTests(root, bodies) {
+  for (const [rel, content] of Object.entries(bodies)) {
+    const file = join(root, rel);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, content);
+  }
+}
+
+test('filesForShard and parseArgs preserve two-way shard split and reject invalid flags', () => {
+  assert.equal(SHARD_COUNT, 2);
+  const shard1 = filesForShard(ALL_FILES, 1, 2);
+  const shard2 = filesForShard(ALL_FILES, 2, 2);
+  assert.deepEqual(shard1, { files: [...PINNED], stale: [] });
+  assert.deepEqual(shard2, { files: ['scripts/other.test.mjs'], stale: [] });
+  assert.throws(() => filesForShard(ALL_FILES, 1, 3), ShardError);
+  assert.deepEqual(parseArgs(['--shard=1', '--of=2', '--test-reporter=tap', ...ALL_FILES]), {
+    shard: 1,
+    total: 2,
+    flags: ['--test-reporter=tap'],
+    files: ALL_FILES,
+  });
+  assert.throws(() => parseArgs(['--shard=1', '--of=2', '--test-only', ...ALL_FILES]), ShardError);
+});
+
+test('CI shard 1 sets IFCLITE_USE_PREBUILT_DIST=1 for child tests', () => {
+  withTempDir('ifclite-shard-prebuilt-', (root) => {
+    const envLog = join(root, 'seen-env.json');
+    const stubBody = (rel) => `
+      import { test } from 'node:test';
+      import { appendFileSync } from 'node:fs';
+      test(${JSON.stringify(rel)}, () => {
+        appendFileSync(${JSON.stringify(envLog)}, JSON.stringify({ file: ${JSON.stringify(rel)}, val: process.env.IFCLITE_USE_PREBUILT_DIST ?? null }) + '\\n');
+      });
+    `;
+    const files = Object.fromEntries(ALL_FILES.map((rel) => [rel, stubBody(rel)]));
+    writeStubTests(root, files);
+    const run = spawnSync(process.execPath, [SHARD_SCRIPT, '--shard=1', '--of=2', ...ALL_FILES], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, CI: 'true' },
+    });
+    assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
+    const records = readFileSync(envLog, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+    assert.equal(records.length, PINNED.length);
+    for (const rec of records) assert.equal(rec.val, '1', `expected IFCLITE_USE_PREBUILT_DIST=1 in ${rec.file}`);
+  });
+});
+
+test('local shard 1 and CI override IFCLITE_USE_PREBUILT_DIST=0 serialize dist-writing tests', () => {
+  for (const [label, extraEnv] of [
+    ['local (CI unset)', { CI: '' }],
+    ['CI with IFCLITE_USE_PREBUILT_DIST=0', { CI: 'true', IFCLITE_USE_PREBUILT_DIST: '0' }],
+  ]) {
+    withTempDir('ifclite-shard-serial-', (root) => {
+      const lockFile = join(root, 'active.lock');
+      const overlapStub = (rel) => `
+        import { test } from 'node:test';
+        import { writeFileSync, rmSync } from 'node:fs';
+        test(${JSON.stringify(rel)}, () => {
+          writeFileSync(${JSON.stringify(lockFile)}, ${JSON.stringify(rel)}, { flag: 'wx' });
+          try {
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
+          } finally {
+            rmSync(${JSON.stringify(lockFile)});
+          }
+        });
+      `;
+      const pair = ['scripts/docs/build-api-reference.test.mjs', 'scripts/check-packed-workflows.test.mjs'];
+      writeStubTests(root, Object.fromEntries(pair.map((rel) => [rel, overlapStub(rel)])));
+      const run = spawnSync(process.execPath, [SHARD_SCRIPT, '--shard=1', '--of=2', ...pair], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH, HOME: process.env.HOME, ...extraEnv },
+      });
+      assert.equal(run.status, 0, `${label} overlapped concurrently:\n${run.stdout}\n${run.stderr}`);
+      assert.equal(existsSync(lockFile), false);
+    });
+  }
+});
+
+test('buildCodegen honors IFCLITE_USE_PREBUILT_DIST=1 and fails closed when prebuilt files are missing', () => {
+  const prevFlag = process.env.IFCLITE_USE_PREBUILT_DIST;
+  const prevPath = process.env.PATH;
+  process.env.IFCLITE_USE_PREBUILT_DIST = '1';
+  try {
+    withTempDir('ifclite-codegen-prebuilt-', (root) => {
+      const binDir = join(root, 'bin');
+      mkdirSync(binDir, { recursive: true });
+      const fakePnpm = join(binDir, 'pnpm');
+      writeFileSync(fakePnpm, '#!/bin/sh\necho fake-pnpm-invoked >&2\nexit 99\n');
+      chmodSync(fakePnpm, 0o755);
+      process.env.PATH = `${binDir}:${prevPath ?? ''}`;
+      assert.throws(() => buildCodegen(root), /Missing prebuilt packages\/codegen\/dist\/cli\.js/);
+      mkdirSync(join(root, 'packages/codegen/dist'), { recursive: true });
+      writeFileSync(join(root, 'packages/codegen/dist/cli.js'), '');
+      assert.throws(() => buildCodegen(root), /Missing prebuilt packages\/data\/dist\/index\.js/);
+      mkdirSync(join(root, 'packages/data/dist'), { recursive: true });
+      writeFileSync(join(root, 'packages/data/dist/index.js'), '');
+      assert.throws(() => buildCodegen(root), /Missing prebuilt packages\/encoding\/dist\/index\.js/);
+      mkdirSync(join(root, 'packages/encoding/dist'), { recursive: true });
+      writeFileSync(join(root, 'packages/encoding/dist/index.js'), '');
+      // Fake pnpm exits 99, so this succeeds only if prebuilt dists bypass pnpm.
+      assert.doesNotThrow(() => buildCodegen(root));
+    });
+  } finally {
+    if (prevFlag === undefined) delete process.env.IFCLITE_USE_PREBUILT_DIST;
+    else process.env.IFCLITE_USE_PREBUILT_DIST = prevFlag;
+    if (prevPath === undefined) delete process.env.PATH;
+    else process.env.PATH = prevPath;
+  }
+});
+
+test('build-api-reference skips turbo build only on --no-build / IFCLITE_USE_PREBUILT_DIST=1 and rejects unknown flags', () => {
+  withTempDir('ifclite-api-ref-flags-', (root) => {
+    for (const rel of [
+      'scripts/docs/build-api-reference.mjs',
+      'scripts/lib/public-entrypoints.mjs',
+      'scripts/consumer/packed-packages.mjs',
+    ]) {
+      mkdirSync(dirname(join(root, rel)), { recursive: true });
+      copyFileSync(join(REPO_ROOT, rel), join(root, rel));
+    }
+    symlinkSync(join(REPO_ROOT, 'node_modules'), join(root, 'node_modules'));
+    mkdirSync(join(root, 'packages/sample'), { recursive: true });
+    writeFileSync(join(root, 'packages/sample/package.json'), JSON.stringify({
+      name: '@ifc-lite/sample',
+      version: '0.0.0',
+      exports: { '.': './dist/index.js' },
+    }));
+    const binDir = join(root, 'bin');
+    const marker = join(root, 'pnpm-ran');
+    mkdirSync(binDir, { recursive: true });
+    const fakePnpm = join(binDir, 'pnpm');
+    writeFileSync(fakePnpm, `#!/bin/sh\necho ran > ${JSON.stringify(marker)}\nexit 99\n`);
+    chmodSync(fakePnpm, 0o755);
+
+    const runScript = (args, extraEnv = {}) => {
+      rmSync(marker, { force: true });
+      return spawnSync(process.execPath, [join(root, 'scripts/docs/build-api-reference.mjs'), ...args], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, PATH: `${binDir}:${process.env.PATH}`, IFCLITE_USE_PREBUILT_DIST: '', ...extraEnv },
+      });
+    };
+
+    const noBuild = runScript(['--no-build']);
+    assert.notEqual(noBuild.status, 0);
+    assert.equal(existsSync(marker), false, '--no-build must skip pnpm build');
+    assert.match(`${noBuild.stdout}${noBuild.stderr}`, /@ifc-lite\/sample/);
+
+    const envPrebuilt = runScript([], { IFCLITE_USE_PREBUILT_DIST: '1' });
+    assert.notEqual(envPrebuilt.status, 0);
+    assert.equal(existsSync(marker), false, 'IFCLITE_USE_PREBUILT_DIST=1 must skip pnpm build');
+    assert.match(`${envPrebuilt.stdout}${envPrebuilt.stderr}`, /@ifc-lite\/sample/);
+
+    const control = runScript([]);
+    assert.notEqual(control.status, 0);
+    assert.equal(existsSync(marker), true, 'positive control: default run must invoke pnpm build');
+    assert.match(`${control.stdout}${control.stderr}`, /pnpm failed \(99\)/);
+
+    const bogus = runScript(['--bogus']);
+    assert.notEqual(bogus.status, 0);
+    assert.equal(existsSync(marker), false, 'unknown flag must fail before pnpm build');
+    assert.match(`${bogus.stdout}${bogus.stderr}`, /Unknown option\(s\): --bogus/);
+  });
 });

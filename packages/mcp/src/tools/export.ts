@@ -25,7 +25,8 @@ import { countGlbMeshes, countJsonldNodes, countObjVertices, countUsdMeshes, exp
 import type { Tool } from './types.js';
 import { fmtInt, okResult, resolveModel } from './util.js';
 import { ToolErrorCode, ToolExecutionError } from '../errors.js';
-import { resolveSafePath, writeOutputFile } from '../safe-path.js';
+import { resolveSafePath } from '../safe-path.js';
+import { writeOutputFile } from '../safe-write.js';
 import { FILE_WRITE } from './annotations.js';
 
 const exportIfc: Tool = {
@@ -89,7 +90,7 @@ const exportIfc: Tool = {
     }
     const content = m.bim.export.ifc(refs, { schema: schema as 'IFC2X3' | 'IFC4' | 'IFC4X3' });
     const text = typeof content === 'string' ? content : new TextDecoder().decode(content);
-    await writeOutputFile(filePath, text, 'utf-8');
+    await writeOutputFile(filePath, text, ctx, { encoding: 'utf-8' });
     return okResult(
       `Wrote ${fmtInt(text.length)} bytes to ${filePath}.`,
       {
@@ -126,7 +127,7 @@ const exportCsv: Tool = {
     const csv = m.bim.export.csv(refs, { columns: cols, separator: sep });
     if (typeof input.file_path === 'string') {
       const filePath = await resolveSafePath(input.file_path, ctx, 'write');
-      await writeOutputFile(filePath, csv, 'utf-8');
+      await writeOutputFile(filePath, csv, ctx, { encoding: 'utf-8' });
       return okResult(`Wrote ${fmtInt(csv.length)} bytes to ${filePath}.`, { filePath, rows: refs.length });
     }
     return okResult(`${refs.length} rows.`, { csv, rows: refs.length });
@@ -155,7 +156,7 @@ const exportJson: Tool = {
     if (typeof input.file_path === 'string') {
       const filePath = await resolveSafePath(input.file_path, ctx, 'write');
       const text = JSON.stringify(rows, null, 2);
-      await writeOutputFile(filePath, text, 'utf-8');
+      await writeOutputFile(filePath, text, ctx, { encoding: 'utf-8' });
       return okResult(`Wrote ${rows.length} rows to ${filePath}.`, { filePath, rows: rows.length });
     }
     return okResult(`${rows.length} rows.`, { rows });
@@ -218,6 +219,7 @@ function artifactTool(name: keyof typeof artifactFormats, description: string): 
         const processor = new GeometryProcessor();
         try {
           await processor.init();
+          await processor.ensureExtras?.();
           const target = isolated
             ? `the matched ${typeof input.type === 'string' ? `${input.type} ` : ''}entities have`
             : 'the model has';
@@ -271,11 +273,12 @@ const exportIfcx: Tool = {
       const gp = new GeometryProcessor();
       try {
         await gp.init();
+        await gp.ensureExtras?.();
         const ifcx = gp.exportIfcx(bytes, input.all_properties !== true, true);
         if (ifcx == null) {
           throw new ToolExecutionError({ code: ToolErrorCode.INTERNAL_ERROR, message: 'IFCX export produced no output.' });
         }
-        await writeOutputFile(filePath, ifcx);
+        await writeOutputFile(filePath, ifcx, ctx);
         return okResult(`Wrote ${fmtInt(ifcx.length)} bytes to ${filePath}.`, { filePath, bytes: ifcx.length });
       } finally {
         gp.dispose();
@@ -304,6 +307,7 @@ const exportUsd: Tool = {
       const gp = new GeometryProcessor();
       try {
         await gp.init();
+        await gp.ensureExtras?.();
         const usd = await refusingEmpty(
           () => gp.exportUsd(bytes),
           countUsdMeshes,
@@ -312,7 +316,7 @@ const exportUsd: Tool = {
         if (usd == null) {
           throw new ToolExecutionError({ code: ToolErrorCode.INTERNAL_ERROR, message: 'USD export produced no output.' });
         }
-        await writeOutputFile(filePath, usd);
+        await writeOutputFile(filePath, usd, ctx);
         return okResult(`Wrote ${fmtInt(usd.length)} bytes to ${filePath}.`, { filePath, bytes: usd.length });
       } finally {
         gp.dispose();

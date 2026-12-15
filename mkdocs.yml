@@ -99,6 +99,8 @@ not_in_nav: |
   architecture/retained-licensing.md
   guide/retained-release.md
   guide/retained-installation.md
+  # Maintainer API-pruning proposal with an embedded scan script; not general user documentation.
+  architecture/public-api-pruning-proposal.md
 
 theme:
   name: material
@@ -332,6 +334,7 @@ nav:
   - Architecture:
     - Overview: architecture/overview.md
     - Viewer Automation (Proposed): architecture/viewer-automation-plan.md
+    - Parametric Objects (moved): architecture/parametric-objects/README.md
     - A2UI Result Surfaces: architecture/a2ui.md
     - Data Flow: architecture/data-flow.md
     - Parsing Pipeline: architecture/parsing-pipeline.md
@@ -356,6 +359,7 @@ nav:
     - Coordinate Handling: architecture/coordinate-handling.md
     - Federation: architecture/federation.md
     - Ingest and federation cleanup: architecture/architecture-cleanup-hillclimb.md
+    - Codebase Architecture Overhaul RFC: architecture/codebase-overhaul-rfc.md
     - Tiled Federation Streaming (Proposed): architecture/tiled-federation.md
     - Collaboration: architecture/collaboration.md
     - Clash Detection: architecture/clash-detection.md
@@ -418,7 +422,11 @@ nav:
   - Contributing:
     - Development Setup: contributing/setup.md
     - Testing: contributing/testing.md
+    - Live and Trace Monitoring: contributing/render-monitoring.md
     - CI Cache Measurements: contributing/ci-cache-measurements.md
+    - Queue Cutover and Rollback: contributing/queue-cutover-rollback-rehearsal.md
     - Collaboration Testing: contributing/collaboration-testing.md
     - Release Process: contributing/release.md
+    - Queue Shadow Comparison: contributing/queue-shadow-comparison.md
     - Contributor License Agreement: contributing/cla.md
+    - Native Merge Queue Fallback Drill: contributing/queue-native-fallback-drill.md

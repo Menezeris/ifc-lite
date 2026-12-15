@@ -3,8 +3,11 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { useEffect, useRef, useState } from 'react';
+import { useChanged } from '@/hooks/useChanged';
 import { useTranslation } from '@/i18n';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/toast';
 import { TEXT_SIZE_MIN, TEXT_SIZE_MAX, type DocumentSpec, type TextFont } from '@/lib/document/types';
 import { PAGE_HEADING_DEFAULTS } from '@/lib/document/page-heading';
@@ -20,9 +23,9 @@ function PageBandEditor({ document, band, onChange }: { document: DocumentSpec; 
   const latest = useRef({ document, onChange });
   latest.current = { document, onChange };
   const uploadVersion = useRef(0);
-  useEffect(() => { uploadVersion.current++; setBusy(false);
-    return () => { uploadVersion.current++; };
-  }, [document.id]);
+  if (useChanged([document.id])) setBusy(false);
+  // Invalidate the outstanding read when leaving a document or unmounting.
+  useEffect(() => () => { uploadVersion.current++; }, [document.id]);
   const spec = document[band] ?? {};
   const key = band === 'pageHeading' ? 'document.pageHeading' : 'document.pageFooter';
   const cancelLogoRead = () => { uploadVersion.current++; setBusy(false); };
@@ -48,7 +51,7 @@ function PageBandEditor({ document, band, onChange }: { document: DocumentSpec; 
     <summary className="cursor-pointer font-medium">{t(`${key}.label`)}</summary>
     <div className="mt-2 flex flex-wrap items-center gap-2">
       <label className="w-full text-muted-foreground">{t(`${key}.text`)}
-        <input className={`${field} mt-1 w-full`} value={spec.text ?? (band === 'pageHeading' ? document.name : '')}
+        <Input className={`${field} mt-1 w-full`} value={spec.text ?? (band === 'pageHeading' ? document.name : '')}
           aria-label={t(`${key}.text`)} onChange={event => update({ text: event.target.value })} />
       </label>
       <label className="inline-flex items-center gap-1 text-muted-foreground">{t('document.block.fontLabel')}
@@ -64,15 +67,15 @@ function PageBandEditor({ document, band, onChange }: { document: DocumentSpec; 
       <OptionalColorPicker label={t(`${key}.color`)} resetLabel={t(`${key}.resetColor`)}
         value={spec.textColor} defaultValue={PAGE_HEADING_DEFAULTS.textColor} onChange={textColor => update({ textColor })} />
       <label className="inline-flex items-center gap-1 text-muted-foreground">
-        <input type="checkbox" checked={spec.showDate ?? false} aria-label={t(`${key}.date`)}
-          onChange={event => update({ showDate: event.target.checked })} />{t(`${key}.date`)}
+        <Checkbox checked={spec.showDate ?? false} aria-label={t(`${key}.date`)}
+          onCheckedChange={checked => update({ showDate: checked })} />{t(`${key}.date`)}
       </label>
       <label className="inline-flex items-center gap-1 text-muted-foreground">
-        <input type="checkbox" checked={spec.showPageNumbers ?? band === 'pageFooter'} aria-label={t(`${key}.pageNumbers`)}
-          onChange={event => update({ showPageNumbers: event.target.checked })} />{t(`${key}.pageNumbers`)}
+        <Checkbox checked={spec.showPageNumbers ?? band === 'pageFooter'} aria-label={t(`${key}.pageNumbers`)}
+          onCheckedChange={checked => update({ showPageNumbers: checked })} />{t(`${key}.pageNumbers`)}
       </label>
       <label className="w-full text-muted-foreground">{t(`${key}.logo`)}
-        <input className={`${field} mt-1 w-full`} type="file" accept="image/png,image/jpeg" disabled={busy}
+        <Input className={`${field} mt-1 w-full file:mr-2 file:rounded file:border file:border-border file:bg-muted file:px-1.5 file:py-0.5 file:text-xs file:font-normal`} type="file" accept="image/png,image/jpeg" disabled={busy}
           aria-label={t(`${key}.logo`)} onChange={event => { void pickLogo(event.target.files?.[0]); event.target.value = ''; }} />
       </label>
       {spec.logo && <>

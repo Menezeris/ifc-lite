@@ -12,6 +12,7 @@ import { Copy, Download, MoreHorizontal, Pencil, Trash2, Upload } from 'lucide-r
 import { Button } from '@/components/ui/button';
 import { useDialogs } from '@/components/ui/confirm-dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { HiddenFileInput } from '@/components/ui/hidden-file-input';
 import { toast } from '@/components/ui/toast';
 import { DOCUMENT_FILE_SUFFIX, exportDocument, copyDocumentBlock, freshDocumentId, importDocument } from '@/lib/document/persistence';
 import { useTranslation } from '@/i18n';
@@ -63,19 +64,17 @@ export function DocumentMenu({ document, onUpsert, onDelete, onActivate }: Docum
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-48 text-xs">
-          <DropdownMenuItem disabled={!document} onSelect={rename}><Pencil className="h-3.5 w-3.5 mr-2" />{t('documentMenu.rename')}</DropdownMenuItem>
-          <DropdownMenuItem disabled={!document} onSelect={duplicate}><Copy className="h-3.5 w-3.5 mr-2" />{t('documentMenu.duplicate')}</DropdownMenuItem>
-          <DropdownMenuItem disabled={!document} onSelect={() => document && onDelete(document.id)}><Trash2 className="h-3.5 w-3.5 mr-2" />{t('documentMenu.delete')}</DropdownMenuItem>
+          <DropdownMenuItem disabled={!document} onSelect={rename}><Pencil className="h-3.5 w-3.5 mr-2" />{t('common.rename')}</DropdownMenuItem>
+          <DropdownMenuItem disabled={!document} onSelect={duplicate}><Copy className="h-3.5 w-3.5 mr-2" />{t('common.duplicate')}</DropdownMenuItem>
+          <DropdownMenuItem disabled={!document} onSelect={() => document && onDelete(document.id)}><Trash2 className="h-3.5 w-3.5 mr-2" />{t('common.delete')}</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem disabled={!document} onSelect={() => document && exportDocument(document)}><Download className="h-3.5 w-3.5 mr-2" />{t('documentMenu.exportTemplate')}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => fileInput.current?.click()}><Upload className="h-3.5 w-3.5 mr-2" />{t('documentMenu.importTemplate')}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <input
+      <HiddenFileInput
         ref={fileInput}
-        type="file"
         accept={`${DOCUMENT_FILE_SUFFIX},.json`}
-        className="hidden"
         data-document-import
         onChange={(e) => {
           void onImportFile(e.target.files?.[0]);

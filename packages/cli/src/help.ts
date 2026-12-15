@@ -59,7 +59,7 @@ export function buildHelp(version: string): string {
     run       <script.js> <file.ifc>              Execute a script against model
     schema                                        Dump SDK API schema (for LLM tools)
     merge     <f1.ifc> <f2.ifc> --out F           Merge multiple IFC files
-    convert   <file.ifc> --schema VER --out F     Convert between IFC schema versions
+    convert   <file.ifc|file.ifcx> --schema VER --out F  Convert between IFC schema versions
     diff      <f1.ifc> <f2.ifc>                   Compare two IFC files
               [--by-content] [--identity-out F] [--identity-in F]  Match re-GUIDed elements by content; save/replay the identity map
               [--geometry] [--split-merge] [--successors]  Wasm mesh pass: world geometry hashes/boxes/volumes; split/merge + successor claims
@@ -67,8 +67,9 @@ export function buildHelp(version: string): string {
     rekey     <table.csv|json> --lineage F --out F  Carry a table keyed on old element keys across a revision
     validate  <file.ifc>                          Structural validation checks
     bsdd      <class|search|psets|qsets> <arg>     buildingSMART Data Dictionary lookup
-    stats     <file.ifc>                          Auto-calculated model KPIs and health check
-    mutate    <file.ifc> --id N --set P=V --out F  Modify properties/attributes and save
+    stats     <file.ifc>                          Model KPIs and health check (areas m2, volumes m3, in SI; unreadable units left out)
+    mutate    <file.ifc> --id N --out F           Modify properties or attributes and save
+              --set P=V | --rename Old=New        Rename a set or use Set.Old=Set.New or Source.Prop=Target.Prop
     generate-spaces <file.ifc> --out F           Derive IfcSpace from walls (slab/roof-aware height)
     derive-structural <file.ifc> --out F         Derive a linked structural analysis model from beams, columns, slabs, walls
     storey    <file.ifc> list|add|rename|edit|delete|constrain|copy  Author storeys; geometry follows ("storey --help" for actions)
@@ -85,7 +86,7 @@ export function buildHelp(version: string): string {
               check [--json] [--fail-on L] [--allow-network]  Diagnose: finding codes, fixes, LoGeoRef; exit 1 on errors
               fix --out F [--apply ID] [--value PATH=V] [--dry-run]  Apply the safe fixes, write F, check it again
     site-context <file.ifc> --out F             Swiss terrain, parcel + neighbouring buildings around a georeferenced model as one GLB ("site-context --help")
-              [--centre E,N | --egrid CH...] [--radius M] [--layers terrain,parcel,buildings] [--resolution auto|M] [--json] [--offline] [--cache-dir D]
+              [--centre E,N | --egrid CH...] [--radius M] [--layers terrain,parcel,buildings,vegetation] [--resolution auto|M] [--json] [--offline] [--cache-dir D]
     ask       <file.ifc> "<question>"            Natural language BIM queries
     view      <file.ifc> [--port N]              Interactive 3D viewer in browser
     analyze   <file.ifc> --viewer <port>        Query + visualize analysis results
@@ -274,11 +275,6 @@ function parseCommandBlock(help: string): Map<string, string[]> {
     }
   }
   return commands;
-}
-
-/** Every command name the help text documents. */
-export function helpCommandNames(version = '0.0.0'): string[] {
-  return [...parseCommandBlock(buildHelp(version)).keys()];
 }
 
 /**

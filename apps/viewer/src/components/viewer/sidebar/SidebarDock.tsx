@@ -64,11 +64,15 @@ export function SidebarDock() {
       const parent = rootRef.current?.parentElement;
       if (!parent) return;
       const rect = parent.getBoundingClientRect();
+<<<<<<< HEAD
       // >>> AIM-FORK: end a drag whose mouseup fell outside the iframe (AIM host embedding)
       // A real mousedown always reports its pressed button; a buttonless move
       // after one means the mouseup was released outside this document.
       const pressed = e.buttons !== 0;
       // <<< AIM-FORK
+=======
+      let latestPct: number | null = null;
+>>>>>>> upstream/main
       const move = (ev: MouseEvent) => {
         // >>> AIM-FORK
         // A mouseup released outside this document (e.g. over the embedding
@@ -82,7 +86,9 @@ export function SidebarDock() {
         // the store enforces so the pane doesn't rubber-band past the limits.
         const contentPx = rect.right - ACTIVITY_BAR_PX - ev.clientX;
         const pct = (contentPx / rect.width) * 100;
-        setDragPct(Math.max(MIN_WIDTH_PCT, Math.min(MAX_WIDTH_PCT, pct)));
+        const clamped = Math.max(MIN_WIDTH_PCT, Math.min(MAX_WIDTH_PCT, pct));
+        latestPct = clamped;
+        setDragPct(clamped);
       };
       const teardown = () => {
         document.removeEventListener('mousemove', move);
@@ -93,10 +99,8 @@ export function SidebarDock() {
       };
       const up = () => {
         teardown();
-        setDragPct((pct) => {
-          if (pct !== null) setSidebarWidthPct(pct);
-          return null;
-        });
+        setDragPct(null);
+        if (latestPct !== null) setSidebarWidthPct(latestPct);
       };
       resizeCleanupRef.current = teardown;
       document.addEventListener('mousemove', move);
@@ -114,6 +118,7 @@ export function SidebarDock() {
     <div ref={rootRef} className="flex h-full shrink-0">
       {sidebarPaneDrawn(mode, foldedForStart) && (
         <>
+<<<<<<< HEAD
           {/* Resize handle */}
           {/* >>> AIM-FORK: AIM #211 — the 6 px handle sat flush against the canvas, and a grab that missed
               it by a few px landed on the plan and panned it. The ::before widens the hit zone 6 px into
@@ -121,9 +126,27 @@ export function SidebarDock() {
           <div
             onMouseDown={onResizeStart}
             className="shell-splitter-v z-10"
+=======
+          {/* Resize handle — focusable WAI-ARIA window splitter supporting keyboard & mouse resize */}
+          <div
+            onMouseDown={onResizeStart}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft') { e.preventDefault(); setSidebarWidthPct(effectivePct + 2); }
+              else if (e.key === 'ArrowRight') { e.preventDefault(); setSidebarWidthPct(effectivePct - 2); }
+              else if (e.key === 'Home') { e.preventDefault(); setSidebarWidthPct(MIN_WIDTH_PCT); }
+              else if (e.key === 'End') { e.preventDefault(); setSidebarWidthPct(MAX_WIDTH_PCT); }
+            }}
+            tabIndex={0}
+            className="shell-splitter-v"
+>>>>>>> upstream/main
             data-dragging={dragPct !== null}
+            // Focusable window splitter uses WAI-ARIA separator role with keyboard/mouse resize.
+            // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
             role="separator"
             aria-orientation="vertical"
+            aria-valuemin={MIN_WIDTH_PCT}
+            aria-valuemax={MAX_WIDTH_PCT}
+            aria-valuenow={Math.round(effectivePct)}
             aria-label={t('shellChrome.sidebarDock.resizeAriaLabel')}
           />
           {/* <<< AIM-FORK */}

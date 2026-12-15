@@ -88,6 +88,16 @@ export interface ListDataProvider {
    * element regardless of IFC class (when `entityTypes` is empty).
    */
   getAllEntityIds?(): number[];
+  /** All material assignments, with one entry per member. Thickness is in metres. */
+  getMaterialComponentSets?(expressId: number): readonly import('./material-layers.js').MaterialComponentSet[];
+  /** Ordered occurrence layer sets, falling back to the defining type. Thickness is in metres. */
+  getMaterialLayerSets?(expressId: number): readonly {
+    /** Some references could not be read. Keep the remaining layers in order. */
+    unresolved?: boolean;
+    name?: string;
+    /** sourceIndex preserves one-based layer positions across unreadable entries. */
+    layers: readonly { sourceIndex?: number; materialName?: string; name?: string; thickness?: number }[];
+  }[];
   /** Material name(s) for the element — top-level material plus any
    *  layer / constituent / profile / list-member names. */
   getMaterialNames?(expressId: number): string[];
@@ -132,6 +142,12 @@ export interface ListDataProvider {
   /** IFC `PredefinedType` enum token (e.g. "FLOOR", "FLOORING"), or '' when
    *  the element has none. Used by the `PredefinedType` attribute column. */
   getEntityPredefinedType?(expressId: number): string;
+  /** A numeric IFC attribute of the element (e.g. `IfcDoor.OverallWidth`) in
+   *  the model's own length unit, or null when it is unset or not a number.
+   *  Optional: a provider without it gives the opening-dimension fallback no
+   *  source, so a Door/Window Schedule width or height stays blank when no
+   *  `Qto_*BaseQuantities` carries it (#12568). */
+  getEntityNumericAttribute?(expressId: number, name: string): number | null;
   /** IFC `LongName` (e.g. an IfcSpace's room name "Schlafzimmer" next to its
    *  number "4" in `Name`), or '' when the class declares no LongName or it is
    *  unset. Used by the `LongName` attribute column (issue #7385). */
@@ -200,6 +216,8 @@ export interface ListClassificationRef {
 // ============================================================================
 
 export interface ListDefinition {
+  /** True for layer sets only, 'components' for every kind of material assignment. */
+  materialLayers?: boolean | 'components';
   id: string;
   name: string;
   description?: string;
@@ -322,7 +340,7 @@ export type UnreadableListCondition =
 export const COLUMN_SOURCES = [
   'attribute', 'property', 'quantity', 'material', 'classification', 'spatial', 'model', 'zone', 'geometry', 'customGrouping',
 ] as const;
-export type ColumnSource = (typeof COLUMN_SOURCES)[number];
+type ColumnSource = (typeof COLUMN_SOURCES)[number];
 
 export interface ColumnDefinition {
   id: string;

@@ -9,11 +9,8 @@
 
 import { NORMAL_COORD_THRESHOLD_M } from '@ifc-lite/geometry';
 import type { MeshData } from '@ifc-lite/geometry';
-import {
-  REPROJECTED_MEASUREMENT_FIELDS,
-  REPROJECTED_MEASUREMENT_FIELD_NAMES,
-  type ReprojectedMeasurementField,
-} from '../store/measurementReprojectionFields.js';
+export { VIEWPORT_CANVAS_HEX, getThemeClearColor } from './viewportTheme.js';
+export { hasPendingMeasurementState, type PendingMeasurementState } from './pendingMeasurementState.js';
 
 // ============================================================================
 // Types
@@ -34,41 +31,6 @@ export interface Point3D {
 export interface BoundingBox3D {
   min: Point3D;
   max: Point3D;
-}
-
-/**
- * Section plane configuration
- */
-export interface SectionPlaneConfig {
-  enabled: boolean;
-  height: number;
-  min?: number;
-  max?: number;
-}
-
-/**
- * Render options for the WebGPU renderer
- */
-export interface RenderOptions {
-  hiddenIds?: Set<number>;
-  isolatedIds?: Set<number> | null;
-  selectedId?: number | null;
-  selectedIds?: Set<number>;
-  clearColor?: [number, number, number, number];
-  sectionPlane?: SectionPlaneConfig;
-}
-
-/**
- * Refs containing current visibility/selection state
- */
-export interface ViewportStateRefs {
-  hiddenEntities: Set<number>;
-  isolatedEntities: Set<number> | null;
-  selectedEntityId: number | null;
-  clearColor: [number, number, number, number];
-  activeTool: string;
-  sectionPlane: { enabled: boolean; height: number };
-  sectionRange: { min: number; max: number } | null;
 }
 
 // ============================================================================
@@ -366,103 +328,6 @@ export function accumulateBoundsExcludingTypes(
   return { min: { x: minX, y: minY, z: minZ }, max: { x: maxX, y: maxY, z: maxZ } };
 }
 
-// ============================================================================
-// Render Options Builder
-// ============================================================================
-
-/**
- * Build render options from viewport state refs
- * Reduces code duplication - this object is constructed ~15+ times in Viewport.tsx
- *
- * @param refs - Object containing current state values from refs
- * @returns Render options for the WebGPU renderer
- */
-export function buildRenderOptions(refs: ViewportStateRefs): RenderOptions {
-  const options: RenderOptions = {
-    hiddenIds: refs.hiddenEntities,
-    isolatedIds: refs.isolatedEntities,
-    selectedId: refs.selectedEntityId,
-    clearColor: refs.clearColor,
-  };
-
-  // Add section plane if enabled
-  if (refs.activeTool === 'section') {
-    options.sectionPlane = {
-      ...refs.sectionPlane,
-      min: refs.sectionRange?.min,
-      max: refs.sectionRange?.max,
-    };
-  }
-
-  return options;
-}
-
-/**
- * Build render options with additional selectedIds for multi-selection
- */
-export function buildRenderOptionsWithSelection(
-  refs: ViewportStateRefs,
-  selectedIds?: Set<number>
-): RenderOptions {
-  const options = buildRenderOptions(refs);
-  if (selectedIds) {
-    options.selectedIds = selectedIds;
-  }
-  return options;
-}
-
-// ============================================================================
-// Theme Utilities
-// ============================================================================
-
-/**
- * The viewport canvas colour per theme, as sRGB hex. These mirror the
- * `--surface-canvas` shell tokens in `index.css` (#8802 R1; keep the two in
- * step by hand: nothing reads the CSS value at runtime). The canvas sits
- * one neutral step from the panel surface toward mid-grey, so the model area
- * reads as the workspace and white walls keep an edge against it.
- */
-export const VIEWPORT_CANVAS_HEX = {
-  light: '#e7e7e5',
-  dark: '#232322',
-} as const;
-
-function hexToClearColor(hex: string): [number, number, number, number] {
-  const n = Number.parseInt(hex.slice(1), 16);
-  return [((n >> 16) & 0xff) / 255, ((n >> 8) & 0xff) / 255, (n & 0xff) / 255, 1];
-}
-
-/**
- * Get clear color based on theme
- * @param theme - 'light' or 'dark'
- * @returns RGBA clear color tuple
- */
-export function getThemeClearColor(theme: 'light' | 'dark'): [number, number, number, number] {
-  return hexToClearColor(VIEWPORT_CANVAS_HEX[theme]);
-}
-
-// ============================================================================
-// Scale Calculation
-// ============================================================================
-
-/**
- * Calculate world-space size for a scale bar
- *
- * @param viewportHeight - Canvas height in pixels
- * @param cameraDistance - Camera distance from target
- * @param fov - Field of view in radians
- * @param scaleBarPixels - Scale bar width in pixels (default 96px = 6rem)
- * @returns World-space size represented by the scale bar
- */
-export function calculateScaleBarSize(
-  viewportHeight: number,
-  cameraDistance: number,
-  fov: number,
-  scaleBarPixels: number = 96
-): number {
-  return (scaleBarPixels / viewportHeight) * (cameraDistance * Math.tan(fov / 2) * 2);
-}
-
 /**
  * Union the world AABBs of `ids`, taking each entity's bounds from the flat mesh
  * list first and falling back to the renderer's per-occurrence AABB.
@@ -509,53 +374,4 @@ export function unionEntityBounds(
     }
   }
   return min && max ? { min, max } : null;
-}
-
-/**
- * The subset of measurement-slice state that decides whether the animation
- * loop's per-frame reprojection pass (`updateMeasurementScreenCoords`) needs
- * to run at all.
- *
- * DERIVED from `REPROJECTED_MEASUREMENT_FIELDS` rather than listed here: that
- * registry is the one place the reprojected field set is written down, and
- * the reprojection pass is typed against it too. Structural, not imported
- * from the store, so this stays a pure function callable from a test with a
- * minimal fixture — while the live `useViewerStore.getState()` at
- * Viewport.tsx's call site still has to satisfy it, which is what catches a
- * field registered under the wrong kind.
- */
-export type PendingMeasurementState = {
-  [K in ReprojectedMeasurementField]: (typeof REPROJECTED_MEASUREMENT_FIELDS)[K] extends 'list'
-    ? { length: number }
-    : unknown;
-};
-
-/**
- * True when there is any measurement state whose screen coordinates could
- * be stale after a camera move — drag-mode measurements/gesture,
- * polyline-mode sequences/finished polylines (#2641 review defect: this used
- * to check only `measurements`/`activeMeasurement`, so with polyline-only
- * state the reprojection pass never ran and placed points, segments and
- * labels froze at their click-time screen position while orbiting), or angle
- * sequences/measurements (#2735, the same defect a third time).
- *
- * This gate and `updateMeasurementScreenCoords` are a PAIR: reprojection
- * logic added there without an arm here is dead code, and the symptom is
- * identical to having written no reprojection at all. Neither side spells
- * the pair out by hand any more — both read `REPROJECTED_MEASUREMENT_FIELDS`,
- * so a new measurement kind reaches this gate as soon as it is registered,
- * and cannot be reprojected without being registered.
- */
-export function hasPendingMeasurementState(state: PendingMeasurementState): boolean {
-  for (const field of REPROJECTED_MEASUREMENT_FIELD_NAMES) {
-    // The mapped type above ties each field's shape to its registered kind,
-    // so these two reads are the only ones the registry can produce.
-    const value: unknown = state[field];
-    if (REPROJECTED_MEASUREMENT_FIELDS[field] === 'list') {
-      if ((value as { length: number }).length > 0) return true;
-    } else if (value !== null) {
-      return true;
-    }
-  }
-  return false;
 }

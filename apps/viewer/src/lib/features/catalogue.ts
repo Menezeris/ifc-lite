@@ -18,13 +18,19 @@
  * view and its navigation, selection, the model tree, the properties panel,
  * search, visibility and isolation, the command palette and settings.
  *
- * Labels and descriptions are English, written for the administrator who
- * flips the switches. They are data for the host's page, never rendered by
- * the viewer, which is why they are not in the i18n catalogues.
+ * Labels and descriptions are written for the administrator who flips the
+ * switches, in English here and in German in `catalogue.de.ts`. They are data
+ * for the host's page, never rendered by the viewer, which is why they are not
+ * in the i18n catalogues.
  *
- * Pure data with no imports: `vite.config.ts` loads this module to emit
- * `features.json`.
+ * `audience: 'deployment'` marks a feature that concerns the deployment
+ * (telemetry, third-party services, links to the product) rather than the
+ * users' work: a host may leave those to whoever runs the deployment and keep
+ * them off the pages of the organisations it serves.
+ *
+ * Pure data: `vite.config.ts` loads this module to emit `features.json`.
  */
+import { FEATURE_CATALOGUE_DE, FEATURE_GROUPS_DE, type FeatureText } from './catalogue.de';
 
 export interface FeatureGroupDefinition {
   readonly id: string;
@@ -38,6 +44,8 @@ export interface FeatureDefinition {
   readonly label: string;
   /** What the user loses when this is off. */
   readonly description: string;
+  /** Set for a feature that concerns the deployment, not the users' work (see the module). */
+  readonly audience?: 'deployment';
 }
 
 export const FEATURE_GROUPS = [
@@ -53,6 +61,7 @@ export const FEATURE_GROUPS = [
   { id: 'export', label: 'Export' },
   { id: 'privacy', label: 'Telemetry and privacy' },
   { id: 'help', label: 'Help' },
+  { id: 'promo', label: 'Promotions' },
 ] as const satisfies readonly FeatureGroupDefinition[];
 
 export const FEATURE_CATALOGUE = [
@@ -80,6 +89,8 @@ export const FEATURE_CATALOGUE = [
     description: 'The Lens panel: colouring and filtering elements by rules.' },
   { id: 'view.environment', group: 'view', label: 'Environment',
     description: 'The Environment panel: sky, lighting presets and the sun study.' },
+  { id: 'view.render', group: 'view', label: 'Photoreal Render',
+    description: 'Explore the model in Live or refine a still image with Trace.' },
   { id: 'view.appearance', group: 'view', label: 'Appearance',
     description: 'The Appearance panel: images and textures on model surfaces.' },
   { id: 'view.drawings', group: 'view', label: '2D drawings',
@@ -112,6 +123,8 @@ export const FEATURE_CATALOGUE = [
     description: 'The Schedule panel (4D) and its commands.' },
   { id: 'data.cost', group: 'data', label: 'Cost',
     description: 'The Cost panel (5D).' },
+  { id: 'data.lca', group: 'data', label: 'Life cycle assessment',
+    description: 'The LCA panel: material impacts from a KBOB edition, with what-if overrides.' },
   { id: 'data.zones', group: 'data', label: 'Location zones',
     description: 'The Zones panel.' },
   { id: 'data.documents', group: 'data', label: 'Documents',
@@ -136,6 +149,8 @@ export const FEATURE_CATALOGUE = [
   { id: 'automate.extensions', group: 'automate', label: 'Extensions',
     description: 'Installing and running extensions and profiles. When off, installed extensions are not started.' },
 
+  { id: 'ai.ifcrender', group: 'ai', label: 'IFCRender',
+    description: 'Create architectural images with a personal Gemini API key or prepare a shot for the Gemini app.' },
   { id: 'ai.assistant', group: 'ai', label: 'AI assistant',
     description: 'Every AI feature: the Assistant panel, the AI chat in the Script panel, "Discuss with AI", the IDS and Flow assistants, extension ideas, the local agent bridge and the AI key settings.' },
 
@@ -145,30 +160,41 @@ export const FEATURE_CATALOGUE = [
   { id: 'export.files', group: 'export', label: 'Export',
     description: 'Saving the model as a file: the export commands in the File tab, the command palette and the element menu, export of a changed model, positioned point cloud and splat downloads, and downloads from scripts and extensions.' },
 
-  { id: 'privacy.analytics', group: 'privacy', label: 'Product analytics',
+  { id: 'privacy.analytics', group: 'privacy', audience: 'deployment', label: 'Product analytics',
     description: 'Anonymous usage analytics sent to the analytics service configured in the build, and the setting that lets a user opt out.' },
-  { id: 'privacy.vercel-analytics', group: 'privacy', label: 'Hosting analytics script',
+  { id: 'privacy.vercel-analytics', group: 'privacy', audience: 'deployment', label: 'Hosting analytics script',
     description: 'The page-view analytics script of the hosting platform.' },
-  { id: 'privacy.notice', group: 'privacy', label: 'Privacy notice',
+  { id: 'privacy.notice', group: 'privacy', audience: 'deployment', label: 'Privacy notice',
     description: 'The first-visit notice about the local action log and hosted analytics.' },
-  { id: 'privacy.third-party', group: 'privacy', label: 'Third-party services',
+  { id: 'privacy.third-party', group: 'privacy', audience: 'deployment', label: 'Third-party services',
     description: 'Services outside the deployment that the viewer uses on its own: the hosted icon font, map tiles for georeferenced models, the buildingSMART Data Dictionary tab (through the deployment\'s proxy) and the 3D world context.' },
 
   { id: 'help.tours', group: 'help', label: 'Guided tours',
     description: 'The interactive tours, their invitations and the learning hub.' },
-  { id: 'help.product-links', group: 'help', label: 'Product links',
-    description: 'Links that lead out of the viewer to the product: the website and the LLM page, and the prompt to star the project.' },
+  { id: 'help.product-links', group: 'help', audience: 'deployment', label: 'Product links',
+    description: 'Links that lead out of the viewer to the ifc-lite website and its page for AI assistants, and the request to star the project on GitHub.' },
+  { id: 'promo.year-one-film', group: 'promo', audience: 'deployment', label: 'IFClite birthday film',
+    description: 'The temporary invitation to watch the first anniversary music video on the empty start screen.' },
 ] as const satisfies readonly FeatureDefinition[];
 
 export type FeatureId = (typeof FEATURE_CATALOGUE)[number]['id'];
+export type FeatureGroupId = (typeof FEATURE_GROUPS)[number]['id'];
 
-/** The `features.json` document a build emits next to `index.html`. */
+/**
+ * The `features.json` document a build emits next to `index.html`. Each group
+ * and feature carries its text in other languages under `translations`, by
+ * language tag; a reader falls back to the English `label` and `description`.
+ */
 export interface FeatureCatalogueDocument {
   readonly version: 1;
-  readonly groups: readonly FeatureGroupDefinition[];
-  readonly features: readonly FeatureDefinition[];
+  readonly groups: readonly (FeatureGroupDefinition & { readonly translations: { readonly de: { readonly label: string } } })[];
+  readonly features: readonly (FeatureDefinition & { readonly translations: { readonly de: FeatureText } })[];
 }
 
 export function featureCatalogueDocument(): FeatureCatalogueDocument {
-  return { version: 1, groups: FEATURE_GROUPS, features: FEATURE_CATALOGUE };
+  return {
+    version: 1,
+    groups: FEATURE_GROUPS.map((group) => ({ ...group, translations: { de: { label: FEATURE_GROUPS_DE[group.id] } } })),
+    features: FEATURE_CATALOGUE.map((feature) => ({ ...feature, translations: { de: FEATURE_CATALOGUE_DE[feature.id] } })),
+  };
 }

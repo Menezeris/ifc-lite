@@ -16,11 +16,13 @@ import { toast } from '../../components/ui/toast.js';
 import { layerStackEntry } from '../../lib/layers/stack.js';
 import { useViewerStore } from '../../store/index.js';
 import type { LayerStackEntry } from '../../store/slices/layerStackSlice.js';
+import { withIfcxParamEvaluation } from './ifcxParamEvaluation.js';
 import { ifcxLoadProgress, ifcxViewerPayload, type ViewerModelPayload } from './viewerModelIngest.js';
 
 /** The data store of an IFCX (IFC5) model; a composition also keeps its layers' bytes. */
 export interface IfcxDataStore extends IfcDataStore {
   schemaVersion: 'IFC5';
+  productPaths?: ReadonlyMap<string, number>;
   /** Original buffers for re-composition when adding overlays */
   _federatedBuffers?: Array<{ buffer: ArrayBuffer; name: string }>;
 }
@@ -34,10 +36,14 @@ export interface ComposedIfcxPayload extends ViewerModelPayload {
 export async function composeIfcxViewerModel(
   layers: Array<{ buffer: ArrayBuffer; name: string }>,
   onProgress?: (progress: { phase: string; percent: number }) => void,
+  isCurrent?: () => boolean,
 ): Promise<ComposedIfcxPayload> {
   // Dynamic: keeps the IFCX parser and its imported-geometry kernel out of the eager chunks.
   const { parseFederatedIfcx } = await import('@ifc-lite/ifcx');
-  const result = await parseFederatedIfcx(layers, { onProgress: ifcxLoadProgress(onProgress) });
+  const result = await withIfcxParamEvaluation(
+    (param) => parseFederatedIfcx(layers, { ...param, onProgress: ifcxLoadProgress(onProgress) }),
+    { isCurrent },
+  );
   // A stack may hold only overlays (a single overlay dropped on the Layers
   // panel); it still composes, so empty geometry is not an error here.
   const payload = ifcxViewerPayload(result, layers[0].buffer, { allowEmptyGeometry: true });
@@ -71,7 +77,7 @@ export function publishIfcxLayerStack(composed: ComposedIfcxPayload, modelId: st
         toast.info(`Composed ${count} layers - inspect, diff, publish, and merge them in the Layers panel.`);
       }
     } catch {
-      /* private-mode storage failures must never break loading */
+      /* swallow-ok: private-mode storage failures must never break loading */
     }
   }
 }

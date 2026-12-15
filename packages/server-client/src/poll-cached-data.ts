@@ -8,7 +8,7 @@ import { requestDeadline } from './request-deadline.js';
  * How long one attempt may wait for the response HEADERS. A server that does
  * not answer within it is retried like any transport failure.
  */
-export const HEADER_TIMEOUT_MS = 30_000;
+const HEADER_TIMEOUT_MS = 30_000;
 
 /**
  * Retry transport failures and pending cache entries; absence is distinct from failure.
@@ -70,7 +70,7 @@ export async function pollCachedData<T>(
         }
         // Absent or still pending: nothing to read; release the connection without
         // waiting on it, since a cancel that never settles must not hold the poll.
-        void response.body?.cancel().catch(() => {});
+        void response.body?.cancel().catch(() => { /* swallow-ok: best-effort body cancel to release connection */ });
         signal?.throwIfAborted();
         if (response.status === 404) return null;
       } finally {

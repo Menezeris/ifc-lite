@@ -32,7 +32,7 @@ export const ADAPTER_GROUPS: ReadonlyArray<{ id: AdapterGroup; labelKey: Transla
   { id: 'checks', labelKey: 'assistantSources.groupChecks' },
   { id: 'coordination', labelKey: 'assistantSources.groupCoordination' },
   { id: 'quantities', labelKey: 'assistantSources.groupQuantities' },
-  { id: 'model', labelKey: 'assistantSources.groupModel' },
+  { id: 'model', labelKey: 'common.model' },
   { id: 'automation', labelKey: 'assistantSources.groupAutomation' },
 ];
 
@@ -71,11 +71,16 @@ export const UNSUPPORTED_PANELS: Partial<Record<WorkspacePanelId, TranslationKey
   presentation: 'assistantSources.boundaryPresentation',
   assistant: 'assistantSources.boundaryAssistant',
   environment: 'assistantSources.boundaryEnvironment',
+  render: 'assistantSources.boundaryRender',
   idsStudio: 'assistantSources.boundaryIdsStudio',
   influx: 'assistantSources.boundaryInflux',
+<<<<<<< HEAD
   // >>> AIM-FORK: fork-only panels (D-072, D-075) hold no analysis result
   'drawing-underlay': 'aimFork.assistant.boundaryDrawingUnderlay',
   documents: 'aimFork.assistant.boundaryDocuments',
   'aim-layers': 'aimFork.assistant.boundaryAimLayers',
   // <<< AIM-FORK
+=======
+  lca: 'assistantSources.boundaryLca',
+>>>>>>> upstream/main
 };

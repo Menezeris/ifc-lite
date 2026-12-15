@@ -14,7 +14,6 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ArrowUp, ArrowDown, ChevronDown } from 'lucide-react';
 import { useViewerStore } from '@/store';
 import { groupingColumnIds, type ListResult, type ListRow, type ColumnDefinition, type ListGrouping } from '@ifc-lite/lists';
 import type { ProjectUnits } from '@ifc-lite/parser';
@@ -22,9 +21,11 @@ import { exportList, buildExportModel, type ExportFormat } from '@/lib/lists/exp
 import { resolveListColumnUnits } from '@/lib/units/list-column-units';
 import { toast } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
+import { listRunDefinition } from '@/lib/lists/run-provenance';
 import { columnToAutoColor } from '@/lib/lists/columnToAutoColor';
 import { AUTO_COLOR_FROM_LIST_ID } from '@/store/slices/lensSlice';
-import { useTranslation } from '@/i18n/useTranslation'; import { ColumnHeaderMenu } from './ColumnHeaderMenu'; import { formatLocaleCount } from './formatLocaleCount';
+import { useTranslation } from '@/i18n/useTranslation';
+import { formatLocaleCount } from './formatLocaleCount';
 import { ListResultChrome, ListResultEmptyState } from './ListResultChrome';
 import { ListResultsFilters, ListResultsExports } from './ListResultsControls';
 import { ListGroupingBar } from './ListGroupingBar';
@@ -33,7 +34,7 @@ import { ListGroupHeaderRow } from './ListGroupHeaderRow';
 import { useListRowSelection } from './useListRowSelection';
 import { useListVisibilityActions } from './useListVisibilityActions';
 import { useVisibleListRows } from './useVisibleListRows';
-import { ColumnResizeHandle } from './ColumnResizeHandle';
+import { ListResultsHeaderRow } from './ListResultsHeaderRow';
 import { formatCellValue, compareCells, detectNumericColumns, autoColumnWidth,
   buildGroupedView, flatTotals, buildScheduleRows, rebuildGrouping,
   type DisplayItem, type Totals, type ScheduleRow } from './list-table-utils';
@@ -236,6 +237,7 @@ export function ListResultsTable({ result, listName, grouping, onGroupingChange,
   // Export honours the on-screen columns, grouping, sums, and totals.
   const handleExport = useCallback((format: ExportFormat) => {
     const model = buildExportModel({
+      incompleteMaterials: result.incompleteMaterials,
       title: listName?.trim() || t('lists.resultsTable.defaultTitle'),
       columns,
       rows: sortedRows,
@@ -251,6 +253,7 @@ export function ListResultsTable({ result, listName, grouping, onGroupingChange,
       console.error('[Lists] export failed:', error);
       toast.error(t('lists.resultsTable.exportFailed', { message: error instanceof Error ? error.message : 'Unknown error' }));
     });
+<<<<<<< HEAD
   }, [listName, columns, sortedRows, grouping, sortCol, sortDir, numericCols, columnWidths, modelUnits, unitDisplayOverrides, t]);
   // >>> AIM-FORK: zoradenie, hľadanie, súčty, farby, ponuka exportu, šírky stĺpcov a zvýraznenie z chatu (D-149, #274, #275, #276)
   const { cue: aimExportCue, highlight: aimHl } = useAimListTable({ result, sortCol, sortDir, search: searchQuery, visibleRows: sortedRows.length, sums: totals.sums,
@@ -258,6 +261,9 @@ export function ListResultsTable({ result, listName, grouping, onGroupingChange,
     onExport: handleExport, visibleOnly: filterByVisibility, setVisibleOnly: setFilterByVisibility, columnWidths, setWidthOverrides, sumColumnIds,
     lines: scheduleMode ? [] : items, virtualizer });
   // <<< AIM-FORK
+=======
+  }, [result.incompleteMaterials, listName, columns, sortedRows, grouping, sortCol, sortDir, numericCols, columnWidths, modelUnits, unitDisplayOverrides, t]);
+>>>>>>> upstream/main
   // Every rendered line's member rows, in the virtualizer's index space: a
   // group header selects its whole subtree, a schedule row its tuple (#6368).
   const selectionLines = useMemo<ListRow[][]>(
@@ -310,6 +316,7 @@ export function ListResultsTable({ result, listName, grouping, onGroupingChange,
       ) : (
         <div style={{ minWidth: totalWidth }}>
           {/* Header */}
+<<<<<<< HEAD
           <div className="flex sticky top-0 z-10 bg-muted/80 backdrop-blur-sm border-b">
             {columns.map((col, colIdx) => {
               const colored = activeLensId === AUTO_COLOR_FROM_LIST_ID && colorByColIdx === colIdx;
@@ -363,6 +370,26 @@ export function ListResultsTable({ result, listName, grouping, onGroupingChange,
               );
             })}
           </div>
+=======
+          <ListResultsHeaderRow
+            columns={columns}
+            columnWidths={columnWidths}
+            numericCols={numericCols}
+            groupColumnIds={groupColumnIds}
+            sumColumnIds={sumColumnIds}
+            sortCol={sortCol}
+            sortDir={sortDir}
+            coloredColIdx={activeLensId === AUTO_COLOR_FROM_LIST_ID ? colorByColIdx : null}
+            materialLayers={!!listRunDefinition(result)?.materialLayers}
+            unitSymbol={unitResolver.unitSymbol}
+            onHeaderClick={handleHeaderClick}
+            onSort={(colIdx, dir) => { setSortCol(colIdx); setSortDir(dir); }}
+            onToggleGroup={onGroupingChange ? toggleGroupBy : undefined}
+            onToggleSum={toggleSum}
+            onColorBy={handleColorByColumn}
+            setWidthOverrides={setWidthOverrides}
+          />
+>>>>>>> upstream/main
           {/* Virtualized rows / group headers */}
           <div style={{ height: `${virtualizer.getTotalSize()}px`, width: '100%', position: 'relative' }}>
             {virtualizer.getVirtualItems().map((vRow) => {

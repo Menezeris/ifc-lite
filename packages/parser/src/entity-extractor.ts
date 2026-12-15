@@ -12,7 +12,7 @@ import { isIndexableExpressId } from './express-id.js';
 import { entityParameters } from './step-entity-parameters.js';
 import { StepTextScan } from './step-lexing.js';
 import { STEP_TRIVIA } from './step-trivia.js';
-import type { IfcEntity, EntityRef } from './types.js';
+import type { IfcAttributeValue, IfcEntity, EntityRef } from './types.js';
 import { asSourceBytes, type IfcSourceBytes } from './source-bytes.js';
 
 export type { IfcEntity };
@@ -24,11 +24,11 @@ const MAX_PARSE_DEPTH = 100;
 
 /**
  * `#ID = TYPE(attr1, attr2, ...)`, with STEP trivia (whitespace and/or a
- * `/* ... *​/` comment, #3789) tolerated between the type name and its `(`.
+ * `/* ... *​/` comment, #3789) tolerated around `=` and before `(`.
  * Compiled once: `extractEntity` is on the hot path for every entity in a
  * model.
  */
-const ENTITY_RECORD_RE = new RegExp(`^#(\\d+)\\s*=\\s*(\\w+)${STEP_TRIVIA}\\(`);
+const ENTITY_RECORD_RE = new RegExp(`^#(\\d+)${STEP_TRIVIA}=${STEP_TRIVIA}(\\w+)${STEP_TRIVIA}\\(`);
 
 /**
  * `TYPE(inner)` for a positional typed-value attribute, same trivia
@@ -153,12 +153,12 @@ export class EntityExtractor {
   }
 
   private parseAttributes(paramsText: string): {
-    attributes: any[];
+    attributes: IfcAttributeValue[];
     enumAttrIndices?: number[];
   } {
     if (!paramsText.trim()) return { attributes: [] };
 
-    const attributes: any[] = [];
+    const attributes: IfcAttributeValue[] = [];
     // Indices of top-level attributes whose source token was a bare enum
     // (`.USERDEFINED.`). Lazily allocated — undefined when the entity has none.
     // Kind is decided on the RAW token, before parseAttributeValue strips
@@ -175,7 +175,7 @@ export class EntityExtractor {
     return { attributes, enumAttrIndices };
   }
 
-  private parseAttributeValue(value: string, depth: number = 0): any {
+  private parseAttributeValue(value: string, depth: number = 0): IfcAttributeValue {
     // Guard against deeply nested structures (potential DoS vector)
     if (depth > MAX_PARSE_DEPTH) {
       log.warn('Maximum parse depth exceeded - truncating nested structure', {

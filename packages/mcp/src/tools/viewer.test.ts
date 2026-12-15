@@ -2,274 +2,217 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/**
- * Regression coverage for issue #3338: `resolveTargetRefs` in this file
- * used to turn a `global_id`/`global_ids` selector into `EntityRef[]` by
- * direct lookup only, with no `IfcRelAggregates` expansion. An
- * `IfcElementAssembly` (or any other decomposition container) carries no
- * mesh of its own — its parts do — and `packages/viewer`'s renderer
- * (`viewer-html.ts`) keys every override off rendered-mesh ids
- * (`entityMap`). So `viewer_isolate({ global_id: <assembly> })` isolated
- * against a set containing only the assembly's own id, which the renderer
- * never renders: every rendered entity failed the `idSet.has(eid)` check
- * and got dimmed to near-invisible — the whole model appeared to vanish.
- * `viewer_hide`/`viewer_show`/`viewer_colorize` had the quieter version of
- * the same bug: setting a color/visibility override for an id the renderer
- * never keys is a silent no-op.
- *
- * These tests exercise `viewer_isolate`/`viewer_hide`/`viewer_show`/
- * `viewer_colorize`/`viewer_fly_to` end to end (through the real tool
- * handlers, with a fake streaming adapter recording exactly which
- * `EntityRef[]` reached the backend) rather than unit-testing a helper in
- * isolation, so a regression in the wiring — not just the expansion logic
- * — fails these tests too.
- *
- * `viewer_fly_to` has the same failure mode as `viewer_hide`/`show`/
- * `colorize`: `packages/viewer`'s `viewer-html.ts` computes the camera
- * target bounding box only from `entityMap` (rendered-mesh ids), so an
- * unexpanded assembly id matches nothing and `getEntityBoundsForFilter`
- * returns `null` — the camera silently does not move.
- */
-
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { EntityRef } from '@ifc-lite/sdk';
-import type { ToolContext } from '../context.js';
-import { DEFAULT_CONFIG, InMemoryModelRegistry, NOOP_PROGRESS, SILENT_LOGGER } from '../context.js';
-import { fullScope } from '../auth/scope.js';
-import { loadIfcModel } from '../loader.js';
-import { mutationTools } from './mutate.js';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { viewerTools } from './viewer.js';
+import {
+  DEFAULT_CONFIG,
+  InMemoryModelRegistry,
+  NOOP_PROGRESS,
+  SILENT_LOGGER,
+  type LoadedModel,
+  type ToolContext,
+} from '../context.js';
+import { FULL_ACCESS } from '../auth/scope.js';
+import { loadIfcModelFromBytes } from '../loader.js';
+import { ViewerManager, type SelectionEvent, type SelectionListener, type ViewerState } from '../viewer-manager.js';
 
-/** A 22-character IFC GlobalId from a short mnemonic. */
-function guid(mnemonic: string): string {
-  return (mnemonic + '0'.repeat(22)).slice(0, 22);
-}
-
-function step(body: string): string {
-  return `ISO-10303-21;
+const MODEL = `ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION((''),'2;1');
 FILE_NAME('m','2026',(''),(''),'','','');
 FILE_SCHEMA(('IFC4'));
 ENDSEC;
 DATA;
-#1= IFCPROJECT('${guid('PROJ')}',$,'Proj',$,$,$,$,(#20),#30);
+#1= IFCPROJECT('0$aXM2u710w8JJXA1sQ$4',$,'Proj',$,$,$,$,(#20),#30);
 #20= IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-5,#21,$);
 #21= IFCAXIS2PLACEMENT3D(#22,$,$);
 #22= IFCCARTESIANPOINT((0.,0.,0.));
 #30= IFCUNITASSIGNMENT((#31));
 #31= IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
 #40= IFCLOCALPLACEMENT($,#21);
-${body}
+#41= IFCBUILDINGSTOREY('0$aXM2u710w8JJXA1sQ$1',$,'L01',$,$,#40,$,$,.ELEMENT.,0.);
+#42= IFCBUILDING('0$aXM2u710w8JJXA1sQ$2',$,'B',$,$,#40,$,$,.ELEMENT.,$,$,$);
+#43= IFCRELAGGREGATES('0$aXM2u710w8JJXA1sQ$3',$,$,$,#1,(#42));
+#44= IFCRELAGGREGATES('0$aXM2u710w8JJXA1sQ$6',$,$,$,#42,(#41));
+#45= IFCRELCONTAINEDINSPATIALSTRUCTURE('0$aXM2u710w8JJXA1sQ$7',$,$,$,(#72,#73),#41);
+#72= IFCWALL('0$aXM2u710w8JJXA1sQ$5',$,'Wall A','Exterior wall','BasicWall',#40,$,'tagA',$);
+#73= IFCWALL('0$aXM2u710w8JJXA1sQ$8',$,'Wall B',$,$,#40,$,'tagB',$);
+#81= IFCPROPERTYSINGLEVALUE('FireRating',$,IFCLABEL('REI90'),$);
+#80= IFCPROPERTYSET('0$aXM2u710w8JJXA1sQ$9',$,'Pset_WallCommon',$,(#81));
+#82= IFCRELDEFINESBYPROPERTIES('0$aXM2u710w8JJXA1sQ$A',$,$,$,(#72),#80);
 ENDSEC;
 END-ISO-10303-21;
 `;
+
+class StubViewerManager extends ViewerManager {
+  openFlag = true;
+  currentModelId: string | null = 'm';
+  selection: SelectionEvent[] = [];
+  commands: Array<{ action: string; payload: Record<string, unknown> }> = [];
+  private selectionListeners = new Set<SelectionListener>();
+
+  override isOpen(): boolean {
+    return this.openFlag;
+  }
+
+  override state(): ViewerState | null {
+    if (!this.openFlag) return null;
+    return {
+      port: 4123,
+      url: 'http://127.0.0.1:4123/',
+      modelId: this.currentModelId,
+      startedAt: 1,
+      clientCount: 1,
+      selection: [...this.selection],
+    };
+  }
+
+  override onSelection(listener: SelectionListener): () => void {
+    this.selectionListeners.add(listener);
+    return () => this.selectionListeners.delete(listener);
+  }
+
+  emitSelection(next: SelectionEvent[], model: LoadedModel | null): void {
+    this.selection = next;
+    for (const listener of this.selectionListeners) listener(next, model);
+  }
+
+  override sendCommand(action: string, payload: Record<string, unknown> = {}): Promise<void> {
+    this.commands.push({ action, payload });
+    return Promise.resolve();
+  }
 }
 
-// One geometry-less `IfcElementAssembly` (#100, the "roof assembly")
-// aggregating two `IfcWall`s (#101, #102) via IfcRelAggregates, plus one
-// standalone `IfcWall` (#103) that decomposes nothing — the no-op case.
-const MODEL = step(`
-#100= IFCELEMENTASSEMBLY('${guid('ASM')}',$,'Roof Assembly',$,$,#40,$,$,$,$);
-#101= IFCWALL('${guid('WALL1')}',$,'Wall 1',$,$,#40,$,$,$);
-#102= IFCWALL('${guid('WALL2')}',$,'Wall 2',$,$,#40,$,$,$);
-#103= IFCWALL('${guid('WALL3')}',$,'Standalone Wall',$,$,#40,$,$,$);
-#200= IFCRELAGGREGATES('${guid('REL')}',$,$,$,#100,(#101,#102));
-`);
-
-const ASM_GID = guid('ASM');
-const WALL1_GID = guid('WALL1');
-const WALL3_GID = guid('WALL3');
-const WALL4_GID = guid('WALL4');
-
-let tmp: string;
-const ctx: ToolContext = {
-  registry: new InMemoryModelRegistry(),
-  scope: fullScope(),
-  progress: NOOP_PROGRESS,
-  log: SILENT_LOGGER,
-  signal: new AbortController().signal,
-  config: { ...DEFAULT_CONFIG },
-  // A fake "always open" viewer manager — just enough for `requireViewer`
-  // and each handler's `viewer.isOpen()` guard. The actual refs under test
-  // are captured via `attachStreamingAdapters` below, not through this.
-  viewer: { isOpen: () => true } as unknown as ToolContext['viewer'],
-};
-
-let isolateCalls: EntityRef[][];
-let hideCalls: EntityRef[][];
-let showCalls: EntityRef[][];
-let colorizeCalls: EntityRef[][];
-let flyToCalls: EntityRef[][];
-
-async function load(): Promise<void> {
-  const path = join(tmp, 'm.ifc');
-  await writeFile(path, MODEL, 'utf-8');
-  const model = await loadIfcModel(path, { modelId: 'm' });
-  isolateCalls = [];
-  hideCalls = [];
-  showCalls = [];
-  colorizeCalls = [];
-  flyToCalls = [];
-  model.backend.attachStreamingAdapters(
-    {
-      colorize(refs) { colorizeCalls.push(refs); },
-      colorizeAll() {},
-      resetColors() {},
-      flyTo(refs) { flyToCalls.push(refs); },
-      setSection() {},
-      getSection() { return null; },
-      setCamera() {},
-      getCamera() { return { mode: 'perspective' as const }; },
-    },
-    {
-      hide(refs) { hideCalls.push(refs); },
-      show(refs) { showCalls.push(refs); },
-      isolate(refs) { isolateCalls.push(refs); },
-      reset() {},
-    },
-  );
-  ctx.registry.add(model);
+function getTool(name: string) {
+  const found = viewerTools.find((t) => t.name === name);
+  if (!found) throw new Error(`Missing tool: ${name}`);
+  return found;
 }
 
-function tool(name: string) {
-  const t = viewerTools.find((x) => x.name === name);
-  if (!t) throw new Error(`${name} not registered`);
-  return t;
-}
+describe('viewerTools', () => {
+  let model: LoadedModel;
 
-function mutationTool(name: string) {
-  const t = mutationTools.find((x) => x.name === name);
-  if (!t) throw new Error(`${name} not registered`);
-  return t;
-}
-
-function expressIdsOf(calls: EntityRef[][]): number[] {
-  expect(calls.length).toBe(1);
-  return [...calls[0]].map((r) => r.expressId).sort((a, b) => a - b);
-}
-
-beforeAll(async () => {
-  tmp = await mkdtemp(join(tmpdir(), 'mcp-viewer-test-'));
-});
-
-afterAll(async () => {
-  await rm(tmp, { recursive: true, force: true });
-});
-
-afterEach(() => {
-  ctx.registry.remove('m');
-  ctx.registry.remove('n');
-});
-
-describe('viewer GlobalId selectors over live mutations (#5236)', () => {
-  it('does not pass a tombstoned source entity to the viewer', async () => {
-    await load();
-    const deleted = await mutationTool('entity_delete').handler({ global_id: WALL3_GID }, ctx);
-    expect(deleted.isError).toBeUndefined();
-
-    const result = await tool('viewer_hide').handler({ global_id: WALL3_GID }, ctx);
-    expect(result.structuredContent?.count).toBe(0);
-    expect(expressIdsOf(hideCalls)).toEqual([]);
-
-    // An unrelated source entity remains addressable.
-    await tool('viewer_hide').handler({ global_id: WALL1_GID }, ctx);
-    expect(hideCalls[1].map((ref) => ref.expressId)).toEqual([101]);
+  beforeAll(async () => {
+    model = await loadIfcModelFromBytes(new TextEncoder().encode(MODEL), 'model.ifc', 'm');
   });
 
-  it('resolves an overlay-created entity through the same selector in a federated registry', async () => {
-    await load();
-    const second = await loadIfcModel(join(tmp, 'm.ifc'), { modelId: 'n' });
-    ctx.registry.add(second);
+  function makeCtx(viewer?: ViewerManager): { ctx: ToolContext; registry: InMemoryModelRegistry } {
+    const registry = new InMemoryModelRegistry();
+    registry.add(model);
+    return {
+      registry,
+      ctx: {
+        registry,
+        scope: FULL_ACCESS,
+        progress: NOOP_PROGRESS,
+        log: SILENT_LOGGER,
+        signal: new AbortController().signal,
+        config: DEFAULT_CONFIG,
+        viewer,
+      },
+    };
+  }
 
-    const created = await mutationTool('entity_create').handler({
-      model_id: 'm', type: 'IfcWall', attributes: [`'${WALL4_GID}'`],
+  it('registers all 17 viewer tools in stable order', () => {
+    expect(viewerTools.map((t) => t.name)).toEqual([
+      'viewer_open', 'viewer_close', 'viewer_status', 'viewer_colorize',
+      'viewer_isolate', 'viewer_hide', 'viewer_show', 'viewer_reset',
+      'viewer_fly_to', 'viewer_set_section', 'viewer_clear_section',
+      'viewer_color_by_storey', 'viewer_color_by_property',
+      'viewer_get_selection', 'viewer_describe_selection',
+      'viewer_wait_for_selection', 'viewer_ask',
+    ]);
+  });
+
+  it('returns empty and enriched EXPRESS selection payloads from selection tools', async () => {
+    const viewer = new StubViewerManager((id) => (id === model.id ? model : null));
+    const { ctx } = makeCtx(viewer);
+
+    const empty = await getTool('viewer_get_selection').handler({}, ctx);
+    expect(empty.content[0]).toEqual({ type: 'text', text: 'No selection in viewer.' });
+    expect(empty.structuredContent).toEqual({
+      selection: [],
+      modelId: 'm',
+      includes: ['attributes', 'classifications', 'materials'],
+    });
+
+    viewer.selection = [{ expressId: 72, ifcType: 'IfcWall', globalId: '0$aXM2u710w8JJXA1sQ$5' }];
+    const minimal = await getTool('viewer_get_selection').handler({ include: [] }, ctx);
+    const minimalSelection = minimal.structuredContent?.selection as Array<Record<string, unknown>> | undefined;
+    const minimalPick = minimalSelection?.[0];
+    expect(minimalPick?.entity).toEqual({
+      IfcType: 'IfcWall',
+      GlobalId: '0$aXM2u710w8JJXA1sQ$5',
+      Name: 'Wall A',
+      Description: 'Exterior wall',
+      ObjectType: 'BasicWall',
+    });
+    expect(minimalPick?.attributes).toBeUndefined();
+    expect((minimal.content[0] as { text: string }).text).toContain("• IfcWall #72 'Wall A' GlobalId=0$aXM2u710w8JJXA1sQ$5");
+
+    const full = await getTool('viewer_describe_selection').handler({}, ctx);
+    const fullSelection = full.structuredContent?.selection as Array<{ properties?: Array<{ name: string }> }> | undefined;
+    expect(fullSelection?.[0]?.properties?.some((p) => p.name === 'Pset_WallCommon')).toBe(true);
+
+    viewer.selection = [];
+    const waitedPromise = getTool('viewer_wait_for_selection').handler({ timeout_ms: 1000, include: ['properties'] }, ctx);
+    viewer.emitSelection([{ expressId: 72, ifcType: 'IfcWall', globalId: '0$aXM2u710w8JJXA1sQ$5' }], model);
+    const waited = await waitedPromise;
+    const waitedSelection = waited.structuredContent?.selection as Array<{ entity: { Name?: string } }> | undefined;
+    expect(waitedSelection?.[0]?.entity.Name).toBe('Wall A');
+  });
+
+  it('parses colors in viewer_colorize and sends section and property coloring commands', async () => {
+    const viewer = new StubViewerManager((id) => (id === model.id ? model : null));
+    const { ctx } = makeCtx(viewer);
+    const colorSpy = vi.spyOn(model.bim.viewer, 'colorizeRgba');
+    const resetSpy = vi.spyOn(model.bim.viewer, 'resetColors');
+
+    const hexRes = await getTool('viewer_colorize').handler({ express_id: 72, color: '#336699', reset_others: true }, ctx);
+    expect(resetSpy).toHaveBeenCalledTimes(1);
+    expect(hexRes.structuredContent).toEqual({
+      count: 1,
+      color: [0x33 / 255, 0x66 / 255, 0x99 / 255, 1],
+    });
+    expect(colorSpy).toHaveBeenLastCalledWith(
+      [{ modelId: 'm', expressId: 72 }],
+      [0x33 / 255, 0x66 / 255, 0x99 / 255, 1],
+    );
+
+    const shortHex = await getTool('viewer_colorize').handler({ express_id: 72, color: '#f80' }, ctx);
+    expect(shortHex.structuredContent?.color).toEqual([1, 0x88 / 255, 0, 1]);
+
+    const namedRes = await getTool('viewer_colorize').handler({ express_id: 72, color: 'red' }, ctx);
+    expect(namedRes.structuredContent?.color).toEqual([1, 0.2, 0.2, 1]);
+
+    const rgbaRes = await getTool('viewer_colorize').handler({ express_id: 72, color: [0.1, 0.2, 0.3, 0.5] }, ctx);
+    expect(rgbaRes.structuredContent?.color).toEqual([0.1, 0.2, 0.3, 0.5]);
+
+    expect(() => getTool('viewer_colorize').handler({ express_id: 72, color: 'not-a-color' }, ctx)).toThrow(
+      'color must be',
+    );
+
+    const sec = await getTool('viewer_set_section').handler({ axis: 'z', position: 3.5 }, ctx);
+    expect(sec.content[0]).toEqual({ type: 'text', text: 'Section z = 3.50.' });
+    await getTool('viewer_clear_section').handler({}, ctx);
+    await getTool('viewer_color_by_storey').handler({}, ctx);
+    expect(viewer.commands).toEqual([
+      { action: 'section', payload: { section: { axis: 'z', position: 3.5, flipped: false, enabled: true } } },
+      { action: 'clearSection', payload: {} },
+      { action: 'colorByStorey', payload: {} },
+    ]);
+
+    const byProp = await getTool('viewer_color_by_property').handler({
+      type: 'IfcWall',
+      pset: 'Pset_WallCommon',
+      property: 'FireRating',
+      missing_color: '#112233',
     }, ctx);
-    expect(created.isError).toBeUndefined();
-    const expressId = created.structuredContent?.expressId;
-    expect(typeof expressId).toBe('number');
-
-    const result = await tool('viewer_hide').handler({ model_id: 'm', global_id: WALL4_GID }, ctx);
-    expect(result.structuredContent?.count).toBe(1);
-    expect(hideCalls[0]).toEqual([{ modelId: 'm', expressId }]);
-  });
-});
-
-describe('viewer_isolate — assembly expansion (#3338)', () => {
-  it('isolating a geometry-less assembly reaches the backend with its geometry-bearing parts, not just the assembly id', async () => {
-    await load();
-    const result = await tool('viewer_isolate').handler({ global_id: ASM_GID }, ctx);
-    expect(result.isError).toBeUndefined();
-    expect(expressIdsOf(isolateCalls)).toEqual([100, 101, 102]);
-  });
-
-  it('isolating a plain wall (no IfcRelAggregates children) is a no-op — passes through unchanged', async () => {
-    await load();
-    await tool('viewer_isolate').handler({ global_id: WALL3_GID }, ctx);
-    expect(expressIdsOf(isolateCalls)).toEqual([103]);
-  });
-
-  it('isolating both the assembly and one of its own children does not double-expand', async () => {
-    await load();
-    await tool('viewer_isolate').handler({ global_ids: [ASM_GID, WALL1_GID] }, ctx);
-    expect(expressIdsOf(isolateCalls)).toEqual([100, 101, 102]);
-  });
-});
-
-describe('viewer_hide / viewer_show — assembly expansion (#3338)', () => {
-  it('hiding a geometry-less assembly reaches the backend with its parts', async () => {
-    await load();
-    await tool('viewer_hide').handler({ global_id: ASM_GID }, ctx);
-    expect(expressIdsOf(hideCalls)).toEqual([100, 101, 102]);
-  });
-
-  it('showing a geometry-less assembly reaches the backend with its parts', async () => {
-    await load();
-    await tool('viewer_show').handler({ global_id: ASM_GID }, ctx);
-    expect(expressIdsOf(showCalls)).toEqual([100, 101, 102]);
-  });
-
-  it('hiding a plain wall is a no-op', async () => {
-    await load();
-    await tool('viewer_hide').handler({ global_id: WALL3_GID }, ctx);
-    expect(expressIdsOf(hideCalls)).toEqual([103]);
-  });
-});
-
-describe('viewer_colorize — assembly expansion (#3338)', () => {
-  it('colorizing a geometry-less assembly paints its parts too', async () => {
-    await load();
-    await tool('viewer_colorize').handler({ global_id: ASM_GID, color: 'red' }, ctx);
-    expect(expressIdsOf(colorizeCalls)).toEqual([100, 101, 102]);
-  });
-
-  it('colorizing a plain wall is a no-op', async () => {
-    await load();
-    await tool('viewer_colorize').handler({ global_id: WALL3_GID, color: 'red' }, ctx);
-    expect(expressIdsOf(colorizeCalls)).toEqual([103]);
-  });
-});
-
-describe('viewer_fly_to — assembly expansion (#3338)', () => {
-  it('flying to a geometry-less assembly reaches the backend with its geometry-bearing parts, not just the assembly id', async () => {
-    await load();
-    const result = await tool('viewer_fly_to').handler({ global_id: ASM_GID }, ctx);
-    expect(result.isError).toBeUndefined();
-    expect(expressIdsOf(flyToCalls)).toEqual([100, 101, 102]);
-  });
-
-  it('flying to a plain wall (no IfcRelAggregates children) is a no-op — passes through unchanged', async () => {
-    await load();
-    await tool('viewer_fly_to').handler({ global_id: WALL3_GID }, ctx);
-    expect(expressIdsOf(flyToCalls)).toEqual([103]);
-  });
-
-  it('flying to both the assembly and one of its own children does not double-expand', async () => {
-    await load();
-    await tool('viewer_fly_to').handler({ global_ids: [ASM_GID, WALL1_GID] }, ctx);
-    expect(expressIdsOf(flyToCalls)).toEqual([100, 101, 102]);
+    expect(byProp.structuredContent).toEqual({
+      legend: [
+        { value: 'REI90', count: 1, color: [0.2, 0.4, 1, 1] },
+        { value: '__missing__', count: 1, color: [0x11 / 255, 0x22 / 255, 0x33 / 255, 1] },
+      ],
+    });
   });
 });

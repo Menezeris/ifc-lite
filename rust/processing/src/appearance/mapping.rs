@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 use super::source::{numbers, Source};
 use super::types::{AppearanceItem, AppearanceRequest, Mapping, MappingFrame};
-use ifc_lite_core::{AttributeValue as A, IfcType};
+use ifc_lite_core::{slot, AttributeValue as A, IfcType};
 use ifc_lite_geometry::GeometryRouter;
 
 pub(super) fn rows<const N: usize>(value: Option<&A>) -> Result<Vec<[f64; N]>, String> {
@@ -87,16 +87,16 @@ pub(super) fn map_item(
     budget: &mut super::budget::PlanBudget,
 ) -> Result<AppearanceItem, String> {
     let item = source.entity(item_id)?;
-    if !matches!(item.get(4), None | Some(A::Null)) {
+    if !matches!(item.get(slot::IfcTriangulatedFaceSet::PN_INDEX.index()), None | Some(A::Null)) {
         return Err("PnIndex face sets are not supported yet".into());
     }
-    let coordinate_id = item.get_ref(0).ok_or("Missing face-set Coordinates")?;
+    let coordinate_id = item.get_ref(slot::IfcTriangulatedFaceSet::COORDINATES.index()).ok_or("Missing face-set Coordinates")?;
     let coordinate_entity = source.entity(coordinate_id)?;
     if coordinate_entity.ifc_type != IfcType::IfcCartesianPointList3D {
         return Err("Coordinates must be IfcCartesianPointList3D".into());
     }
-    let point_count = coordinate_entity.get(0).and_then(A::as_list).ok_or("Missing coordinate list")?.len();
-    let triangle_count = item.get(3).and_then(A::as_list).ok_or("Missing face indices")?.len();
+    let point_count = coordinate_entity.attr(slot::IfcCartesianPointList3D::COORD_LIST).and_then(A::as_list).ok_or("Missing coordinate list")?.len();
+    let triangle_count = item.get(slot::IfcTriangulatedFaceSet::COORD_INDEX.index()).and_then(A::as_list).ok_or("Missing face indices")?.len();
     let uv_count = match &request.mapping {
         Mapping::Planar { .. } => point_count,
         Mapping::Box { .. } => triangle_count.checked_mul(3).ok_or(super::budget::BUDGET_ERROR)?,
@@ -104,55 +104,26 @@ pub(super) fn map_item(
             let maps = source.texture_maps.get(&item_id).ok_or("No existing texture mapping")?;
             if maps.len() != 1 { return Err("Ambiguous existing texture maps".into()); }
             let map = source.entity(maps[0])?;
-            let list = source.entity(map.get_ref(2).ok_or("Missing texture coordinate list")?)?;
-            list.get(0).and_then(A::as_list).ok_or("Missing texture coordinate list")?.len()
+            let list = source.entity(map.get_ref(slot::IfcIndexedTriangleTextureMap::TEX_COORDS.index()).ok_or("Missing texture coordinate list")?)?;
+            list.get(slot::IfcTextureVertexList::TEX_COORDS_LIST.index()).and_then(A::as_list).ok_or("Missing texture coordinate list")?.len()
         }
     };
     // Reserve before building projected arrays or invoking canonical meshing.
     budget.reserve(point_count, triangle_count, uv_count)?;
-    let mut positions = rows::<3>(coordinate_entity.get(0))?;
-    let coord_index = triangles(item.get(3), positions.len())?;
+    let mut positions = rows::<3>(coordinate_entity.attr(slot::IfcCartesianPointList3D::COORD_LIST))?;
+    let coord_index = triangles(item.get(slot::IfcTriangulatedFaceSet::COORD_INDEX.index()), positions.len())?;
     let (mut tex_coords, tex_coord_index) = match &request.mapping {
         Mapping::ExistingUv {
             scale,
             offset,
             rotation_radians,
-        } => {
-            let maps = source
-                .texture_maps
-                .get(&item_id)
-                .ok_or("No existing texture mapping")?;
-            if maps.len() != 1 {
-                return Err("Ambiguous existing texture maps".into());
-            }
-            let map_id = maps[0];
-            let map = source.entity(map_id)?;
-            let list_id = map.get_ref(2).ok_or("Missing texture coordinate list")?;
-            let list = source.entity(list_id)?;
-            if list.ifc_type != IfcType::IfcTextureVertexList {
-                return Err("TexCoords must be IfcTextureVertexList".into());
-            }
-            let mut uv = rows::<2>(list.get(0))?;
-            let indices = match map.get(3) {
-                None | Some(A::Null) => {
-                    if uv.len() != positions.len() {
-                        return Err("Implicit UVs do not match Coordinates".into());
-                    }
-                    coord_index.clone()
-                }
-                value => triangles(value, uv.len())?,
-            };
-            if indices.len() != coord_index.len() {
-                return Err("UV triangle count does not match CoordIndex".into());
-            }
-            let (sin, cos) = rotation_radians.sin_cos();
-            for p in &mut uv {
-                let x = p[0] * scale[0];
-                let y = p[1] * scale[1];
-                *p = [x * cos - y * sin + offset[0], x * sin + y * cos + offset[1]];
-            }
-            (uv, indices)
-        }
+        } => map_existing_uv(
+            source,
+            item_id,
+            positions.len(),
+            &coord_index,
+            (*scale, *offset, *rotation_radians),
+        )?,
         mapping => {
             let frame = match mapping {
                 Mapping::Planar { frame, .. } | Mapping::Box { frame, .. } => frame,
@@ -183,42 +154,7 @@ pub(super) fn map_item(
                     origin,
                     metres_per_tile,
                     ..
-                } => {
-                    let mut uv = Vec::with_capacity(coord_index.len() * 3);
-                    let mut indices = Vec::with_capacity(coord_index.len());
-                    for tri in &coord_index {
-                        let pts = tri.map(|i| positions[i as usize - 1]);
-                        let a = subtract(pts[1], pts[0]);
-                        let b = subtract(pts[2], pts[0]);
-                        let n = [
-                            a[1] * b[2] - a[2] * b[1],
-                            a[2] * b[0] - a[0] * b[2],
-                            a[0] * b[1] - a[1] * b[0],
-                        ];
-                        if !n.iter().all(|v| v.is_finite()) || dot(n, n) <= 1e-24 {
-                            return Err("Degenerate box projection triangle".into());
-                        }
-                        let axis = if n[0].abs() >= n[1].abs() && n[0].abs() >= n[2].abs() {
-                            0
-                        } else if n[1].abs() >= n[2].abs() {
-                            1
-                        } else {
-                            2
-                        };
-                        let (u, v) = match axis {
-                            0 => (1, 2),
-                            1 => (0, 2),
-                            _ => (0, 1),
-                        };
-                        let base = uv.len() as u32;
-                        for p in pts {
-                            let d = subtract(p, *origin);
-                            uv.push([d[u] / metres_per_tile[u], d[v] / metres_per_tile[v]]);
-                        }
-                        indices.push([base + 1, base + 2, base + 3]);
-                    }
-                    (uv, indices)
-                }
+                } => project_box_uv(&positions, &coord_index, *origin, *metres_per_tile)?,
                 _ => unreachable!(),
             }
         }
@@ -241,6 +177,94 @@ pub(super) fn map_item(
         preview_corner_uvs: Vec::new(),
         target_corner_normals: Vec::new(),
     })
+}
+
+type UvGeometry = (Vec<[f64; 2]>, Vec<[u32; 3]>);
+
+fn map_existing_uv(
+    source: &mut Source<'_>,
+    item_id: u32,
+    positions_len: usize,
+    coord_index: &[[u32; 3]],
+    uv_transform: ([f64; 2], [f64; 2], f64),
+) -> Result<UvGeometry, String> {
+    let (scale, offset, rotation_radians) = uv_transform;
+    let maps = source
+        .texture_maps
+        .get(&item_id)
+        .ok_or("No existing texture mapping")?;
+    if maps.len() != 1 {
+        return Err("Ambiguous existing texture maps".into());
+    }
+    let map_id = maps[0];
+    let map = source.entity(map_id)?;
+    let list_id = map.get_ref(slot::IfcIndexedTriangleTextureMap::TEX_COORDS.index()).ok_or("Missing texture coordinate list")?;
+    let list = source.entity(list_id)?;
+    if list.ifc_type != IfcType::IfcTextureVertexList {
+        return Err("TexCoords must be IfcTextureVertexList".into());
+    }
+    let mut uv = rows::<2>(list.attr(slot::IfcTextureVertexList::TEX_COORDS_LIST))?;
+    let indices = match map.get(slot::IfcIndexedTriangleTextureMap::TEX_COORD_INDEX.index()) {
+        None | Some(A::Null) => {
+            if uv.len() != positions_len {
+                return Err("Implicit UVs do not match Coordinates".into());
+            }
+            coord_index.to_vec()
+        }
+        value => triangles(value, uv.len())?,
+    };
+    if indices.len() != coord_index.len() {
+        return Err("UV triangle count does not match CoordIndex".into());
+    }
+    let (sin, cos) = rotation_radians.sin_cos();
+    for p in &mut uv {
+        let x = p[0] * scale[0];
+        let y = p[1] * scale[1];
+        *p = [x * cos - y * sin + offset[0], x * sin + y * cos + offset[1]];
+    }
+    Ok((uv, indices))
+}
+
+fn project_box_uv(
+    positions: &[[f64; 3]],
+    coord_index: &[[u32; 3]],
+    origin: [f64; 3],
+    metres_per_tile: [f64; 3],
+) -> Result<UvGeometry, String> {
+    let mut uv = Vec::with_capacity(coord_index.len() * 3);
+    let mut indices = Vec::with_capacity(coord_index.len());
+    for tri in coord_index {
+        let pts = tri.map(|i| positions[i as usize - 1]);
+        let a = subtract(pts[1], pts[0]);
+        let b = subtract(pts[2], pts[0]);
+        let n = [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ];
+        if !n.iter().all(|v| v.is_finite()) || dot(n, n) <= 1e-24 {
+            return Err("Degenerate box projection triangle".into());
+        }
+        let axis = if n[0].abs() >= n[1].abs() && n[0].abs() >= n[2].abs() {
+            0
+        } else if n[1].abs() >= n[2].abs() {
+            1
+        } else {
+            2
+        };
+        let (u, v) = match axis {
+            0 => (1, 2),
+            1 => (0, 2),
+            _ => (0, 1),
+        };
+        let base = uv.len() as u32;
+        for p in pts {
+            let d = subtract(p, origin);
+            uv.push([d[u] / metres_per_tile[u], d[v] / metres_per_tile[v]]);
+        }
+        indices.push([base + 1, base + 2, base + 3]);
+    }
+    Ok((uv, indices))
 }
 
 /// Canonical IFC unit/placement conversion, shared by UV mapping and scan sampling.

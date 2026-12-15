@@ -8,34 +8,23 @@
  * (mergeability, duplicate check contexts, truncated connections) is
  * unit-tested on plain objects.
  *
- * Folding rules, all fail-closed:
- * - A required name can report through two sources: check runs and commit
- *   statuses (`StatusContext`, which the rollup holds once per context, the
- *   latest). ifc-lite's `CLA` is a commit status set by `cla.yml`; the same
- *   job's check runs named `CLA` are often only `skipped` (issue_comment
- *   events), and on 102 of 276 heads Mergify merged in 2026-11-24..12-01 the
- *   status was the only green `CLA`. Each source is folded on its own, then
- *   the two are combined (`combineSources`): a failure in either is red, then
- *   pending in either waits, then a success in either is green. Red wins over
- *   a green from the other source on purpose: GitHub branch protection would
- *   accept either green, but a red `CLA` status is the signature check
- *   saying no, and the queue never merges on a contradiction.
- * - Duplicate check runs with one name (reruns, two workflows) fold to the
- *   worst state: failure > pending > success > skipped. A skipped duplicate
- *   never hides a success (`CLA`: one skipped and one successful run on most
- *   heads, which GitHub's required-check rule passes). Only skipped alone
- *   stays `skipped`, which readiness does not count as green, and neither
- *   does a name with no check run and no status (`missing`).
+ * Folding rules, all fail-closed (the check-context rules, from check runs
+ * and commit statuses, are in check-run-fold.ts):
  * - More than 100 check contexts: the reader pages the rest (heads carry 120
- *   to 180 check runs); if paging stops early the head is treated as having
- *   unread checks and every required check that was not seen stays missing.
- * - More than 100 review threads with none unresolved in the first page
- *   counts as one unresolved thread: the queue never admits a PR it could not
- *   read fully. A truncated file list is completed by REST in the reader.
+ *   to 180 check runs), several heads per follow-up query. If paging stops
+ *   early the head is treated as having unread checks and every required
+ *   check that was not seen stays missing.
+ * - An incomplete review connection blocks admission until the reader
+ *   verifies the remaining pages at the same head. A truncated file list is completed by REST in the reader.
  */
 
 import type { CheckState, GrokCommit, Mergeable, Millis, PrState, WorkflowApproval } from '../core/world.js';
 import { BOT_COMMENT_MARKER } from './apply-types.js';
+import { foldContexts, type RawContext } from './check-run-fold.js';
+
+// Check-run folding lives in check-run-fold.ts; re-exported for existing callers.
+export { checkRunState, combineSources, foldContexts, provablyNewer, statusContextState, supersededCancel } from './check-run-fold.js';
+export type { RawContext } from './check-run-fold.js';
 
 /** The `Review posted` check: the reviewer's verdict reached the current head. */
 export const REVIEW_POSTED_CHECK = 'Review posted';
@@ -59,21 +48,32 @@ fragment QueuePr on PullRequest {
   body
   isDraft
   isCrossRepository
+  baseRefName
   headRefName
   headRefOid
   mergeable
   mergeStateStatus
+  reviewDecision
   author { login }
   labels(first: 50) { nodes { name } }
+  timelineItems(last: 100, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) {
+    filteredCount
+    pageInfo { hasPreviousPage hasNextPage }
+    nodes {
+      __typename
+      ... on LabeledEvent { label { name } actor { login } }
+      ... on UnlabeledEvent { label { name } }
+    }
+  }
   files(first: 100) { pageInfo { hasNextPage } nodes { path } }
-  reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { isResolved } }
-  commits(last: 50) { nodes { commit { oid message committedDate } } }
+  reviewThreads(first: 100) { totalCount pageInfo { hasNextPage endCursor } nodes { id isResolved } }
+  commits(last: 50) { totalCount nodes { commit { oid message committedDate author { user { login } } signature { isValid wasSignedByGitHub } } } }
   head: commits(last: 1) {
     nodes { commit { oid checkSuites(first: 10) { nodes { createdAt } } statusCheckRollup { contexts(first: 100) {
       pageInfo { hasNextPage endCursor }
       nodes {
         __typename
-        ... on CheckRun { name status conclusion }
+        ... on CheckRun { databaseId name status conclusion startedAt completedAt }
         ... on StatusContext { context state }
       }
     } } } }
@@ -135,9 +135,11 @@ export interface RawContexts {
   nodes: Array<RawContext | Record<string, never>>;
 }
 
-export type RawContext =
-  | { __typename: 'CheckRun'; name: string; status: string; conclusion: string | null }
-  | { __typename: 'StatusContext'; context: string; state: string };
+export interface RawLabelEvent {
+  __typename: 'LabeledEvent' | 'UnlabeledEvent';
+  label: { name: string } | null;
+  actor?: { login: string } | null;
+}
 
 export interface RawPr {
   number: number;
@@ -146,15 +148,34 @@ export interface RawPr {
   body: string | null;
   isDraft: boolean;
   isCrossRepository: boolean;
+  baseRefName?: string;
   headRefName: string;
   headRefOid: string;
   mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
   mergeStateStatus: string;
+  reviewDecision?: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null;
   author: { login: string } | null;
   labels: { nodes: Array<{ name: string }> };
+  /** GitHub can return fewer than `last: 100` nodes; `label-provenance.ts` checks `filteredCount` (label events only). */
+  timelineItems?: {
+    filteredCount?: number;
+    pageInfo?: { hasPreviousPage: boolean; hasNextPage: boolean };
+    nodes: Array<RawLabelEvent | null>;
+  };
   files: { pageInfo: { hasNextPage: boolean }; nodes: Array<{ path: string }> };
-  reviewThreads: { pageInfo: { hasNextPage: boolean }; nodes: Array<{ isResolved: boolean }> };
-  commits: { nodes: Array<{ commit: { oid: string; message: string; committedDate?: string } }> };
+  reviewThreads: { totalCount: number; pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Array<{ id: string; isResolved: boolean }> };
+  commits: {
+    /** Commits on the PR; more than `nodes` when it has over 50. */
+    totalCount?: number;
+    /** GitHub can return a node, or its commit, as null (#13681). */
+    nodes: Array<{ commit: {
+      oid: string;
+      message: string;
+      committedDate?: string;
+      author?: { user: { login: string } | null } | null;
+      signature?: { isValid: boolean; wasSignedByGitHub: boolean } | null;
+    } | null } | null>;
+  };
   head: {
     nodes: Array<{ commit: { oid: string; checkSuites?: { nodes: Array<{ createdAt: string }> }; statusCheckRollup: { contexts: RawContexts } | null } }>;
   };
@@ -169,7 +190,7 @@ export const CONTEXTS_PAGE_QUERY = `query QueueContexts($owner: String!, $name: 
         pageInfo { hasNextPage endCursor }
         nodes {
           __typename
-          ... on CheckRun { name status conclusion }
+          ... on CheckRun { databaseId name status conclusion startedAt completedAt }
           ... on StatusContext { context state }
         }
       } } }
@@ -177,8 +198,42 @@ export const CONTEXTS_PAGE_QUERY = `query QueueContexts($owner: String!, $name: 
   }
 }`;
 
+/** Heads whose next context page is fetched in one `QueueContextsBatch` round. A lone head stays on `QueueContexts`. */
+const CONTEXTS_BATCH_SIZE = 10;
+
+const QUEUE_CONTEXT_PAGE = `fragment QueueContextPage on StatusCheckRollupContextConnection {
+  pageInfo { hasNextPage endCursor }
+  nodes {
+    __typename
+    ... on CheckRun { databaseId name status conclusion startedAt completedAt }
+    ... on StatusContext { context state }
+  }
+}`;
+
+/**
+ * One follow-up page of check contexts for `count` commit oids.
+ * Variables are `$owner`, `$name`, then `$oid0` / `$after0` through `count - 1`.
+ */
+export function buildContextsBatchQuery(count: number): string {
+  if (!Number.isInteger(count) || count < 1 || count > CONTEXTS_BATCH_SIZE) {
+    throw new Error(`context batch covers 1..${CONTEXTS_BATCH_SIZE} commits, not ${count}`);
+  }
+  const vars = ['$owner: String!', '$name: String!'];
+  const selections: string[] = [];
+  for (let i = 0; i < count; i++) {
+    vars.push(`$oid${i}: GitObjectID!`, `$after${i}: String`);
+    selections.push(`    c${i}: object(oid: $oid${i}) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $after${i}) { ...QueueContextPage } } } }`);
+  }
+  return [`query QueueContextsBatch(${vars.join(', ')}) {`, `  repository(owner: $owner, name: $name) {`, ...selections, `  }`, `}`, QUEUE_CONTEXT_PAGE].join('\n');
+}
+
 export interface RawContextsPage {
   repository: { object: { statusCheckRollup?: { contexts: RawContexts } | null } | null } | null;
+}
+
+/** `QueueContextsBatch`: alias `c0` .. `c{n-1}` is that head's next context page, or null when GitHub omitted it. */
+export interface RawContextsBatchPage {
+  repository: { [alias: `c${number}`]: { statusCheckRollup?: { contexts: RawContexts } | null } | null } | null;
 }
 
 export interface RawWorldPage {
@@ -193,34 +248,6 @@ export interface RawWorldPage {
 // ---------------------------------------------------------------------------
 // Mapping
 // ---------------------------------------------------------------------------
-
-const RANK: Record<CheckState, number> = { skipped: 0, success: 1, missing: 2, pending: 3, failure: 4 };
-
-function worst(a: CheckState | undefined, b: CheckState): CheckState {
-  return a === undefined || RANK[b] > RANK[a] ? b : a;
-}
-
-export function checkRunState(status: string, conclusion: string | null): CheckState {
-  if (status !== 'COMPLETED') return 'pending';
-  switch (conclusion) {
-    case 'SUCCESS':
-    case 'NEUTRAL':
-      return 'success';
-    case 'SKIPPED':
-      return 'skipped';
-    case null:
-      return 'pending';
-    default:
-      // FAILURE, TIMED_OUT, CANCELLED, ACTION_REQUIRED, STARTUP_FAILURE, STALE
-      return 'failure';
-  }
-}
-
-export function statusContextState(state: string): CheckState {
-  if (state === 'SUCCESS') return 'success';
-  if (state === 'PENDING' || state === 'EXPECTED') return 'pending';
-  return 'failure';
-}
 
 export function foldMergeable(mergeable: RawPr['mergeable'], mergeStateStatus: string): Mergeable {
   if (mergeable === 'CONFLICTING' || mergeStateStatus === 'DIRTY') return 'dirty';
@@ -238,36 +265,31 @@ export function foldMergeable(mergeable: RawPr['mergeable'], mergeStateStatus: s
   }
 }
 
-/**
- * One required name's state from its check runs and its commit status, each
- * already folded within its source. Fail-closed: failure in either source is
- * red, then pending in either waits, then a success in either is green, then
- * skipped, then missing (neither source reported).
- */
-export function combineSources(runs: CheckState | undefined, status: CheckState | undefined): CheckState {
-  const both = [runs, status];
-  for (const s of ['failure', 'pending', 'success', 'skipped'] as const) if (both.includes(s)) return s;
-  return 'missing';
-}
-
 export function foldChecks(pr: RawPr): Record<string, CheckState> {
-  const runs: Record<string, CheckState> = {};
-  const statuses: Record<string, CheckState> = {};
   const commit = pr.head.nodes[0]?.commit;
   if (!commit || commit.oid !== pr.headRefOid) return {};
-  for (const node of commit.statusCheckRollup?.contexts.nodes ?? []) {
-    if (!('__typename' in node)) continue;
-    if (node.__typename === 'CheckRun') runs[node.name] = worst(runs[node.name], checkRunState(node.status, node.conclusion));
-    else statuses[node.context] = worst(statuses[node.context], statusContextState(node.state));
-  }
-  const out: Record<string, CheckState> = {};
-  for (const name of new Set([...Object.keys(runs), ...Object.keys(statuses)])) out[name] = combineSources(runs[name], statuses[name]);
-  return out;
+  return foldContexts(commit.statusCheckRollup?.contexts.nodes ?? []);
 }
 
-export function unresolvedThreads(pr: RawPr): number {
-  const n = pr.reviewThreads.nodes.filter((t) => !t.isResolved).length;
-  return n === 0 && pr.reviewThreads.pageInfo.hasNextPage ? 1 : n;
+export function reviewState({ nodes, pageInfo, totalCount }: RawPr['reviewThreads']) {
+  const unresolvedThreads = nodes.filter((t) => t?.isResolved === false).length;
+  const complete = pageInfo.hasNextPage === false && nodes.length === totalCount &&
+    nodes.every((t) => t?.id && typeof t.isResolved === 'boolean') && new Set(nodes.map((t) => t.id)).size === totalCount;
+  return { unresolvedThreads, reviewThreadsIncomplete: !complete };
+}
+
+/** Only the latest event for a currently applied queue label can authorize it. */
+export function admissionLabels(pr: RawPr, queueLabels: readonly string[], maintainers: readonly string[]): string[] {
+  const latest = new Map<string, string | null>();
+  for (const event of pr.timelineItems?.nodes ?? []) {
+    const name = event?.label?.name;
+    if (!name || !queueLabels.includes(name)) continue;
+    latest.set(name, event?.__typename === 'LabeledEvent' ? event.actor?.login.toLowerCase() ?? null : null);
+  }
+  const authorized = new Set(maintainers.map((login) => login.toLowerCase()));
+  return pr.labels.nodes.map(({ name }) => name).filter(
+    (name) => !queueLabels.includes(name) || authorized.has(latest.get(name) ?? ''),
+  );
 }
 
 /**
@@ -282,6 +304,7 @@ export function toPrState(pr: RawPr, headSeenAt: Millis = Number.POSITIVE_INFINI
     number: pr.number,
     headSha: pr.headRefOid,
     headRef: pr.headRefName,
+    ...(pr.baseRefName !== undefined ? { baseRef: pr.baseRefName } : {}),
     headRepoIsFork: pr.isCrossRepository,
     forkWorkflowsApproved: false,
     draft: pr.isDraft,
@@ -289,7 +312,8 @@ export function toPrState(pr: RawPr, headSeenAt: Millis = Number.POSITIVE_INFINI
     mergeable: foldMergeable(pr.mergeable, pr.mergeStateStatus),
     checks,
     checksIncomplete: commit?.statusCheckRollup?.contexts.pageInfo?.hasNextPage === true,
-    unresolvedThreads: unresolvedThreads(pr),
+    ...reviewState(pr.reviewThreads),
+    ...(pr.reviewDecision === 'CHANGES_REQUESTED' ? { changesRequested: true } : {}),
     reviewPostedAtHead: checks[REVIEW_POSTED_CHECK] === 'success',
     changesFiles: pr.files.nodes.map((f) => f.path),
     workflowApproval: workflowApproval(pr, headSeenAt),
@@ -309,10 +333,15 @@ export function isQueueCommand(body: string): boolean {
   return QUEUE_COMMAND.test(body);
 }
 
-/** Commits among the PR's last 50 that carry a `Grok-Bot-Run:` trailer, with the optional finding. */
+/**
+ * Commits among the PR's last 50 that carry a `Grok-Bot-Run:` trailer, with the optional finding.
+ * A null node is skipped, so like a commit past the 50 it goes uncounted in Grok budgets.
+ */
 export function grokCommits(pr: RawPr): GrokCommit[] {
   const out: GrokCommit[] = [];
-  for (const { commit } of pr.commits.nodes) {
+  for (const node of pr.commits.nodes) {
+    const commit = node?.commit;
+    if (!commit) continue;
     const run = grokTrailer(commit.message);
     if (!run) continue;
     const at = Date.parse(commit.committedDate ?? '');
@@ -365,5 +394,5 @@ export function workflowApproval(pr: RawPr, headSeenAt: Millis): WorkflowApprova
     if (Number.isFinite(at) && (latest === null || at >= latest.at)) latest = { c, at };
   }
   if (!latest) return null;
-  return { by: latest.c.author?.login ?? '', atHeadSha: headAtComment(pr, latest.at, headSeenAt) ?? '', grokRun: grokMarker(latest.c.body) };
+  return { by: latest.c.author?.login ?? '', atHeadSha: headAtComment(pr, latest.at, headSeenAt) ?? '', grokRun: grokMarker(latest.c.body), commentId: latest.c.databaseId };
 }

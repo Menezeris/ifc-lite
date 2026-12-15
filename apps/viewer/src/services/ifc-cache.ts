@@ -9,13 +9,21 @@
  * Uses xxhash64 of the source file as the cache key.
  */
 
-import { IdbConnectionLifecycle } from './idb-connection.js';
+import { STORE_NAME, beginTransaction, liveConnection } from './ifc-cache-connection.js';
+import {
+  type CacheEntry,
+  QUOTA_HEADROOM_BYTES,
+  availableQuotaBytes,
+  ensureRoomForEntry,
+  entryBytes,
+} from './ifc-cache-quota.js';
 import type { SceneSnapshotWrite } from './cacheService.js';
 // >>> AIM-FORK: geometry facts of instancing-only elements, which the binary cache format does not carry (AIM #308)
 import type { GeometryResult } from '@ifc-lite/geometry';
 export type InstancedGeometryMaps = Pick<GeometryResult, 'instancedGeometryHashes' | 'instancedGeometryAabbs' | 'instancedGeometryVolumes'>;
 // <<< AIM-FORK
 
+<<<<<<< HEAD
 const DB_NAME = 'ifc-lite-cache';
 const DB_VERSION = 1;
 const STORE_NAME = 'models';
@@ -251,6 +259,16 @@ function liveConnection(): Promise<IDBDatabase> {
     return db;
   });
 }
+=======
+export { openDatabase } from './ifc-cache-connection.js';
+export {
+  PER_ENTRY_MAX_BYTES,
+  QUOTA_HEADROOM_BYTES,
+  availableQuotaBytes,
+  evictToFree,
+  ensureRoomForEntry,
+} from './ifc-cache-quota.js';
+>>>>>>> upstream/main
 
 export interface CacheResult {
   /** Blob for cold-tier-era entries (disk-backed, sliceable); ArrayBuffer for older ones. */
@@ -407,7 +425,7 @@ export async function setCached(
       } catch (err) {
         // Synchronous throw from put() (e.g. DataCloneError on an unclonable value).
         console.warn('[IFC Cache] Cache put threw; skipping cache write', err);
-        try { tx.abort(); } catch { /* already inactive */ }
+        try { tx.abort(); } catch { /* swallow-ok: IndexedDB transaction already inactive */ }
         done();
       }
     });
@@ -463,16 +481,16 @@ export async function deleteCached(key: string): Promise<void> {
  * Clear all cached models
  */
 export async function clearCache(): Promise<void> {
+  if (typeof navigator !== 'undefined' && typeof navigator.storage?.getDirectory === 'function') {
+    await import('./opfs-cache/opfs-store.js').then((m) => m.clearOpfsSnapshotCache())
+      .catch((err: unknown) => { console.warn('[IFC Cache] Failed to clear OPFS snapshot cache:', err); });
+  }
   try {
     const tx = await beginTransaction('readwrite');
-    return await new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       const store = tx.objectStore(STORE_NAME);
       const request = store.clear();
-
-      request.onsuccess = () => {
-        resolve();
-      };
-
+      request.onsuccess = () => resolve();
       request.onerror = () => reject(request.error);
     });
   } catch (err) {
@@ -556,7 +574,7 @@ export async function putSceneSnapshot(key: string, write: SceneSnapshotWrite, s
 /** Remove a snapshot that hydration refused, keeping the entry. Same write check as {@link putSceneSnapshot}. */
 export async function clearSceneSnapshot(key: string, write: SceneSnapshotWrite): Promise<boolean> {
   try {
-    return await updateEntryOfWrite(key, write, ({ sceneSnapshot, sceneSnapshotKey, ...entry }) => (sceneSnapshot ? entry : null));
+    return await updateEntryOfWrite(key, write, ({ sceneSnapshot, sceneSnapshotKey: _sceneSnapshotKey, ...entry }) => (sceneSnapshot ? entry : null));
   } catch (err) {
     console.warn('[IFC Cache] Scene snapshot removal failed:', err);
     return false;

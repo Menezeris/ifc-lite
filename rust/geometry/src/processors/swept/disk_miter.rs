@@ -23,7 +23,9 @@ pub(super) struct MiterSections {
     pub(super) closed: bool,
 }
 
-const MAX_STRETCH: f64 = 4.0;
+/// The furthest a mitre stretches a section, shared with the surface-curve
+/// sweep's corner mitres.
+pub(crate) const MAX_STRETCH: f64 = 4.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Join {
@@ -183,6 +185,7 @@ impl Joint {
 }
 
 impl MiterSections {
+    #[inline(never)]
     pub(super) fn build(
         input: &[Point3<f64>],
         radius: f64,

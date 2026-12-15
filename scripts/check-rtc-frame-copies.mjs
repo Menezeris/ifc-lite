@@ -47,10 +47,6 @@ export const DISTINCT_FRAME_EXPRESSIONS = [
     text: 'const rtc = coord?.wasmRtcOffset ?? { x: 0, y: 0, z: 0 };',
   },
   {
-    file: 'apps/viewer/src/hooks/useDrawingGeneration.ts',
-    text: 'const shift = ci.wasmRtcOffset ? ifcToViewerAxes(ci.wasmRtcOffset) : ci.originShift;',
-  },
-  {
     // A presence flag for the cache serialiser, not a coordinate read.
     file: 'packages/cache/src/sections/coordinate-info.ts',
     text: 'const hasWasmRtc = info.wasmRtcOffset !== undefined;',
@@ -66,7 +62,7 @@ export const DISTINCT_FRAME_EXPRESSIONS = [
  * match something, so an entry whose file stops converting goes stale.
  */
 export const SEPARATE_AXIS_CONTRACTS = [
-  { file: 'packages/bcf/src/viewpoint.ts', reason: 'BCF file-format axes <-> viewer camera axes' },
+  { file: 'packages/bcf/src/viewpoint-camera.ts', reason: 'BCF file-format axes <-> viewer camera axes' },
   { file: 'packages/bcf/src/overlay.ts', reason: 'BCF file-format axes -> overlay marker axes' },
 ];
 

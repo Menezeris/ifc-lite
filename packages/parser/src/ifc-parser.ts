@@ -5,20 +5,21 @@
 /**
  * `IfcParser` in its own module, re-exported unchanged from the package index.
  *
- * The parser worker imports it from here rather than from `./index.js`: the
- * index also reaches `.ifczip` unwrapping (jszip) and the cost evaluator
- * (decimal.js), and every byte the worker bundle carries is fetched,
- * compiled and evaluated before the worker can accept a parse.
+ * Kept separate from the package index so callers importing only `IfcParser`
+ * do not pull `.ifczip` unwrapping (jszip) or the cost evaluator (decimal.js);
+ * `parser.worker.ts` calls `scanAndBuildColumnarStore` directly so it avoids
+ * legacy `IfcParser.parse` and main-thread property/quantity readers as well.
  */
 
-import { createLogger } from '@ifc-lite/data';
 import type { IfcEntity, ParseResult } from './types.js';
 import { EntityIndexBuilder } from './entity-index.js';
 import { EntityExtractor } from './entity-extractor.js';
 import { PropertyExtractor } from './property-extractor.js';
 import { RelationshipExtractor } from './relationship-extractor.js';
-import { parseColumnarInput, type IfcDataStore } from './columnar-parser.js';
-import { scanIfcEntities, scanColumnarEntities, type PreScannedEntityIndex, type WasmScanApi } from './entity-scanner.js';
+import { attachOnDemandReadAccessors, type IfcDataStore } from './columnar-parser.js';
+import { scanAndBuildColumnarStore } from './columnar-store-builder.js';
+import { scanIfcEntities, type PreScannedEntityIndex, type WasmScanApi } from './entity-scanner.js';
+import type { IfcSourceBytes } from './source-bytes.js';
 
 export interface ParseOptions {
   onProgress?: (progress: { phase: string; percent: number }) => void;
@@ -29,6 +30,14 @@ export interface ParseOptions {
   yieldIntervalMs?: number;
   /** Keep property-set containers in the primary index but defer indexing individual property/quantity atoms. */
   deferPropertyAtomIndex?: boolean;
+  /**
+   * Opt in to the out-of-core index shapes (default false: plain `Map`s, as
+   * before). With pre-pass columns, `byType` becomes a `LazyByTypeMap` and the
+   * SharedArrayBuffer pre-pass columns are borrowed instead of copied; through
+   * `WorkerParser` it also selects the `columns-by-type-v1` transport, whose
+   * on-demand relationship maps arrive as `LazyPackedIdListMap`s.
+   */
+  lazyIndexes?: boolean;
   /** Skip worker-based entity scanning and stay in-process. Useful for huge buffers already loaded on the main thread. */
   disableWorkerScan?: boolean;
   /** Called when spatial hierarchy is ready, BEFORE property/association parsing completes.
@@ -44,7 +53,6 @@ export interface ParseOptions {
   preScannedEntityIndex?: PreScannedEntityIndex;
 }
 
-const parserLog = createLogger('IfcParser');
 
 /**
  * Main parser class
@@ -118,19 +126,16 @@ export class IfcParser {
    * Uses fast scan + on-demand property extraction for all files.
    * Properties are extracted lazily when accessed, not upfront.
    *
-   * Accepts both `ArrayBuffer` and `SharedArrayBuffer`. The
-   * cross-worker SAB path (parser worker) passes the latter; the
-   * in-process path passes a regular ArrayBuffer.
+   * Accepts `ArrayBuffer`, `SharedArrayBuffer`, or a block-compressed/resident
+   * `IfcSourceBytes`. The cross-worker SAB path passes `SharedArrayBuffer`,
+   * out-of-core loads pass a blocked `IfcSourceBytes`, and the in-process path
+   * passes a regular `ArrayBuffer`.
    */
   async parseColumnar(
-    buffer: ArrayBuffer | SharedArrayBuffer,
+    buffer: ArrayBuffer | SharedArrayBuffer | IfcSourceBytes,
     options: ParseOptions = {},
   ): Promise<IfcDataStore> {
-    const { entityRefs, entityColumns, processed, elapsedMs, scanPath } = await scanColumnarEntities(buffer, options);
-    parserLog.debug(`Fast scan: ${processed} entities in ${elapsedMs.toFixed(0)}ms (path=${scanPath})`);
-
-    // Build columnar structures with on-demand property extraction
-    const dataStore = await parseColumnarInput(buffer, entityColumns ?? entityRefs, options);
-    return dataStore;
+    // Scan and build columnar structures, then attach on-demand property/quantity accessors.
+    return attachOnDemandReadAccessors(await scanAndBuildColumnarStore(buffer, options));
   }
 }

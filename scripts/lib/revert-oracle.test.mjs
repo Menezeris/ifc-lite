@@ -26,9 +26,15 @@ import {
   cargoRunner,
   rootScriptsRunner,
   aggregate,
+  verdict,
+  OBSERVED,
+  UNOBSERVED,
+  INCONCLUSIVE,
+  BASELINE_BROKEN,
+} from './revert-oracle.mjs';
+import {
   parseRunnerOutput,
   hasLoadError,
-  verdict,
   PASS,
   ASSERTION_FAILURE,
   LOAD_FAILURE,
@@ -36,11 +42,7 @@ import {
   RUNNER_MISSING,
   UNPARSEABLE,
   ALL_SKIPPED,
-  OBSERVED,
-  UNOBSERVED,
-  INCONCLUSIVE,
-  BASELINE_BROKEN,
-} from './revert-oracle.mjs';
+} from './revert-oracle-runner-output.mjs';
 import { ciExitCode } from './revert-oracle-ci.mjs';
 import viewerPackage from '../../apps/viewer/package.json' with { type: 'json' };
 
@@ -449,6 +451,12 @@ test('classifyPath: Playwright e2e specs and helpers are test files, not ignored
   assert.equal(classifyPath('playwright.config.ts'), 'ignored');
   assert.equal(classifyPath('tests/integration.test.ts'), 'test');
   assert.equal(classifyPath('tests/api/handlers.ts'), 'test');
+});
+
+test('classifyPath excludes the generated viewer CI timings from production reverts (#10279)', () => {
+  assert.equal(classifyPath('apps/viewer/test-durations.json'), 'ignored');
+  assert.equal(classifyPath('scripts/viewer-test-shards.mjs'), 'production');
+  assert.equal(classifyPath('apps/viewer/package.json'), 'production');
 });
 
 test('classifyPath: production sources', () => {

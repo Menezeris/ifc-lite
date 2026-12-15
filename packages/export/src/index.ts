@@ -58,6 +58,12 @@ export {
   type EntityConversionKind,
 } from './schema-conversion-loss-report.js';
 export { Ifc5Exporter, type Ifc5ExportOptions, type Ifc5ExportResult } from './ifc5-exporter.js';
+export {
+  exportIfcxToStep,
+  type IfcxToStepOptions,
+  type IfcxToStepResult,
+  type StepTargetSchema,
+} from './ifcx-to-step.js';
 export { IFC5_KNOWN_PROP_NAMES, stripNodePathPrefix } from './ifc5-export-helpers.js';
 
 // LOD geometry generators (contributed by madsik)
@@ -122,10 +128,13 @@ export { serializeEntityArgs } from './attribute-real-slots.js';
 export { validatePropertyDataType } from './declared-property-type.js';
 
 export { expandAffectedSet, type RemeshCause } from './affected-set.js';
-export { editOwnershipRefusal, effectiveReferencers } from './edit-ownership.js';
+export { serializeStepValue } from './step-serialization.js';
+export { editOwnershipRefusal, effectiveReferencers, sourceReferencers } from './edit-ownership.js';
 
 export { exportSectionedStep, type SectionExportPlane, type SectionExportOptions } from './section-export-entry.js';
 
 export { readGeometryDiagnostics, filterWorstHosts } from './geometry-diagnostics.js';
 export { exportEnergyArtifact } from './energy-artifact.js';
 export { exportRustArtifact } from './rust-artifact.js';
+export { skipStepTrivia } from './step-slot-grammar.js';
+export { frameArgs, literalClosedCleanly, stepRecordFrame } from './step-record-frame.js';

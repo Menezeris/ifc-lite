@@ -12,8 +12,9 @@ import type { TexturedMesh } from './scene.js';
 import { destroyGpuResources, splitMeshDataForBufferLimit } from './scene-geometry.js';
 import { cloneOverrides } from './scene-derived-batches.js';
 import { foldOccurrenceWorldBox, INSTANCE_STRIDE_BYTES } from './instanced-render.js';
-import { occurrenceSphereRadius, poolStandInBuffer } from './gpu-instance-pool.js';
-import { composeInstancedOverrideColor } from './instanced-override-color.js';
+import { occurrenceSphereRadius } from './gpu-instance-pool.js';
+import { destroyTemplateBuffer, poolStandInBuffer, poolStandInDeltas } from './gpu-instance-groups.js';
+import { writeOccurrenceColor, type OccurrenceColorWriter } from './instanced-override-color.js';
 import { BATCH_CONSTANTS } from './constants.js';
 import { createSceneBatchShell } from './scene-batch-upload.js';
 import { createStaticGpuBuffer } from './gpu-static-upload.js';
@@ -22,20 +23,16 @@ import { worldAabbFromPieces } from './scene-geometry.js';
 import type { BoundingBox } from './scene-raycaster.js';
 import { retainedStreamingFragments } from './scene-streaming-recovery.js';
 import type { ModelTranslations } from './model-translation.js';
+import type { PrecisionBucket } from './scene-bucket-routing.js';
 
-export interface RecoveryBucket {
-  key: string;
-  meshData: MeshData[];
-  batchedMesh: BatchedMesh | null;
-  vertexBytes: number;
-}
+export type RecoveryBucket = PrecisionBucket;
 
 interface WorldBox {
   minX: number; minY: number; minZ: number;
   maxX: number; maxY: number; maxZ: number;
 }
 
-export interface SceneRecoveryHost {
+export interface SceneRecoveryHost extends OccurrenceColorWriter {
   geometryReleased: boolean;
   ephemeralStreamingMode: boolean;
   finalizeInProgress: boolean;
@@ -70,8 +67,7 @@ export interface SceneRecoveryHost {
   instancedOverrideColors: ReadonlyMap<number, readonly [number, number, number, number]> | null;
   instancedOverridden: Set<number>;
   instancedHasTransparent: boolean;
-  instancedGhosted: Set<number>;
-  lastGhostAlpha: number;
+  instancedGhosted: ReadonlyMap<number, number>;
   instancedDevice?: GPUDevice;
   cachedMaxBufferSize: number;
   lastDrawnFrame: Pick<BatchUseFrames, 'delete' | 'clear'>;
@@ -79,10 +75,15 @@ export interface SceneRecoveryHost {
   subsetResidency: { clear(): void };
   meshDataMap: Map<number, MeshData[]>;
   colorOverrides: ReadonlyMap<number, readonly [number, number, number, number]> | null;
+<<<<<<< HEAD
   appearanceAccessState?: unknown;
   // AIM-FORK (#4226): next 2 members (`releasedEntityBounds`, `boundingBoxes`) feed the instanced box rebuild
   modelTranslations: Pick<ModelTranslations, 'registerDrawable' | 'get' | 'getYaw' | 'placeInstances' | 'releasedEntityBounds'>;
   boundingBoxes: Map<number, BoundingBox>;
+=======
+  readonly appearanceAccessState?: unknown;
+  modelTranslations: Pick<ModelTranslations, 'registerDrawable' | 'get' | 'getYaw' | 'placeInstances'>;
+>>>>>>> upstream/main
   dropAllPartialCaches(): void;
   releaseColorOverrideGpu(): void;
   releaseTexturedMeshTexture(mesh: Pick<TexturedMesh, 'texture' | 'sharedTextureKey'>): void;
@@ -94,8 +95,6 @@ export interface SceneRecoveryHost {
   createTexturedMesh(mesh: MeshData, device: GPUDevice, pipeline: RenderPipeline): void;
   setColorOverrides(colors: Map<number, [number, number, number, number]>, device: GPUDevice, pipeline: RenderPipeline): void;
   writeInstanceFlags(device: GPUDevice, eid: number): void;
-  writeInstanceColor(device: GPUDevice, eid: number, color: readonly [number, number, number, number]): void;
-  writeOriginalInstanceColors(device: GPUDevice, eid: number, alpha: number): void;
   unionInstancedWorldAabb(
     eid: number, view: DataView, offset: number, anchors: Float64Array,
     minX: number, minY: number, minZ: number,
@@ -111,7 +110,7 @@ export type SceneDeviceRecoveryPreparation =
   | { ok: false; reason: 'cpu-geometry-released' | 'scene-not-settled' | 'unsupported-authored-meshes' | 'cold-restore-failed' };
 
 function recoveryBlocker(host: SceneRecoveryHost): Exclude<SceneDeviceRecoveryPreparation, { ok: true }> | null {
-  if (host.geometryReleased || host.ephemeralStreamingMode) {
+  if (host.geometryReleased || host.ephemeralStreamingMode || host.instancedTemplateCpu.some((cpu) => cpu?.positions.length === 0)) {
     return { ok: false, reason: 'cpu-geometry-released' };
   }
   if (
@@ -304,7 +303,12 @@ function restoreFlatBuckets(
 function restoreInstancedTemplates(host: SceneRecoveryHost, device: GPUDevice): void {
   host.instancedDevice = device;
   host.instancedTemplates = new Array(host.instancedTemplateCpu.length);
-  const pooled = host.gpuInstancePoolEnabled?.() === true, radiiBySlot = new Map<number, Float32Array>();
+  const requestedPool = host.gpuInstancePoolEnabled?.() === true;
+  const limits = device.limits;
+  const bytes = requestedPool ? host.instancedTemplateCpu.reduce((total, template) => total + (template?.instanceData.byteLength ?? 0), 0) : 0;
+  const pooled = requestedPool && (!limits || bytes <= Math.min(limits.maxBufferSize, limits.maxStorageBufferBindingSize));
+  if (requestedPool && !pooled) host.dropGpuInstancePool?.();
+  const radiiBySlot = new Map<number, Float32Array>();
   for (let slot = 0; slot < host.instancedTemplateCpu.length; slot++) {
     const cpu = host.instancedTemplateCpu[slot];
     if (!cpu) continue;
@@ -327,7 +331,7 @@ function restoreInstancedTemplates(host: SceneRecoveryHost, device: GPUDevice): 
       indexBuffer = createStaticGpuBuffer(device, cpu.indices, GPUBufferUsage.INDEX);
       const instanceCount = cpu.instanceData.byteLength / INSTANCE_STRIDE_BYTES;
       instanceBuffer = pooled ? poolStandInBuffer(device) : createStaticGpuBuffer(device, cpu.instanceData, GPUBufferUsage.VERTEX);
-      rteDeltas = createInstancedRteDeltaStream(device, pooled ? 0 : instanceCount);
+      rteDeltas = pooled ? poolStandInDeltas(device) : createInstancedRteDeltaStream(device, instanceCount);
       if (pooled) radiiBySlot.set(slot, new Float32Array(instanceCount).fill(Infinity));
       host.instancedTemplates[slot] = {
         modelIndex: cpu.modelIndex, vertexBuffer, indexBuffer, indexCount: cpu.indices.length,
@@ -335,7 +339,7 @@ function restoreInstancedTemplates(host: SceneRecoveryHost, device: GPUDevice): 
         bounds: null, maxOccRadius: 0, selectedCount: 0,
       };
     } catch (error) {
-      vertexBuffer?.destroy(); indexBuffer?.destroy(); instanceBuffer?.destroy(); rteDeltas?.buffer.destroy();
+      vertexBuffer?.destroy(); indexBuffer?.destroy(); destroyTemplateBuffer(instanceBuffer); destroyTemplateBuffer(rteDeltas?.buffer);
       throw error;
     }
   }
@@ -367,15 +371,10 @@ function hasRenderableTexture(mesh: MeshData): boolean {
   return Boolean(mesh.uvs) && Boolean(mesh.texture || (mesh.textureRef && mesh.textureBitmap));
 }
 
-function restoreInstancedAppearance(host: SceneRecoveryHost, device: GPUDevice): void {
+export function /* every instanced id's flags and colour, re-written through the lane writes (a rebuilt or newly engaged pool starts blank) */ restoreInstancedAppearance(host: Pick<SceneRecoveryHost, 'instancedEntityMap' | 'writeInstanceFlags' | 'instancedOverrideColors' | 'writeInstanceColor' | 'instancedGhosted' | 'writeOriginalInstanceColors'>, device: GPUDevice): void {
   for (const eid of host.instancedEntityMap.keys()) {
     host.writeInstanceFlags(device, eid);
-    const override = host.instancedOverrideColors?.get(eid);
-    if (override) {
-      host.writeInstanceColor(device, eid, composeInstancedOverrideColor(override, host.instancedGhosted.has(eid), host.lastGhostAlpha));
-    } else if (host.instancedGhosted.has(eid)) {
-      host.writeOriginalInstanceColors(device, eid, host.lastGhostAlpha);
-    }
+    writeOccurrenceColor(host, device, eid, host.instancedOverrideColors?.get(eid), host.instancedGhosted.get(eid));
   }
 }
 

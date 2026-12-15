@@ -29,12 +29,18 @@ export interface EntityReader {
    * probe find every axis placement's Location without decoding 100k records.
    */
   firstReference?(id: number): number | undefined;
+  /** Visit every entity ID of an upper-case STEP type without materialising a full array. */
+  forEachIdOfType?(type: string, fn: (id: number) => void): void;
+  /** Entity count for an upper-case STEP type without materialising its ID array. */
+  countOfType?(type: string): number;
+  /** Evenly strided sample of up to `max` entity IDs of `type`, skipping keys in `exclude`. */
+  sampleIdsOfType?(type: string, max: number, exclude?: ReadonlyMap<number, unknown>): number[];
 }
 
 /** PlacementRelTo chains longer than this are treated as cycles or abuse and not composed. */
-export const MAX_PLACEMENT_DEPTH = 32;
+const MAX_PLACEMENT_DEPTH = 32;
 /** Coordinate tuples sampled at most, per family. */
-export const DEFAULT_MAX_SAMPLED_POINTS = 2048;
+const DEFAULT_MAX_SAMPLED_POINTS = 2048;
 /**
  * Point lists read at most (evenly strided over all of them). Each costs one
  * bounded read, so 64 caps the probe at about 64 x {@link POINT_LIST_PREFIX_BYTES}
@@ -48,9 +54,9 @@ export const MAX_SAMPLED_POINT_LISTS = 64;
  */
 export const POINT_LIST_PREFIX_BYTES = 8 * 1024;
 /** Root spatial placements reported at most. */
-export const MAX_ROOT_SPATIAL_PLACEMENTS = 16;
+const MAX_ROOT_SPATIAL_PLACEMENTS = 16;
 
-export interface Frame {
+interface Frame {
   x: Vec3;
   y: Vec3;
   z: Vec3;
@@ -99,14 +105,14 @@ function readPoint(reader: EntityReader, id: number | undefined): Vec3 | undefin
   return vec(numbers(entity.attributes[0]));
 }
 
-export function readDirection(reader: EntityReader, id: number | undefined): Vec3 | undefined {
+function readDirection(reader: EntityReader, id: number | undefined): Vec3 | undefined {
   const entity = id === undefined ? undefined : reader.get(id);
   if (entity?.type !== 'IFCDIRECTION') return undefined;
   return vec(numbers(entity.attributes[0]));
 }
 
 /** IfcAxis2Placement3D / 2D as an orthonormal frame. */
-export function readAxisPlacement(reader: EntityReader, id: number | undefined): Frame | undefined {
+function readAxisPlacement(reader: EntityReader, id: number | undefined): Frame | undefined {
   const entity = id === undefined ? undefined : reader.get(id);
   if (!entity) return undefined;
   const t = readPoint(reader, ref(entity.attributes[0])) ?? { x: 0, y: 0, z: 0 };
@@ -139,7 +145,7 @@ function compose(parent: Frame, child: Frame): Frame {
  * IfcGridPlacement), unreadable entries, and chains beyond
  * {@link MAX_PLACEMENT_DEPTH}.
  */
-export function placementFrame(reader: EntityReader, placementId: number | undefined): Frame | undefined {
+function placementFrame(reader: EntityReader, placementId: number | undefined): Frame | undefined {
   let frame: Frame | undefined;
   let id = placementId;
   for (let depth = 0; id !== undefined; depth++) {
@@ -182,11 +188,13 @@ const AXIS_PLACEMENT_TYPES = ['IFCAXIS2PLACEMENT3D', 'IFCAXIS2PLACEMENT2D', 'IFC
  */
 export function placementLocationUses(reader: EntityReader): Map<number, number> {
   const uses = new Map<number, number>();
+  const visit = (id: number) => {
+    const point = reader.firstReference ? reader.firstReference(id) : ref(reader.get(id)?.attributes[0]);
+    if (point !== undefined) uses.set(point, (uses.get(point) ?? 0) + 1);
+  };
   for (const type of AXIS_PLACEMENT_TYPES) {
-    for (const id of reader.idsOfType(type)) {
-      const point = reader.firstReference ? reader.firstReference(id) : ref(reader.get(id)?.attributes[0]);
-      if (point !== undefined) uses.set(point, (uses.get(point) ?? 0) + 1);
-    }
+    if (reader.forEachIdOfType) reader.forEachIdOfType(type, visit);
+    else for (const id of reader.idsOfType(type)) visit(id);
   }
   return uses;
 }
@@ -244,19 +252,33 @@ export function samplePointFamilies(
   // can land only on Locations when they alternate with geometry points, and
   // leave an empty sample. The filter is one set lookup per id, far cheaper
   // than the record reads the stride then limits.
-  const geometryPointIds = reader.idsOfType('IFCCARTESIANPOINT').filter((id) => !placementPoints.has(id));
+  const sampledPointIds = reader.sampleIdsOfType
+    ? reader.sampleIdsOfType('IFCCARTESIANPOINT', maxPoints, placementPoints)
+    : stride(reader.idsOfType('IFCCARTESIANPOINT').filter((id) => !placementPoints.has(id)), maxPoints);
   const cartesianPoints: Vec3[] = [];
-  for (const id of stride(geometryPointIds, maxPoints)) {
+  for (const id of sampledPointIds) {
     const p = readPoint(reader, id);
     if (p) cartesianPoints.push(p);
   }
   // The two list types are strided separately: one stride over their
   // concatenation could skip the few lists of the minority type entirely.
-  const ids3d = reader.idsOfType('IFCCARTESIANPOINTLIST3D');
-  const ids2d = reader.idsOfType('IFCCARTESIANPOINTLIST2D');
-  const budget2d = Math.min(ids2d.length, Math.max(0, MAX_SAMPLED_POINT_LISTS - Math.min(ids3d.length, Math.floor(MAX_SAMPLED_POINT_LISTS / 2))));
-  const budget3d = Math.min(ids3d.length, MAX_SAMPLED_POINT_LISTS - budget2d);
-  const lists = [...stride(ids3d, budget3d), ...stride(ids2d, budget2d)];
+  let lists: number[];
+  if (reader.countOfType && reader.sampleIdsOfType) {
+    const count3d = reader.countOfType('IFCCARTESIANPOINTLIST3D');
+    const count2d = reader.countOfType('IFCCARTESIANPOINTLIST2D');
+    const budget2d = Math.min(count2d, Math.max(0, MAX_SAMPLED_POINT_LISTS - Math.min(count3d, Math.floor(MAX_SAMPLED_POINT_LISTS / 2))));
+    const budget3d = Math.min(count3d, MAX_SAMPLED_POINT_LISTS - budget2d);
+    lists = [
+      ...(budget3d > 0 ? reader.sampleIdsOfType('IFCCARTESIANPOINTLIST3D', budget3d) : []),
+      ...(budget2d > 0 ? reader.sampleIdsOfType('IFCCARTESIANPOINTLIST2D', budget2d) : []),
+    ];
+  } else {
+    const ids3d = reader.idsOfType('IFCCARTESIANPOINTLIST3D');
+    const ids2d = reader.idsOfType('IFCCARTESIANPOINTLIST2D');
+    const budget2d = Math.min(ids2d.length, Math.max(0, MAX_SAMPLED_POINT_LISTS - Math.min(ids3d.length, Math.floor(MAX_SAMPLED_POINT_LISTS / 2))));
+    const budget3d = Math.min(ids3d.length, MAX_SAMPLED_POINT_LISTS - budget2d);
+    lists = [...stride(ids3d, budget3d), ...stride(ids2d, budget2d)];
+  }
   const perList = Math.max(1, Math.floor(maxPoints / Math.max(1, lists.length)));
   const pointLists: Vec3[] = [];
   for (const id of lists) pointLists.push(...stride(pointListTuples(reader, id), perList));

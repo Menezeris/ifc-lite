@@ -21,6 +21,7 @@
  *   applied, the bot's are.
  */
 
+import { QUEUE_LABELS } from './history-normalize.mjs';
 import { prStateAt, queueLabelTime } from './replay-world.mjs';
 import { SimulatedCi, jobsAt, rootCauseJobs } from './sim-ci.mjs';
 
@@ -39,7 +40,12 @@ function answerFor(hook, fallback) {
 export function replay(timeline, core, policy, opts = {}) {
   const tickMs = opts.tickMs ?? DEFAULT_TICK_MS;
   const pol = structuredClone(policy);
+  // A replay must still admit labels used at the time of the recording.
+  pol.labels.queue = [...new Set([...pol.labels.queue, ...QUEUE_LABELS])];
   if (opts.parallel) pol.batching.parallel = opts.parallel;
+  // The recording has one CI outcome per PR head, never one for a set of PRs
+  // tested together, so the replay can only simulate one PR per batch,
+  // whatever the policy's max_size (C-8 batching is covered by the queue-bot tests).
   pol.batching.maxSize = 1;
   const ci = new SimulatedCi(timeline);
   const prsByNumber = new Map(timeline.prs.map((p) => [p.number, p]));

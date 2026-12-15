@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 {
   "apps/viewer/src/aim/aimListTable.ts": 1,
   "apps/viewer/src/aim/AimViewTabsBar.tsx": 2,
@@ -159,3 +160,6 @@
   "apps/viewer/src/hooks/useSolarEnvironment.ts": 1,
   "apps/viewer/src/hooks/useWebGPU.ts": 1
 }
+=======
+{}
+>>>>>>> upstream/main
