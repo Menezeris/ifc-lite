@@ -35,6 +35,7 @@ import { storeyContextCs } from './cs/storey-context';
 import { viewerShellCs } from './cs/viewer-shell';
 import { viewportLightingCs } from './cs/viewport-lighting';
 import { visibilityReasonsCs } from './cs/visibility-reasons';
+import { webgpuTroubleshootingCs } from './cs/webgpu-troubleshooting';
 
 export default {
   ...panelNamesCs,
@@ -63,5 +64,6 @@ export default {
   ...viewerShellCs,
   ...viewportLightingCs,
   ...visibilityReasonsCs,
+  ...webgpuTroubleshootingCs,
   ...aimForkCs, // AIM-FORK: this line
 } satisfies Catalogue;

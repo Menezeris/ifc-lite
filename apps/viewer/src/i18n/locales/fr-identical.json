@@ -2258,5 +2258,9 @@
   "ribbon.tab.documents": {
     "value": "AIM",
     "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."
+  },
+  "aimFork.records.documents": {
+    "value": "Documents",
+    "reason": "French noun for documents is spelled the same as the English word."
   }
 }

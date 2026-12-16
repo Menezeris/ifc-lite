@@ -23,6 +23,8 @@ export type RecordsKind = 'all' | string;
 export interface RecordsPhotos {
   /** Attached to the selected element itself. */
   own: CaptureMediaWire[];
+  /** At other elements of the room: for a selected room, the photos of its elements (Samuel 16 Dec). */
+  elements: CaptureMediaWire[];
   /** In the element's room (or the selected room's own media). */
   room: CaptureMediaWire[];
   /** Media kinds present, with counts, in first-seen order (for the filter buttons). */
@@ -34,7 +36,8 @@ export interface RecordsPhotos {
 export const RECORDS_FILTER_FROM = 6;
 
 /**
- * The selection's media split into "at this element" and "in the room", filtered by kind. Order stays the host's
+ * The selection's media split into "at this element", "at other elements of the room" and "in the room", filtered by
+ * kind. Order stays the host's
  * (newest first, own notes first). Thumbnails go through `thumbSrc`.
  */
 export function recordsPhotos(
@@ -43,6 +46,7 @@ export function recordsPhotos(
   hostOrigin: string | null = null,
 ): RecordsPhotos {
   const own: CaptureMediaWire[] = [];
+  const elements: CaptureMediaWire[] = [];
   const room: CaptureMediaWire[] = [];
   const kinds = new Map<string, { code: string; label: string; count: number }>();
   for (const item of media ?? []) {
@@ -53,9 +57,9 @@ export function recordsPhotos(
     const { thumbUrl, ...rest } = item;
     const src = thumbSrc(thumbUrl, hostOrigin);
     const safe = src ? { ...rest, thumbUrl: src } : rest;
-    (item.direct ? own : room).push(safe);
+    (item.direct ? own : item.element ? elements : room).push(safe);
   }
-  return { own, room, kinds: [...kinds.values()], total: media?.length ?? 0 };
+  return { own, elements, room, kinds: [...kinds.values()], total: media?.length ?? 0 };
 }
 
 /**

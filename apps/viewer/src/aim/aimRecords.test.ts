@@ -33,18 +33,20 @@ describe('recordsPhotos (AIM D-278)', () => {
     item('own', 'FOTO', { direct: true, captureId: 'c1' }),
     item('room1', 'PANO360'),
     item('room2', 'FOTO'),
+    item('door', 'FOTO', { element: { id: 'e1', name: 'Dvere D12' }, via: 'pri prvku Dvere D12' }),
   ];
-  it('splits own notes from the room, keeping the host order', () => {
+  it('splits own notes, notes of other elements and the room, keeping the host order', () => {
     const out = recordsPhotos(media);
     assert.deepStrictEqual(out.own.map((m) => m.id), ['own']);
+    assert.deepStrictEqual(out.elements.map((m) => m.id), ['door']);
     assert.deepStrictEqual(out.room.map((m) => m.id), ['room1', 'room2']);
-    assert.strictEqual(out.total, 3);
+    assert.strictEqual(out.total, 4);
   });
   it('filters by kind but counts every kind', () => {
     const out = recordsPhotos(media, 'PANO360');
     assert.deepStrictEqual([...out.own, ...out.room].map((m) => m.id), ['room1']);
     assert.deepStrictEqual(out.kinds, [
-      { code: 'FOTO', label: 'Fotografia', count: 2 },
+      { code: 'FOTO', label: 'Fotografia', count: 3 },
       { code: 'PANO360', label: '360° panoráma', count: 1 },
     ]);
   });

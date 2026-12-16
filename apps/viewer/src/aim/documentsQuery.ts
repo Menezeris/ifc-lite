@@ -163,6 +163,8 @@ export interface CaptureMediaWire {
   captureId?: string;
   /** Attached to the selected element itself, not only to its room (AIM D-278). */
   direct?: boolean;
+  /** The element of the room the note is attached to, when not the selected one (AIM D-278); via says its name. */
+  element?: { id: string; name: string | null };
 }
 
 /**

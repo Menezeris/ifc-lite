@@ -1998,5 +1998,9 @@
   "ribbon.tab.documents": {
     "value": "AIM",
     "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."
+  },
+  "aimFork.records.pinsLabel": {
+    "value": "Pins",
+    "reason": "German uses the English loanword Pins for map markers in software interfaces."
   }
 }
