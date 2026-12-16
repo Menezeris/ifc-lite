@@ -9,7 +9,7 @@
  * zapnutá a fokus nie je v poli na písanie; zachytia sa skôr ako skratky vieweru.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Check, ChevronRight, MousePointer2, PenLine, Plug, ScanLine, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useAimPanelStore } from './aimPanelStore';
@@ -20,6 +20,7 @@ import { selectedGuid, selectGuidIn3d } from './digitizeScene.js';
 import { useViewerStore } from '@/store';
 import { DOC_ICON, docButtonClass } from './docToolbar.js';
 import { AimDigitizeSheetMeta } from './AimDigitizeSheetMeta.js';
+import { AimDigitizeValues } from './AimDigitizeValues.js';
 
 const WIP_KEY = {
   none: 'aimFork.digitize.wip.none',
@@ -50,6 +51,7 @@ export function AimDigitizeBar({ docId }: { docId: string }) {
   const drafting = useAimDigitize((s) => !!s.draft);
   const canDraw = useAimDigitize(drawable);
   const selectedEntity = useViewerStore((s) => s.selectedEntity);
+  const toggleRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!active) return;
@@ -104,6 +106,7 @@ export function AimDigitizeBar({ docId }: { docId: string }) {
   return (
     <>
       <button
+        ref={toggleRef}
         type="button"
         aria-pressed={active}
         onClick={() => setActive(active ? null : docId)}
@@ -116,6 +119,7 @@ export function AimDigitizeBar({ docId }: { docId: string }) {
       </button>
       {active && (
         <>
+          <AimDigitizeValues anchor={toggleRef} />
           <span className="mx-1 shrink-0 self-center text-2xs text-muted-foreground" data-aim-digitize-left>
             {left === null ? t('aimFork.digitize.loading') : t('aimFork.digitize.left', { count: left })}
           </span>

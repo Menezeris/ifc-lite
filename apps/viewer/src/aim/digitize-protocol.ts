@@ -21,6 +21,7 @@ import { SOURCE } from './bridge-core.js';
 
 export const PASSPORT_ACTIONS = [
   'sheet', 'layers', 'confirm', 'reject', 'add', 'update_node', 'wip', 'sheet_meta', 'sheet_save', 'storey_add',
+  'values', 'values_save', 'extract',
 ] as const;
 export type PassportAction = (typeof PASSPORT_ACTIONS)[number];
 
