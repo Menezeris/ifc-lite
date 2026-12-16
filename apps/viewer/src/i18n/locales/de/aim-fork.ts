@@ -113,5 +113,11 @@ export const aimForkDe = {
   "aimFork.records.moved": "Dokumente ({count}) sind im Tab Einträge",
   "aimFork.records.pinsLabel": "Pins",
   "aimFork.records.pinsHint": "Pins aller Fotos und Baustellennotizen in 3D und auf Plänen zeigen (standardmäßig aus)",
+  "aimFork.deviceHealth.lostRecovering": "Das Grafikgerät ging verloren, die 3D-Ansicht zeichnet nicht mehr. Die automatische Wiederherstellung startet; laden Sie die Seite neu, falls die Ansicht nicht zurückkehrt.",
+  "aimFork.deviceHealth.lostReload": "Das Grafikgerät ging verloren, die 3D-Ansicht zeichnet nicht mehr. Laden Sie die Seite neu, um die Darstellung wiederherzustellen.",
+  "aimFork.deviceHealth.restored": "Grafikgerät wiederhergestellt; die 3D-Ansicht startet neu.",
+  "aimFork.deviceHealth.restoredCleared": "Grafikgerät wiederhergestellt; die 3D-Ansicht startet neu. Einige temporäre Ebenen wurden geleert: {layers}.",
+  "aimFork.deviceHealth.recoveryFailed": "Die 3D-Ansicht konnte nicht automatisch wiederhergestellt werden. Laden Sie die Seite neu, um die Darstellung wiederherzustellen.",
+  "aimFork.deviceHealth.budgetExhausted": "Das Grafikgerät fällt wiederholt aus, die automatische Wiederherstellung wurde beendet. Laden Sie die Seite neu, um die Darstellung wiederherzustellen.",
   "ribbon.tab.documents": "AIM",
 } satisfies Catalogue;

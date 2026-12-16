@@ -113,5 +113,11 @@ export const aimForkFr = {
   "aimFork.records.moved": "Documents ({count}) dans l'onglet Dossiers",
   "aimFork.records.pinsLabel": "Repères",
   "aimFork.records.pinsHint": "Afficher les repères de toutes les photos et notes en 3D et sur les plans (désactivé par défaut)",
+  "aimFork.deviceHealth.lostRecovering": "Le périphérique graphique a été perdu, la vue 3D ne dessine plus. La récupération automatique démarre ; rechargez la page si la vue ne revient pas.",
+  "aimFork.deviceHealth.lostReload": "Le périphérique graphique a été perdu, la vue 3D ne dessine plus. Rechargez la page pour rétablir l’affichage.",
+  "aimFork.deviceHealth.restored": "Périphérique graphique rétabli ; la vue 3D redémarre.",
+  "aimFork.deviceHealth.restoredCleared": "Périphérique graphique rétabli ; la vue 3D redémarre. Certaines couches temporaires ont été effacées : {layers}.",
+  "aimFork.deviceHealth.recoveryFailed": "La vue 3D n’a pas pu être récupérée automatiquement. Rechargez la page pour rétablir l’affichage.",
+  "aimFork.deviceHealth.budgetExhausted": "Le périphérique graphique échoue à répétition, la récupération automatique est arrêtée. Rechargez la page pour rétablir l’affichage.",
   "ribbon.tab.documents": "AIM",
 } satisfies Catalogue;

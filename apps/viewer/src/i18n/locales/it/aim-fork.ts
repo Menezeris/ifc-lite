@@ -113,5 +113,11 @@ export const aimForkIt = {
   "aimFork.records.moved": "Documenti ({count}) nella scheda Registrazioni",
   "aimFork.records.pinsLabel": "Segnaposto",
   "aimFork.records.pinsHint": "Mostra i segnaposto di tutte le foto e note in 3D e sulle piante (spento per impostazione predefinita)",
+  "aimFork.deviceHealth.lostRecovering": "Il dispositivo grafico è stato perso, la vista 3D ha smesso di disegnare. Il ripristino automatico è in avvio; ricarica la pagina se la vista non torna.",
+  "aimFork.deviceHealth.lostReload": "Il dispositivo grafico è stato perso, la vista 3D ha smesso di disegnare. Ricarica la pagina per ripristinare la visualizzazione.",
+  "aimFork.deviceHealth.restored": "Dispositivo grafico ripristinato; la vista 3D si sta riavviando.",
+  "aimFork.deviceHealth.restoredCleared": "Dispositivo grafico ripristinato; la vista 3D si sta riavviando. Alcuni livelli temporanei sono stati cancellati: {layers}.",
+  "aimFork.deviceHealth.recoveryFailed": "Non è stato possibile ripristinare automaticamente la vista 3D. Ricarica la pagina per ripristinare la visualizzazione.",
+  "aimFork.deviceHealth.budgetExhausted": "Il dispositivo grafico continua a guastarsi, il ripristino automatico si è fermato. Ricarica la pagina per ripristinare la visualizzazione.",
   "ribbon.tab.documents": "AIM",
 } satisfies Catalogue;
