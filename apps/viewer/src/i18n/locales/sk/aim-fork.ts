@@ -217,5 +217,18 @@ export const aimForkSk = {
   "aimFork.deviceHealth.restoredCleared": "Grafické zariadenie je obnovené, 3D pohľad sa znova spúšťa. Niektoré dočasné vrstvy sa vymazali: {layers}.",
   "aimFork.deviceHealth.recoveryFailed": "3D pohľad sa nepodarilo obnoviť automaticky. Na obnovenie zobrazenia načítajte stránku znova.",
   "aimFork.deviceHealth.budgetExhausted": "Grafické zariadenie opakovane zlyháva, automatická obnova sa zastavila. Na obnovenie zobrazenia načítajte stránku znova.",
+  "aimFork.tiles.layout.single": "1 okno",
+  "aimFork.tiles.layout.split_h": "2 vedľa seba",
+  "aimFork.tiles.layout.split_v": "2 pod sebou",
+  "aimFork.tiles.layout.three_left": "3: veľké vľavo",
+  "aimFork.tiles.layout.three_right": "3: veľké vpravo",
+  "aimFork.tiles.layout.three_top": "3: veľké hore",
+  "aimFork.tiles.layout.three_bottom": "3: veľké dole",
+  "aimFork.tiles.layout.three_h": "3 vedľa seba",
+  "aimFork.tiles.layout.three_v": "3 pod sebou",
+  "aimFork.tiles.layout.grid4": "4 (2x2)",
+  "aimFork.tiles.layoutAria": "Rozloženie dlaždíc",
+  "aimFork.tiles.layoutOption": "Rozloženie: {name}",
+  "aimFork.tabs.close": "Zavrieť {name}",
   "ribbon.tab.documents": "AIM"
 } satisfies Catalogue;

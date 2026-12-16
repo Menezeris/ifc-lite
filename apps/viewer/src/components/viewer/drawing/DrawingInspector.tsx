@@ -32,6 +32,9 @@ import { ScanSectionPanel } from '../ScanSectionPanel';
 import { SheetSetupPanel } from '../SheetSetupPanel';
 import type { DrawingDrawer, DrawingViewModel } from './useDrawingViewModel';
 import type { useDrawingLayers } from './useDrawingLayers';
+// >>> AIM-FORK: the AIM profile leaves out the upstream Underlays drawer (aim/aimUiProfile.ts)
+import { isAimShownDrawingDrawer } from '@/aim/aimUiProfile';
+// <<< AIM-FORK
 
 /** Below this the toolbar has already collapsed to icons (its own 'narrow'
  *  tier starts at 640px) and a column at even its MIN_WIDTH (240px) would
@@ -80,13 +83,14 @@ export function DrawingInspector({ vm, layers, panelWidth }: DrawingInspectorPro
   }, [width, setWidth]);
 
   if (!tab) return null;
+  if (!isAimShownDrawingDrawer({ id: tab })) return null; // >>> AIM-FORK: a remembered Underlays tab stays closed in AIM <<< AIM-FORK
 
   const overlay = panelWidth > 0 && panelWidth < DRAWING_INSPECTOR_OVERLAY_BELOW;
 
   const body = (
     <Tabs value={tab} onValueChange={(v) => vm.toggleDrawer(v as DrawingDrawer)} className="flex h-full flex-col overflow-hidden">
       <TabsList className="properties-tabs-list w-full shrink-0">
-        {TABS.map(({ id, icon: Icon, labelKey }) => (
+        {TABS.filter(isAimShownDrawingDrawer).map(({ id, icon: Icon, labelKey }) => ( // >>> AIM-FORK: Underlays hidden in the AIM profile <<< AIM-FORK
           <TabsTrigger
             key={id}
             value={id}

@@ -1786,5 +1786,13 @@
   "ribbon.tab.documents": {
     "value": "AIM",
     "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."
+  },
+  "aimFork.tiles.layout.grid4": {
+    "value": "4 (2x2)",
+    "reason": "Tile count with its grid shape; digits and a symbol, not prose."
+  },
+  "aimFork.tiles.layoutOption": {
+    "value": "Layout: {name}",
+    "reason": "\"Layout\" is the usual Italian UI word for a screen arrangement; the rest is a placeholder."
   }
 }
