@@ -9,7 +9,7 @@
  */
 
 import { create } from 'zustand';
-import { request, tickWip } from './aimDigitize.js';
+import { reload, request, tickWip, useAimDigitize } from './aimDigitize.js';
 import { changedValues, parseValueForm, type ValueForm } from './valueForm.js';
 
 export interface ValuesState {
@@ -36,7 +36,7 @@ export async function loadValues(nodeId: string | null): Promise<void> {
   }
 }
 
-async function write(action: 'values_save' | 'extract', payload: Record<string, unknown>): Promise<boolean> {
+async function write(action: 'values_save' | 'extract' | 'nameplate_photo', payload: Record<string, unknown>): Promise<boolean> {
   const { nodeId, form, busy } = useAimValues.getState();
   if (!nodeId || busy) return false;
   useAimValues.setState({ busy: true, error: null, note: null });
@@ -64,4 +64,26 @@ export function saveValues(edits: Record<string, string>): Promise<boolean> {
 
 export function extractValues(text: string, source: 'nameplate' | 'schedule'): Promise<boolean> {
   return text.trim() ? write('extract', { text: text.trim(), source }) : Promise.resolve(false);
+}
+
+/** Kontrola na mieste (R15): fotka štítka ide do AIM, Claude z nej navrhne hodnoty (stav návrh). */
+export function photoValues(file: File): Promise<boolean> {
+  return write('nameplate_photo', { file, file_name: file.name || 'nameplate.jpg' });
+}
+
+/** Kontrola na mieste (R15): prvok je overený na mieste (stav uzla `verified`). */
+export async function markVerified(): Promise<void> {
+  const { nodeId, busy } = useAimValues.getState();
+  const doc = useAimDigitize.getState().activeDoc;
+  if (!nodeId || !doc || busy) return;
+  useAimValues.setState({ busy: true, error: null });
+  try {
+    await request('update_node', { document_id: doc, node_id: nodeId, change: { state: 'verified' } });
+    await reload();
+    void tickWip();
+  } catch (err) {
+    useAimValues.setState({ error: msg(err) });
+  } finally {
+    useAimValues.setState({ busy: false });
+  }
 }

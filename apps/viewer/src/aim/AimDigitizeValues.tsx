@@ -9,12 +9,12 @@
  * aby ho lišta s posúvaním neorezala).
  */
 
-import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { BadgeCheck, Camera, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { select, useAimDigitize } from './aimDigitize.js';
-import { extractValues, loadValues, saveValues, useAimValues } from './aimDigitizeValues.js';
+import { extractValues, loadValues, markVerified, photoValues, saveValues, useAimValues } from './aimDigitizeValues.js';
 import { missingRequired, type ValueRow } from './valueForm.js';
 
 const STATE_KEY = {
@@ -57,6 +57,8 @@ function Field({ row, value, onChange }: { row: ValueRow; value: string; onChang
 export function AimDigitizeValues({ anchor }: { anchor: RefObject<HTMLElement | null> }) {
   const { t } = useTranslation();
   const nodeId = useAimDigitize((s) => (s.tool === 'select' ? s.selectedNode : null));
+  const verified = useAimDigitize((s) => s.layers?.nodes.find((n) => n.id === s.selectedNode)?.passport?.state === 'verified');
+  const fileRef = useRef<HTMLInputElement>(null);
   const { form, busy, error, note } = useAimValues();
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [paste, setPaste] = useState('');
@@ -90,6 +92,24 @@ export function AimDigitizeValues({ anchor }: { anchor: RefObject<HTMLElement | 
             {missing > 0 && <span className="ml-2 text-destructive">{t('aimFork.digitize.values.missing', { count: missing })}</span>}
           </div>
         </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void photoValues(file);
+          }}
+        />
+        <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} title={t('aimFork.digitize.values.photoHint')} aria-label={t('aimFork.digitize.values.photo')} className="rounded p-0.5 hover:bg-muted disabled:opacity-50" data-aim-digitize-photo>
+          <Camera className="size-3.5" aria-hidden />
+        </button>
+        <button type="button" disabled={busy || verified} onClick={() => void markVerified()} title={t(verified ? 'aimFork.digitize.values.stateVerified' : 'aimFork.digitize.values.verifyHint')} aria-label={t('aimFork.digitize.values.verify')} className={verified ? 'rounded p-0.5 text-primary' : 'rounded p-0.5 hover:bg-muted disabled:opacity-50'} data-aim-digitize-verify>
+          <BadgeCheck className="size-3.5" aria-hidden />
+        </button>
         <button type="button" onClick={() => select(null)} aria-label={t('aimFork.digitize.values.close')} className="rounded p-0.5 hover:bg-muted">
           <X className="size-3" aria-hidden />
         </button>

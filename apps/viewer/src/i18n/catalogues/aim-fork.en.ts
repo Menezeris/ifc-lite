@@ -131,6 +131,10 @@ export const aimForkEn = {
   'aimFork.digitize.values.stateProposed': 'proposal',
   'aimFork.digitize.values.stateConfirmed': 'confirmed',
   'aimFork.digitize.values.stateVerified': 'verified on site',
+  'aimFork.digitize.values.photo': 'Nameplate photo',
+  'aimFork.digitize.values.photoHint': 'Take or choose a photo of the nameplate; Claude proposes the values from it',
+  'aimFork.digitize.values.verify': 'Verified on site',
+  'aimFork.digitize.values.verifyHint': 'Mark this element as verified on site',
   /** PDF document bar and document tab actions in the AIM host (Samuel 16 Dec, aim/docToolbar.ts). */
   'aimFork.docBar.storey3d': 'Storey {storey} in 3D',
   'aimFork.docBar.storey3dHint': 'Shows this storey on its own (Solo) in 3D with the section tools',

@@ -27,6 +27,8 @@ export interface DigitizeNode {
   object_type: 'space' | 'asset';
   name: string | null;
   ifc_guid?: string | null;
+  /** `_passport` uzla; `state: verified` po kontrole na mieste (R15). */
+  passport?: { state?: string } | null;
   plan: { page: number; outline_pt?: Pt[]; at_pt?: Pt; rotation_deg?: number };
 }
 
