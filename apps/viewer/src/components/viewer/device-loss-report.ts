@@ -14,6 +14,8 @@ import {
 } from './device-loss-context.js';
 import { createRecoveryBudget, startDeviceLossRecovery, type DeviceRecoverySource } from './device-loss-recovery.js';
 import { notifyDeviceHealth } from './device-loss-notification.js';
+// AIM-FORK (D-269): next 1 line, device-health toasts in the viewer language
+import { resolve } from '@/i18n/registry';
 import { reportDeviceRecovery, reportRecoveryBudgetExhausted } from './device-loss-recovery-report.js';
 import { useViewerStore } from '@/store';
 import { noteGaussianDeviceEvent } from '@/hooks/ingest/gaussianTelemetry';
@@ -166,12 +168,9 @@ export function reportDeviceLost(
     console.warn('[Viewport] device-loss capture failed:', err);
   }
 
-  notifyDeviceHealth('error',
-    'The graphics device was lost, so the 3D view has stopped drawing. ' +
-    (recoveryAvailable
-      ? 'Automatic recovery is starting; reload the page if it does not return.'
-      : 'Reload the page to restore rendering.'),
-  );
+  // >>> AIM-FORK: device-health toast in the viewer language (AIM D-269)
+  notifyDeviceHealth('error', resolve(recoveryAvailable ? 'aimFork.deviceHealth.lostRecovering' : 'aimFork.deviceHealth.lostReload'));
+  // <<< AIM-FORK
 }
 
 /**

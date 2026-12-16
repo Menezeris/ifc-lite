@@ -35,6 +35,7 @@ import { storeyContextSk } from './sk/storey-context';
 import { viewerShellSk } from './sk/viewer-shell';
 import { viewportLightingSk } from './sk/viewport-lighting';
 import { visibilityReasonsSk } from './sk/visibility-reasons';
+import { webgpuTroubleshootingSk } from './sk/webgpu-troubleshooting';
 
 export default {
   ...panelNamesSk,
@@ -63,5 +64,6 @@ export default {
   ...viewerShellSk,
   ...viewportLightingSk,
   ...visibilityReasonsSk,
+  ...webgpuTroubleshootingSk,
   ...aimForkSk, // AIM-FORK: this line
 } satisfies Catalogue;

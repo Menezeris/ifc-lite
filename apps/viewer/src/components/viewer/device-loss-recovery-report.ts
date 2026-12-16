@@ -3,6 +3,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { notifyDeviceHealth } from './device-loss-notification.js';
+// AIM-FORK (D-269): next 1 line, device-health toasts in the viewer language
+import { resolve } from '@/i18n/registry';
 import type { DeviceRecoveryResult } from '@ifc-lite/renderer';
 import type { DeviceLossContext } from './device-loss-context.js';
 import { posthog } from '@/lib/analytics';
@@ -64,14 +66,15 @@ export function reportDeviceRecovery(
   } catch (error) {
     console.warn('[Viewport] device-loss recovery telemetry failed:', error);
   }
+  // >>> AIM-FORK: device-health toasts in the viewer language (AIM D-269)
   if (result.ok) {
-    const detail = result.omissions.length > 0
-      ? ` Some transient layers were cleared: ${result.omissions.join(', ')}.`
-      : '';
-    notifyDeviceHealth('success', `Graphics device restored; the 3D view is restarting.${detail}`);
+    notifyDeviceHealth('success', result.omissions.length > 0
+      ? resolve('aimFork.deviceHealth.restoredCleared', { layers: result.omissions.join(', ') })
+      : resolve('aimFork.deviceHealth.restored'));
   } else {
-    notifyDeviceHealth('error', 'The 3D view could not recover automatically. Reload the page to restore rendering.');
+    notifyDeviceHealth('error', resolve('aimFork.deviceHealth.recoveryFailed'));
   }
+  // <<< AIM-FORK
 }
 
 /** The recovery budget refused this loss: the view stays stopped until a reload. */
@@ -81,5 +84,6 @@ export function reportRecoveryBudgetExhausted(): void {
   } catch (error) {
     console.warn('[Viewport] device-loss recovery telemetry failed:', error);
   }
-  notifyDeviceHealth('error', 'The graphics device keeps failing, so automatic recovery has stopped. Reload the page to restore rendering.');
+  // AIM-FORK (D-269): next 1 line, the toast in the viewer language
+  notifyDeviceHealth('error', resolve('aimFork.deviceHealth.budgetExhausted'));
 }

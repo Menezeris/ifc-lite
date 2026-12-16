@@ -110,5 +110,11 @@ export const aimForkCs = {
   "aimFork.records.moved": "Dokumenty ({count}) jsou v záložce Záznamy",
   "aimFork.records.pinsLabel": "Piny",
   "aimFork.records.pinsHint": "Zobrazit piny všech fotek a poznámek z místa ve 3D a na půdorysech (výchozí vypnuto)",
+  "aimFork.deviceHealth.lostRecovering": "Grafické zařízení se ztratilo, 3D pohled přestal kreslit. Spouští se automatická obnova; pokud se pohled nevrátí, načtěte stránku znovu.",
+  "aimFork.deviceHealth.lostReload": "Grafické zařízení se ztratilo, 3D pohled přestal kreslit. Pro obnovení zobrazení načtěte stránku znovu.",
+  "aimFork.deviceHealth.restored": "Grafické zařízení je obnoveno, 3D pohled se znovu spouští.",
+  "aimFork.deviceHealth.restoredCleared": "Grafické zařízení je obnoveno, 3D pohled se znovu spouští. Některé dočasné vrstvy byly vymazány: {layers}.",
+  "aimFork.deviceHealth.recoveryFailed": "3D pohled se nepodařilo obnovit automaticky. Pro obnovení zobrazení načtěte stránku znovu.",
+  "aimFork.deviceHealth.budgetExhausted": "Grafické zařízení opakovaně selhává, automatická obnova se zastavila. Pro obnovení zobrazení načtěte stránku znovu.",
   "ribbon.tab.documents": "AIM"
 } satisfies Catalogue;
