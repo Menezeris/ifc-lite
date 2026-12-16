@@ -46,6 +46,7 @@ import { Settings } from '@/icons';
 import { emitOpenCommandPalette } from '@/lib/tours/events';
 // >>> AIM-FORK: fork-only Documents tab body (see src/aim/DocumentsRibbonTab.tsx)
 import { DocumentsRibbonTab } from '@/aim/DocumentsRibbonTab';
+import { useAimEditAllowed } from '@/aim/aimEditGate';
 // <<< AIM-FORK
 
 interface RibbonToolbarProps {
@@ -58,6 +59,8 @@ export function RibbonToolbar({ onShowShortcuts }: RibbonToolbarProps = {} as Ri
   const { t } = useTranslation();
   const inModel = useViewerStore((s) => s.workspaceMode === 'model');
   const canEdit = useViewerStore((s) => s.canCollabEdit());
+  // AIM-FORK (aimEditGate): next 1 line, the Author tab comes and goes with the host's EDIT_ALLOWED
+  useAimEditAllowed();
   const tabs = availableRibbonTabs();
   const storedTab = useViewerStore((s) => s.ribbonTab);
   const activeTab = tabs.some((tab) => tab.id === storedTab) ? storedTab : 'home';

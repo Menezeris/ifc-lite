@@ -92,8 +92,8 @@ function commandFeatures(id: string): readonly FeatureId[] {
 
 export function isSurfaceCommandAvailable(command: Pick<SurfaceCommandDefinition, 'id' | 'panelId'>): boolean {
   if (!commandFeatures(command.id).every(isFeatureEnabled)) return false;
-  // AIM-FORK (aimUiProfile): next 1 line, a command the AIM profile hides
-  if (isAimHiddenCommand(command.id)) return false;
+  // AIM-FORK (aimUiProfile): next 1 line, a command the AIM profile hides (edit tools only for an open model)
+  if (isAimHiddenCommand(command.id, commandFeatures(command.id))) return false;
   return command.panelId === undefined || isPanelAvailable(command.panelId);
 }
 

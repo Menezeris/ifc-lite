@@ -14,6 +14,8 @@
 import type { AutoloadLatch } from './autoloadLatch.js';
 import type { BridgeModelsDeps } from './AimBridgeMount.js';
 import type { ModelsSetRunner } from './modelsSet.js';
+import { handleEditAllowed } from './aimEditGate.js';
+import { setAimEditAllowed } from './aimUiProfile';
 import { announcedRegister, announcesRecordsGallery, parseHostActions, setHostActionPost, setHostActions } from './aimHostActions.js';
 import { SITE_NOTE_ACTION, useSiteNotePlace } from './siteNotePlace.js';
 
@@ -60,6 +62,8 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
   };
 
   const handle = (data: unknown): boolean => {
+    // AIM D-291 point 16: the Author tab and edit tools only for a model open for edits.
+    if (handleEditAllowed(data)) return true;
     if (typed(data, 'HOST_ACTIONS')) {
       const actions = parseHostActions(data);
       if (actions) setHostActions(actions, announcesRecordsGallery(data), announcedRegister(data));
@@ -75,5 +79,11 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
     return true;
   };
 
-  return { handle, dispose: () => setHostActionPost(null) };
+  return {
+    handle,
+    dispose: () => {
+      setHostActionPost(null);
+      setAimEditAllowed(false);
+    },
+  };
 }
