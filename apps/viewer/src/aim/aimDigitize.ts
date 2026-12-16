@@ -12,7 +12,7 @@
 import { create } from 'zustand';
 import { idsHostPost } from './idsHost.js';
 import { buildPassportRequest, isPassportResult, type PassportAction } from './digitize-protocol.js';
-import { nextCandidate, parseLayers, reviewOrder, type DigitizeLayers } from './digitizePlan.js';
+import { nextCandidate, parseLayers, reviewOrder, type DigitizeLayers, type Pt } from './digitizePlan.js';
 
 const TIMEOUT_MS = 60_000;
 const WIP_POLL_MS = 30_000;
@@ -21,6 +21,9 @@ const WIP_POLL_MS = 30_000;
 export type SheetKnown = { kind: 'unknown' } | { kind: 'none' } | { kind: 'sheet'; name: string };
 
 export type WipPhase = 'none' | 'building' | 'review' | 'failed' | 'ready';
+
+/** F2: výber návrhov, kreslenie miestnosti (klik po rohoch) alebo prvku (klik, typ z palety). */
+export type DigitizeTool = 'select' | 'room' | 'element';
 
 export interface DigitizeState {
   /** Odpoveď `sheet` pre každý dokument, aby sa neopakovala pri každom prepnutí záložky. */
@@ -33,17 +36,25 @@ export interface DigitizeState {
   busy: boolean;
   error: string | null;
   wip: WipPhase;
+  tool: DigitizeTool;
+  /** Kláves typu prvku z palety (ELEMENT_PALETTE). */
+  elementKey: string;
+  /** Rozkreslená miestnosť: rohy v bodoch PDF a jej strana. */
+  draft: { page: number; points: Pt[] } | null;
+  /** Vybraná potvrdená miestnosť alebo prvok (uzol AIM). */
+  selectedNode: string | null;
 }
 
 export const useAimDigitize = create<DigitizeState>()(() => ({
   sheets: {}, activeDoc: null, page: 1, layers: null, selected: null, busy: false, error: null, wip: 'none',
+  tool: 'select', elementKey: '1', draft: null, selectedNode: null,
 }));
 
 let seq = 0;
 const pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 let wipTimer: ReturnType<typeof setInterval> | null = null;
 
-function request(action: PassportAction, payload: Record<string, unknown>): Promise<unknown> {
+export function request(action: PassportAction, payload: Record<string, unknown>): Promise<unknown> {
   const post = idsHostPost();
   if (!post) return Promise.reject(new Error('Viewer nie je pripojený k AIM.'));
   const id = `passport-${Date.now().toString(36)}-${++seq}`;
@@ -107,7 +118,7 @@ export async function probeSheet(docId: string): Promise<void> {
   useAimDigitize.setState((s) => ({ sheets: { ...s.sheets, [docId]: known } }));
 }
 
-async function tickWip(): Promise<void> {
+export async function tickWip(): Promise<void> {
   try {
     const data = (await request('wip', {})) as { state?: unknown } | null;
     useAimDigitize.setState({ wip: wipPhaseOf(data?.state) });
@@ -120,7 +131,9 @@ async function tickWip(): Promise<void> {
 export function setActive(docId: string | null): void {
   if (wipTimer) clearInterval(wipTimer);
   wipTimer = null;
-  useAimDigitize.setState({ activeDoc: docId, layers: null, selected: null, error: null, busy: false });
+  useAimDigitize.setState({
+    activeDoc: docId, layers: null, selected: null, error: null, busy: false, tool: 'select', draft: null, selectedNode: null,
+  });
   if (!docId) return;
   void reload();
   void tickWip();
@@ -143,7 +156,7 @@ export async function reload(): Promise<void> {
 }
 
 export function select(id: string | null): void {
-  useAimDigitize.setState({ selected: id });
+  useAimDigitize.setState({ selected: id, ...(id ? { selectedNode: null } : {}) });
 }
 
 /** Tab / Shift+Tab: ďalší návrh na strane v poradí kontroly. */

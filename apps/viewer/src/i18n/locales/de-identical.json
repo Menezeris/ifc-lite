@@ -1991,6 +1991,10 @@
     "value": "{group} ({count})",
     "reason": "Group header made only of runtime placeholders (the group value and its row count); no English prose."
   },
+  "aimFork.digitize.toolElement": {
+    "value": "Element",
+    "reason": "German noun identical to English (IFC element)."
+  },
   "aimFork.panelGroups.aim": {
     "value": "AIM",
     "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."

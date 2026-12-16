@@ -11,13 +11,15 @@
  *  - `sheet` {document_id}: je dokument digitalizovaný výkres? (null = nie, lišta sa neukáže) a jeho vrstvy;
  *  - `layers` {document_id}: vrstvy znova (návrhy, potvrdené miestnosti a prvky, nálezy);
  *  - `confirm` {document_id, candidate_id, fields?}, `reject` {document_id, candidate_id, reason?};
+ *  - `add` {document_id, item}: ručne nakreslená miestnosť alebo prvok ako návrh (F2), viewer ho hneď potvrdí;
+ *  - `update_node` {document_id, node_id, change}: posunuté rohy alebo bod potvrdeného uzla (F2);
  *  - `wip` {}: AIM postaví rozpracovaný model, ak je čas (pravidlo drží AIM), a povie, kde stojí.
  * Host -> viewer: `PASSPORT_RESULT {id, ok, data?, error?, code?}`.
  */
 
 import { SOURCE } from './bridge-core.js';
 
-export const PASSPORT_ACTIONS = ['sheet', 'layers', 'confirm', 'reject', 'wip'] as const;
+export const PASSPORT_ACTIONS = ['sheet', 'layers', 'confirm', 'reject', 'add', 'update_node', 'wip'] as const;
 export type PassportAction = (typeof PASSPORT_ACTIONS)[number];
 
 export interface PassportRequestMessage {

@@ -26,7 +26,8 @@ export interface DigitizeNode {
   id: string;
   object_type: 'space' | 'asset';
   name: string | null;
-  plan: { page: number; outline_pt?: Pt[]; at_pt?: Pt };
+  ifc_guid?: string | null;
+  plan: { page: number; outline_pt?: Pt[]; at_pt?: Pt; rotation_deg?: number };
 }
 
 export interface DigitizeLayers {
@@ -46,6 +47,38 @@ export function toPercent(box: PageBox, p: Pt): { x: number; y: number } {
   const h = box[3] - box[1];
   if (!(w > 0) || !(h > 0)) return { x: 0, y: 0 };
   return { x: ((p[0] - box[0]) / w) * 100, y: ((box[3] - p[1]) / h) * 100 };
+}
+
+/** Percentá strany (klik) späť na bod PDF, zaokrúhlený na stotiny bodu. */
+export function fromPercent(box: PageBox, x: number, y: number): Pt {
+  const w = box[2] - box[0];
+  const h = box[3] - box[1];
+  return [round2(box[0] + (x / 100) * w), round2(box[3] - (y / 100) * h)];
+}
+
+const round2 = (v: number) => Math.round(v * 100) / 100;
+
+/** Obrys s jedným posunutým rohom; ostatné rohy ostanú. */
+export function moveCorner(ring: Pt[], index: number, to: Pt): Pt[] {
+  return ring.map((p, i) => (i === index ? ([round2(to[0]), round2(to[1])] as Pt) : p));
+}
+
+/** Prvky z palety ako v shelli (klávesy 1 až 8); USERDEFINED nesie aj object_type. */
+export const ELEMENT_PALETTE: ReadonlyArray<{ ifc_type: string; predefined_type?: string; object_type?: string; key: string }> = [
+  { ifc_type: 'IfcAirTerminal', predefined_type: 'DIFFUSER', key: '1' },
+  { ifc_type: 'IfcFan', key: '2' },
+  { ifc_type: 'IfcDamper', predefined_type: 'FIREDAMPER', key: '3' },
+  { ifc_type: 'IfcSpaceHeater', predefined_type: 'RADIATOR', key: '4' },
+  { ifc_type: 'IfcElectricDistributionBoard', predefined_type: 'DISTRIBUTIONBOARD', key: '5' },
+  { ifc_type: 'IfcValve', predefined_type: 'ISOLATING', key: '6' },
+  { ifc_type: 'IfcFireSuppressionTerminal', predefined_type: 'USERDEFINED', object_type: 'FireExtinguisher', key: '7' },
+  { ifc_type: 'IfcUnitaryEquipment', predefined_type: 'SPLITSYSTEM', key: '8' },
+];
+
+/** Uzol podľa GlobalId (výber v 3D -> výkres). */
+export function nodeOfGuid(nodes: DigitizeNode[], guid: string | null): DigitizeNode | null {
+  if (!guid) return null;
+  return nodes.find((n) => n.ifc_guid === guid) ?? null;
 }
 
 /** Obrys v percentách pre SVG `points` vo viewBox 0..100. */

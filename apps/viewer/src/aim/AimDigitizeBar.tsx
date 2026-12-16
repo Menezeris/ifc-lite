@@ -10,11 +10,14 @@
  */
 
 import { useEffect } from 'react';
-import { Check, ChevronRight, ScanLine, X } from 'lucide-react';
+import { Check, ChevronRight, MousePointer2, PenLine, Plug, ScanLine, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useAimPanelStore } from './aimPanelStore';
 import { decide, probeSheet, setActive, step, useAimDigitize } from './aimDigitize.js';
-import { reviewOrder } from './digitizePlan.js';
+import { ELEMENT_PALETTE, nodeOfGuid, reviewOrder } from './digitizePlan.js';
+import { finishRoom, setElementKey, setSceneSelect, setTool, undoPoint } from './aimDigitizeEdit.js';
+import { selectedGuid, selectGuidIn3d } from './digitizeScene.js';
+import { useViewerStore } from '@/store';
 import { DOC_ICON, docButtonClass } from './docToolbar.js';
 
 const WIP_KEY = {
@@ -39,6 +42,24 @@ export function AimDigitizeBar({ docId }: { docId: string }) {
   const busy = useAimDigitize((s) => s.busy);
   const error = useAimDigitize((s) => s.error);
   const wip = useAimDigitize((s) => s.wip);
+  const tool = useAimDigitize((s) => s.tool);
+  const elementKey = useAimDigitize((s) => s.elementKey);
+  const drafting = useAimDigitize((s) => !!s.draft);
+  const selectedEntity = useViewerStore((s) => s.selectedEntity);
+
+  useEffect(() => {
+    if (!active) return;
+    setSceneSelect((guid) => void selectGuidIn3d(guid));
+    return () => setSceneSelect(null);
+  }, [active]);
+
+  // 3D -> výkres (F2): prvok vybraný v 3D zvýrazní svoj uzol na výkrese, ak ho výkres má.
+  useEffect(() => {
+    if (!active) return;
+    const st = useAimDigitize.getState();
+    const node = st.layers ? nodeOfGuid(st.layers.nodes, selectedGuid()) : null;
+    if (node && node.id !== st.selectedNode) useAimDigitize.setState({ selectedNode: node.id, selected: null });
+  }, [active, selectedEntity, layers]);
 
   useEffect(() => {
     if (embedded) void probeSheet(docId);
@@ -53,11 +74,19 @@ export function AimDigitizeBar({ docId }: { docId: string }) {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       if (typing(document.activeElement) || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === 'Tab') step(e.shiftKey ? -1 : 1);
+      const st = useAimDigitize.getState();
+      if (st.draft && e.key === 'Enter') void finishRoom();
+      else if (st.draft && e.key === 'Backspace') undoPoint();
+      else if (e.key === 'Tab') step(e.shiftKey ? -1 : 1);
       else if (e.key === 'Enter') void decide('confirm');
       else if (e.key === 'Delete' || e.key === 'Backspace') void decide('reject');
-      else if (e.key === 'Escape') setActive(null);
-      else return;
+      else if (e.key === 'r' || e.key === 'R') setTool('room');
+      else if (e.key === 'v' || e.key === 'V') setTool('select');
+      else if (ELEMENT_PALETTE.some((p) => p.key === e.key)) setElementKey(e.key);
+      else if (e.key === 'Escape') {
+        if (st.draft || st.tool !== 'select') setTool('select');
+        else setActive(null);
+      } else return;
       e.preventDefault();
       e.stopPropagation();
     };
@@ -98,6 +127,30 @@ export function AimDigitizeBar({ docId }: { docId: string }) {
             <ChevronRight className={DOC_ICON} aria-hidden />
             {t('aimFork.digitize.next')}
           </button>
+          <span className="mx-1 my-1.5 w-px shrink-0 self-stretch bg-border" aria-hidden />
+          <button type="button" aria-pressed={tool === 'select'} onClick={() => setTool('select')} title={t('aimFork.digitize.toolSelectHint')} className={docButtonClass(tool === 'select' ? 'on' : 'idle')} data-aim-digitize-tool="select">
+            <MousePointer2 className={DOC_ICON} aria-hidden />
+            {t('aimFork.digitize.toolSelect')}
+          </button>
+          <button type="button" aria-pressed={tool === 'room'} onClick={() => setTool('room')} title={t('aimFork.digitize.toolRoomHint')} className={docButtonClass(tool === 'room' ? 'on' : 'idle')} data-aim-digitize-tool="room">
+            <PenLine className={DOC_ICON} aria-hidden />
+            {drafting ? t('aimFork.digitize.toolRoomDrafting') : t('aimFork.digitize.toolRoom')}
+          </button>
+          <button type="button" aria-pressed={tool === 'element'} onClick={() => setElementKey(elementKey)} title={t('aimFork.digitize.toolElementHint')} className={docButtonClass(tool === 'element' ? 'on' : 'idle')} data-aim-digitize-tool="element">
+            <Plug className={DOC_ICON} aria-hidden />
+            {t('aimFork.digitize.toolElement')}
+          </button>
+          <select
+            value={elementKey}
+            onChange={(e) => setElementKey(e.target.value)}
+            aria-label={t('aimFork.digitize.elementType')}
+            className="mx-1 my-0.5 shrink-0 self-center rounded border bg-background px-1 py-0.5 text-2xs"
+            data-aim-digitize-element-type
+          >
+            {ELEMENT_PALETTE.map((p) => (
+              <option key={p.key} value={p.key}>{`${p.key} ${p.object_type ?? p.ifc_type.replace(/^Ifc/, '')}`}</option>
+            ))}
+          </select>
           <span className="mx-1 shrink-0 self-center text-2xs text-muted-foreground" data-aim-digitize-wip={wip}>
             {t(WIP_KEY[wip])}
           </span>

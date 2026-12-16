@@ -5,7 +5,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  confidenceBand, nextCandidate, parseLayers, reviewOrder, ringPoints, toPercent,
+  confidenceBand, fromPercent, moveCorner, nextCandidate, nodeOfGuid, parseLayers, reviewOrder, ringPoints, toPercent,
   type DigitizeCandidate, type PageBox,
 } from './digitizePlan.js';
 
@@ -60,5 +60,15 @@ describe('Digitalizácia vo vieweri (AIM D-292 F1)', () => {
     assert.deepEqual(layers.nodes.map((n) => n.id), ['n']);
     assert.equal(layers.findings.length, 1);
     assert.deepEqual(parseLayers(null), { candidates: [], nodes: [], findings: [] });
+  });
+
+  it('klik späť na bod PDF, posun rohu, uzol podľa GlobalId (F2)', () => {
+    assert.deepEqual(fromPercent(BOX, 50, 75), [500, 125]);
+    assert.deepEqual(fromPercent([10, 20, 110, 70], 50, 50), [60, 45]);
+    assert.deepEqual(moveCorner([[0, 0], [1, 0], [1, 1]], 1, [2.123, 0.004]), [[0, 0], [2.12, 0], [1, 1]]);
+    const nodes = [{ id: 'n', object_type: 'space' as const, name: null, ifc_guid: 'G1', plan: { page: 1 } }];
+    assert.equal(nodeOfGuid(nodes, 'G1')?.id, 'n');
+    assert.equal(nodeOfGuid(nodes, 'G2'), null);
+    assert.equal(nodeOfGuid(nodes, null), null);
   });
 });
