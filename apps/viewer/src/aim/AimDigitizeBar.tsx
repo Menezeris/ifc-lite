@@ -19,6 +19,7 @@ import { finishRoom, setElementKey, setSceneSelect, setTool, undoPoint } from '.
 import { selectedGuid, selectGuidIn3d } from './digitizeScene.js';
 import { useViewerStore } from '@/store';
 import { DOC_ICON, docButtonClass } from './docToolbar.js';
+import { AimDigitizeSheetMeta } from './AimDigitizeSheetMeta.js';
 
 const WIP_KEY = {
   none: 'aimFork.digitize.wip.none',
@@ -27,6 +28,8 @@ const WIP_KEY = {
   failed: 'aimFork.digitize.wip.failed',
   ready: 'aimFork.digitize.wip.ready',
 } as const;
+
+const drawable = (st: { meta: { confirmed: boolean; storeyId: string | null } | null }) => !!st.meta?.confirmed && !!st.meta.storeyId;
 
 const typing = (el: Element | null) =>
   !!el && ((el as HTMLElement).isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
@@ -45,6 +48,7 @@ export function AimDigitizeBar({ docId }: { docId: string }) {
   const tool = useAimDigitize((s) => s.tool);
   const elementKey = useAimDigitize((s) => s.elementKey);
   const drafting = useAimDigitize((s) => !!s.draft);
+  const canDraw = useAimDigitize(drawable);
   const selectedEntity = useViewerStore((s) => s.selectedEntity);
 
   useEffect(() => {
@@ -80,9 +84,9 @@ export function AimDigitizeBar({ docId }: { docId: string }) {
       else if (e.key === 'Tab') step(e.shiftKey ? -1 : 1);
       else if (e.key === 'Enter') void decide('confirm');
       else if (e.key === 'Delete' || e.key === 'Backspace') void decide('reject');
-      else if (e.key === 'r' || e.key === 'R') setTool('room');
+      else if ((e.key === 'r' || e.key === 'R') && drawable(st)) setTool('room');
       else if (e.key === 'v' || e.key === 'V') setTool('select');
-      else if (ELEMENT_PALETTE.some((p) => p.key === e.key)) setElementKey(e.key);
+      else if (ELEMENT_PALETTE.some((p) => p.key === e.key) && drawable(st)) setElementKey(e.key);
       else if (e.key === 'Escape') {
         if (st.draft || st.tool !== 'select') setTool('select');
         else setActive(null);
@@ -128,15 +132,16 @@ export function AimDigitizeBar({ docId }: { docId: string }) {
             {t('aimFork.digitize.next')}
           </button>
           <span className="mx-1 my-1.5 w-px shrink-0 self-stretch bg-border" aria-hidden />
+          <AimDigitizeSheetMeta />
           <button type="button" aria-pressed={tool === 'select'} onClick={() => setTool('select')} title={t('aimFork.digitize.toolSelectHint')} className={docButtonClass(tool === 'select' ? 'on' : 'idle')} data-aim-digitize-tool="select">
             <MousePointer2 className={DOC_ICON} aria-hidden />
             {t('aimFork.digitize.toolSelect')}
           </button>
-          <button type="button" aria-pressed={tool === 'room'} onClick={() => setTool('room')} title={t('aimFork.digitize.toolRoomHint')} className={docButtonClass(tool === 'room' ? 'on' : 'idle')} data-aim-digitize-tool="room">
+          <button type="button" aria-pressed={tool === 'room'} disabled={!canDraw} onClick={() => setTool('room')} title={t(canDraw ? 'aimFork.digitize.toolRoomHint' : 'aimFork.digitize.needStorey')} className={docButtonClass(tool === 'room' ? 'on' : 'idle')} data-aim-digitize-tool="room">
             <PenLine className={DOC_ICON} aria-hidden />
             {drafting ? t('aimFork.digitize.toolRoomDrafting') : t('aimFork.digitize.toolRoom')}
           </button>
-          <button type="button" aria-pressed={tool === 'element'} onClick={() => setElementKey(elementKey)} title={t('aimFork.digitize.toolElementHint')} className={docButtonClass(tool === 'element' ? 'on' : 'idle')} data-aim-digitize-tool="element">
+          <button type="button" aria-pressed={tool === 'element'} disabled={!canDraw} onClick={() => setElementKey(elementKey)} title={t(canDraw ? 'aimFork.digitize.toolElementHint' : 'aimFork.digitize.needStorey')} className={docButtonClass(tool === 'element' ? 'on' : 'idle')} data-aim-digitize-tool="element">
             <Plug className={DOC_ICON} aria-hidden />
             {t('aimFork.digitize.toolElement')}
           </button>

@@ -13,6 +13,7 @@ import { create } from 'zustand';
 import { idsHostPost } from './idsHost.js';
 import { buildPassportRequest, isPassportResult, type PassportAction } from './digitize-protocol.js';
 import { nextCandidate, parseLayers, reviewOrder, type DigitizeLayers, type Pt } from './digitizePlan.js';
+import type { SheetMeta } from './sheetMeta.js';
 
 const TIMEOUT_MS = 60_000;
 const WIP_POLL_MS = 30_000;
@@ -43,11 +44,13 @@ export interface DigitizeState {
   draft: { page: number; points: Pt[] } | null;
   /** Vybraná potvrdená miestnosť alebo prvok (uzol AIM). */
   selectedNode: string | null;
+  /** Podlažie a mierka výkresu (uložené alebo návrh), F2. */
+  meta: SheetMeta | null;
 }
 
 export const useAimDigitize = create<DigitizeState>()(() => ({
   sheets: {}, activeDoc: null, page: 1, layers: null, selected: null, busy: false, error: null, wip: 'none',
-  tool: 'select', elementKey: '1', draft: null, selectedNode: null,
+  tool: 'select', elementKey: '1', draft: null, selectedNode: null, meta: null,
 }));
 
 let seq = 0;
@@ -133,6 +136,7 @@ export function setActive(docId: string | null): void {
   wipTimer = null;
   useAimDigitize.setState({
     activeDoc: docId, layers: null, selected: null, error: null, busy: false, tool: 'select', draft: null, selectedNode: null,
+    meta: null,
   });
   if (!docId) return;
   void reload();
