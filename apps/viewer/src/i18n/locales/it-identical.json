@@ -1779,6 +1779,10 @@
     "value": "AIM",
     "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."
   },
+  "aimFork.register.database": {
+    "value": "Database",
+    "reason": "Italian uses the English loanword database in software interfaces."
+  },
   "ribbon.tab.documents": {
     "value": "AIM",
     "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."

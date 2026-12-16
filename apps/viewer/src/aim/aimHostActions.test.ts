@@ -5,8 +5,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HOST_ACTIONS, announcesRecordsGallery, hostActionMessage, isHostAction, parseHostActions, sendHostAction, sendRecordsGallery,
-  setHostActionPost, setHostActions, useAimHostActions, type HostActionMessage,
+  HOST_ACTIONS, announcedRegister, announcesRecordsGallery, hostActionMessage, isHostAction, parseHostActions, sendHostAction,
+  sendRecordsGallery, sendRegisterAction, sendRegisterList, setHostActionPost, setHostActions, useAimHostActions,
+  type HostActionMessage,
 } from './aimHostActions.js';
 import { SOURCE } from './bridge-core.js';
 
@@ -56,5 +57,31 @@ describe('records gallery (AIM D-278)', () => {
     assert.strictEqual(sendRecordsGallery(), true);
     assert.deepStrictEqual(sent, [{ source: SOURCE, type: 'HOST_ACTION', action: 'records_gallery' }]);
     setHostActionPost(null);
+  });
+});
+
+describe('register beside the model (AIM D-291 point 15)', () => {
+  it('reads the register actions of the announcement, not as Models buttons', () => {
+    const data = { source: SOURCE, type: 'HOST_ACTIONS', actions: ['register_list', 'models', 'register_database', 'x'] };
+    assert.deepStrictEqual(parseHostActions(data), ['models']);
+    assert.deepStrictEqual(announcedRegister(data), ['register_database', 'register_list']);
+    assert.deepStrictEqual(announcedRegister({ actions: 'register_files' }), []);
+  });
+  it('sends an action and a list only when the host announced them', () => {
+    const sent: unknown[] = [];
+    setHostActionPost((m) => sent.push(m));
+    setHostActions([], false, ['register_database']);
+    assert.strictEqual(sendRegisterAction('register_files'), false);
+    assert.strictEqual(sendRegisterAction('register_database'), true);
+    const list = { name: 'Dvere', classes: ['IfcDoor'], groups: [], columns: [] };
+    assert.strictEqual(sendRegisterList(list), false);
+    setHostActions([], false, ['register_list']);
+    assert.strictEqual(sendRegisterList(list), true);
+    assert.deepStrictEqual(sent, [
+      { source: SOURCE, type: 'HOST_ACTION', action: 'register_database' },
+      { source: SOURCE, type: 'HOST_ACTION', action: 'register_list', list },
+    ]);
+    setHostActionPost(null);
+    assert.deepStrictEqual(useAimHostActions.getState().register, []);
   });
 });

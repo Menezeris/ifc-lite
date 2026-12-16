@@ -7,6 +7,8 @@
  * fork's own ribbon tab, gathering the AIM-layer surfaces that upstream's
  * five tabs have no home for:
  *
+ *   · Register: the platform's information register beside the model, Databáza for the selection and Súbory of the
+ *     selected element (AIM D-291 point 15), only when the host announced them
  *   · Underlays  — georeferenced PDF drawing underlays (D-072)
  *   · (Documents and the requirements library left the tab on 12 Dec: the platform shell around the
  *     viewer opens both, so the viewer does not offer a second entry point)
@@ -32,7 +34,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { Boxes, Camera, ScanLine, FileUp, History, Map as MapIcon, MapPin, Network, Package, RotateCcw, Ruler } from 'lucide-react';
+import { Boxes, Camera, Database, FolderOpen, ScanLine, FileUp, History, Map as MapIcon, MapPin, Network, Package, RotateCcw, Ruler } from 'lucide-react';
 import { useViewerStore } from '@/store';
 import { useCapturePinsStore } from './capturePinsStore';
 import {
@@ -48,7 +50,7 @@ import type { DerivationsRibbonUi } from './DerivationsRibbonGroup';
 import type { IcddRibbonUi } from './AimIcddRibbonGroup';
 import type { VerifyRibbonUi } from './AimVerifyRibbonGroup';
 import type { ModelsRibbonUi } from './AimModelsRibbonGroup';
-import { sendHostAction, useAimHostActions } from './aimHostActions';
+import { sendHostAction, sendRegisterAction, useAimHostActions } from './aimHostActions';
 import { useSiteNotePlace } from './siteNotePlace';
 import { toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { useTranslation } from '@/i18n';
@@ -108,6 +110,7 @@ export function DocumentsRibbonTab() {
 
   const icddHostReady = useAimIcdd((st) => st.hostReady);
   const hostActions = useAimHostActions((st) => st.actions);
+  const registerActions = useAimHostActions((st) => st.register);
   const { t } = useTranslation();
   const siteNotes = useSiteNotePlace((st) => st.available);
   const siteNotePlacing = useSiteNotePlace((st) => st.placing);
@@ -130,6 +133,34 @@ export function DocumentsRibbonTab() {
 
   return (
     <>
+      {(registerActions.includes('register_database') || registerActions.includes('register_files')) && (
+        <>
+          {/* D-291 point 15 (viewer plan, 16 Dec): the register's two parts beside the model, for the selection. */}
+          <RibbonGroup label={t('aimFork.register.group')}>
+            {registerActions.includes('register_database') && <RibbonContentLargeButton
+              icon={Database}
+              contentLabel={t('aimFork.register.database')}
+              contentSource="extension"
+              contentId="aim-register-database"
+              data-ribbon-extension="aim-register-database"
+              tooltip={t('aimFork.register.databaseHint')}
+              onClick={() => sendRegisterAction('register_database')}
+            />}
+            {registerActions.includes('register_files') && <RibbonContentLargeButton
+              icon={FolderOpen}
+              contentLabel={t('aimFork.register.files')}
+              contentSource="extension"
+              contentId="aim-register-files"
+              data-ribbon-extension="aim-register-files"
+              tooltip={t('aimFork.register.filesHint')}
+              onClick={() => sendRegisterAction('register_files')}
+            />}
+          </RibbonGroup>
+
+          <RibbonGroupDivider />
+        </>
+      )}
+
       {hostActions.length > 0 && (
         <>
           <Suspense fallback={null}>

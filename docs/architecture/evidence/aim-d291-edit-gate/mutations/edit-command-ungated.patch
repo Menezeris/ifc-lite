@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimUiProfile.ts a/apps/viewer/src/aim/aimUiProfile.ts
+index 004b51af..3852e320 100644
+--- b/apps/viewer/src/aim/aimUiProfile.ts
++++ a/apps/viewer/src/aim/aimUiProfile.ts
+@@ -141,7 +141,7 @@ function isEditCommand(id: string, features: readonly string[]): boolean {
+ 
+ /** Whether AIM hides this command (only in the AIM profile); `features` = the command's catalogue features. */
+ export function isAimHiddenCommand(id: string, features: readonly string[] = []): boolean {
+-  return isAimUiProfile() && AIM_HIDDEN_COMMANDS.has(id);
++  return isAimUiProfile() && (AIM_HIDDEN_COMMANDS.has(id) || (!editAllowed && isEditCommand(id, features)));
+ }
+ 
+ /** Whether the right rail leaves out this panel (only in the AIM profile). */

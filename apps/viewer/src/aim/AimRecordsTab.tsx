@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils';
 import { useViewerStore, type ViewerDocument } from '@/store';
 import { postAimNavigate, useAimPanelStore } from './aimPanelStore';
 import { useCapturePinsStore } from './capturePinsStore';
-import { sendRecordsGallery, useAimHostActions } from './aimHostActions';
+import { sendRecordsGallery, sendRegisterAction, useAimHostActions } from './aimHostActions';
 import { selectionDocuments, type CaptureMediaWire } from './documentsQuery';
 import { RECORDS_FILTER_FROM, recordsPhotos, type RecordsKind } from './aimRecords';
 import { recordDocuments, type RecordDocumentRow } from './aimRecordDocs';
@@ -108,6 +108,8 @@ function RecordsBody({ ifcDocs }: { ifcDocs: readonly DocumentInfo[] }) {
   const roomGallery = data?.captureMedia?.[0]?.href;
   const openGallery = shellGallery ? () => sendRecordsGallery() : roomGallery ? () => postAimNavigate(roomGallery) : null;
   const empty = photos.total === 0 && rows.length === 0;
+  // D-291 point 15: every file of the element lives in the register's Files part (one home); the link opens it.
+  const registerFiles = useAimHostActions((s) => s.register.includes('register_files'));
 
   return (
     <div className="flex flex-col gap-1 pb-3">
@@ -149,7 +151,15 @@ function RecordsBody({ ifcDocs }: { ifcDocs: readonly DocumentInfo[] }) {
 
       {rows.length > 0 && (
         <section data-aim-records-documents>
-          <Heading label={t('aimFork.records.documents')} count={rows.length} />
+          <Heading
+            label={t('aimFork.records.documents')}
+            count={rows.length}
+            action={registerFiles ? (
+              <button type="button" onClick={() => sendRegisterAction('register_files')} title={t('aimFork.register.filesHint')} className="text-2xs text-primary hover:underline">
+                {t('aimFork.register.allInRegister')}
+              </button>
+            ) : null}
+          />
           {rows.map((row) => <DocumentRow key={row.key} row={row} />)}
         </section>
       )}

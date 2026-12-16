@@ -51,6 +51,10 @@
     "value": "Pins",
     "reason": "German uses the English loanword Pins for map markers in software interfaces."
   },
+  "aimFork.register.group": {
+    "value": "Register",
+    "reason": "German uses Register for a register of records, the same word as English."
+  },
   "alignmentSection.axisFallback": {
     "value": "IfcAlignment #{id}",
     "reason": "Preserved technical syntax/identifier or proper name: IfcAlignment #{id}. Required for exact control, schema, format, shortcut or product recognition."

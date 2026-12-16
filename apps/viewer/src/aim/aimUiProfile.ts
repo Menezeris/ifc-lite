@@ -97,14 +97,56 @@ export function setAimUiProfileForTest(value: boolean | null): void {
   profile = value;
 }
 
-/** Whether AIM hides this command (only in the AIM profile). */
-export function isAimHiddenCommand(id: string): boolean {
-  return isAimUiProfile() && AIM_HIDDEN_COMMANDS.has(id);
+/**
+ * AIM D-291 point 16 (Samuel 16 Dec 23:12): the Author tab and the edit tools show only when a model in the scene is
+ * open for edits in the AIM register and the person may edit it. The host says so with `EDIT_ALLOWED` (see
+ * `aimEditGate.ts`); until it does, they stay hidden. Edit commands are those of the edit features (`edit.model`,
+ * `edit.placement`) plus the Author tab's other buttons, so the tab goes as a whole.
+ */
+const AIM_EDIT_FEATURES: ReadonlySet<string> = new Set(['edit.model', 'edit.placement']);
+export const AIM_EDIT_EXTRA_COMMANDS: ReadonlySet<string> = new Set([
+  'panel:appearance',
+  'panel:extensions',
+  // The edit panels' own commands take their feature from the panel, not from the command table.
+  'panel:changeSets',
+  'panel:changes',
+  'panel:model',
+]);
+/** Rail panels of the edit features (`PANEL_FEATURE` edit.model / edit.placement). */
+export const AIM_EDIT_PANELS: ReadonlySet<string> = new Set(['changes', 'model', 'changeSets', 'placement']);
+
+let editAllowed = false;
+const editListeners = new Set<() => void>();
+
+/** Set by the bridge from the host's `EDIT_ALLOWED`; false again when the host goes. */
+export function setAimEditAllowed(value: boolean): void {
+  if (editAllowed === value) return;
+  editAllowed = value;
+  for (const listener of editListeners) listener();
+}
+
+export function isAimEditAllowed(): boolean {
+  return editAllowed;
+}
+
+/** For `useSyncExternalStore` (aimEditGate.ts); returns the unsubscribe. */
+export function subscribeAimEditAllowed(listener: () => void): () => void {
+  editListeners.add(listener);
+  return () => editListeners.delete(listener);
+}
+
+function isEditCommand(id: string, features: readonly string[]): boolean {
+  return AIM_EDIT_EXTRA_COMMANDS.has(id) || features.some((feature) => AIM_EDIT_FEATURES.has(feature));
+}
+
+/** Whether AIM hides this command (only in the AIM profile); `features` = the command's catalogue features. */
+export function isAimHiddenCommand(id: string, features: readonly string[] = []): boolean {
+  return isAimUiProfile() && (AIM_HIDDEN_COMMANDS.has(id) || (!editAllowed && isEditCommand(id, features)));
 }
 
 /** Whether the right rail leaves out this panel (only in the AIM profile). */
 export function isAimRailHidden(id: string): boolean {
-  return isAimUiProfile() && AIM_RAIL_HIDDEN_PANELS.has(id);
+  return isAimUiProfile() && (AIM_RAIL_HIDDEN_PANELS.has(id) || (!editAllowed && AIM_EDIT_PANELS.has(id)));
 }
 
 /** The feature selection for upstream's runtime config: undefined (all on) outside the profile. */
