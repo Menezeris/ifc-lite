@@ -786,7 +786,7 @@ function PdfPage({
       <div ref={textHostRef} className="pdf-doc-text-layer" />
       {/* Identifier hyperlinks (D-076): clickable element codes on the page. */}
       <PageIdentifierLinks pdf={pdf} page={page} render={render} docId={docId} />
-      <AimPlanMarker docId={docId} page={page} /> {/* >>> AIM-FORK (D-161 step 3, #282): camera position and view direction on a calibrated plan <<< AIM-FORK */}
+      <AimPlanMarker docId={docId} page={page} pdf={pdf} /> {/* >>> AIM-FORK (D-161 step 3, #282; D-292): camera position, site notes and the drawing digitization on a plan page <<< AIM-FORK */}
     </div>
   );
 }

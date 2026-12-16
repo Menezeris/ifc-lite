@@ -1,0 +1,221 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/**
+ * Digitalizácia výkresov vo vieweri (AIM D-292 F1): stav lišty na záložke výkresu a žiadosti na hosta
+ * (`PASSPORT_REQUEST`). Výrobcom pasportu ostáva Digitalizácia výkresov AIM; viewer je len jej obrazovka:
+ * každé potvrdenie a zamietnutie zapíše host cez passport API s právami prihláseného človeka. Kým je lišta
+ * zapnutá, každých 30 s sa pýta na rozpracovaný model (`wip`); novú zapísanú verziu host načíta sám.
+ */
+
+import { create } from 'zustand';
+import { idsHostPost } from './idsHost.js';
+import { buildPassportRequest, isPassportResult, type PassportAction } from './digitize-protocol.js';
+import { nextCandidate, parseLayers, reviewOrder, type DigitizeLayers, type Pt } from './digitizePlan.js';
+import type { SheetMeta } from './sheetMeta.js';
+
+const TIMEOUT_MS = 60_000;
+const WIP_POLL_MS = 30_000;
+
+/** Čo vieme o dokumente: ešte nevieme, nie je to výkres na digitalizáciu, alebo je (a jeho názov). */
+export type SheetKnown = { kind: 'unknown' } | { kind: 'none' } | { kind: 'sheet'; name: string; calibrated: number[] };
+
+export type WipPhase = 'none' | 'building' | 'review' | 'failed' | 'ready';
+
+/** F2: výber návrhov, kreslenie miestnosti (klik po rohoch) alebo prvku (klik, typ z palety). */
+export type DigitizeTool = 'select' | 'room' | 'element' | 'calibrate';
+
+export interface DigitizeState {
+  /** Odpoveď `sheet` pre každý dokument, aby sa neopakovala pri každom prepnutí záložky. */
+  sheets: Record<string, SheetKnown>;
+  /** Dokument, na ktorom je lišta zapnutá (jedna naraz). */
+  activeDoc: string | null;
+  /** Posledný otvorený výkres Digitalizácie (pre prepínač režimu na ribbone AIM). */
+  lastSheet: string | null;
+  page: number;
+  layers: DigitizeLayers | null;
+  selected: string | null;
+  busy: boolean;
+  error: string | null;
+  wip: WipPhase;
+  tool: DigitizeTool;
+  /** Kláves typu prvku z palety (ELEMENT_PALETTE). */
+  elementKey: string;
+  /** Rozkreslená miestnosť: rohy v bodoch PDF a jej strana. */
+  draft: { page: number; points: Pt[] } | null;
+  /** Vybraná potvrdená miestnosť alebo prvok (uzol AIM). */
+  selectedNode: string | null;
+  /** Podlažie a mierka výkresu (uložené alebo návrh), F2. */
+  meta: SheetMeta | null;
+  /** Kalibrované strany aktívneho výkresu (bez kalibrácie sa nedá kresliť). */
+  calibrated: number[];
+  /** Veľkosť strán v bodoch PDF, ako ju prečítal pdf.js (AIM ju potrebuje pri neindexovanom výkrese). */
+  pageSizes: Record<number, Pt>;
+}
+
+export const useAimDigitize = create<DigitizeState>()(() => ({
+  sheets: {}, activeDoc: null, lastSheet: null, page: 1, layers: null, selected: null, busy: false, error: null, wip: 'none',
+  tool: 'select', elementKey: '1', draft: null, selectedNode: null, meta: null, calibrated: [], pageSizes: {},
+}));
+
+let seq = 0;
+const pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+let wipTimer: ReturnType<typeof setInterval> | null = null;
+
+export function request(action: PassportAction, payload: Record<string, unknown>): Promise<unknown> {
+  const post = idsHostPost();
+  if (!post) return Promise.reject(new Error('Viewer nie je pripojený k AIM.'));
+  const id = `passport-${Date.now().toString(36)}-${++seq}`;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error('AIM neodpovedal.'));
+    }, TIMEOUT_MS);
+    pending.set(id, { resolve, reject, timer });
+    post(buildPassportRequest(id, action, payload) as unknown as Record<string, unknown>);
+  });
+}
+
+/** `PASSPORT_RESULT` od hosta (most ho sem pošle). */
+export function handlePassportResult(raw: unknown): void {
+  if (!isPassportResult(raw)) return;
+  const p = pending.get(raw.id);
+  if (!p) return;
+  pending.delete(raw.id);
+  clearTimeout(p.timer);
+  if (raw.ok) p.resolve(raw.data);
+  else p.reject(new Error(raw.error ?? raw.code ?? 'Žiadosť zlyhala.'));
+}
+
+/** Odpojenie mosta: čakajúce žiadosti zlyhajú, lišta sa vypne. */
+export function stopDigitize(): void {
+  for (const [, p] of pending) {
+    clearTimeout(p.timer);
+    p.reject(new Error('Spojenie s AIM sa prerušilo.'));
+  }
+  pending.clear();
+  setActive(null);
+  useAimDigitize.setState({ sheets: {} });
+}
+
+const RUNNING = new Set(['planning', 'confirmed', 'applying']);
+const NEEDS_PERSON = new Set(['awaiting_confirmation', 'stale']);
+
+/** Fáza rozpracovaného modelu z odpovede `wip` (ako záložka Model v shelli). */
+export function wipPhaseOf(state: unknown): WipPhase {
+  const s = state && typeof state === 'object' ? (state as Record<string, unknown>) : {};
+  const last = s.last && typeof s.last === 'object' ? (s.last as Record<string, unknown>) : null;
+  const status = typeof last?.status === 'string' ? last.status : null;
+  if (status && RUNNING.has(status)) return 'building';
+  if (status && NEEDS_PERSON.has(status)) return 'review';
+  if (status === 'failed') return 'failed';
+  return s.built ? 'ready' : 'none';
+}
+
+const pageList = (v: unknown): number[] => (Array.isArray(v) ? v.filter((n): n is number => Number.isInteger(n) && n > 0) : []);
+
+/** Je dokument digitalizovaný výkres? Raz za dokument; chyba = nie (lišta sa neukáže). */
+export async function probeSheet(docId: string): Promise<void> {
+  if (useAimDigitize.getState().sheets[docId]) return;
+  useAimDigitize.setState((s) => ({ sheets: { ...s.sheets, [docId]: { kind: 'unknown' } } }));
+  let known: SheetKnown = { kind: 'none' };
+  try {
+    const data = (await request('sheet', { document_id: docId })) as { sheet?: { name?: unknown; calibrated_pages?: unknown } | null } | null;
+    if (data?.sheet) known = { kind: 'sheet', name: typeof data.sheet.name === 'string' ? data.sheet.name : '', calibrated: pageList(data.sheet.calibrated_pages) };
+  } catch {
+    known = { kind: 'none' };
+  }
+  useAimDigitize.setState((s) => ({ sheets: { ...s.sheets, [docId]: known }, ...(known.kind === 'sheet' ? { lastSheet: docId } : {}) }));
+  // D-292 (Samuel 16 Dec): výkres z Digitalizácie sa otvorí rovno v režime digitalizácie, kým ho človek nevypne.
+  if (known.kind === 'sheet' && !useAimDigitize.getState().activeDoc && !dismissed.has(docId)) setActive(docId);
+}
+
+/** Výkresy, na ktorých človek režim vypol: znova sa nezapne sám. */
+const dismissed = new Set<string>();
+
+/** Prepínač režimu "Digitalizácia výkresov" (ribbon AIM aj lišta dokumentu): vypne ho, alebo zapne na výkrese. */
+export function toggleDigitize(docId?: string): void {
+  const { activeDoc, lastSheet } = useAimDigitize.getState();
+  if (activeDoc && (!docId || docId === activeDoc)) {
+    dismissed.add(activeDoc);
+    setActive(null);
+    return;
+  }
+  const target = docId ?? lastSheet;
+  if (!target) return;
+  dismissed.delete(target);
+  setActive(target);
+}
+
+export async function tickWip(): Promise<void> {
+  try {
+    const data = (await request('wip', {})) as { state?: unknown } | null;
+    useAimDigitize.setState({ wip: wipPhaseOf(data?.state) });
+  } catch {
+    /* čitateľ alebo bez služby IFC: lišta funguje, model sa len nestavia */
+  }
+}
+
+/** Zapne lištu na dokumente (alebo vypne pri `null`). */
+export function setActive(docId: string | null): void {
+  if (wipTimer) clearInterval(wipTimer);
+  wipTimer = null;
+  useAimDigitize.setState({
+    activeDoc: docId, layers: null, selected: null, error: null, busy: false, tool: 'select', draft: null, selectedNode: null,
+    meta: null, pageSizes: {},
+    calibrated: (() => {
+      const known = docId ? useAimDigitize.getState().sheets[docId] : undefined;
+      return known?.kind === 'sheet' ? known.calibrated : [];
+    })(),
+  });
+  if (!docId) return;
+  void reload();
+  void tickWip();
+  wipTimer = setInterval(() => void tickWip(), WIP_POLL_MS);
+}
+
+export function setPage(page: number): void {
+  if (useAimDigitize.getState().page !== page) useAimDigitize.setState({ page, selected: null });
+}
+
+export async function reload(): Promise<void> {
+  const doc = useAimDigitize.getState().activeDoc;
+  if (!doc) return;
+  try {
+    const raw = await request('layers', { document_id: doc });
+    if (useAimDigitize.getState().activeDoc === doc) useAimDigitize.setState({ layers: parseLayers(raw), error: null });
+  } catch (err) {
+    useAimDigitize.setState({ error: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+export function select(id: string | null): void {
+  useAimDigitize.setState({ selected: id, ...(id ? { selectedNode: null } : {}) });
+}
+
+/** Tab / Shift+Tab: ďalší návrh na strane v poradí kontroly. */
+export function step(dir: 1 | -1): void {
+  const { layers, page, selected } = useAimDigitize.getState();
+  if (!layers) return;
+  useAimDigitize.setState({ selected: nextCandidate(reviewOrder(layers.candidates, page), selected, dir) });
+}
+
+/** Enter (potvrdiť) alebo Delete (zamietnuť) vybraný návrh; potom ďalší a nové vrstvy. */
+export async function decide(action: 'confirm' | 'reject'): Promise<void> {
+  const { activeDoc, layers, page, selected, busy } = useAimDigitize.getState();
+  if (!activeDoc || !layers || !selected || busy) return;
+  const order = reviewOrder(layers.candidates, page);
+  const next = order.length > 1 ? nextCandidate(order, selected) : null;
+  useAimDigitize.setState({ busy: true, error: null });
+  try {
+    await request(action, { document_id: activeDoc, candidate_id: selected });
+    useAimDigitize.setState({ selected: next === selected ? null : next });
+    await reload();
+    if (action === 'confirm') void tickWip();
+  } catch (err) {
+    useAimDigitize.setState({ error: err instanceof Error ? err.message : String(err) });
+  } finally {
+    useAimDigitize.setState({ busy: false });
+  }
+}
