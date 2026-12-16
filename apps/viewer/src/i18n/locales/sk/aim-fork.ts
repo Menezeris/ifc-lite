@@ -113,5 +113,11 @@ export const aimForkSk = {
   "aimFork.records.moved": "Dokumenty ({count}) sú v záložke Záznamy",
   "aimFork.records.pinsLabel": "Piny",
   "aimFork.records.pinsHint": "Ukázať piny všetkých fotiek a poznámok z miesta v 3D a na pôdorysoch (predvolene vypnuté)",
+  "aimFork.deviceHealth.lostRecovering": "Grafické zariadenie sa stratilo, 3D pohľad prestal kresliť. Spúšťa sa automatická obnova; ak sa pohľad nevráti, načítajte stránku znova.",
+  "aimFork.deviceHealth.lostReload": "Grafické zariadenie sa stratilo, 3D pohľad prestal kresliť. Na obnovenie zobrazenia načítajte stránku znova.",
+  "aimFork.deviceHealth.restored": "Grafické zariadenie je obnovené, 3D pohľad sa znova spúšťa.",
+  "aimFork.deviceHealth.restoredCleared": "Grafické zariadenie je obnovené, 3D pohľad sa znova spúšťa. Niektoré dočasné vrstvy sa vymazali: {layers}.",
+  "aimFork.deviceHealth.recoveryFailed": "3D pohľad sa nepodarilo obnoviť automaticky. Na obnovenie zobrazenia načítajte stránku znova.",
+  "aimFork.deviceHealth.budgetExhausted": "Grafické zariadenie opakovane zlyháva, automatická obnova sa zastavila. Na obnovenie zobrazenia načítajte stránku znova.",
   "ribbon.tab.documents": "AIM"
 } satisfies Catalogue;
