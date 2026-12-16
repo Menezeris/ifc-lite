@@ -1347,7 +1347,7 @@ export function PropertiesPanel() {
           >
             <Tag className="h-3 w-3 shrink-0 panel-compact-icon" />
             <span className="panel-compact-text">{t('properties.panel.tab.bsdd')}</span>
-          </TabsTrigger>}{/* >>> AIM-FORK: D-278 records tab <<< AIM-FORK */}<AimRecordsTrigger ifcCount={renderedDocuments.length} />
+          </TabsTrigger>}{/* >>> AIM-FORK: D-278 records tab <<< AIM-FORK */}<AimRecordsTrigger ifcDocs={renderedDocuments} />
           <TabsTrigger
             value="raw-step"
             title={t('properties.panel.tab.rawStepTitle')}
@@ -1591,7 +1591,7 @@ export function PropertiesPanel() {
             )}
           </TabsContent>
 
-          {/* >>> AIM-FORK: D-278 records tab <<< AIM-FORK */}<AimRecordsContent ifcCount={renderedDocuments.length}>{renderedDocuments.map((doc, i) => <DocumentCard key={`rdoc-${i}`} document={doc} sectionId={associationDisclosureId('document', doc, renderedDocuments, i)} />)}</AimRecordsContent><TabsContent value="raw-step" className="m-0 p-3 overflow-hidden">
+          {/* >>> AIM-FORK: D-278 records tab <<< AIM-FORK */}<AimRecordsContent ifcDocs={renderedDocuments} /><TabsContent value="raw-step" className="m-0 p-3 overflow-hidden">
             {selectedEntity ? (
               <RawStepCard
                 modelId={selectedEntity.modelId === 'legacy' ? '__legacy__' : selectedEntity.modelId}

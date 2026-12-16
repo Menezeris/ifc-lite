@@ -7,39 +7,59 @@
  * the AIM host. Properties say what the element is (model data); Records say what is known about it and pinned to
  * it: photos, 360 and site notes (D-131, D-272) and every document. The IFC documents of the file move here from
  * the Properties tab (one link row stays there); AIM documents with their path (direct or inherited through type,
- * zone, storey or group) come from AIM_PANEL_DATA like "Len pre výber" in the Documents panel.
+ * zone, storey or group) come from AIM_PANEL_DATA like "Len pre výber" in the Documents panel. A document known to
+ * both shows once (aimRecordDocs.ts, Samuel 16 Dec): the row only names it, its detail gives the IFC facts (the
+ * IfcRel that links it, what it is inherited through, Identification, Name, Location...).
  *
  * A photo click selects its pin (shown even while the pins are off) and asks the host to open the note, the same
  * CAPTURE_PIN_CLICK as a click on the pin. Grouping and filters are pure functions in aimRecords.ts.
  */
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { Camera, FileText, Images, Orbit } from 'lucide-react';
+import { Camera, ChevronDown, FileText, Images, Orbit } from 'lucide-react';
+import type { DocumentInfo } from '@ifc-lite/parser';
 import { TabsContent, TabsTrigger } from '@/components/ui/tabs';
 import { useTranslation } from '@/i18n';
 import { cn } from '@/lib/utils';
-import { useViewerStore } from '@/store';
+import { useViewerStore, type ViewerDocument } from '@/store';
 import { postAimNavigate, useAimPanelStore } from './aimPanelStore';
 import { useCapturePinsStore } from './capturePinsStore';
 import { sendRecordsGallery, useAimHostActions } from './aimHostActions';
 import { selectionDocuments, type CaptureMediaWire } from './documentsQuery';
-import { RECORDS_FILTER_FROM, recordsCount, recordsPhotos, type RecordsKind } from './aimRecords';
+import { RECORDS_FILTER_FROM, recordsPhotos, type RecordsKind } from './aimRecords';
+import { recordDocuments, type RecordDocumentRow } from './aimRecordDocs';
+import {
+  EXPRESS_DESCRIPTION_ATTRIBUTE,
+  EXPRESS_IDENTIFICATION_ATTRIBUTE,
+  EXPRESS_INTENDED_USE_ATTRIBUTE,
+  EXPRESS_LOCATION_ATTRIBUTE,
+  EXPRESS_NAME_ATTRIBUTE,
+  EXPRESS_PURPOSE_ATTRIBUTE,
+  EXPRESS_REVISION_ATTRIBUTE,
+} from '@/components/viewer/properties/express-labels';
 
 /** The tab exists only inside the AIM host; standalone ifc-lite keeps its documents under Properties. */
 export function useAimRecordsTab(): boolean {
   return useAimPanelStore((s) => s.embedded);
 }
 
-function useRecordsCount(ifcCount: number): number {
+/** The selection's documents, one row each (AIM entries with their IFC reference merged in). */
+function useRecordDocuments(ifcDocs: readonly DocumentInfo[]) {
   const panel = useAimPanelStore((s) => s.panel);
+  const docs = useViewerStore((s) => s.viewerDocuments);
   const data = panel.status === 'ready' ? panel.data : null;
-  return recordsCount(data?.captureMedia?.length ?? 0, ifcCount, data?.documents?.length ?? 0);
+  return useMemo(
+    () => recordDocuments(data ? selectionDocuments(data.documents, docs, '') : [], ifcDocs, docs.values()),
+    [data, docs, ifcDocs],
+  );
 }
 
-export function AimRecordsTrigger({ ifcCount }: { ifcCount: number }) {
+export function AimRecordsTrigger({ ifcDocs }: { ifcDocs: readonly DocumentInfo[] }) {
   const { t } = useTranslation();
   const embedded = useAimRecordsTab();
-  const count = useRecordsCount(ifcCount);
+  const panel = useAimPanelStore((s) => s.panel);
+  const rows = useRecordDocuments(ifcDocs);
+  const count = (panel.status === 'ready' ? panel.data.captureMedia?.length ?? 0 : 0) + rows.length;
   if (!embedded) return null;
   return (
     <TabsTrigger value="records" title={t('aimFork.records.tabTitle')} className="properties-tab-trigger flex-1 min-w-0 text-xs">
@@ -65,36 +85,34 @@ export function AimRecordsLink({ count }: { count: number }) {
   );
 }
 
-export function AimRecordsContent({ ifcCount, children }: { ifcCount: number; children: ReactNode }) {
+export function AimRecordsContent({ ifcDocs }: { ifcDocs: readonly DocumentInfo[] }) {
   const embedded = useAimRecordsTab();
   if (!embedded) return null;
   return (
     <TabsContent value="records" className="m-0 p-0 overflow-hidden" data-aim-records>
-      <RecordsBody ifcCount={ifcCount}>{children}</RecordsBody>
+      <RecordsBody ifcDocs={ifcDocs} />
     </TabsContent>
   );
 }
 
-function RecordsBody({ ifcCount, children }: { ifcCount: number; children: ReactNode }) {
+function RecordsBody({ ifcDocs }: { ifcDocs: readonly DocumentInfo[] }) {
   const { t } = useTranslation();
   const panel = useAimPanelStore((s) => s.panel);
   const hostOrigin = useAimPanelStore((s) => s.parentOrigin);
-  const docs = useViewerStore((s) => s.viewerDocuments);
-  const openDocument = useViewerStore((s) => s.openDocument);
   const [kind, setKind] = useState<RecordsKind>('all');
   const data = panel.status === 'ready' ? panel.data : null;
   const photos = useMemo(() => recordsPhotos(data?.captureMedia, kind, hostOrigin), [data, kind, hostOrigin]);
-  const aimDocs = useMemo(() => (data ? selectionDocuments(data.documents, docs, '') : []), [data, docs]);
+  const rows = useRecordDocuments(ifcDocs);
   // Inside the shell the gallery is the register's notes view bound to this element (D-285); else the room gallery.
   const shellGallery = useAimHostActions((s) => s.recordsGallery);
   const roomGallery = data?.captureMedia?.[0]?.href;
   const openGallery = shellGallery ? () => sendRecordsGallery() : roomGallery ? () => postAimNavigate(roomGallery) : null;
-  const empty = photos.total === 0 && aimDocs.length === 0 && ifcCount === 0;
+  const empty = photos.total === 0 && rows.length === 0;
 
   return (
     <div className="flex flex-col gap-1 pb-3">
       {panel.status === 'loading' && <Hint>{t('aimFork.records.loading')}</Hint>}
-      {panel.status === 'empty' && ifcCount === 0 && <Hint>{t('aimFork.records.notInAim')}</Hint>}
+      {panel.status === 'empty' && rows.length === 0 && <Hint>{t('aimFork.records.notInAim')}</Hint>}
       {panel.status === 'ready' && empty && <Hint>{t('aimFork.records.empty')}</Hint>}
 
       {photos.total > 0 && (
@@ -129,38 +147,10 @@ function RecordsBody({ ifcCount, children }: { ifcCount: number; children: React
         </section>
       )}
 
-      {(aimDocs.length > 0 || ifcCount > 0) && (
+      {rows.length > 0 && (
         <section data-aim-records-documents>
-          <Heading label={t('aimFork.records.documents')} count={Math.max(aimDocs.length, ifcCount)} />
-          {aimDocs.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => (item.doc ? openDocument(item.doc.id, { page: item.page }) : postAimNavigate(item.href))}
-              title={item.name}
-              className="flex w-full min-w-0 items-start gap-1.5 px-3 py-1 text-left hover:bg-muted/60"
-            >
-              <FileText className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-xs">
-                  {item.name}
-                  {item.page && <span className="ml-1.5 text-2xs text-muted-foreground">s. {item.page}</span>}
-                </span>
-                {item.via && (
-                  <span className="flex min-w-0 items-center gap-1 text-2xs text-muted-foreground" title={item.aim ? t('aimFork.records.inherited') : undefined}>
-                    {item.aim && <AimBadge />}
-                    <span className="truncate">{item.via}</span>
-                  </span>
-                )}
-              </span>
-            </button>
-          ))}
-          {ifcCount > 0 && (
-            <>
-              {aimDocs.length > 0 && <div className="px-3 pb-0.5 pt-2 text-2xs font-medium text-muted-foreground">{t('aimFork.records.ifcDocuments')}</div>}
-              {children}
-            </>
-          )}
+          <Heading label={t('aimFork.records.documents')} count={rows.length} />
+          {rows.map((row) => <DocumentRow key={row.key} row={row} />)}
         </section>
       )}
     </div>
@@ -222,8 +212,66 @@ function Heading({ label, count, action }: { label: string; count: number; actio
   );
 }
 
-function AimBadge() {
-  return <span className="shrink-0 border border-primary/50 bg-primary/10 px-1 font-mono font-bold leading-none text-primary">AIM</span>;
+/** One document: the name opens it, the chevron shows its IFC facts and how the element reaches it. */
+function DocumentRow({ row }: { row: RecordDocumentRow<ViewerDocument, DocumentInfo> }) {
+  const { t } = useTranslation();
+  const openDocument = useViewerStore((s) => s.openDocument);
+  const [open, setOpen] = useState(false);
+  const href = row.aim?.href;
+  const openIt = row.doc ? () => openDocument(row.doc!.id, { page: row.page }) : href ? () => postAimNavigate(href) : null;
+  const { ifc, aim } = row;
+  const inherited = aim?.aim === true;
+  const sources = [ifc && t('aimFork.records.sourceIfc'), aim && t('aimFork.records.sourceAim')].filter(Boolean).join(', ');
+  return (
+    <div data-aim-record-document={row.key}>
+      <div className="flex min-w-0 items-center gap-1.5 px-3 py-1 hover:bg-muted/60">
+        <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        <button
+          type="button"
+          onClick={openIt ?? (() => setOpen((v) => !v))}
+          title={row.name}
+          className="min-w-0 flex-1 truncate text-left text-xs"
+        >
+          {row.name}
+          {row.page && <span className="ml-1.5 text-2xs text-muted-foreground">s. {row.page}</span>}
+        </button>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={t('aimFork.records.detail')}
+          title={t('aimFork.records.detail')}
+          onClick={() => setOpen((v) => !v)}
+          className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground"
+        >
+          <ChevronDown className={cn('size-3.5 transition-transform', open && 'rotate-180')} aria-hidden />
+        </button>
+      </div>
+      {open && (
+        <dl className="pb-1 pl-8 pr-3 text-2xs" data-aim-record-detail>
+          <Fact label={t('aimFork.records.detailRelation')} value={inherited ? `IfcRelAssociatesDocument (${t('aimFork.records.detailOnParent')})` : 'IfcRelAssociatesDocument'} />
+          {inherited && aim?.via && <Fact label={t('aimFork.records.detailVia')} value={aim.via.replace(/^cez\s+/i, '')} />}
+          {ifc?.type && <Fact label={t('aimFork.records.detailEntity')} value={ifc.expressId ? `${ifc.type} #${ifc.expressId}` : ifc.type} />}
+          {ifc?.identification && <Fact label={EXPRESS_IDENTIFICATION_ATTRIBUTE} value={ifc.identification} />}
+          {ifc?.name && <Fact label={EXPRESS_NAME_ATTRIBUTE} value={ifc.name} />}
+          {ifc?.description && <Fact label={EXPRESS_DESCRIPTION_ATTRIBUTE} value={ifc.description} />}
+          {ifc?.location && <Fact label={EXPRESS_LOCATION_ATTRIBUTE} value={ifc.location} />}
+          {ifc?.purpose && <Fact label={EXPRESS_PURPOSE_ATTRIBUTE} value={ifc.purpose} />}
+          {ifc?.intendedUse && <Fact label={EXPRESS_INTENDED_USE_ATTRIBUTE} value={ifc.intendedUse} />}
+          {ifc?.revision && <Fact label={EXPRESS_REVISION_ATTRIBUTE} value={ifc.revision} />}
+          <Fact label={t('aimFork.records.detailSource')} value={sources} />
+        </dl>
+      )}
+    </div>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex min-w-0 gap-2 py-0.5">
+      <dt className="w-24 shrink-0 truncate text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 flex-1 break-words" title={value}>{value}</dd>
+    </div>
+  );
 }
 
 function Hint({ children }: { children: ReactNode }) {
