@@ -131,7 +131,7 @@
    422 apps/viewer/src/store/constants.ts
    955 apps/viewer/src/store/slices/clashSlice.ts
   1189 apps/viewer/src/store/slices/collabSlice.ts
-   877 apps/viewer/src/store/slices/drawing2DSlice.ts
+   878 apps/viewer/src/store/slices/drawing2DSlice.ts
    429 apps/viewer/src/store/slices/drawingUnderlaySlice.ts
    434 apps/viewer/src/store/slices/idsSlice.ts
    791 apps/viewer/src/store/slices/measurementSlice.ts
