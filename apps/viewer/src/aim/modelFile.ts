@@ -19,6 +19,8 @@
  * mtime guard then sees a changed file on every open.
  */
 
+import { rememberRemoteCache } from './remoteModelCache.js';
+
 const ARCHIVE_RE = /\/archive\/([^/]+)\/v(\d+)\.ifc\.gz$/i;
 
 /** True when the bytes start with the gzip magic number `1f 8b`. */
@@ -75,9 +77,14 @@ export async function streamToBlob(
 /** The fetched model as a `File` for `addModel`: gzip unpacked, plain name kept. */
 export async function aimModelFile(url: URL, blob: Blob, lastModified = 0): Promise<File> {
   const name = aimModelFileName(url);
+  let file: File;
   if (!isGzip(new Uint8Array(await blob.slice(0, 2).arrayBuffer()))) {
-    return new File([blob], name, { type: blob.type || 'application/x-step', lastModified });
+    file = new File([blob], name, { type: blob.type || 'application/x-step', lastModified });
+  } else {
+    const unpacked = await streamToBlob(blob.stream().pipeThrough(new DecompressionStream('gzip')), 'application/x-step');
+    file = new File([unpacked], name, { type: 'application/x-step', lastModified });
   }
-  const unpacked = await streamToBlob(blob.stream().pipeThrough(new DecompressionStream('gzip')), 'application/x-step');
-  return new File([unpacked], name, { type: 'application/x-step', lastModified });
+  // D-290: an archive may have a parsed cache prepared at publish; the loader asks for it on a local miss.
+  rememberRemoteCache(file, url);
+  return file;
 }

@@ -56,6 +56,7 @@ import { publishLoadTrace } from '../lib/perf/activeLoadTrace.js';
 import { acquireFileBuffer, type AcquiredBuffer } from '../utils/acquireFileBuffer.js';
 import { buildGeometryCacheKey } from './geometryCacheKey.js';
 import { federatedCacheKey } from '@/aim/federatedCacheKey'; // >>> AIM-FORK: AIM #308 <<< AIM-FORK
+import { fetchAimRemoteCache } from '@/aim/remoteModelCacheLoad'; // >>> AIM-FORK: AIM D-290 <<< AIM-FORK
 import { armColdSceneCapture, coldCaptureEligible } from './sceneSnapshotLoad.js';
 import { forwardEntityIndexTo, createSourceFingerprintCell, type EntityIndexSink } from './entityIndexHandoff.js';
 import { computeSourceFingerprint, computeSourceFingerprintFromBlob } from '@ifc-lite/cache';
@@ -1149,7 +1150,10 @@ export function useIfcLoader() {
       if (cachePlan.shouldCache && !textureBitmaps) {
         setProgress({ phase: 'Checking cache', percent: 5 });
         loadStage = 'cache-lookup';
-        const cacheResult = await trace.span('cache.lookup', () => getCached(cacheKey));
+        // >>> AIM-FORK: AIM D-290 - on a local miss, the parsed cache AIM prepared when the revision was published
+        const cacheResult = await trace.span('cache.lookup', () => getCached(cacheKey))
+          ?? await trace.span('cache.remote', () => fetchAimRemoteCache(file, cacheKey));
+        // <<< AIM-FORK
         if (cacheResult) {
           // The O(1) spread key only KEYS the lookup — it can't see a
           // byte-length-preserving in-place edit between its sample windows —
