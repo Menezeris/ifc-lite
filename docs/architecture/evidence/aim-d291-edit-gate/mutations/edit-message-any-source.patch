@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimEditGate.ts a/apps/viewer/src/aim/aimEditGate.ts
+index 2b758c4b..44f8dbf7 100644
+--- b/apps/viewer/src/aim/aimEditGate.ts
++++ a/apps/viewer/src/aim/aimEditGate.ts
+@@ -16,7 +16,7 @@ import { isAimEditAllowed, setAimEditAllowed, subscribeAimEditAllowed } from './
+ export function parseEditAllowed(data: unknown): boolean | null {
+   if (!data || typeof data !== 'object') return null;
+   const msg = data as { source?: unknown; type?: unknown; allowed?: unknown };
+-  if (msg.type !== 'EDIT_ALLOWED' || typeof msg.allowed !== 'boolean') return null;
++  if (msg.source !== SOURCE || msg.type !== 'EDIT_ALLOWED' || typeof msg.allowed !== 'boolean') return null;
+   return msg.allowed;
+ }
+ 
