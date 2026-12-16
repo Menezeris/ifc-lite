@@ -11,8 +11,11 @@
  *   · (Documents and the requirements library left the tab on 12 Dec: the platform shell around the
  *     viewer opens both, so the viewer does not offer a second entry point)
  *   · (the 3D | 2D | Split switch moved to the view tab bar above the center, AIM D-132)
- *   · Derivations: the AIM derivations layer (D-089, DerivationsRibbonGroup.tsx),
- *     whose rules open the `aim-layers` panel (D-104)
+ *   · AIM vrstvy: the AIM derivations layer (D-089, DerivationsRibbonGroup.tsx), one
+ *     menu with the relations eye and one eye per rule (AIM 16 Dec 2026; the rules
+ *     panel in the rail and the GitHub "Prepočítať" link left the tab)
+ *   · ICDD export/check (D-181): left out in the AIM profile (`?ui=aim`), the
+ *     platform has its own ICDD page
  *   · Overovanie: model-wide verification checks (D-185 UI, AimVerifyRibbonGroup.tsx)
  *   · Models: host model tools, only the actions the host announced (AIM D-236, AimModelsRibbonGroup.tsx)
  *
@@ -29,8 +32,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { Boxes, Camera, ScanLine, FileUp, History, Map as MapIcon, MapPin, Package, RotateCcw, Ruler } from 'lucide-react';
-import { DisplayAll, HideSelected, List, Refresh } from '@/icons';
+import { Boxes, Camera, ScanLine, FileUp, History, Map as MapIcon, MapPin, Network, Package, RotateCcw, Ruler } from 'lucide-react';
 import { useViewerStore } from '@/store';
 import { useCapturePinsStore } from './capturePinsStore';
 import {
@@ -41,7 +43,7 @@ import {
 import { RibbonCommandLargeButton } from '@/components/viewer/ribbon/command-button';
 import type { SurfaceCommandContext } from '@/components/viewer/surface-commands';
 import { useAimDerivationsStore } from './aimDerivationsStore';
-import { safeManageUrl } from './derivations';
+import { isAimUiProfile } from './aimUiProfile';
 import type { DerivationsRibbonUi } from './DerivationsRibbonGroup';
 import type { IcddRibbonUi } from './AimIcddRibbonGroup';
 import type { VerifyRibbonUi } from './AimVerifyRibbonGroup';
@@ -53,7 +55,7 @@ import { useTranslation } from '@/i18n';
 import { useAimVerify } from './aimVerifyStore';
 import { requestIcddCheck, requestIcddExport, useAimIcdd } from './aimIcddStore';
 import { isBusy } from './icddPlan';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 // Lazy: the Derivations group (D-089) loads when the AIM tab is first opened.
 // It gets the entry-chunk primitives and icons from here, not by import.
@@ -87,7 +89,15 @@ const MODELS_UI: ModelsRibbonUi = {
 const DERIVATIONS_UI: DerivationsRibbonUi = {
   Group: RibbonGroup,
   Button: RibbonContentLargeButton,
-  icons: { shown: DisplayAll, hidden: HideSelected, rules: List, recompute: Refresh },
+  menu: {
+    Menu: DropdownMenu,
+    Trigger: DropdownMenuTrigger,
+    Content: DropdownMenuContent,
+    CheckboxItem: DropdownMenuCheckboxItem,
+    Label: DropdownMenuLabel,
+    Separator: DropdownMenuSeparator,
+  } as DerivationsRibbonUi['menu'],
+  icon: Network,
 };
 
 export function DocumentsRibbonTab() {
@@ -110,9 +120,7 @@ export function DocumentsRibbonTab() {
   const verifyBusy = useAimVerify((st) => (st.runAll?.busy ? st.runAll.check : null));
   const derivationsLayer = useAimDerivationsStore((s) => s.layer);
   const relationsVisible = useAimDerivationsStore((s) => s.relationsVisible);
-  // AIM layers are a workspace panel of the AIM rail group (D-104), toggled like the library panels.
-  const layersOpen = useViewerStore((s) => s.sidebarActivePanel === 'aim-layers');
-  const toggleLayers = () => useViewerStore.getState().toggleWorkspacePanel('aim-layers', 'ribbon');
+  const hiddenRuleIds = useAimDerivationsStore((s) => s.hiddenRuleIds);
   // The library buttons run the same registered `panel:*` commands as the
   // command palette (surface-commands-panels.ts), so ribbon and palette share
   // one label and one action.
@@ -204,25 +212,28 @@ export function DocumentsRibbonTab() {
         <DerivationsRibbonGroup
           ui={DERIVATIONS_UI}
           layer={derivationsLayer}
-          manageUrl={safeManageUrl(derivationsLayer?.manageUrl)}
           relationsVisible={relationsVisible}
-          layersOpen={layersOpen}
+          hiddenRuleIds={hiddenRuleIds}
           onToggleRelations={() => useAimDerivationsStore.getState().toggleRelationsVisible()}
-          onToggleLayers={toggleLayers}
+          onToggleRule={(ruleId) => useAimDerivationsStore.getState().toggleRuleVisible(ruleId)}
         />
       </Suspense>
 
-      <RibbonGroupDivider />
+      {!isAimUiProfile() && (
+        <>
+          <RibbonGroupDivider />
 
-      <Suspense fallback={null}>
-        <AimIcddRibbonGroup
-          ui={ICDD_UI}
-          hostAvailable={icddHostReady}
-          busy={icddBusy}
-          onExport={requestIcddExport}
-          onCheck={requestIcddCheck}
-        />
-      </Suspense>
+          <Suspense fallback={null}>
+            <AimIcddRibbonGroup
+              ui={ICDD_UI}
+              hostAvailable={icddHostReady}
+              busy={icddBusy}
+              onExport={requestIcddExport}
+              onCheck={requestIcddCheck}
+            />
+          </Suspense>
+        </>
+      )}
 
       <RibbonGroupDivider />
 

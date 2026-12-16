@@ -16,5 +16,9 @@
 // thin-LTO removes the OOM. Safe to delete once a clean build is cached.
 
 import { mountViewer } from './bootstrap';
+// >>> AIM-FORK: AIM profile `?ui=aim` (aim/aimUiProfile.ts): hidden features and defaults
+import { aimViewerOptions, applyAimUiDefaults } from './aim/aimUiDefaults';
 
-mountViewer(document.getElementById('root')!);
+mountViewer(document.getElementById('root')!, aimViewerOptions());
+applyAimUiDefaults();
+// <<< AIM-FORK

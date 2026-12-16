@@ -20,6 +20,9 @@ import { mayWarmUp, scheduleWhenIdle } from '@/lib/warm-runtime-gate';
 import { registerPickStarter } from '@/hooks/ingest/pickStart';
 import { setFastGeometryClaimer } from '@/hooks/ingest/fastPath';
 import { createFastPathRuntime, type FastPathRuntime } from './fastPathRuntime';
+// >>> AIM-FORK: AIM profile (aim/aimUiProfile.ts)
+import { isAimUiProfile } from '@/aim/aimUiProfile';
+// <<< AIM-FORK
 
 /** Shipped samples (never the user's file) that compile the engine's hot paths. */
 const WARM_SAMPLES = ['samples/hello-wall.ifc', 'samples/building-architecture.ifc'];
@@ -58,6 +61,9 @@ const MODEL_SOURCES = ['files.local', 'files.samples', 'files.sources', 'files.f
  * load. `?model=` still autoloads with the pickers off, so it counts.
  */
 export function pageCanOpenModels(): boolean {
+  // >>> AIM-FORK: the AIM host opens models (`?models=`, MODELS_SET) with every file source off
+  if (isAimUiProfile()) return true;
+  // <<< AIM-FORK
   return MODEL_SOURCES.some((id) => isFeatureEnabled(id)) || Boolean(new URLSearchParams(window.location.search).get('model'));
 }
 

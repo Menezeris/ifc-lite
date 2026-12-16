@@ -17,6 +17,9 @@ import { toolFeatureRows } from '@/lib/features/tools';
 import { isPanelAvailable, PANEL_FEATURE } from '@/lib/panels/availability';
 import type { SurfaceCommandDefinition } from './surface-command-types';
 import { surfaceCommand, type SurfaceCommandId } from './surface-command-registry';
+// >>> AIM-FORK: commands the AIM profile hides (aim/aimUiProfile.ts)
+import { isAimHiddenCommand } from '@/aim/aimUiProfile';
+// <<< AIM-FORK
 
 /** A command with several features needs all of them on. */
 export const COMMAND_FEATURE: Readonly<Partial<Record<SurfaceCommandId, FeatureId | readonly FeatureId[]>>> = {
@@ -89,6 +92,8 @@ function commandFeatures(id: string): readonly FeatureId[] {
 
 export function isSurfaceCommandAvailable(command: Pick<SurfaceCommandDefinition, 'id' | 'panelId'>): boolean {
   if (!commandFeatures(command.id).every(isFeatureEnabled)) return false;
+  // AIM-FORK (aimUiProfile): next 1 line, a command the AIM profile hides
+  if (isAimHiddenCommand(command.id)) return false;
   return command.panelId === undefined || isPanelAvailable(command.panelId);
 }
 
