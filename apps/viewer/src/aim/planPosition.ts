@@ -38,13 +38,19 @@ export interface PlanMarker {
   top: number;
   /** Smer pohľadu v stupňoch po smere hodín od "hore" na strane. */
   angleDeg: number;
+  /** Kamera stojí mimo výkresu: bodka je pritiahnutá na okraj strany (smer ostáva skutočný). */
+  outside?: boolean;
 }
 
-/** Bodka sa kreslí aj kúsok za okrajom strany, ďalej nie (kamera mimo výkresu). */
+/** Bodka sa kreslí aj kúsok za okrajom strany; kamera ďalej sa pritiahne na tento okraj (`outside`). */
 const EDGE_PCT = 5;
+/** Pritiahnutá bodka sedí kúsok vnútri strany, aby bola celá vidieť. */
+const INSIDE_PCT = 1.5;
 
 /**
- * Značka kamery na strane výkresu alebo null: kamera mimo výkresu, degenerované umiestnenie.
+ * Značka kamery na strane výkresu alebo null pri degenerovanom umiestnení. Kamera mimo výkresu
+ * (bežný prehľadový pohľad zvonka budovy) predtým nedala nič, takže vypínač "Poloha" vyzeral
+ * nefunkčne; teraz sa bodka pritiahne na okraj strany v smere ku kamere a dostane `outside`.
  * Smer je vodorovný priemet pohľadu (pri pohľade zhora sa berie `up`).
  */
 export function planMarker(
@@ -69,11 +75,22 @@ export function planMarker(
     const left = (page.x / w) * 100;
     const top = ((h - page.y) / h) * 100;
     if (![left, top, angleDeg].every(Number.isFinite)) return null;
-    if (left < -EDGE_PCT || left > 100 + EDGE_PCT || top < -EDGE_PCT || top > 100 + EDGE_PCT) return null;
-    return { left, top, angleDeg };
+    if (left >= -EDGE_PCT && left <= 100 + EDGE_PCT && top >= -EDGE_PCT && top <= 100 + EDGE_PCT) {
+      return { left, top, angleDeg };
+    }
+    return { ...clampToPage(left, top), angleDeg, outside: true };
   } catch {
     return null;
   }
+}
+
+/** Bod mimo strany pritiahnutý po priamke zo stredu strany na jej okraj (zachová smer ku kamere). */
+function clampToPage(left: number, top: number): { left: number; top: number } {
+  const dx = left - 50;
+  const dy = top - 50;
+  const half = 50 - INSIDE_PCT;
+  const k = half / Math.max(Math.abs(dx), Math.abs(dy));
+  return { left: 50 + dx * k, top: 50 + dy * k };
 }
 
 export interface PlanMarkerState {
@@ -82,6 +99,8 @@ export interface PlanMarkerState {
   x_pct: number;
   y_pct: number;
   heading_deg: number;
+  /** Kamera je mimo výkresu, bodka je na okraji strany. */
+  outside?: true;
 }
 
 /**
@@ -101,6 +120,7 @@ export function describePlanMarkers(
       x_pct: r1(marker.left),
       y_pct: r1(marker.top),
       heading_deg: ((Math.round(marker.angleDeg) % 360) + 360) % 360,
+      ...(marker.outside ? { outside: true as const } : {}),
     }));
   return { enabled, shown: markers.length > 0, markers };
 }

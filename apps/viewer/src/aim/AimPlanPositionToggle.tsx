@@ -3,33 +3,50 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Vypínač "Poloha" (AIM D-161 bod 8, #282): zapne alebo vypne bodku a smer kamery na PDF.
- * Ukáže sa len pri dokumente s kalibrovaným výkresom. Stav drží `aimPlanPosition.ts`,
- * ten istý ako `SET_PLAN_POSITION` z chatu.
+ * Vypínač "Moja poloha" (AIM D-161 bod 8, #282): zapne alebo vypne bodku a smer kamery na PDF.
+ * Ukáže sa len pri dokumente s kalibrovaným pôdorysom (nie pri reze). Stav drží `aimPlanPosition.ts`,
+ * ten istý ako `SET_PLAN_POSITION` z chatu. Samuel 16 Dec: "nefunguje" - zapnutý stav nebolo vidieť
+ * (štýl), bodka pri kamere mimo výkresu chýbala (teraz je na okraji, planPosition.ts) a pri priblížení
+ * mohla byť mimo obrazovky, preto zapnutie bodku posunie do zorného poľa.
  */
 
-import { Crosshair } from 'lucide-react';
+import { LocateFixed } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
 import { useAimPlanPosition } from './aimPlanPosition.js';
+import { DOC_ICON, docButtonClass } from './docToolbar.js';
+
+/** Po zapnutí posunie PDF tak, aby bolo bodku vidieť (značka sa vykreslí až po ďalšom snímku). */
+function revealMarker(docId: string): void {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const marker = document.querySelector<HTMLElement>(`[data-aim-plan-marker][data-doc-id="${CSS.escape(docId)}"]`);
+    marker?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+  }));
+}
 
 export function AimPlanPositionToggle({ docId }: { docId: string }) {
   const { t } = useTranslation();
-  const calibrated = useViewerStore((s) => !!s.underlayDrawings.get(docId)?.placement);
+  const plan = useViewerStore((s) => {
+    const p = s.underlayDrawings.get(docId)?.placement;
+    return !!p && !p.plane;
+  });
   const enabled = useAimPlanPosition((s) => s.enabled);
   const setEnabled = useAimPlanPosition((s) => s.setEnabled);
-  if (!calibrated) return null;
+  if (!plan) return null;
   return (
     <button
       type="button"
       role="switch"
       aria-checked={enabled}
-      onClick={() => setEnabled(!enabled)}
+      onClick={() => {
+        setEnabled(!enabled);
+        if (!enabled) revealMarker(docId);
+      }}
       title={t('aimFork.planPosition.hint')}
-      className="mx-1 my-0.5 flex shrink-0 items-center gap-1 self-center rounded border px-1.5 py-0.5 text-2xs text-muted-foreground hover:bg-muted hover:text-foreground aria-checked:text-foreground"
+      className={docButtonClass(enabled ? 'on' : 'idle')}
       data-aim-plan-position-toggle
     >
-      <Crosshair className="size-3" aria-hidden />
+      <LocateFixed className={DOC_ICON} aria-hidden />
       {t('aimFork.planPosition.label')}
     </button>
   );
