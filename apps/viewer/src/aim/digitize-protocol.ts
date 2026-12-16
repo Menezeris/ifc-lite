@@ -1,0 +1,58 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/**
+ * Digitalizácia výkresov vo vieweri (AIM D-292 F1): lišta na záložke výkresu sa pýta hosta jedným párom správ.
+ * Host volá passport API AIM s cookie prihláseného človeka (`lib/viewer-passport.ts` v AIMforked); viewer nič
+ * nezapisuje sám.
+ *
+ * Viewer -> host: `PASSPORT_REQUEST {id, action, payload}`
+ *  - `sheet` {document_id}: je dokument digitalizovaný výkres? (null = nie, lišta sa neukáže) a jeho vrstvy;
+ *  - `layers` {document_id}: vrstvy znova (návrhy, potvrdené miestnosti a prvky, nálezy);
+ *  - `confirm` {document_id, candidate_id, fields?}, `reject` {document_id, candidate_id, reason?};
+ *  - `add` {document_id, item}: ručne nakreslená miestnosť alebo prvok ako návrh (F2), viewer ho hneď potvrdí;
+ *  - `update_node` {document_id, node_id, change}: posunuté rohy alebo bod potvrdeného uzla (F2);
+ *  - `wip` {}: AIM postaví rozpracovaný model, ak je čas (pravidlo drží AIM), a povie, kde stojí.
+ * Host -> viewer: `PASSPORT_RESULT {id, ok, data?, error?, code?}`.
+ */
+
+import { SOURCE } from './bridge-core.js';
+
+export const PASSPORT_ACTIONS = [
+  'sheet', 'layers', 'confirm', 'reject', 'add', 'update_node', 'wip', 'sheet_meta', 'sheet_save', 'storey_add',
+  'values', 'values_save', 'extract', 'nameplate_photo', 'calibrate',
+] as const;
+export type PassportAction = (typeof PASSPORT_ACTIONS)[number];
+
+export interface PassportRequestMessage {
+  source: typeof SOURCE;
+  type: 'PASSPORT_REQUEST';
+  id: string;
+  action: PassportAction;
+  payload: Record<string, unknown>;
+}
+
+export interface PassportResultMessage {
+  source: typeof SOURCE;
+  type: 'PASSPORT_RESULT';
+  id: string;
+  ok: boolean;
+  data?: unknown;
+  error?: string;
+  code?: string;
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+export function buildPassportRequest(id: string, action: PassportAction, payload: Record<string, unknown>): PassportRequestMessage {
+  return { source: SOURCE, type: 'PASSPORT_REQUEST', id, action, payload };
+}
+
+/** Odpoveď hosta (overí tvar). */
+export function isPassportResult(data: unknown): data is PassportResultMessage {
+  if (!isObj(data) || data.source !== SOURCE || data.type !== 'PASSPORT_RESULT') return false;
+  if (typeof data.id !== 'string' || !data.id || data.id.length > 100 || typeof data.ok !== 'boolean') return false;
+  if (data.code !== undefined && (typeof data.code !== 'string' || data.code.length > 100)) return false;
+  return data.error === undefined || (typeof data.error === 'string' && data.error.length <= 4000);
+}

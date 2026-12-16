@@ -15,13 +15,17 @@ import { useCameraTickSubscription } from './useCameraTickSubscription';
 import { useAimPlanPosition, reportPlanMarker } from './aimPlanPosition.js';
 import { planMarker } from './planPosition.js';
 import { AimPlanSiteNotePins } from './AimSiteNotePins.js';
+import { AimDigitizeLayer } from './AimDigitizeLayer.js';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
 
-/** Everything AIM draws over a plan page: the camera marker and the site note pins (AIM D-272, AimSiteNotePins.tsx). */
-export function AimPlanMarker({ docId, page }: { docId: string; page: number }) {
+/** Everything AIM draws over a plan page: the camera marker, the site note pins (AIM D-272, AimSiteNotePins.tsx) and
+ * the drawing digitization (D-292, AimDigitizeLayer.tsx; it needs the page size from pdf.js). */
+export function AimPlanMarker({ docId, page, pdf }: { docId: string; page: number; pdf?: PDFDocumentProxy | null }) {
   return (
     <>
       <CameraPlanMarker docId={docId} page={page} />
       <AimPlanSiteNotePins docId={docId} page={page} />
+      <AimDigitizeLayer docId={docId} page={page} pdf={pdf} />
     </>
   );
 }

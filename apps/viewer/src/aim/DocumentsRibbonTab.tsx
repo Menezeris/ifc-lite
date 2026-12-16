@@ -29,7 +29,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { Boxes, Camera, FileUp, History, Map as MapIcon, MapPin, Package, RotateCcw, Ruler } from 'lucide-react';
+import { Boxes, Camera, ScanLine, FileUp, History, Map as MapIcon, MapPin, Package, RotateCcw, Ruler } from 'lucide-react';
 import { DisplayAll, HideSelected, List, Refresh } from '@/icons';
 import { useViewerStore } from '@/store';
 import { useCapturePinsStore } from './capturePinsStore';
@@ -48,6 +48,7 @@ import type { VerifyRibbonUi } from './AimVerifyRibbonGroup';
 import type { ModelsRibbonUi } from './AimModelsRibbonGroup';
 import { sendHostAction, useAimHostActions } from './aimHostActions';
 import { useSiteNotePlace } from './siteNotePlace';
+import { toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { useTranslation } from '@/i18n';
 import { useAimVerify } from './aimVerifyStore';
 import { requestIcddCheck, requestIcddExport, useAimIcdd } from './aimIcddStore';
@@ -100,6 +101,8 @@ export function DocumentsRibbonTab() {
   const { t } = useTranslation();
   const siteNotes = useSiteNotePlace((st) => st.available);
   const siteNotePlacing = useSiteNotePlace((st) => st.placing);
+  const digitizeOn = useAimDigitize((st) => st.activeDoc !== null);
+  const digitizeSheet = useAimDigitize((st) => st.activeDoc ?? st.lastSheet);
   // AIM D-278: photo and note pins are off by default; the toggle shows them all in 3D and on plans.
   const hasPins = useCapturePinsStore((st) => st.pins.length > 0);
   const pinsVisible = useCapturePinsStore((st) => st.visible);
@@ -159,6 +162,26 @@ export function DocumentsRibbonTab() {
                 onClick={() => useCapturePinsStore.getState().setVisible(!pinsVisible)}
               />
             )}
+          </RibbonGroup>
+
+          <RibbonGroupDivider />
+        </>
+      )}
+
+      {digitizeSheet && (
+        <>
+          {/* D-292 (Samuel 16 Dec): the mode "Digitalizácia výkresov" is visible and switched here. */}
+          <RibbonGroup label={t('aimFork.digitize.group')}>
+            <RibbonContentLargeButton
+              icon={ScanLine}
+              contentLabel={t('aimFork.digitize.mode')}
+              contentSource="extension"
+              contentId="aim-digitize-mode"
+              data-ribbon-extension="aim-digitize-mode"
+              tooltip={t(digitizeOn ? 'aimFork.digitize.modeOnHint' : 'aimFork.digitize.modeOffHint')}
+              active={digitizeOn}
+              onClick={() => toggleDigitize()}
+            />
           </RibbonGroup>
 
           <RibbonGroupDivider />
