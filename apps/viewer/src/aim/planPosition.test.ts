@@ -50,10 +50,17 @@ describe('poloha kamery na PDF (AIM D-161 bod 8, #282)', () => {
     assert.ok(m && Math.abs(m.angleDeg - 90) < 1e-6);
   });
 
-  it('kamera ďaleko mimo výkresu nemá značku, tesne za okrajom áno', () => {
-    const cam = (x: number) => ({ position: { x, y: 0, z: -10 }, target: { x: x + 1, y: 0, z: -10 }, up });
-    assert.equal(planMarker(placement, zero, cam(5000)), null);
-    assert.ok(planMarker(placement, zero, cam(1020)));
+  it('kamera tesne za okrajom má bodku na svojom mieste, ďaleko mimo výkresu na okraji strany', () => {
+    const cam = (x: number) => ({ position: { x, y: 0, z: -250 }, target: { x: x + 1, y: 0, z: -250 }, up });
+    const near = planMarker(placement, zero, cam(1020));
+    assert.ok(near && !near.outside && Math.abs(near.left - 102) < 1e-6);
+    // Prehľadový pohľad zvonka budovy: predtým žiadna značka a vypínač vyzeral nefunkčne
+    const far = planMarker(placement, zero, cam(5000));
+    assert.ok(far && far.outside === true);
+    assert.ok(Math.abs(far.left - 98.5) < 1e-6 && Math.abs(far.top - 50) < 1e-6, 'pravý okraj, v smere ku kamere');
+    assert.ok(Math.abs(far.angleDeg - 90) < 1e-6, 'smer pohľadu ostáva skutočný');
+    const corner = planMarker(placement, zero, { position: { x: -9000, y: 0, z: 9000 }, target: zero, up });
+    assert.ok(corner && corner.outside && corner.left >= 0 && corner.left <= 100 && corner.top >= 0 && corner.top <= 100);
   });
 
   it('degenerovaná strana alebo nekonečná kamera dá null', () => {
@@ -69,6 +76,8 @@ describe('poloha kamery na PDF (AIM D-161 bod 8, #282)', () => {
       shown: true,
       markers: [{ document_id: 'd', page: 1, x_pct: 25, y_pct: 75, heading_deg: 270 }],
     });
+    reportPlanMarker('d', 1, { left: 98.5, top: 50, angleDeg: 90, outside: true });
+    assert.equal(planPositionState().markers[0]?.outside, true);
     useAimPlanPosition.getState().setEnabled(false);
     assert.equal(planPositionState().enabled, false);
     assert.deepEqual(describePlanMarkers(false, []), { enabled: false, shown: false, markers: [] });

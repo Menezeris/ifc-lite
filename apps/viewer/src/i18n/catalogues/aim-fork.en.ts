@@ -82,8 +82,22 @@ export const aimForkEn = {
   /** Georeferencing map is closed by default so maplibre and the basemap are not loaded at startup. */
   'aimFork.georefMap.toggle': 'Show map',
   /** Camera position and view direction on a calibrated PDF plan (AIM D-161 step 8, #282). */
-  'aimFork.planPosition.label': 'Position',
-  'aimFork.planPosition.hint': 'Shows the 3D camera position and view direction on the calibrated plan',
+  'aimFork.planPosition.label': 'My position',
+  'aimFork.planPosition.hint': 'Shows where the 3D camera stands on the calibrated plan and where it looks; a camera outside the drawing sits on its edge',
+  /** PDF document bar and document tab actions in the AIM host (Samuel 16 Dec, aim/docToolbar.ts). */
+  'aimFork.docBar.storey3d': 'Storey {storey} in 3D',
+  'aimFork.docBar.storey3dHint': 'Shows this storey on its own (Solo) in 3D with the section tools',
+  'aimFork.docBar.page3d': 'Page elements in 3D',
+  'aimFork.docBar.page3dHint': 'Shows in 3D the elements page {page} refers to (without own elements, the whole document)',
+  'aimFork.docBar.underlay': 'Underlay in 3D',
+  'aimFork.docBar.underlayOnHint': 'Show this drawing as an underlay in the 3D view',
+  'aimFork.docBar.underlayOffHint': 'Hide this drawing from the 3D view (its placement stays saved)',
+  'aimFork.docBar.place': 'Place in model',
+  'aimFork.docBar.placeHint': 'Place this drawing in the model: pick two points on the drawing and the same two in 3D',
+  'aimFork.docBar.placeNoModel': 'Load a model first: the drawing is placed on one of its storeys',
+  'aimFork.docBar.issue': 'Comment',
+  'aimFork.docBar.cut': 'Cut by drawing',
+  'aimFork.docBar.cutHint': 'Horizontal section 1 m above storey {storey}, where the drawing is placed',
   /** Highlighted download button after an export request from the AIM chat (AIM D-149): the browser needs the user's click. */
   'aimFork.listExport.action': 'Download {format}',
   'aimFork.listExport.hint': 'Requested from the AIM chat: click to download',
