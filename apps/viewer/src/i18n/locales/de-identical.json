@@ -1,4 +1,12 @@
 {
+  "a2ui.noValue": {
+    "value": "—",
+    "reason": "Placeholder dash for an empty cell in an A2UI table or card; a symbol, not English prose."
+  },
+  "a2ui.table.group": {
+    "value": "{group} ({count})",
+    "reason": "Group header made only of runtime placeholders (the group value and its row count); no English prose."
+  },
   "activityTray.announce": {
     "value": "{title}: {status}",
     "reason": "Runtime placeholders with mathematical notation, axis letters, version prefix or unit symbols; no English prose."
@@ -10,6 +18,38 @@
   "activityTray.job.export": {
     "value": "Export",
     "reason": "Same-spelling German label or established UI term (Export); placeholders retain runtime content."
+  },
+  "agentBridge.dialog.port": {
+    "value": "Port",
+    "reason": "Same-spelling German technical term (network port number); established UI term."
+  },
+  "agentBridge.panel.duration": {
+    "value": "{ms} ms",
+    "reason": "Runtime placeholder with a unit symbol (milliseconds); no English prose."
+  },
+  "agentBridge.panel.editChange": {
+    "value": "{entity} · {field}: {before} → {after}",
+    "reason": "Placeholders and symbols only (middle dot, colon, arrow); no English prose."
+  },
+  "agentBridge.panel.repeated": {
+    "value": "×{count}",
+    "reason": "Runtime count with a multiplication sign; no English prose."
+  },
+  "aimFork.digitize.sheetTypes.detail": {
+    "value": "Detail",
+    "reason": "German uses the same word for a drawing detail."
+  },
+  "aimFork.digitize.toolElement": {
+    "value": "Element",
+    "reason": "German noun identical to English (IFC element)."
+  },
+  "aimFork.panelGroups.aim": {
+    "value": "AIM",
+    "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."
+  },
+  "aimFork.records.pinsLabel": {
+    "value": "Pins",
+    "reason": "German uses the English loanword Pins for map markers in software interfaces."
   },
   "alignmentSection.axisFallback": {
     "value": "IfcAlignment #{id}",
@@ -327,6 +367,14 @@
     "value": "({reason}; {name})",
     "reason": "Runtime placeholders with mathematical notation, axis letters, version prefix or unit symbols; no English prose."
   },
+  "cityJsonExport.document": {
+    "value": "CityJSON (.city.json)",
+    "reason": "Canonical interoperable file format name and extension."
+  },
+  "cityJsonExport.sequence": {
+    "value": "CityJSONSeq (.city.jsonl)",
+    "reason": "Canonical interoperable file format name and extension."
+  },
   "clashGroups.clashSummary": {
     "value": "{clashes}",
     "reason": "Runtime placeholders with mathematical notation, axis letters, version prefix or unit symbols; no English prose."
@@ -390,6 +438,10 @@
   "commandPalette.view.spacemouse.label": {
     "value": "SpaceMouse",
     "reason": "Preserved technical syntax/identifier or proper name: SpaceMouse. Required for exact control, schema, format, shortcut or product recognition."
+  },
+  "commands.ui.openPanelEntry": {
+    "value": "{digit} {panel}",
+    "reason": "Runtime placeholders only (the Alt shortcut digit and a panel title, each already localized); no English prose."
   },
   "compareAnalysis.reconcile.runLabel": {
     "value": "{time} · {models}",
@@ -555,6 +607,10 @@
     "value": "{type} #{id} — {name}",
     "reason": "Runtime placeholders with mathematical notation, axis letters, version prefix or unit symbols; no English prose."
   },
+  "exportCommands.cityjson.label": {
+    "value": "CityJSON",
+    "reason": "Canonical interoperable file format name and extension."
+  },
   "exportCommands.csv.label": {
     "value": "CSV",
     "reason": "Preserved technical syntax/identifier or proper name: CSV. Required for exact control, schema, format, shortcut or product recognition."
@@ -707,13 +763,13 @@
     "value": "Gaussian PLY",
     "reason": "Preserved technical syntax/identifier or proper name: Gaussian PLY. Required for exact control, schema, format, shortcut or product recognition."
   },
-  "gaussianCapture.format.splat": {
-    "value": ".splat",
-    "reason": "Preserved technical syntax/identifier or proper name: .splat. Required for exact control, schema, format, shortcut or product recognition."
-  },
   "gaussianCapture.format.gltf": {
     "value": "glTF",
     "reason": "Preserved technical syntax/identifier or proper name: glTF. Required for exact control, schema, format, shortcut or product recognition."
+  },
+  "gaussianCapture.format.splat": {
+    "value": ".splat",
+    "reason": "Preserved technical syntax/identifier or proper name: .splat. Required for exact control, schema, format, shortcut or product recognition."
   },
   "gaussianCapture.splats": {
     "value": "Splats",
@@ -1475,6 +1531,10 @@
     "value": "Info (?)",
     "reason": "Same-spelling German label or established UI term (Info); placeholders retain runtime content."
   },
+  "ribbon.tab.documents": {
+    "value": "AIM",
+    "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."
+  },
   "ribbon.view.spaceMouse": {
     "value": "SpaceMouse",
     "reason": "Preserved technical syntax/identifier or proper name: SpaceMouse. Required for exact control, schema, format, shortcut or product recognition."
@@ -1675,6 +1735,10 @@
     "value": "SpaceMouse",
     "reason": "Preserved technical syntax/identifier or proper name: SpaceMouse. Required for exact control, schema, format, shortcut or product recognition."
   },
+  "settings.display.wheelZoomSpeed.normal": {
+    "value": "Normal",
+    "reason": "Same-spelling German label (Normal) for the default wheel-zoom speed."
+  },
   "settings.general.themeSystem": {
     "value": "System",
     "reason": "Same-spelling German label or established UI term (System)."
@@ -1743,6 +1807,14 @@
     "value": "WebGPU",
     "reason": "Preserved technical syntax/identifier or proper name: WebGPU. Required for exact control, schema, format, shortcut or product recognition."
   },
+  "siteContext.section.radius": {
+    "value": "Radius",
+    "reason": "Same-spelling German label or established UI term (Radius); reviewed against its feature meaning."
+  },
+  "siteContext.section.radiusValue": {
+    "value": "{radius} m",
+    "reason": "Runtime placeholders with mathematical notation, axis letters, version prefix or unit symbols; no English prose."
+  },
   "sources.sourcesPanel.downloadFailedWithMessage": {
     "value": "{name}: {message}",
     "reason": "Runtime placeholders with mathematical notation, axis letters, version prefix or unit symbols; no English prose."
@@ -1770,6 +1842,14 @@
   "storeyManager.copy.level": {
     "value": "{storey} ({elevation} m)",
     "reason": "Storey names and signed elevations are runtime data; the metre symbol and punctuation contain no English prose."
+  },
+  "structuralGlyphs.load.moment": {
+    "value": "Moment",
+    "reason": "German uses the same spelling „Moment“ for a bending or torsion moment; reviewed against its feature meaning."
+  },
+  "structuralGlyphs.tooltip": {
+    "value": "{kind} · {entity}",
+    "reason": "Composition of interpolated model values, symbols, units or shared German words; no English sentence is embedded."
   },
   "tableChanges.matchTypeTag": {
     "value": "Tag",
@@ -1814,6 +1894,22 @@
   "viewportLighting.container.emptyState.footer.discoverLink": {
     "value": "ifclite.dev →",
     "reason": "Preserved technical syntax/identifier or proper name: ifclite.dev →. Required for exact control, schema, format, shortcut or product recognition."
+  },
+  "viewportLighting.container.emptyState.formats.gltf": {
+    "value": "glTF",
+    "reason": "Format family name on the welcome card: glTF is the exact product spelling of the format and is not localized."
+  },
+  "viewportLighting.container.emptyState.formats.ifc": {
+    "value": "IFC",
+    "reason": "Format family name on the welcome card: IFC is the schema acronym and is not localized in any language."
+  },
+  "viewportLighting.container.emptyState.formats.rhino": {
+    "value": "Rhino",
+    "reason": "Format family name on the welcome card: Rhino is the product name of the authoring tool behind .3dm and is not localized in any language."
+  },
+  "viewportLighting.container.emptyState.formats.splats": {
+    "value": "Splats",
+    "reason": "Same spelling as the reviewed gaussianCapture.splats label for Gaussian splats; established term in this language."
   },
   "viewportLighting.container.emptyState.scene.metres": {
     "value": "{value} m",
@@ -1914,97 +2010,5 @@
   "zonesPanel.roomPanel.status.offline": {
     "value": "Offline",
     "reason": "Same-spelling German label or established UI term (Offline); placeholders retain runtime content."
-  },
-  "settings.display.wheelZoomSpeed.normal": {
-    "value": "Normal",
-    "reason": "Same-spelling German label (Normal) for the default wheel-zoom speed."
-  },
-  "structuralGlyphs.load.moment": {
-    "value": "Moment",
-    "reason": "German uses the same spelling „Moment“ for a bending or torsion moment; reviewed against its feature meaning."
-  },
-  "structuralGlyphs.tooltip": {
-    "value": "{kind} · {entity}",
-    "reason": "Composition of interpolated model values, symbols, units or shared German words; no English sentence is embedded."
-  },
-  "viewportLighting.container.emptyState.formats.ifc": {
-    "value": "IFC",
-    "reason": "Format family name on the welcome card: IFC is the schema acronym and is not localized in any language."
-  },
-  "viewportLighting.container.emptyState.formats.gltf": {
-    "value": "glTF",
-    "reason": "Format family name on the welcome card: glTF is the exact product spelling of the format and is not localized."
-  },
-  "viewportLighting.container.emptyState.formats.splats": {
-    "value": "Splats",
-    "reason": "Same spelling as the reviewed gaussianCapture.splats label for Gaussian splats; established term in this language."
-  },
-  "agentBridge.dialog.port": {
-    "value": "Port",
-    "reason": "Same-spelling German technical term (network port number); established UI term."
-  },
-  "agentBridge.panel.duration": {
-    "value": "{ms} ms",
-    "reason": "Runtime placeholder with a unit symbol (milliseconds); no English prose."
-  },
-  "agentBridge.panel.repeated": {
-    "value": "×{count}",
-    "reason": "Runtime count with a multiplication sign; no English prose."
-  },
-  "viewportLighting.container.emptyState.formats.rhino": {
-    "value": "Rhino",
-    "reason": "Format family name on the welcome card: Rhino is the product name of the authoring tool behind .3dm and is not localized in any language."
-  },
-  "commands.ui.openPanelEntry": {
-    "value": "{digit} {panel}",
-    "reason": "Runtime placeholders only (the Alt shortcut digit and a panel title, each already localized); no English prose."
-  },
-  "agentBridge.panel.editChange": {
-    "value": "{entity} · {field}: {before} → {after}",
-    "reason": "Placeholders and symbols only (middle dot, colon, arrow); no English prose."
-  },
-  "siteContext.section.radius": {
-    "value": "Radius",
-    "reason": "Same-spelling German label or established UI term (Radius); reviewed against its feature meaning."
-  },
-  "siteContext.section.radiusValue": {
-    "value": "{radius} m",
-    "reason": "Runtime placeholders with mathematical notation, axis letters, version prefix or unit symbols; no English prose."
-  },
-  "exportCommands.cityjson.label": {
-    "value": "CityJSON",
-    "reason": "Canonical interoperable file format name and extension."
-  },
-  "cityJsonExport.document": {
-    "value": "CityJSON (.city.json)",
-    "reason": "Canonical interoperable file format name and extension."
-  },
-  "cityJsonExport.sequence": {
-    "value": "CityJSONSeq (.city.jsonl)",
-    "reason": "Canonical interoperable file format name and extension."
-  },
-  "a2ui.noValue": {
-    "value": "—",
-    "reason": "Placeholder dash for an empty cell in an A2UI table or card; a symbol, not English prose."
-  },
-  "a2ui.table.group": {
-    "value": "{group} ({count})",
-    "reason": "Group header made only of runtime placeholders (the group value and its row count); no English prose."
-  },
-  "aimFork.digitize.toolElement": {
-    "value": "Element",
-    "reason": "German noun identical to English (IFC element)."
-  },
-  "aimFork.panelGroups.aim": {
-    "value": "AIM",
-    "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."
-  },
-  "ribbon.tab.documents": {
-    "value": "AIM",
-    "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."
-  },
-  "aimFork.records.pinsLabel": {
-    "value": "Pins",
-    "reason": "German uses the English loanword Pins for map markers in software interfaces."
   }
 }

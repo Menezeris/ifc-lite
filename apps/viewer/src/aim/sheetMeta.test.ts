@@ -4,7 +4,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextStoreyElevation, parseLength, parseSheetMeta, scaleOptions, sheetSaveBody } from './sheetMeta.js';
+import { drawsOn, nextStoreyElevation, parseLength, parseSheetMeta, scaleOptions, sheetSaveBody } from './sheetMeta.js';
 
 const S1 = { id: 's1', name: '1NP', elevation: 0 };
 const S2 = { id: 's2', name: '2NP', elevation: 3.2 };
@@ -35,6 +35,9 @@ describe('sheetMeta (AIM D-292 F2)', () => {
     assert.equal(sheetSaveBody(m, { scale: 50 }), null);
     assert.deepEqual(sheetSaveBody(m, { storeyId: 's1' }), { storey_id: 's1', discipline: 'architecture', sheet_type: 'plan', scale: 100 });
     assert.deepEqual(sheetSaveBody({ ...m, storeyId: 's2' }, { scale: null }), { storey_id: 's2', discipline: 'architecture', sheet_type: 'plan', scale: null });
+    assert.deepEqual(sheetSaveBody({ ...m, storeyId: 's2' }, { sheetType: 'section' }), { storey_id: 's2', discipline: 'architecture', sheet_type: 'section', scale: 100 });
+    assert.equal(drawsOn('plan'), true);
+    assert.equal(drawsOn('section'), false);
   });
 
   it('offers common scales plus the stored one, and the next storey 3 m above the top', () => {

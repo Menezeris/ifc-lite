@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Podlažie a mierka výkresu na lište Digitalizácie (AIM D-292 F2). Kým AIM výkres nemá uložený, ukáže návrh
+ * Druh, podlažie a mierka výkresu na lište Digitalizácie (AIM D-292 F2). Kým AIM výkres nemá uložený, ukáže návrh
  * a tlačidlo Uložiť; zmena v zozname sa uloží hneď. "Nové podlažie..." otvorí pole na názov (Enter pridá).
  */
 
@@ -12,7 +12,7 @@ import { Save } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useAimDigitize } from './aimDigitize.js';
 import { addStorey, loadMeta, saveMeta } from './aimDigitizeSheet.js';
-import { scaleOptions } from './sheetMeta.js';
+import { scaleOptions, SHEET_TYPES, type SheetType } from './sheetMeta.js';
 import { DOC_ICON, docButtonClass } from './docToolbar.js';
 
 const NEW = '__new__';
@@ -34,6 +34,19 @@ export function AimDigitizeSheetMeta() {
   if (!meta) return null;
   return (
     <>
+      <select
+        value={meta.sheetType}
+        disabled={busy || !meta.storeyId}
+        onChange={(e) => void saveMeta({ sheetType: e.target.value as SheetType })}
+        aria-label={t('aimFork.digitize.sheetType')}
+        title={t('aimFork.digitize.sheetTypeHint')}
+        className={FIELD}
+        data-aim-digitize-sheet-type
+      >
+        {SHEET_TYPES.map((k) => (
+          <option key={k} value={k}>{t(`aimFork.digitize.sheetTypes.${k}`)}</option>
+        ))}
+      </select>
       {naming ? (
         <input
           autoFocus

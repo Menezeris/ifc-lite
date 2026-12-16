@@ -9,7 +9,7 @@
  */
 
 import { request, useAimDigitize } from './aimDigitize.js';
-import { nextStoreyElevation, parseLength, parseSheetMeta, sheetSaveBody } from './sheetMeta.js';
+import { nextStoreyElevation, parseLength, parseSheetMeta, sheetSaveBody, type SheetType } from './sheetMeta.js';
 
 const fail = (err: unknown) => useAimDigitize.setState({ error: err instanceof Error ? err.message : String(err) });
 
@@ -25,7 +25,7 @@ export async function loadMeta(): Promise<void> {
 }
 
 /** Uloží výkres so zmeneným podlažím alebo mierkou (aj len potvrdenie návrhu pri `{}`). */
-export async function saveMeta(change: { storeyId?: string; scale?: number | null }): Promise<void> {
+export async function saveMeta(change: { storeyId?: string; scale?: number | null; sheetType?: SheetType }): Promise<void> {
   const { activeDoc, meta, busy } = useAimDigitize.getState();
   if (!activeDoc || !meta || busy) return;
   const sheet = sheetSaveBody(meta, change);

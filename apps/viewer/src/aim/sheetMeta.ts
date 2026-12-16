@@ -66,12 +66,22 @@ export function parseSheetMeta(raw: unknown): SheetMeta | null {
 }
 
 /** Telo `sheet_save` (PUT): celé `_sheet` so zmenou; bez podlažia nič (AIM ho vyžaduje). */
-export function sheetSaveBody(meta: SheetMeta, change: { storeyId?: string; scale?: number | null }): Record<string, unknown> | null {
+export function sheetSaveBody(
+  meta: SheetMeta,
+  change: { storeyId?: string; scale?: number | null; sheetType?: SheetType },
+): Record<string, unknown> | null {
   const storeyId = change.storeyId ?? meta.storeyId;
   if (!storeyId) return null;
   const scale = change.scale === undefined ? meta.scale : change.scale;
-  return { storey_id: storeyId, discipline: meta.discipline, sheet_type: meta.sheetType, scale };
+  return { storey_id: storeyId, discipline: meta.discipline, sheet_type: change.sheetType ?? meta.sheetType, scale };
 }
+
+/** Druhy výkresu, ktoré AIM pozná (D-283 R2); navrhne ho z názvu a rohovej pečiatky, človek potvrdí. */
+export const SHEET_TYPES = ['plan', 'section', 'elevation', 'schematic', 'detail', 'schedule', 'site'] as const;
+export type SheetType = (typeof SHEET_TYPES)[number];
+
+/** Miestnosti a prvky sa kreslia len na pôdoryse (rez, pohľad či detail neurčujú polohu v pôdoryse podlažia). */
+export const drawsOn = (sheetType: string): boolean => sheetType === 'plan';
 
 /** Mierky do zoznamu: bežné a uložená, zoradené. */
 export function scaleOptions(current: number | null): number[] {
