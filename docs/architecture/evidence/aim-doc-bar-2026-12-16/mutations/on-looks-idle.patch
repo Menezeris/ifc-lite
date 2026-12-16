@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/docToolbar.ts a/apps/viewer/src/aim/docToolbar.ts
+index 0df1ddf1..83a55d07 100644
+--- b/apps/viewer/src/aim/docToolbar.ts
++++ a/apps/viewer/src/aim/docToolbar.ts
+@@ -15,7 +15,7 @@ const BASE = 'my-0.5 flex h-6 shrink-0 items-center gap-1 self-center whitespace
+ 
+ const STATE: Record<DocButtonState, string> = {
+   idle: 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+-  on: 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
++  on: 'border-emerald-600 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950 dark:text-emerald-200',
+   busy: 'border-red-600 bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-200',
+ };
+ 

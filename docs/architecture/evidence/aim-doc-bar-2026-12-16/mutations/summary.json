@@ -1,0 +1,57 @@
+{
+  "far-camera-hidden": {
+    "verdict": "OBSERVED",
+    "method": "mutant applied with git apply -R, test run with tsx --test (no vite hooks), then restored and re-run green",
+    "production": [
+      "apps/viewer/src/aim/planPosition.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/planPosition.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "cut-height-plan": {
+    "verdict": "OBSERVED",
+    "method": "mutant applied with git apply -R, test run with tsx --test (no vite hooks), then restored and re-run green",
+    "production": [
+      "apps/viewer/src/aim/drawingCut.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/drawingCut.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "widths-ignored": {
+    "verdict": "OBSERVED",
+    "method": "mutant applied with git apply -R, test run with tsx --test (no vite hooks), then restored and re-run green",
+    "production": [
+      "apps/viewer/src/aim/viewTabsFit.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/viewTabsFit.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "local-file-placeable": {
+    "verdict": "OBSERVED",
+    "method": "mutant applied with git apply -R, test run with tsx --test (no vite hooks), then restored and re-run green",
+    "production": [
+      "apps/viewer/src/aim/docBarUnderlay.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docBarUnderlay.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "on-looks-idle": {
+    "verdict": "OBSERVED",
+    "method": "mutant applied with git apply -R, test run with tsx --test (no vite hooks), then restored and re-run green",
+    "production": [
+      "apps/viewer/src/aim/docToolbar.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docToolbar.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}

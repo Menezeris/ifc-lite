@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/drawingCut.ts a/apps/viewer/src/aim/drawingCut.ts
+index 0f2c02f5..0c38642f 100644
+--- b/apps/viewer/src/aim/drawingCut.ts
++++ a/apps/viewer/src/aim/drawingCut.ts
+@@ -11,7 +11,7 @@
+ import { worldToPercent, worldToPosition, type AxisRange } from '@/lib/section/section-distance';
+ 
+ /** Height of the drawing cut above the storey floor, in metres. */
+-export const DRAWING_CUT_HEIGHT_M = 1.2;
++export const DRAWING_CUT_HEIGHT_M = 1;
+ 
+ /**
+  * The Section tool `position` (percent of the cut range along viewer Y) for a cut 1 m above `floor`.
