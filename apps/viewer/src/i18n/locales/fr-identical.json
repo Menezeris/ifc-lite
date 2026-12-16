@@ -2262,5 +2262,9 @@
   "aimFork.records.documents": {
     "value": "Documents",
     "reason": "French noun for documents is spelled the same as the English word."
+  },
+  "aimFork.tiles.layout.grid4": {
+    "value": "4 (2x2)",
+    "reason": "Tile count with its grid shape; digits and a symbol, not prose."
   }
 }

@@ -56,6 +56,10 @@ export const AIM_FEATURES_OFF = [
   'privacy.notice',
   // Site notes cover Annotate.
   'tools.annotate',
+  // Upstream drawing underlays (Apply to IFC, Place as reference, Save into model): our
+  // Podklady (drawing-underlay, register PDFs with `_georef` in AIM) are the one underlay
+  // system in AIM (doc "Podklady výkresov v ifc-lite", 16 Dec).
+  'view.appearance',
 ] as const satisfies readonly FeatureId[];
 
 /**
@@ -83,6 +87,12 @@ export const AIM_HIDDEN_COMMANDS: ReadonlySet<string> = new Set([
 /** Fork panels that open from the AIM ribbon tab but are not listed in the right rail. */
 export const AIM_RAIL_HIDDEN_PANELS: ReadonlySet<string> = new Set(['documents', 'aim-layers', 'drawing-underlay']);
 
+/**
+ * Drawing panel drawers AIM leaves out: Underlays is upstream's DXF and Appearance
+ * reference list (both session-only, in the browser); AIM underlays live on the AIM tab.
+ */
+export const AIM_HIDDEN_DRAWING_DRAWERS: ReadonlySet<string> = new Set(['underlays']);
+
 /** The page is the AIM profile: `?ui=aim`, fixed for the lifetime of the page. */
 let profile: boolean | null = null;
 export function isAimUiProfile(): boolean {
@@ -105,6 +115,11 @@ export function isAimHiddenCommand(id: string): boolean {
 /** Whether the right rail leaves out this panel (only in the AIM profile). */
 export function isAimRailHidden(id: string): boolean {
   return isAimUiProfile() && AIM_RAIL_HIDDEN_PANELS.has(id);
+}
+
+/** Whether the Drawing panel shows this drawer (all of them outside the profile). */
+export function isAimShownDrawingDrawer(drawer: { id: string }): boolean {
+  return !(isAimUiProfile() && AIM_HIDDEN_DRAWING_DRAWERS.has(drawer.id));
 }
 
 /** The feature selection for upstream's runtime config: undefined (all on) outside the profile. */

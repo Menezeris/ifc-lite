@@ -20,6 +20,7 @@ import {
   AIM_RAIL_HIDDEN_PANELS,
   aimFeatureSelection,
   isAimHiddenCommand,
+  isAimShownDrawingDrawer,
   setAimUiProfileForTest,
 } from './aimUiProfile';
 
@@ -45,6 +46,8 @@ describe('AIM UI profile', () => {
     assert.equal(aimFeatureSelection(), undefined);
     assert.equal(isAimHiddenCommand('vis:reset-colors'), false);
     assert.equal(isPanelOffered('drawing-underlay'), true);
+    assert.equal(isPanelAvailable('appearance'), true);
+    assert.equal(isAimShownDrawingDrawer({ id: 'underlays' }), true);
   });
 
   it('hides the features, commands and rail panels in the profile', () => {
@@ -58,5 +61,17 @@ describe('AIM UI profile', () => {
     assert.equal(isPanelAvailable('drawing-underlay'), true);
     for (const id of AIM_RAIL_HIDDEN_PANELS) assert.equal(isPanelOffered(id as never), false, id);
     assert.equal(isPanelOffered('hierarchy'), true);
+  });
+
+  it('leaves out upstream drawing underlays: Appearance panel and the Drawing Underlays drawer', () => {
+    setAimUiProfileForTest(true);
+    resetFeaturesForTest(aimFeatureSelection());
+    assert.equal(isFeatureEnabled('view.appearance'), false);
+    assert.equal(isPanelAvailable('appearance'), false);
+    assert.equal(isAimShownDrawingDrawer({ id: 'underlays' }), false);
+    for (const id of ['overrides', 'sheet', 'scan']) assert.equal(isAimShownDrawingDrawer({ id }), true, id);
+    // Our Podklady stay (the 2D drawings feature carries them).
+    assert.equal(isFeatureEnabled('view.drawings'), true);
+    assert.equal(isPanelAvailable('drawing-underlay'), true);
   });
 });

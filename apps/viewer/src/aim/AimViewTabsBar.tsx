@@ -20,7 +20,8 @@ import { useViewerStore } from '@/store';
 import type { ViewTabKind } from './viewTabsPlan.js';
 import { useAimViewTabs } from './viewTabsStore.js';
 import { activate, close, setLayout, syncDocs, syncViews } from './viewTabsApply.js';
-import { TILE_LAYOUTS, TILE_LAYOUT_LABELS, isTileLayout } from './viewTilesPlan.js';
+import { TILE_LAYOUTS, isTileLayout } from './viewTilesPlan.js';
+import { useTranslation } from '@/i18n';
 import { docTabWidth, fitTabs } from './viewTabsFit.js';
 import { AimDocTabActions, docTabActionCount } from './AimDocTabActions.js';
 
@@ -35,6 +36,7 @@ const warn = (issue: string) => console.warn('[aim-tabs]', issue);
 
 export function AimViewTabsBar() {
   const isMobile = useViewerStore((s) => s.isMobile);
+  const { t } = useTranslation();
 
   // Karty dokumentov D-075 -> záložky (nová aktívna karta = aktívna záložka).
   const docTabs = useViewerStore((s) => s.docTabs);
@@ -139,7 +141,7 @@ export function AimViewTabsBar() {
               {tab.kind !== '3d' && (
                 <button
                   type="button"
-                  aria-label={`Zavrieť ${tab.label}`}
+                  aria-label={t('aimFork.tabs.close', { name: tab.label })}
                   onClick={() => close(tab.id)}
                   className="mx-1 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
@@ -188,7 +190,7 @@ export function AimViewTabsBar() {
                     {tab.kind !== '3d' && (
                       <button
                         type="button"
-                        aria-label={`Zavrieť ${tab.label}`}
+                        aria-label={t('aimFork.tabs.close', { name: tab.label })}
                         onClick={() => close(tab.id)}
                         className="mr-1 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                       >
@@ -205,12 +207,12 @@ export function AimViewTabsBar() {
       </div>
       <div className="flex shrink-0 items-center gap-1 px-1">
         <select
-          aria-label="Rozloženie dlaždíc"
+          aria-label={t('aimFork.tiles.layoutAria')}
           className={SELECT}
           value={layout}
           onChange={(e) => { if (isTileLayout(e.target.value)) void setLayout(e.target.value, [], warn); }}
         >
-          {TILE_LAYOUTS.map((l) => <option key={l} value={l}>{`Rozloženie: ${TILE_LAYOUT_LABELS[l]}`}</option>)}
+          {TILE_LAYOUTS.map((l) => <option key={l} value={l}>{t('aimFork.tiles.layoutOption', { name: t(`aimFork.tiles.layout.${l}`) })}</option>)}
         </select>
       </div>
     </div>

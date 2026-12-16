@@ -119,19 +119,7 @@ export function sizesFromDrag(layout: TileLayout, sizes: readonly number[] | nul
   return index === 0 ? [p, cur[0] + cur[1] - p, cur[2]] : [cur[0], p - cur[0], 1 - p];
 }
 
-/** Menovky pre prepínač v lište (poradie = `TILE_LAYOUTS`). */
-export const TILE_LAYOUT_LABELS: Record<TileLayout, string> = {
-  single: '1 okno',
-  split_h: '2 vedľa seba',
-  split_v: '2 pod sebou',
-  three_left: '3: veľké vľavo',
-  three_right: '3: veľké vpravo',
-  three_top: '3: veľké hore',
-  three_bottom: '3: veľké dole',
-  three_h: '3 vedľa seba',
-  three_v: '3 pod sebou',
-  grid4: '4 (2x2)',
-};
+/* Menovky prepínača sú v katalógu `aimFork.tiles.layout.<id>` (catalogues/aim-fork.en.ts + sk/cs/de/fr/it). */
 
 /** Výška hlavičky dlaždice (menovka a výber záložky) v px; 3D canvas začína pod ňou. */
 export const TILE_HEADER_PX = 24;

@@ -227,6 +227,20 @@ export const aimForkEn = {
   'aimFork.deviceHealth.restoredCleared': 'Graphics device restored; the 3D view is restarting. Some transient layers were cleared: {layers}.',
   'aimFork.deviceHealth.recoveryFailed': 'The 3D view could not recover automatically. Reload the page to restore rendering.',
   'aimFork.deviceHealth.budgetExhausted': 'The graphics device keeps failing, so automatic recovery has stopped. Reload the page to restore rendering.',
+  /** Tile layout picker and tab close in the AIM tab bar (D-157). */
+  'aimFork.tiles.layout.single': '1 pane',
+  'aimFork.tiles.layout.split_h': '2 side by side',
+  'aimFork.tiles.layout.split_v': '2 stacked',
+  'aimFork.tiles.layout.three_left': '3: large left',
+  'aimFork.tiles.layout.three_right': '3: large right',
+  'aimFork.tiles.layout.three_top': '3: large top',
+  'aimFork.tiles.layout.three_bottom': '3: large bottom',
+  'aimFork.tiles.layout.three_h': '3 side by side',
+  'aimFork.tiles.layout.three_v': '3 stacked',
+  'aimFork.tiles.layout.grid4': '4 (2x2)',
+  'aimFork.tiles.layoutAria': 'Tile layout',
+  'aimFork.tiles.layoutOption': 'Layout: {name}',
+  'aimFork.tabs.close': 'Close {name}',
   /** Fork-only ribbon tab (D-072 / D-075, labelled AIM since D-089); keyed like upstream's `ribbon.tab.*` because the band reads `t(`ribbon.tab.${tab}`)`. */
   'ribbon.tab.documents': 'AIM',
 } as const;

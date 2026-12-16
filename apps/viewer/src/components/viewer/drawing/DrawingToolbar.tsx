@@ -21,6 +21,9 @@ import { useTranslation } from '@/i18n';
 import type { TranslationKey } from '@/i18n/en';
 import type { DrawingDrawer } from './useDrawingViewModel';
 import { DrawerToggle, IconAction, ToggleChip, ToolSegment, ToolbarDivider } from './DrawingToolbarControls';
+// >>> AIM-FORK: the AIM profile leaves out the upstream Underlays drawer (aim/aimUiProfile.ts)
+import { isAimShownDrawingDrawer } from '@/aim/aimUiProfile';
+// <<< AIM-FORK
 
 export type DrawingWidthTier = 'wide' | 'compact' | 'narrow';
 
@@ -127,7 +130,7 @@ export function DrawingToolbar(p: DrawingToolbarProps) {
         <>
           <ToolbarDivider />
           <fieldset aria-label={t('section2d.drawers.group')} className="inline-flex items-center gap-0.5">
-            {DRAWERS.map(({ id, icon, labelKey }) => (
+            {DRAWERS.filter(isAimShownDrawingDrawer).map(({ id, icon, labelKey }) => ( // >>> AIM-FORK: Underlays hidden in the AIM profile <<< AIM-FORK
               <DrawerToggle
                 key={id} icon={icon} label={t(labelKey)}
                 tip={p.drawerActivity[id] ? t('section2d.drawers.activeTip', { label: t(labelKey) }) : t(labelKey)}
@@ -156,7 +159,7 @@ export function DrawingToolbar(p: DrawingToolbarProps) {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52 text-xs">
-              {DRAWERS.map(({ id, icon: Icon, labelKey }) => (
+              {DRAWERS.filter(isAimShownDrawingDrawer).map(({ id, icon: Icon, labelKey }) => ( // >>> AIM-FORK: Underlays hidden in the AIM profile <<< AIM-FORK
                 <DropdownMenuCheckboxItem key={id} checked={p.openDrawer === id} onCheckedChange={() => p.onToggleDrawer(id)} className="text-xs">
                   <Icon className="mr-2 h-3.5 w-3.5" />{t(labelKey)}
                 </DropdownMenuCheckboxItem>
