@@ -56,6 +56,9 @@ import {
   waitForPendingDxfUnderlaySave,
 } from './dxfUnderlaySave.js';
 import type { DrawingKeyHost, UnionById } from './drawingPersistenceKey.js';
+// >>> AIM-FORK: a restored entry keeps the 2D drawing over the 3D cut off inside the AIM host (16 Dec)
+import { aimDrawingDisplay } from '@/aim/aimDrawingOverlay';
+// <<< AIM-FORK
 
 export { hasPersistedMarkupEntryFor, onLocalStorageDecidedFor } from './drawingMarkupRestorePrecedence.js';
 export { notifyDrawing2DSectionConfig, saveGeneratedSectionConfig, consumeRestoredSectionConfig } from './drawingMarkupSave.js';
@@ -225,7 +228,9 @@ export function useDrawing2DPersistence(): void {
         // History of what was drawn meanwhile now sits on top of the restored entries.
         dimension2DUndo: rebaseDimensionHistory(live.dimension2DUndo, (s) => drawnMeanwhile(entry.dimensions2D ?? [], s)),
         dimension2DRedo: rebaseDimensionHistory(live.dimension2DRedo, (s) => drawnMeanwhile(entry.dimensions2D ?? [], s)),
-        drawing2DDisplayOptions: entry.drawing2DDisplayOptions,
+        // >>> AIM-FORK: the saved upstream default does not turn the overlay back on in the AIM host (16 Dec)
+        drawing2DDisplayOptions: aimDrawingDisplay(entry.drawing2DDisplayOptions),
+        // <<< AIM-FORK
       });
     };
 

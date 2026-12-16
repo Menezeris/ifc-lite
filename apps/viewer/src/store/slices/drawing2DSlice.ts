@@ -19,6 +19,9 @@ import { validateDrawingDisplayOptions } from '@/lib/drawing/projection-depth';
 import { DEFAULT_SCAN_SECTION_THICKNESS } from '@/hooks/scanSectionMath';
 import { DEFAULT_SCAN_OUTLINE_MAX_GAP } from '@/lib/scan-outline/scan-outline';
 import { isDegenerateMeasurement, isDegenerateArea, isDegenerateCloud } from './drawing2DDegenerateGuards';
+// >>> AIM-FORK: no 2D drawing over the 3D cut inside the AIM host (16 Dec)
+import { aimDrawingDisplay } from '@/aim/aimDrawingOverlay';
+// <<< AIM-FORK
 
 export type Drawing2DStatus = 'idle' | 'generating' | 'ready' | 'error';
 
@@ -394,7 +397,9 @@ export interface Drawing2DSlice extends Drawing2DState, Dimension2DActions {
  * slice initializer and `drawing2DSlice.teardown.ts` call this so
  * the two paths can't drift — the same pattern `POINT_CLOUD_DEFAULTS` uses.
  */
-const getDefaultDisplayOptions = (): Drawing2DState['drawing2DDisplayOptions'] => ({
+// >>> AIM-FORK: no 2D drawing over the 3D cut inside the AIM host (16 Dec)
+const getDefaultDisplayOptions = (): Drawing2DState['drawing2DDisplayOptions'] => aimDrawingDisplay({
+// <<< AIM-FORK
   showHiddenLines: true,
   showHatching: true,
   showAnnotations: true,
