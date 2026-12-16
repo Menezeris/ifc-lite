@@ -31,6 +31,8 @@ export interface DigitizeState {
   sheets: Record<string, SheetKnown>;
   /** Dokument, na ktorom je lišta zapnutá (jedna naraz). */
   activeDoc: string | null;
+  /** Posledný otvorený výkres Digitalizácie (pre prepínač režimu na ribbone AIM). */
+  lastSheet: string | null;
   page: number;
   layers: DigitizeLayers | null;
   selected: string | null;
@@ -53,7 +55,7 @@ export interface DigitizeState {
 }
 
 export const useAimDigitize = create<DigitizeState>()(() => ({
-  sheets: {}, activeDoc: null, page: 1, layers: null, selected: null, busy: false, error: null, wip: 'none',
+  sheets: {}, activeDoc: null, lastSheet: null, page: 1, layers: null, selected: null, busy: false, error: null, wip: 'none',
   tool: 'select', elementKey: '1', draft: null, selectedNode: null, meta: null, calibrated: [], pageSizes: {},
 }));
 
@@ -124,7 +126,26 @@ export async function probeSheet(docId: string): Promise<void> {
   } catch {
     known = { kind: 'none' };
   }
-  useAimDigitize.setState((s) => ({ sheets: { ...s.sheets, [docId]: known } }));
+  useAimDigitize.setState((s) => ({ sheets: { ...s.sheets, [docId]: known }, ...(known.kind === 'sheet' ? { lastSheet: docId } : {}) }));
+  // D-292 (Samuel 16 Dec): výkres z Digitalizácie sa otvorí rovno v režime digitalizácie, kým ho človek nevypne.
+  if (known.kind === 'sheet' && !useAimDigitize.getState().activeDoc && !dismissed.has(docId)) setActive(docId);
+}
+
+/** Výkresy, na ktorých človek režim vypol: znova sa nezapne sám. */
+const dismissed = new Set<string>();
+
+/** Prepínač režimu "Digitalizácia výkresov" (ribbon AIM aj lišta dokumentu): vypne ho, alebo zapne na výkrese. */
+export function toggleDigitize(docId?: string): void {
+  const { activeDoc, lastSheet } = useAimDigitize.getState();
+  if (activeDoc && (!docId || docId === activeDoc)) {
+    dismissed.add(activeDoc);
+    setActive(null);
+    return;
+  }
+  const target = docId ?? lastSheet;
+  if (!target) return;
+  dismissed.delete(target);
+  setActive(target);
 }
 
 export async function tickWip(): Promise<void> {

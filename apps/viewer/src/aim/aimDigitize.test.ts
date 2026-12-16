@@ -6,7 +6,7 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { SOURCE } from './bridge-core.js';
 import { setIdsHostPost } from './idsHost.js';
-import { decide, handlePassportResult, probeSheet, setActive, step, stopDigitize, useAimDigitize, wipPhaseOf } from './aimDigitize.js';
+import { decide, handlePassportResult, probeSheet, setActive, step, stopDigitize, toggleDigitize, useAimDigitize, wipPhaseOf } from './aimDigitize.js';
 
 const DOC = 'd1';
 const cand = (id: string, confidence: number) => ({
@@ -45,8 +45,16 @@ describe('lišta Digitalizácia (AIM D-292 F1)', () => {
     await probeSheet(DOC);
     await probeSheet(DOC);
     await probeSheet('other');
-    assert.equal(sent.length, 2);
+    assert.equal(sent.filter((s) => s.action === 'sheet').length, 2);
     assert.deepEqual(useAimDigitize.getState().sheets, { [DOC]: { kind: 'sheet', name: '1NP', calibrated: [1] }, other: { kind: 'none' } });
+    // D-292: a drawing of the digitization opens in the digitization mode; switched off, it stays off.
+    assert.equal(useAimDigitize.getState().activeDoc, DOC);
+    assert.equal(useAimDigitize.getState().lastSheet, DOC);
+    toggleDigitize();
+    assert.equal(useAimDigitize.getState().activeDoc, null);
+    toggleDigitize();
+    assert.equal(useAimDigitize.getState().activeDoc, DOC);
+    setActive(null);
   });
 
   it('Tab ide od najnižšej istoty, Enter potvrdí vybraný návrh a vyberie ďalší', async () => {

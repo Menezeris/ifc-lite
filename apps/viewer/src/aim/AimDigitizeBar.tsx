@@ -13,7 +13,7 @@ import { useEffect, useRef } from 'react';
 import { Check, ChevronRight, MousePointer2, PenLine, Plug, ScanLine, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useAimPanelStore } from './aimPanelStore';
-import { decide, probeSheet, setActive, step, useAimDigitize } from './aimDigitize.js';
+import { decide, probeSheet, setActive, step, toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { ELEMENT_PALETTE, nodeOfGuid, reviewOrder } from './digitizePlan.js';
 import { finishRoom, setElementKey, setSceneSelect, setTool, undoPoint } from './aimDigitizeEdit.js';
 import { selectedGuid, selectGuidIn3d } from './digitizeScene.js';
@@ -97,7 +97,7 @@ export function AimDigitizeBar({ docId }: { docId: string }) {
       else if (e.key === 'k' || e.key === 'K') setTool('calibrate');
       else if (e.key === 'Escape') {
         if (st.draft || st.tool !== 'select') setTool('select');
-        else setActive(null);
+        else toggleDigitize();
       } else return;
       e.preventDefault();
       e.stopPropagation();
@@ -115,7 +115,7 @@ export function AimDigitizeBar({ docId }: { docId: string }) {
         ref={toggleRef}
         type="button"
         aria-pressed={active}
-        onClick={() => setActive(active ? null : docId)}
+        onClick={() => toggleDigitize(docId)}
         title={t('aimFork.digitize.hint')}
         className={docButtonClass(active ? 'on' : 'idle')}
         data-aim-digitize-toggle
