@@ -1,0 +1,113 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/**
+ * The AIM feature-visibility profile (AIM, Samuel 16 Dec 2026, doc "Ktoré funkcie
+ * ifc-lite schovať v AIM"): which upstream features the viewer hides when the AIM
+ * platform embeds it. The host asks for it with `?ui=aim` in the iframe URL; without
+ * the parameter (standalone viewer, tests, older host) nothing changes.
+ *
+ * One table, three kinds of rows:
+ *   - catalogue features (`lib/features/catalogue.ts`) go to upstream's own runtime
+ *     config, so a feature that is off is gone from the ribbon, palette, context menu,
+ *     shortcuts, panels and store exactly as for any other host;
+ *   - single commands the catalogue has no switch for (`AIM_HIDDEN_COMMANDS`), asked by
+ *     `isSurfaceCommandAvailable` through one AIM-FORK line;
+ *   - fork panels that stay usable from the AIM ribbon tab but are not listed in the
+ *     right rail (`AIM_RAIL_HIDDEN_PANELS`): our features live only on the AIM tab.
+ *
+ * `aimUiProfile.test.ts` checks that every id here still exists upstream, so an
+ * upstream sync that renames one fails a test instead of showing the feature again.
+ *
+ * This module is read by the command and panel gates, so it imports nothing but types.
+ */
+
+import type { FeatureId } from '@/lib/features';
+import type { FeatureSelection } from '@/lib/features';
+
+/** Catalogue features off in AIM (Samuel's choices in the doc table, 16 Dec 13:58). */
+export const AIM_FEATURES_OFF = [
+  // Models come from the AIM register, not from this browser or another cloud.
+  'files.local',
+  'files.federation-setup',
+  'files.sources',
+  'files.oci-registry',
+  'files.samples',
+  // Collaboration and review run in AIM (BCF stays in the viewer).
+  'collab.sessions',
+  'check.review',
+  'check.load-report',
+  // Upstream document reports, linked records and IFCX layers; our Documents panel
+  // (`documents`, same switch) is replaced by the Register informácií.
+  'data.documents',
+  'data.linked-records',
+  'data.layers',
+  'data.time-series',
+  // Scripting, flows and the built-in AI: the AIM connector is the AI of the platform.
+  'automate.scripting',
+  'automate.flows',
+  'ai.assistant',
+  // Upstream help, promotion and telemetry.
+  'help.tours',
+  'help.product-links',
+  'privacy.analytics',
+  'privacy.vercel-analytics',
+  'privacy.notice',
+  // Site notes cover Annotate.
+  'tools.annotate',
+] as const satisfies readonly FeatureId[];
+
+/**
+ * Commands without a catalogue switch that AIM hides. `privacy.third-party` stays on
+ * (it also carries the georef map and bSDD), so site context and the flood check
+ * (Swiss geo.admin.ch data) are hidden one by one; the 3D world (Cesium) stays.
+ */
+export const AIM_HIDDEN_COMMANDS: ReadonlySet<string> = new Set([
+  'vis:toggle-iso', // collection show/hide toggle
+  'vis:reset-colors',
+  'view:save-host-view',
+  'view:centreline',
+  'view:site-context',
+  'view:flood-check',
+  // Structural analysis (statics) is not an AIM use.
+  'vis:structural-view',
+  'vis:structural-both',
+  'vis:structural-analytical',
+  'vis:structural-physical',
+  'vis:structuralGlyphs',
+  'model:derive-structural',
+  'learn:whatsnew',
+]);
+
+/** Fork panels that open from the AIM ribbon tab but are not listed in the right rail. */
+export const AIM_RAIL_HIDDEN_PANELS: ReadonlySet<string> = new Set(['documents', 'aim-layers', 'drawing-underlay']);
+
+/** The page is the AIM profile: `?ui=aim`, fixed for the lifetime of the page. */
+let profile: boolean | null = null;
+export function isAimUiProfile(): boolean {
+  if (profile === null) {
+    profile = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('ui') === 'aim';
+  }
+  return profile;
+}
+
+/** Test seam: force the profile on or off, or back to reading the URL (null). */
+export function setAimUiProfileForTest(value: boolean | null): void {
+  profile = value;
+}
+
+/** Whether AIM hides this command (only in the AIM profile). */
+export function isAimHiddenCommand(id: string): boolean {
+  return isAimUiProfile() && AIM_HIDDEN_COMMANDS.has(id);
+}
+
+/** Whether the right rail leaves out this panel (only in the AIM profile). */
+export function isAimRailHidden(id: string): boolean {
+  return isAimUiProfile() && AIM_RAIL_HIDDEN_PANELS.has(id);
+}
+
+/** The feature selection for upstream's runtime config: undefined (all on) outside the profile. */
+export function aimFeatureSelection(): FeatureSelection | undefined {
+  return isAimUiProfile() ? { default: 'all', disable: AIM_FEATURES_OFF } : undefined;
+}

@@ -20,6 +20,9 @@
 import { isCollabEnabled } from '@/lib/collab/config';
 import { isFeatureEnabled, type FeatureId } from '@/lib/features';
 import type { WorkspacePanelId } from './registry';
+// >>> AIM-FORK: the AIM profile lists no fork panel in the rail (aim/aimUiProfile.ts)
+import { isAimRailHidden } from '@/aim/aimUiProfile';
+// <<< AIM-FORK
 
 export const PANEL_FEATURE: Readonly<Record<Exclude<WorkspacePanelId, 'hierarchy' | 'properties'>, FeatureId>> = {
   sources: 'files.sources',
@@ -75,5 +78,8 @@ export function isPanelAvailable(id: WorkspacePanelId): boolean {
  * build without one still shows the panel.
  */
 export function isPanelOffered(id: WorkspacePanelId): boolean {
+  // >>> AIM-FORK: our panels open from the AIM ribbon tab only
+  if (isAimRailHidden(id)) return false;
+  // <<< AIM-FORK
   return isPanelAvailable(id) && (id !== 'collab' || isCollabEnabled());
 }

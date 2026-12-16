@@ -3,93 +3,110 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Ribbon - AIM tab - Derivations group (D-089 phase B) - view controls for
- * the AIM layer over the models:
+ * Ribbon - AIM tab - AIM layers (D-089 phase B, one button since AIM 16 Dec 2026):
+ * "AIM vrstvy" opens a menu with the global eye (derived AIM relations in the
+ * Relationship records) and one eye per derivation rule. It replaces the former
+ * three buttons AIM vzťahy, Pravidlá (the `aim-layers` rail panel) and Prepočítať
+ * (a GitHub workflow link): in AIM our features live on this tab, not in the rail,
+ * and rules are managed in the platform.
  *
- *   - AIM vzťahy  - local eye: show/hide derived relations in Relationship records
- *   - Pravidlá    - open/close the AIM layers panel of the AIM rail group (D-104)
- *   - Prepočítať  - open `layer.manageUrl` (GitHub workflow `odvodenie`)
+ * Nothing here posts to the host: the eyes are viewer-local view state. Without a
+ * layer (no AIM_DERIVATIONS_LOAD) the button stays visible but disabled.
  *
- * Nothing here posts to the host: the eye and the section are viewer-local
- * state, and every data change (recompute, enable/disable a rule) happens at
- * the manage link until the viewer may write (phase 3). Without a layer
- * (no AIM_DERIVATIONS_LOAD) the group stays visible but disabled.
- *
- * The buttons are tagged `data-ribbon-extension` so the ribbon command-label
- * guard counts them as fork contributions, not as unregistered raw controls.
- * Loaded lazily by DocumentsRibbonTab, which passes in the store state, the
- * ribbon primitives and the icons: importing them here would pull those entry
- * modules out into shared eager chunks (docs/FORK_MAINTENANCE.md).
+ * Tagged `data-ribbon-extension` so the ribbon command-label guard counts it as a
+ * fork contribution. Loaded lazily by DocumentsRibbonTab, which passes in the store
+ * state, the ribbon and menu primitives and the icons: importing them here would
+ * pull those entry modules out into shared eager chunks (docs/FORK_MAINTENANCE.md).
  */
 
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { RibbonGroup, RibbonContentLargeButton } from '@/components/viewer/ribbon/primitives';
 import type { DerivationsLayerWire } from './derivations-protocol';
 
 const NO_LAYER = 'AIM vrstva nie je k dispozícii (host ju neposlal)';
 
+/** Menu primitives from the entry chunk (DropdownMenu of components/ui). */
+export interface DerivationsMenuUi {
+  Menu: ComponentType<{ children: ReactNode }>;
+  Trigger: ComponentType<{ asChild?: boolean; children: ReactNode }>;
+  Content: ComponentType<{ align?: 'start' | 'center' | 'end'; className?: string; children: ReactNode }>;
+  CheckboxItem: ComponentType<{
+    checked?: boolean;
+    disabled?: boolean;
+    onSelect?: (event: Event) => void;
+    onCheckedChange?: (checked: boolean) => void;
+    className?: string;
+    children: ReactNode;
+  }>;
+  Label: ComponentType<{ className?: string; children: ReactNode }>;
+  Separator: ComponentType<Record<string, never>>;
+}
+
 /** Entry-chunk UI the caller hands in (see the header comment). */
 export interface DerivationsRibbonUi {
   Group: typeof RibbonGroup;
   Button: typeof RibbonContentLargeButton;
-  icons: { shown: ComponentType; hidden: ComponentType; rules: ComponentType; recompute: ComponentType };
+  menu: DerivationsMenuUi;
+  icon: ComponentType;
 }
 
 export interface DerivationsRibbonGroupProps {
   ui: DerivationsRibbonUi;
   layer: DerivationsLayerWire | null;
-  /** `layer.manageUrl` when safe to open (http/https), else null. */
-  manageUrl: string | null;
   relationsVisible: boolean;
-  layersOpen: boolean;
+  hiddenRuleIds: readonly string[];
   onToggleRelations: () => void;
-  onToggleLayers: () => void;
+  onToggleRule: (ruleId: string) => void;
 }
 
-export function DerivationsRibbonGroup({ ui, layer, manageUrl, relationsVisible, layersOpen, onToggleRelations, onToggleLayers }: DerivationsRibbonGroupProps) {
-  const { Group, Button, icons } = ui;
+/** The menu stays open while eyes are switched, like a layer list. */
+const keepOpen = (event: Event) => event.preventDefault();
+
+export function DerivationsRibbonGroup({ ui, layer, relationsVisible, hiddenRuleIds, onToggleRelations, onToggleRule }: DerivationsRibbonGroupProps) {
+  const { Group, Button, menu, icon } = ui;
   return (
-    <Group label="Derivations">
-      <Button
-        icon={relationsVisible ? icons.shown : icons.hidden}
-        contentLabel="AIM vzťahy"
-        contentSource="extension"
-        contentId="aim-derivations:relations"
-        data-ribbon-extension="aim-derivations:relations"
-        tooltip={layer ? 'Zobraziť/skryť odvodené AIM vzťahy v paneli vlastností (len lokálne)' : NO_LAYER}
-        active={layer ? relationsVisible : undefined}
-        disabled={!layer}
-        onClick={onToggleRelations}
-      />
-      <Button
-        icon={icons.rules}
-        contentLabel="Pravidlá"
-        contentSource="extension"
-        contentId="aim-derivations:rules"
-        data-ribbon-extension="aim-derivations:rules"
-        tooltip={layer ? 'Pravidlá odvodení: panel AIM vrstvy v pravej lište' : NO_LAYER}
-        active={layer ? layersOpen : undefined}
-        disabled={!layer}
-        onClick={onToggleLayers}
-      />
-      <Button
-        icon={icons.recompute}
-        contentLabel="Prepočítať"
-        contentSource="extension"
-        contentId="aim-derivations:recompute"
-        data-ribbon-extension="aim-derivations:recompute"
-        tooltip={
-          !layer
-            ? NO_LAYER
-            : manageUrl
-              ? 'Prepočet a zapnutie/vypnutie pravidiel sa robí v GitHub workflow odvodenie; viewer sa obnoví sám po novej revízii'
-              : 'Odkaz na správu pravidiel host neposlal'
-        }
-        disabled={!manageUrl}
-        onClick={() => {
-          if (manageUrl) window.open(manageUrl, '_blank', 'noopener,noreferrer');
-        }}
-      />
+    <Group label="AIM vrstvy">
+      <menu.Menu>
+        <menu.Trigger asChild>
+          <Button
+            icon={icon}
+            contentLabel="AIM vrstvy"
+            contentSource="extension"
+            contentId="aim-derivations:layers"
+            data-ribbon-extension="aim-derivations:layers"
+            tooltip={layer ? 'Odvodené AIM vzťahy a ich pravidlá: zobraziť alebo skryť (len lokálne)' : NO_LAYER}
+            active={layer ? relationsVisible : undefined}
+            disabled={!layer}
+            hasMenu
+          />
+        </menu.Trigger>
+        <menu.Content align="start" className="max-h-96 w-72 overflow-y-auto">
+          <menu.CheckboxItem checked={relationsVisible} onSelect={keepOpen} onCheckedChange={onToggleRelations}>
+            Zobraziť AIM vzťahy
+          </menu.CheckboxItem>
+          {layer && layer.rules.length > 0 && (
+            <>
+              <menu.Separator />
+              <menu.Label className="text-xs text-muted-foreground">Pravidlá</menu.Label>
+              {layer.rules.map((rule) => (
+                <menu.CheckboxItem
+                  key={rule.id}
+                  checked={!hiddenRuleIds.includes(rule.id)}
+                  disabled={!relationsVisible}
+                  onSelect={keepOpen}
+                  onCheckedChange={() => onToggleRule(rule.id)}
+                  className={rule.enabled ? undefined : 'opacity-60'}
+                >
+                  <span className="flex min-w-0 flex-1 items-center gap-2" data-aim-rule={rule.id}>
+                    <span className="min-w-0 flex-1 truncate" title={`${rule.name} (${rule.targetClasses.join(', ')})`}>{rule.name}</span>
+                    <span className="shrink-0 font-mono text-2xs text-muted-foreground" title="Aktívne vzťahy">{rule.count}</span>
+                  </span>
+                </menu.CheckboxItem>
+              ))}
+            </>
+          )}
+        </menu.Content>
+      </menu.Menu>
     </Group>
   );
 }
