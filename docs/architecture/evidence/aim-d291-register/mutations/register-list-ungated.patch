@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimHostActions.ts a/apps/viewer/src/aim/aimHostActions.ts
+index d49e185f..b7a507fe 100644
+--- b/apps/viewer/src/aim/aimHostActions.ts
++++ a/apps/viewer/src/aim/aimHostActions.ts
+@@ -110,7 +110,7 @@ export function sendRegisterAction(action: Exclude<RegisterAction, 'register_lis
+ 
+ /** Opens a list's conditions in the register's Database part; false when the host did not announce it. */
+ export function sendRegisterList(list: RegisterList): boolean {
+-  if (!post) return false;
++  if (!post || !useAimHostActions.getState().register.includes('register_list')) return false;
+   post({ source: SOURCE, type: 'HOST_ACTION', action: 'register_list', list });
+   return true;
+ }

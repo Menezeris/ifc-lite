@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimHostActions.ts a/apps/viewer/src/aim/aimHostActions.ts
+index 2b1c91f9..b7a507fe 100644
+--- b/apps/viewer/src/aim/aimHostActions.ts
++++ a/apps/viewer/src/aim/aimHostActions.ts
+@@ -98,7 +98,7 @@ export function setHostActions(actions: HostAction[], recordsGallery = false, re
+ /** The register actions a HOST_ACTIONS announcement lists, in the fork's order. */
+ export function announcedRegister(data: unknown): RegisterAction[] {
+   const raw = (data as { actions?: unknown } | null)?.actions;
+-  return Array.isArray(raw) ? (raw as RegisterAction[]) : [];
++  return Array.isArray(raw) ? REGISTER_ACTIONS.filter((a) => raw.includes(a)) : [];
+ }
+ 
+ /** Opens the register's Database or Files part beside the model; false when the host did not announce it. */
