@@ -73,8 +73,3 @@ export function thumbSrc(thumbUrl: string | undefined, hostOrigin: string | null
   if (hostOrigin && /^https?:\/\/[^/]+$/i.test(hostOrigin) && /^\/(?!\/)/.test(thumbUrl)) return hostOrigin + thumbUrl;
   return undefined;
 }
-
-/** Count on the tab trigger: photos plus documents (IFC of the file and AIM, which may overlap; the larger wins). */
-export function recordsCount(mediaCount: number, ifcDocuments: number, aimDocuments: number): number {
-  return mediaCount + Math.max(ifcDocuments, aimDocuments);
-}
