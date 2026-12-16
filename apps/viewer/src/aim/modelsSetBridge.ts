@@ -14,7 +14,7 @@
 import type { AutoloadLatch } from './autoloadLatch.js';
 import type { BridgeModelsDeps } from './AimBridgeMount.js';
 import type { ModelsSetRunner } from './modelsSet.js';
-import { announcesRecordsGallery, parseHostActions, setHostActionPost, setHostActions } from './aimHostActions.js';
+import { announcedRegister, announcesRecordsGallery, parseHostActions, setHostActionPost, setHostActions } from './aimHostActions.js';
 import { SITE_NOTE_ACTION, useSiteNotePlace } from './siteNotePlace.js';
 
 let modelsSet: Promise<typeof import('./modelsSet.js')> | null = null;
@@ -62,7 +62,7 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
   const handle = (data: unknown): boolean => {
     if (typed(data, 'HOST_ACTIONS')) {
       const actions = parseHostActions(data);
-      if (actions) setHostActions(actions, announcesRecordsGallery(data));
+      if (actions) setHostActions(actions, announcesRecordsGallery(data), announcedRegister(data));
       // Site notes (AIM D-272) ride the same announcement; the button starts a viewer-side place mode.
       const raw = (data as { actions?: unknown }).actions;
       useSiteNotePlace.getState().setAvailable(Array.isArray(raw) && raw.includes(SITE_NOTE_ACTION));

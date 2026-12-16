@@ -39,6 +39,7 @@ import { formatCellValue, compareCells, detectNumericColumns, autoColumnWidth,
   type DisplayItem, type Totals, type ScheduleRow } from './list-table-utils';
 // >>> AIM-FORK: zoradenie, hľadanie, súčty, farby a export z chatu (D-149)
 import { useAimListTable } from '@/aim/aimListTable';
+import { AimOpenInRegister } from '@/aim/AimOpenInRegister';
 // <<< AIM-FORK
 interface ListResultsTableProps {
   result: ListResult;
@@ -268,8 +269,8 @@ export function ListResultsTable({ result, listName, grouping, onGroupingChange,
     <ListResultChrome result={result} visibleCount={sortedRows.length}
       filters={<ListResultsFilters searchQuery={searchQuery} onSearch={setSearchQuery} visibleOnly={filterByVisibility}
         onToggleVisible={() => setFilterByVisibility(value => !value)} count={sortedRows.length} total={result.rows.length} />}
-      // AIM-FORK (D-149): next 1 line
-      actions={<>{aimExportCue}<ListResultsExports onExport={handleExport} /></>}>
+      // AIM-FORK (D-149, D-291 point 15 "Otvoriť v Databáze"): next 1 line
+      actions={<>{aimExportCue}<AimOpenInRegister /><ListResultsExports onExport={handleExport} /></>}>
       {/* Grouping / totals control strip */}
       {(isGrouped || showSumRow) && onGroupingChange && (
         <ListGroupingBar
