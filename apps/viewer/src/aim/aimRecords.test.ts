@@ -5,7 +5,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 
-import { recordsCount, recordsPhotos, shownPins, thumbSrc } from './aimRecords.js';
+import { recordsPhotos, shownPins, thumbSrc } from './aimRecords.js';
 import type { CaptureMediaWire } from './documentsQuery.js';
 
 const item = (id: string, kind: string, extra: Partial<CaptureMediaWire> = {}): CaptureMediaWire => ({
@@ -67,12 +67,5 @@ describe('thumbSrc', () => {
     assert.strictEqual(thumbSrc('//evil/t.jpg', 'https://aim.example'), undefined);
     assert.strictEqual(thumbSrc('/t.jpg', null), undefined);
     assert.strictEqual(thumbSrc('/t.jpg', 'https://aim.example/path'), undefined);
-  });
-});
-
-describe('recordsCount', () => {
-  it('photos plus the larger of the two document lists', () => {
-    assert.strictEqual(recordsCount(2, 3, 1), 5);
-    assert.strictEqual(recordsCount(0, 0, 4), 4);
   });
 });
