@@ -4,7 +4,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextStoreyElevation, parseSheetMeta, scaleOptions, sheetSaveBody } from './sheetMeta.js';
+import { nextStoreyElevation, parseLength, parseSheetMeta, scaleOptions, sheetSaveBody } from './sheetMeta.js';
 
 const S1 = { id: 's1', name: '1NP', elevation: 0 };
 const S2 = { id: 's2', name: '2NP', elevation: 3.2 };
@@ -42,5 +42,14 @@ describe('sheetMeta (AIM D-292 F2)', () => {
     assert.deepEqual(scaleOptions(null), [50, 100, 200, 500]);
     assert.equal(nextStoreyElevation([]), 0);
     assert.equal(nextStoreyElevation([S1, S2]), 6.2);
+  });
+
+  it('reads a calibration length with a decimal comma and units', () => {
+    assert.equal(parseLength('33,5m'), 33.5);
+    assert.equal(parseLength(' 33.5 m '), 33.5);
+    assert.equal(parseLength('3350 mm'), 3.35);
+    assert.equal(parseLength('335cm'), 3.35);
+    assert.equal(parseLength('0'), null);
+    assert.equal(parseLength('dlhé'), null);
   });
 });

@@ -85,3 +85,13 @@ export function nextStoreyElevation(storeys: StoreyOption[]): number {
   const top = storeys.reduce<number | null>((m, s) => (s.elevation === null ? m : m === null ? s.elevation : Math.max(m, s.elevation)), null);
   return top === null ? 0 : Math.round((top + 3) * 100) / 100;
 }
+
+/** Dĺžka napísaná pri kalibrácii: "33,5", "33.5 m", "3350 mm", "335cm"; v metroch, inak `null`. */
+export function parseLength(text: string): number | null {
+  const m = /^\s*([0-9]+(?:[.,][0-9]+)?)\s*(mm|cm|m)?\s*$/iu.exec(text);
+  if (!m) return null;
+  const value = Number(m[1].replace(',', '.'));
+  const unit = (m[2] ?? 'm').toLowerCase();
+  const metres = unit === 'mm' ? value / 1000 : unit === 'cm' ? value / 100 : value;
+  return metres > 0 && metres <= 5000 ? metres : null;
+}

@@ -53,6 +53,16 @@ export function AimDigitizeLayer({ docId, page, pdf }: { docId: string; page: nu
   /** Ťahaný uzol: jeho dočasný obrys alebo bod, kým sa nepustí myš. */
   const [drag, setDrag] = useState<{ id: string; ring?: Pt[]; at?: Pt; corner?: number } | null>(null);
 
+  // Veľkosť strany pre AIM (kalibrácia výkresu, ktorý AIM ešte neindexoval).
+  useEffect(() => {
+    if (!box) return;
+    const size: Pt = [box[2] - box[0], box[3] - box[1]];
+    const known = useAimDigitize.getState().pageSizes[page];
+    if (!known || known[0] !== size[0] || known[1] !== size[1]) {
+      useAimDigitize.setState((s) => ({ pageSizes: { ...s.pageSizes, [page]: size } }));
+    }
+  }, [box, page]);
+
   const shapes = useMemo(() => {
     if (!active || !box || !layers) return null;
     return {

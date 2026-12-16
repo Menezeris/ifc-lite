@@ -9,7 +9,7 @@
  */
 
 import { request, useAimDigitize } from './aimDigitize.js';
-import { nextStoreyElevation, parseSheetMeta, sheetSaveBody } from './sheetMeta.js';
+import { nextStoreyElevation, parseLength, parseSheetMeta, sheetSaveBody } from './sheetMeta.js';
 
 const fail = (err: unknown) => useAimDigitize.setState({ error: err instanceof Error ? err.message : String(err) });
 
@@ -34,6 +34,9 @@ export async function saveMeta(change: { storeyId?: string; scale?: number | nul
   try {
     await request('sheet_save', { document_id: activeDoc, sheet });
     await loadMeta();
+    // Mierka bez kalibrácie strany: kalibrácia mierkou s počiatkom v rohu strany, aby sa hneď dalo kresliť.
+    const st = useAimDigitize.getState();
+    if (typeof sheet.scale === 'number' && !st.calibrated.includes(st.page)) await calibrate({ method: 'scale', a: [0, 0], scale: sheet.scale });
   } catch (err) {
     fail(err);
   } finally {
@@ -59,5 +62,31 @@ export async function addStorey(name: string): Promise<void> {
   if (id) {
     useAimDigitize.setState({ meta: { ...meta, storeys: [...meta.storeys, { id, name: trimmed, elevation: null }] } });
     await saveMeta({ storeyId: id });
+  }
+}
+
+async function calibrate(body: Record<string, unknown>): Promise<void> {
+  const { activeDoc, page, pageSizes } = useAimDigitize.getState();
+  if (!activeDoc) return;
+  const size = pageSizes[page];
+  await request('calibrate', { document_id: activeDoc, calibration: { ...body, page, ...(size ? { page_size_pt: size } : {}) } });
+  useAimDigitize.setState((s) => ({ calibrated: s.calibrated.includes(page) ? s.calibrated : [...s.calibrated, page] }));
+}
+
+/** Kalibrácia strany dvoma bodmi známeho rozmeru (nástroj Kalibrovať) a jeho dĺžkou; `false` pri zlej dĺžke. */
+export async function calibrateByLength(text: string): Promise<boolean> {
+  const { draft, busy } = useAimDigitize.getState();
+  const length = parseLength(text);
+  if (busy || !draft || draft.points.length !== 2 || length === null) return false;
+  useAimDigitize.setState({ busy: true, error: null, page: draft.page });
+  try {
+    await calibrate({ method: 'length', a: draft.points[0], b: draft.points[1], length_m: length });
+    useAimDigitize.setState({ draft: null, tool: 'select' });
+    return true;
+  } catch (err) {
+    fail(err);
+    return false;
+  } finally {
+    useAimDigitize.setState({ busy: false });
   }
 }

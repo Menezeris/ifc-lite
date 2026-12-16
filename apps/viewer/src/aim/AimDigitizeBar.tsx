@@ -21,6 +21,7 @@ import { useViewerStore } from '@/store';
 import { DOC_ICON, docButtonClass } from './docToolbar.js';
 import { AimDigitizeSheetMeta } from './AimDigitizeSheetMeta.js';
 import { AimDigitizeValues } from './AimDigitizeValues.js';
+import { AimDigitizeCalibrate } from './AimDigitizeCalibrate.js';
 
 const WIP_KEY = {
   none: 'aimFork.digitize.wip.none',
@@ -30,7 +31,8 @@ const WIP_KEY = {
   ready: 'aimFork.digitize.wip.ready',
 } as const;
 
-const drawable = (st: { meta: { confirmed: boolean; storeyId: string | null } | null }) => !!st.meta?.confirmed && !!st.meta.storeyId;
+const drawable = (st: { meta: { confirmed: boolean; storeyId: string | null } | null; calibrated: number[]; page: number }) =>
+  !!st.meta?.confirmed && !!st.meta.storeyId && st.calibrated.includes(st.page);
 
 const typing = (el: Element | null) =>
   !!el && ((el as HTMLElement).isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
@@ -89,6 +91,7 @@ export function AimDigitizeBar({ docId }: { docId: string }) {
       else if ((e.key === 'r' || e.key === 'R') && drawable(st)) setTool('room');
       else if (e.key === 'v' || e.key === 'V') setTool('select');
       else if (ELEMENT_PALETTE.some((p) => p.key === e.key) && drawable(st)) setElementKey(e.key);
+      else if (e.key === 'k' || e.key === 'K') setTool('calibrate');
       else if (e.key === 'Escape') {
         if (st.draft || st.tool !== 'select') setTool('select');
         else setActive(null);
@@ -137,6 +140,7 @@ export function AimDigitizeBar({ docId }: { docId: string }) {
           </button>
           <span className="mx-1 my-1.5 w-px shrink-0 self-stretch bg-border" aria-hidden />
           <AimDigitizeSheetMeta />
+          <AimDigitizeCalibrate />
           <button type="button" aria-pressed={tool === 'select'} onClick={() => setTool('select')} title={t('aimFork.digitize.toolSelectHint')} className={docButtonClass(tool === 'select' ? 'on' : 'idle')} data-aim-digitize-tool="select">
             <MousePointer2 className={DOC_ICON} aria-hidden />
             {t('aimFork.digitize.toolSelect')}

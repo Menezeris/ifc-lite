@@ -41,12 +41,12 @@ describe('lišta Digitalizácia (AIM D-292 F1)', () => {
   });
 
   it('výkres sa zistí raz; dokument, ktorý nie je výkres, lištu nemá', async () => {
-    const sent = host((action, p) => ({ ok: true, data: { sheet: p.document_id === DOC ? { id: DOC, name: '1NP' } : null } }));
+    const sent = host((action, p) => ({ ok: true, data: { sheet: p.document_id === DOC ? { id: DOC, name: '1NP', calibrated_pages: [1, 'x', 0] } : null } }));
     await probeSheet(DOC);
     await probeSheet(DOC);
     await probeSheet('other');
     assert.equal(sent.length, 2);
-    assert.deepEqual(useAimDigitize.getState().sheets, { [DOC]: { kind: 'sheet', name: '1NP' }, other: { kind: 'none' } });
+    assert.deepEqual(useAimDigitize.getState().sheets, { [DOC]: { kind: 'sheet', name: '1NP', calibrated: [1] }, other: { kind: 'none' } });
   });
 
   it('Tab ide od najnižšej istoty, Enter potvrdí vybraný návrh a vyberie ďalší', async () => {

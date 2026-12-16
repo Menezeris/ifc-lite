@@ -19,12 +19,12 @@ const TIMEOUT_MS = 60_000;
 const WIP_POLL_MS = 30_000;
 
 /** Čo vieme o dokumente: ešte nevieme, nie je to výkres na digitalizáciu, alebo je (a jeho názov). */
-export type SheetKnown = { kind: 'unknown' } | { kind: 'none' } | { kind: 'sheet'; name: string };
+export type SheetKnown = { kind: 'unknown' } | { kind: 'none' } | { kind: 'sheet'; name: string; calibrated: number[] };
 
 export type WipPhase = 'none' | 'building' | 'review' | 'failed' | 'ready';
 
 /** F2: výber návrhov, kreslenie miestnosti (klik po rohoch) alebo prvku (klik, typ z palety). */
-export type DigitizeTool = 'select' | 'room' | 'element';
+export type DigitizeTool = 'select' | 'room' | 'element' | 'calibrate';
 
 export interface DigitizeState {
   /** Odpoveď `sheet` pre každý dokument, aby sa neopakovala pri každom prepnutí záložky. */
@@ -46,11 +46,15 @@ export interface DigitizeState {
   selectedNode: string | null;
   /** Podlažie a mierka výkresu (uložené alebo návrh), F2. */
   meta: SheetMeta | null;
+  /** Kalibrované strany aktívneho výkresu (bez kalibrácie sa nedá kresliť). */
+  calibrated: number[];
+  /** Veľkosť strán v bodoch PDF, ako ju prečítal pdf.js (AIM ju potrebuje pri neindexovanom výkrese). */
+  pageSizes: Record<number, Pt>;
 }
 
 export const useAimDigitize = create<DigitizeState>()(() => ({
   sheets: {}, activeDoc: null, page: 1, layers: null, selected: null, busy: false, error: null, wip: 'none',
-  tool: 'select', elementKey: '1', draft: null, selectedNode: null, meta: null,
+  tool: 'select', elementKey: '1', draft: null, selectedNode: null, meta: null, calibrated: [], pageSizes: {},
 }));
 
 let seq = 0;
@@ -107,14 +111,16 @@ export function wipPhaseOf(state: unknown): WipPhase {
   return s.built ? 'ready' : 'none';
 }
 
+const pageList = (v: unknown): number[] => (Array.isArray(v) ? v.filter((n): n is number => Number.isInteger(n) && n > 0) : []);
+
 /** Je dokument digitalizovaný výkres? Raz za dokument; chyba = nie (lišta sa neukáže). */
 export async function probeSheet(docId: string): Promise<void> {
   if (useAimDigitize.getState().sheets[docId]) return;
   useAimDigitize.setState((s) => ({ sheets: { ...s.sheets, [docId]: { kind: 'unknown' } } }));
   let known: SheetKnown = { kind: 'none' };
   try {
-    const data = (await request('sheet', { document_id: docId })) as { sheet?: { name?: unknown } | null } | null;
-    if (data?.sheet) known = { kind: 'sheet', name: typeof data.sheet.name === 'string' ? data.sheet.name : '' };
+    const data = (await request('sheet', { document_id: docId })) as { sheet?: { name?: unknown; calibrated_pages?: unknown } | null } | null;
+    if (data?.sheet) known = { kind: 'sheet', name: typeof data.sheet.name === 'string' ? data.sheet.name : '', calibrated: pageList(data.sheet.calibrated_pages) };
   } catch {
     known = { kind: 'none' };
   }
@@ -136,7 +142,11 @@ export function setActive(docId: string | null): void {
   wipTimer = null;
   useAimDigitize.setState({
     activeDoc: docId, layers: null, selected: null, error: null, busy: false, tool: 'select', draft: null, selectedNode: null,
-    meta: null,
+    meta: null, pageSizes: {},
+    calibrated: (() => {
+      const known = docId ? useAimDigitize.getState().sheets[docId] : undefined;
+      return known?.kind === 'sheet' ? known.calibrated : [];
+    })(),
   });
   if (!docId) return;
   void reload();

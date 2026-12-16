@@ -38,6 +38,12 @@ export function pagePoint(page: number, pt: Pt): void {
     void createElement(page, pt);
     return;
   }
+  if (tool === 'calibrate') {
+    // Dva body známeho rozmeru; tretí klik začne odznova.
+    const keep = draft && draft.page === page && draft.points.length < 2 ? draft.points : [];
+    useAimDigitize.setState({ draft: { page, points: [...keep, pt] } });
+    return;
+  }
   if (tool !== 'room') return;
   if (draft && draft.page === page && draft.points.length >= 3 && dist(draft.points[0], pt) <= CLOSE_RING_PT) {
     void finishRoom();
