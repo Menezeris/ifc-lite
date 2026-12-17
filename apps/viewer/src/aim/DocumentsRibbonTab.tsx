@@ -18,6 +18,8 @@
  *     panel in the rail and the GitHub "Prepočítať" link left the tab)
  *   · ICDD export/check (D-181): left out in the AIM profile (`?ui=aim`), the
  *     platform has its own ICDD page
+ *   · Digitalizácia: the mode switch and, while it is on, the review and drawing tools of the drawing (D-292,
+ *     Samuel 17 Dec; AimDigitizeControls, moved here from the drawing tab bar)
  *   · Overovanie: model-wide verification checks (D-185 UI, AimVerifyRibbonGroup.tsx)
  *   · Models: host model tools, only the actions the host announced (AIM D-236, AimModelsRibbonGroup.tsx)
  *
@@ -63,6 +65,10 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 // It gets the entry-chunk primitives and icons from here, not by import.
 const DerivationsRibbonGroup = lazy(() =>
   import('./DerivationsRibbonGroup').then((m) => ({ default: m.DerivationsRibbonGroup })),
+);
+// Lazy: the controls of Digitalizácia (D-292, Samuel 17 Dec: its own group here, not in the drawing tab bar).
+const AimDigitizeControls = lazy(() =>
+  import('./AimDigitizeBar').then((m) => ({ default: m.AimDigitizeControls })),
 );
 // Lazy: the ICDD group (D-181) with its menu primitives from the entry chunk.
 const AimIcddRibbonGroup = lazy(() =>
@@ -221,6 +227,11 @@ export function DocumentsRibbonTab() {
               active={digitizeOn}
               onClick={() => toggleDigitize()}
             />
+            {digitizeOn && (
+              <Suspense fallback={null}>
+                <AimDigitizeControls docId={digitizeSheet} ribbon />
+              </Suspense>
+            )}
           </RibbonGroup>
 
           <RibbonGroupDivider />
