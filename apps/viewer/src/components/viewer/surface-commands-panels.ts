@@ -155,7 +155,8 @@ export const PANEL_SURFACE_COMMANDS = [
   rightCommand('panel:extensions', 'extensions', 'extension plugin install manage iflx permissions grants revoke audit log repair queue', Puzzle, true),
   // >>> AIM-FORK: palette rows of the fork-only panels (D-072, D-075), kept last so upstream keeps appending above us.
   rightCommand('panel:drawing-underlay', 'drawing-underlay', 'drawing underlay pdf plan georeference calibrate overlay floor plan sheet', MapIcon, true),
-  rightCommand('panel:documents', 'documents', 'documents library pdf image drawing sheet open tab project files', Files, true),
+  // Palette only since 12 Dec: Documents left the AIM ribbon tab (the platform shell opens the library).
+  rightCommand('panel:documents', 'documents', 'documents library pdf image drawing sheet open tab project files', Files),
   // Palette only: the AIM ribbon tab opens it from its own Derivations > Pravidlá button.
   rightCommand('panel:aim-layers', 'aim-layers', 'aim layers derivation rules derived relations space zone', AimLayersIcon),
   // <<< AIM-FORK
