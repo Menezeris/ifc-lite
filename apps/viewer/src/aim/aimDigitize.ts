@@ -219,3 +219,28 @@ export async function decide(action: 'confirm' | 'reject'): Promise<void> {
     useAimDigitize.setState({ busy: false });
   }
 }
+
+/**
+ * Potvrdí alebo zamietne návrhy zo zoznamu (jeden alebo všetky na strane, Samuel 17 Dec) jeden po druhom; prvá chyba
+ * zastaví zvyšok a ukáže sa na lište. Vrstvy sa načítajú raz na konci.
+ */
+export async function decideMany(ids: string[], action: 'confirm' | 'reject'): Promise<number> {
+  const { activeDoc, busy } = useAimDigitize.getState();
+  if (!activeDoc || busy || ids.length === 0) return 0;
+  useAimDigitize.setState({ busy: true, error: null });
+  let done = 0;
+  try {
+    for (const id of ids) {
+      await request(action, { document_id: activeDoc, candidate_id: id });
+      done += 1;
+    }
+  } catch (err) {
+    useAimDigitize.setState({ error: err instanceof Error ? err.message : String(err) });
+  } finally {
+    const { selected } = useAimDigitize.getState();
+    useAimDigitize.setState({ busy: false, ...(selected && ids.includes(selected) ? { selected: null } : {}) });
+    await reload();
+    if (action === 'confirm' && done > 0) void tickWip();
+  }
+  return done;
+}

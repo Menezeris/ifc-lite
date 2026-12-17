@@ -22,6 +22,7 @@ import { DOC_ICON, docButtonClass } from './docToolbar.js';
 import { AimDigitizeSheetMeta } from './AimDigitizeSheetMeta.js';
 import { AimDigitizeValues } from './AimDigitizeValues.js';
 import { AimDigitizeCalibrate } from './AimDigitizeCalibrate.js';
+import { AimDigitizeReviewList } from './AimDigitizeReviewList.js';
 import { drawsOn } from './sheetMeta.js';
 
 const WIP_KEY = {
@@ -129,6 +130,7 @@ export function AimDigitizeBar({ docId }: { docId: string }) {
           <span className="mx-1 shrink-0 self-center text-2xs text-muted-foreground" data-aim-digitize-left>
             {left === null ? t('aimFork.digitize.loading') : t('aimFork.digitize.left', { count: left })}
           </span>
+          <AimDigitizeReviewList />
           <button type="button" disabled={!selected || busy} onClick={() => void decide('confirm')} title={t('aimFork.digitize.confirmHint')} className={docButtonClass('idle')} data-aim-digitize-confirm>
             <Check className={DOC_ICON} aria-hidden />
             {t('aimFork.digitize.confirm')}
