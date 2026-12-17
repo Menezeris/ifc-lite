@@ -38,8 +38,7 @@ import { formatCellValue, compareCells, detectNumericColumns, autoColumnWidth,
   buildGroupedView, flatTotals, buildScheduleRows, rebuildGrouping,
   type DisplayItem, type Totals, type ScheduleRow } from './list-table-utils';
 // >>> AIM-FORK: zoradenie, hľadanie, súčty, farby a export z chatu (D-149)
-import { useAimListTable } from '@/aim/aimListTable';
-import { AimOpenInRegister } from '@/aim/AimOpenInRegister';
+import { useAimListTable } from '@/aim/aimListTable'; import { AimOpenInRegister } from '@/aim/AimOpenInRegister';
 // <<< AIM-FORK
 interface ListResultsTableProps {
   result: ListResult;
