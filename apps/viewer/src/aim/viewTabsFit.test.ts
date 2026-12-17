@@ -5,7 +5,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 
-import { fitTabs } from './viewTabsFit.js';
+import { docTabWidth, fitTabs } from './viewTabsFit.js';
 
 const ids = ['3d', 'a', 'b', 'c', 'd', 'e'];
 const base = { ids, activeId: '3d', besideId: null, slotWidth: 100, moreWidth: 40 };
@@ -45,5 +45,19 @@ describe('lišta záložiek: zoznam pretečených (AIM D-132, #240)', () => {
   it('presne na hranici sa zmestia všetky bez tlačidla', () => {
     assert.strictEqual(fitTabs({ ...base, available: 600 }).hidden.length, 0);
     assert.strictEqual(fitTabs({ ...base, available: 599 }).hidden.length, 1);
+  });
+
+  it('záložky rôznej šírky: zmestí sa toľko, koľko dovolí ich súčet, a užšia sa ešte doplní', () => {
+    const ids = ['3d', 'a', 'b', 'c'];
+    const r = fitTabs({ ids, activeId: 'b', besideId: null, slotWidth: 128, slotWidths: [128, 320, 300, 140], moreWidth: 40, available: 640 });
+    assert.deepEqual(r.visible, ['3d', 'b', 'c']);
+    assert.deepEqual(r.hidden, ['a']);
+  });
+
+  it('šírka záložky dokumentu rastie s názvom a akciami, v medziach', () => {
+    assert.equal(docTabWidth('3D'), 128);
+    assert.ok(docTabWidth('D.1.1.01 - Pôdorys 1NP.pdf', 2) > docTabWidth('D.1.1.01 - Pôdorys 1NP.pdf'));
+    assert.ok(docTabWidth('D.1.1.01 - Pôdorys 1NP.pdf', 2) >= 'D.1.1.01 - Pôdorys 1NP.pdf'.length * 6);
+    assert.equal(docTabWidth('x'.repeat(400), 2), 320);
   });
 });

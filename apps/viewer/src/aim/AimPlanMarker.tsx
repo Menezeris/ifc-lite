@@ -15,13 +15,17 @@ import { useCameraTickSubscription } from './useCameraTickSubscription';
 import { useAimPlanPosition, reportPlanMarker } from './aimPlanPosition.js';
 import { planMarker } from './planPosition.js';
 import { AimPlanSiteNotePins } from './AimSiteNotePins.js';
+import { AimDigitizeLayer } from './AimDigitizeLayer.js';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
 
-/** Everything AIM draws over a plan page: the camera marker and the site note pins (AIM D-272, AimSiteNotePins.tsx). */
-export function AimPlanMarker({ docId, page }: { docId: string; page: number }) {
+/** Everything AIM draws over a plan page: the camera marker, the site note pins (AIM D-272, AimSiteNotePins.tsx) and
+ * the drawing digitization (D-292, AimDigitizeLayer.tsx; it needs the page size from pdf.js). */
+export function AimPlanMarker({ docId, page, pdf }: { docId: string; page: number; pdf?: PDFDocumentProxy | null }) {
   return (
     <>
       <CameraPlanMarker docId={docId} page={page} />
       <AimPlanSiteNotePins docId={docId} page={page} />
+      <AimDigitizeLayer docId={docId} page={page} pdf={pdf} />
     </>
   );
 }
@@ -53,7 +57,9 @@ function CameraPlanMarker({ docId, page }: { docId: string; page: number }) {
       className="pointer-events-none absolute z-10"
       style={{ left: `${marker.left}%`, top: `${marker.top}%` }}
       data-aim-plan-marker
+      data-doc-id={docId}
       data-heading={Math.round(marker.angleDeg)}
+      data-outside={marker.outside ? 'true' : undefined}
     >
       <svg
         width="88"
@@ -70,7 +76,10 @@ function CameraPlanMarker({ docId, page }: { docId: string; page: number }) {
           strokeWidth="1"
         />
       </svg>
-      <span className="absolute -left-[7px] -top-[7px] block size-3.5 rounded-full border-2 border-background bg-emerald-500 shadow" />
+      {/* Kamera mimo výkresu: dutá bodka na okraji strany, klin ukazuje skutočný smer pohľadu */}
+      <span
+        className={`absolute -left-[7px] -top-[7px] block size-3.5 rounded-full border-2 shadow ${marker.outside ? 'border-emerald-500 bg-background' : 'border-background bg-emerald-500'}`}
+      />
     </span>
   );
 }

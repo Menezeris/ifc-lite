@@ -21,6 +21,8 @@ import { useViewerStore } from '@/store';
 import { useAimPanelStore } from './aimPanelStore';
 import { syncIssueLayers, useAimDocIssueStore, type DocIssueTool } from './docIssues';
 import { attachIssueDrawing, finishIssueDraft } from './docIssueDraw';
+import { useTranslation } from '@/i18n';
+import { DOC_ICON, docButtonClass } from './docToolbar.js';
 
 // Lenivo: karta výberu prvkov ťahá docEntitiesScene (useBCF a spol.), ktoré nepatria do chunku okna pripomienky
 // (E2E mobile-journey:174, check-aim-doc-lazy-imports.mjs).
@@ -47,6 +49,7 @@ const TOOLS: Array<{ tool: DocIssueTool; label: string; Icon: LucideIcon }> = [
 const SMALL = 'my-0.5 flex min-h-6 shrink-0 items-center gap-1 self-center rounded border px-1 py-0.5 text-2xs';
 
 export function AimDocumentIssue({ docId }: { docId: string }) {
+  const { t } = useTranslation();
   const embedded = useAimPanelStore((s) => s.embedded);
   const doc = useViewerStore((s) => s.viewerDocuments.get(docId));
   const project = useViewerStore((s) => s.bcfProject);
@@ -95,11 +98,11 @@ export function AimDocumentIssue({ docId }: { docId: string }) {
       onClick={toggle}
       aria-pressed={busy}
       title={busy ? `${hint}. Klik zruší.` : (note ?? 'Pripomienka k miestu na strane: označ oblasť, téma vznikne v paneli BCF (uloží ju chat)')}
-      className={`mx-1 my-0.5 flex min-h-6 shrink-0 items-center gap-1 self-center rounded border px-1.5 py-0.5 text-2xs ${busy ? 'border-red-600 text-red-700' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+      className={docButtonClass(busy ? 'busy' : 'idle')}
       data-aim-document-issue
     >
-      <MessageSquarePlus className="size-3" aria-hidden />
-      {busy ? hint : 'Pripomienka'}
+      <MessageSquarePlus className={DOC_ICON} aria-hidden />
+      {busy ? hint : t('aimFork.docBar.issue')}
     </button>
     {phase === 'entities' && <Suspense fallback={null}><AimDocumentEntities docId={docId} /></Suspense>}
     {phase === 'drawing' && (

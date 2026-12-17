@@ -19,7 +19,9 @@ export type HostAction = (typeof HOST_ACTIONS)[number];
 export interface HostActionMessage {
   source: typeof SOURCE;
   type: 'HOST_ACTION';
-  action: HostAction | typeof RECORDS_GALLERY_ACTION;
+  action: HostAction | typeof RECORDS_GALLERY_ACTION | RegisterAction;
+  /** Only with `register_list`: the shown list for the register's Database part. */
+  list?: RegisterList;
 }
 
 /**
@@ -27,6 +29,23 @@ export interface HostActionMessage {
  * the shell). Not a Models button, so it stays out of HOST_ACTIONS; the Records tab shows its link when announced.
  */
 export const RECORDS_GALLERY_ACTION = 'records_gallery';
+
+/**
+ * AIM D-291 point 15 (viewer plan, 16 Dec): the shell's information register beside the model. `register_database`
+ * opens its Database part for the selection (all of it without one), `register_files` its Files part bound to the
+ * selected element, `register_list` the shown list's conditions in the Database part, where it can be saved for the
+ * project. The host reads the selection itself; announced only inside the shell.
+ */
+export const REGISTER_ACTIONS = ['register_database', 'register_files', 'register_list'] as const;
+export type RegisterAction = (typeof REGISTER_ACTIONS)[number];
+
+/** A list for the register: its name, the classes of its scope, its rule groups and its property columns. */
+export interface RegisterList {
+  name: string;
+  classes: string[];
+  groups: unknown[];
+  columns: Array<{ pset: string; name: string }>;
+}
 
 /** Host -> viewer: the actions this host handles. */
 export interface HostActionsMessage {
@@ -56,9 +75,11 @@ interface HostActionsState {
   actions: HostAction[];
   /** The host announced `records_gallery` (AIM D-278). */
   recordsGallery: boolean;
+  /** The register actions the host announced (D-291 point 15). */
+  register: RegisterAction[];
 }
 
-export const useAimHostActions = create<HostActionsState>(() => ({ actions: [], recordsGallery: false }));
+export const useAimHostActions = create<HostActionsState>(() => ({ actions: [], recordsGallery: false, register: [] }));
 
 type Post = (msg: HostActionMessage) => void;
 
@@ -67,11 +88,31 @@ let post: Post | null = null;
 /** Set by AimBridge on connect, cleared on disconnect (the announced actions go with it). */
 export function setHostActionPost(next: Post | null): void {
   post = next;
-  if (!next) useAimHostActions.setState({ actions: [], recordsGallery: false });
+  if (!next) useAimHostActions.setState({ actions: [], recordsGallery: false, register: [] });
 }
 
-export function setHostActions(actions: HostAction[], recordsGallery = false): void {
-  useAimHostActions.setState({ actions, recordsGallery });
+export function setHostActions(actions: HostAction[], recordsGallery = false, register: RegisterAction[] = []): void {
+  useAimHostActions.setState({ actions, recordsGallery, register });
+}
+
+/** The register actions a HOST_ACTIONS announcement lists, in the fork's order. */
+export function announcedRegister(data: unknown): RegisterAction[] {
+  const raw = (data as { actions?: unknown } | null)?.actions;
+  return Array.isArray(raw) ? REGISTER_ACTIONS.filter((a) => raw.includes(a)) : [];
+}
+
+/** Opens the register's Database or Files part beside the model; false when the host did not announce it. */
+export function sendRegisterAction(action: Exclude<RegisterAction, 'register_list'>): boolean {
+  if (!post || !useAimHostActions.getState().register.includes(action)) return false;
+  post({ source: SOURCE, type: 'HOST_ACTION', action });
+  return true;
+}
+
+/** Opens a list's conditions in the register's Database part; false when the host did not announce it. */
+export function sendRegisterList(list: RegisterList): boolean {
+  if (!post || !useAimHostActions.getState().register.includes('register_list')) return false;
+  post({ source: SOURCE, type: 'HOST_ACTION', action: 'register_list', list });
+  return true;
 }
 
 /** True when a HOST_ACTIONS announcement lists `records_gallery`. */

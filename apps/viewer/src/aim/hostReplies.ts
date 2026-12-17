@@ -4,7 +4,8 @@
 
 /**
  * Odpovede hosta na žiadosti vieweru, ktoré prichádzajú mimo brány príkazov (hneď): knižnica požiadaviek
- * (`REQLIB_RESULT`, D-182) a overenie výmer (`VERIFY_RESULT`, D-185 UI). Tvar overujú lenivé moduly. Tu aj
+ * (`REQLIB_RESULT`, D-182), overenie výmer (`VERIFY_RESULT`, D-185 UI) a Digitalizácia výkresov (`PASSPORT_RESULT`,
+ * D-292). Tvar overujú lenivé moduly. Tu aj
  * napojenie overenia výmer na výber prvku, aby `AimBridge.tsx` ostal pod limitom veľkosti modulu.
  */
 
@@ -14,6 +15,8 @@ import { setVerifyFocus, useAimVerify } from './aimVerifyStore.js';
 let reqlib: Promise<typeof import('./aimReqlib.js')> | null = null;
 const loadReqlib = () => (reqlib ??= import('./aimReqlib.js'));
 let verify: Promise<typeof import('./aimVerify.js')> | null = null;
+let digitize: Promise<typeof import('./aimDigitize.js')> | null = null;
+const loadDigitize = () => (digitize ??= import('./aimDigitize.js'));
 const loadVerify = () => (verify ??= import('./aimVerify.js'));
 
 const typed = (d: unknown, type: string) => !!d && typeof d === 'object' && (d as { source?: unknown }).source === SOURCE && (d as { type?: unknown }).type === type;
@@ -22,6 +25,10 @@ const typed = (d: unknown, type: string) => !!d && typeof d === 'object' && (d a
 export function hostReply(raw: unknown): boolean {
   if (typed(raw, 'REQLIB_RESULT')) {
     void loadReqlib().then((m) => m.handleReqlibResult(raw)).catch((err) => console.warn('[aim-bridge] REQLIB_RESULT failed', err));
+    return true;
+  }
+  if (typed(raw, 'PASSPORT_RESULT')) {
+    void loadDigitize().then((m) => m.handlePassportResult(raw)).catch((err) => console.warn('[aim-bridge] PASSPORT_RESULT failed', err));
     return true;
   }
   if (typed(raw, 'VERIFY_RESULT')) {
@@ -41,6 +48,7 @@ export function stopHostReplies(): void {
   setVerifyFocus(null);
   void reqlib?.then((m) => m.stopReqlib());
   void verify?.then((m) => m.stopVerify());
+  void digitize?.then((m) => m.stopDigitize());
 }
 
 /**

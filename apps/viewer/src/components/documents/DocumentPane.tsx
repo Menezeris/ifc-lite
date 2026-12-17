@@ -20,9 +20,8 @@ import { cn } from '@/lib/utils';
 import { PdfDocumentView } from './PdfDocumentView';
 import { ImageDocumentView } from './ImageDocumentView';
 // >>> AIM-FORK: "Ukázať v 3D" for the page being read, answered by the AIM host (D-104 step 4); "Pripomienka" on a page region (D-158)
-import { AimDocumentShow3d } from '@/aim/AimDocumentShow3d';
-import { AimDocumentIssue } from '@/aim/AimDocumentIssue';
-import { AimPlanPositionToggle } from '@/aim/AimPlanPositionToggle'; // camera position on a calibrated plan (D-161 step 3, #282)
+// one bar with one look: storey/page in 3D, underlay in 3D or place in model, my position, comment (16 Dec)
+import { AimDocumentBar } from '@/aim/AimDocumentBar';
 import { AimMobileSceneTab } from '@/aim/AimMobileScene'; // "3D" tab of the mobile strip (AIM D-259)
 // <<< AIM-FORK
 
@@ -89,9 +88,7 @@ export function DocumentPane({ hideTabs = false }: { hideTabs?: boolean } = {}) 
         })}
       </div>
       {/* >>> AIM-FORK: elements of the page in 3D, rendered only inside the AIM host (D-104 step 4) */}
-      {activeId && <AimDocumentShow3d docId={activeId} />}
-      {activeId && <AimDocumentIssue key={activeId} docId={activeId} />}
-      {activeId && <AimPlanPositionToggle docId={activeId} />}
+      {activeId && <AimDocumentBar docId={activeId} />}
       </div>
       {/* <<< AIM-FORK */}
       <div className="min-h-0 flex-1">

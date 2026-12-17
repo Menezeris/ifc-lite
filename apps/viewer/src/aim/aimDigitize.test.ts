@@ -1,0 +1,93 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+import { afterEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { SOURCE } from './bridge-core.js';
+import { setIdsHostPost } from './idsHost.js';
+import { decide, handlePassportResult, probeSheet, setActive, step, stopDigitize, toggleDigitize, useAimDigitize, wipPhaseOf } from './aimDigitize.js';
+
+const DOC = 'd1';
+const cand = (id: string, confidence: number) => ({
+  id, page: 1, kind: 'element', outline_pt: [10, 10], label: null, long_name: null, ifc_type: null, confidence, state: 'proposed',
+});
+
+/** A fake host: answers each request at once with `reply(action, payload)`. */
+function host(reply: (action: string, payload: Record<string, unknown>) => { ok: boolean; data?: unknown; error?: string }) {
+  const sent: Array<{ action: string; payload: Record<string, unknown> }> = [];
+  setIdsHostPost((msg) => {
+    const { id, action, payload } = msg as { id: string; action: string; payload: Record<string, unknown> };
+    sent.push({ action, payload });
+    queueMicrotask(() => handlePassportResult({ source: SOURCE, type: 'PASSPORT_RESULT', id, ...reply(action, payload) }));
+  });
+  return sent;
+}
+
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+afterEach(() => {
+  stopDigitize();
+  setIdsHostPost(null);
+});
+
+describe('lišta Digitalizácia (AIM D-292 F1)', () => {
+  it('fáza rozpracovaného modelu ako v shelli', () => {
+    assert.equal(wipPhaseOf(null), 'none');
+    assert.equal(wipPhaseOf({ last: { status: 'applying' } }), 'building');
+    assert.equal(wipPhaseOf({ last: { status: 'awaiting_confirmation' } }), 'review');
+    assert.equal(wipPhaseOf({ last: { status: 'failed' } }), 'failed');
+    assert.equal(wipPhaseOf({ last: { status: 'applied' }, built: { intake_id: 'i' } }), 'ready');
+  });
+
+  it('výkres sa zistí raz; dokument, ktorý nie je výkres, lištu nemá', async () => {
+    const sent = host((action, p) => ({ ok: true, data: { sheet: p.document_id === DOC ? { id: DOC, name: '1NP', calibrated_pages: [1, 'x', 0] } : null } }));
+    await probeSheet(DOC);
+    await probeSheet(DOC);
+    await probeSheet('other');
+    assert.equal(sent.filter((s) => s.action === 'sheet').length, 2);
+    assert.deepEqual(useAimDigitize.getState().sheets, { [DOC]: { kind: 'sheet', name: '1NP', calibrated: [1] }, other: { kind: 'none' } });
+    // D-292: a drawing of the digitization opens in the digitization mode; switched off, it stays off.
+    assert.equal(useAimDigitize.getState().activeDoc, DOC);
+    assert.equal(useAimDigitize.getState().lastSheet, DOC);
+    toggleDigitize();
+    assert.equal(useAimDigitize.getState().activeDoc, null);
+    toggleDigitize();
+    assert.equal(useAimDigitize.getState().activeDoc, DOC);
+    setActive(null);
+  });
+
+  it('Tab ide od najnižšej istoty, Enter potvrdí vybraný návrh a vyberie ďalší', async () => {
+    let candidates = [cand('a1000000-0000-7000-8000-000000000001', 0.9), cand('a1000000-0000-7000-8000-000000000002', 0.2)];
+    const sent = host((action, p) => {
+      if (action === 'layers') return { ok: true, data: { candidates, nodes: [], findings: [] } };
+      if (action === 'confirm') {
+        candidates = candidates.filter((c) => c.id !== p.candidate_id);
+        return { ok: true, data: {} };
+      }
+      return { ok: true, data: { state: { last: null, built: null } } };
+    });
+    setActive(DOC);
+    await settle();
+    await settle();
+    step(1);
+    assert.equal(useAimDigitize.getState().selected, 'a1000000-0000-7000-8000-000000000002');
+    await decide('confirm');
+    assert.deepEqual(sent.find((s) => s.action === 'confirm')?.payload, { document_id: DOC, candidate_id: 'a1000000-0000-7000-8000-000000000002' });
+    assert.equal(useAimDigitize.getState().selected, 'a1000000-0000-7000-8000-000000000001');
+    assert.deepEqual(useAimDigitize.getState().layers?.candidates.map((c) => c.id), ['a1000000-0000-7000-8000-000000000001']);
+  });
+
+  it('zamietnutie, ktoré AIM odmietne, ukáže chybu a návrh ostane', async () => {
+    host((action) => (action === 'reject' ? { ok: false, error: 'Documents editor needed' }
+      : action === 'layers' ? { ok: true, data: { candidates: [cand('a1000000-0000-7000-8000-000000000003', 0.5)], nodes: [], findings: [] } }
+      : { ok: true, data: {} }));
+    setActive(DOC);
+    await settle();
+    await settle();
+    step(1);
+    await decide('reject');
+    assert.equal(useAimDigitize.getState().error, 'Documents editor needed');
+    assert.equal(useAimDigitize.getState().selected, 'a1000000-0000-7000-8000-000000000003');
+  });
+});

@@ -17,10 +17,15 @@ import { useMemo } from 'react';
 import { useViewerStore } from '@/store';
 import { isPanelOffered } from '@/lib/panels/availability';
 import type { WorkspacePanelId } from '@/lib/panels/registry';
+// >>> AIM-FORK: edit panels follow the host's EDIT_ALLOWED (aim/aimEditGate.ts)
+import { useAimEditAllowed } from '@/aim/aimEditGate';
+// <<< AIM-FORK
 
 export function useRailPanelIds(): WorkspacePanelId[] {
   const order = useViewerStore((s) => s.sidebarOrder);
   const hiddenIds = useViewerStore((s) => s.sidebarHiddenIds);
+  // AIM-FORK (aimEditGate): next 1 line, and in the memo's dependencies below
+  const aimEdit = useAimEditAllowed();
   return useMemo(() => {
     const hidden = new Set(hiddenIds);
     return order.filter(
@@ -28,5 +33,5 @@ export function useRailPanelIds(): WorkspacePanelId[] {
         (!hidden.has(id) || id === 'properties') &&
         isPanelOffered(id),
     );
-  }, [order, hiddenIds]);
+  }, [order, hiddenIds, aimEdit]); // AIM-FORK: aimEdit
 }

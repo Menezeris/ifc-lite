@@ -20,8 +20,10 @@ import { useViewerStore } from '@/store';
 import type { ViewTabKind } from './viewTabsPlan.js';
 import { useAimViewTabs } from './viewTabsStore.js';
 import { activate, close, setLayout, syncDocs, syncViews } from './viewTabsApply.js';
-import { TILE_LAYOUTS, TILE_LAYOUT_LABELS, isTileLayout } from './viewTilesPlan.js';
-import { fitTabs } from './viewTabsFit.js';
+import { TILE_LAYOUTS, isTileLayout } from './viewTilesPlan.js';
+import { useTranslation } from '@/i18n';
+import { docTabWidth, fitTabs } from './viewTabsFit.js';
+import { AimDocTabActions, docTabActionCount } from './AimDocTabActions.js';
 
 const AimTileGrid = lazy(() => import('./AimTileGrid.js').then((m) => ({ default: m.AimTileGrid })));
 
@@ -34,6 +36,7 @@ const warn = (issue: string) => console.warn('[aim-tabs]', issue);
 
 export function AimViewTabsBar() {
   const isMobile = useViewerStore((s) => s.isMobile);
+  const { t } = useTranslation();
 
   // Karty dokumentov D-075 -> záložky (nová aktívna karta = aktívna záložka).
   const docTabs = useViewerStore((s) => s.docTabs);
@@ -81,12 +84,18 @@ export function AimViewTabsBar() {
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
   }, [moreOpen]);
+  // A document tab is as wide as its name plus its drawing actions (Samuel 16 Dec: the full name readable).
+  const underlayDrawings = useViewerStore((s) => s.underlayDrawings);
+  const widths = useMemo(
+    () => tabs.map((t) => (t.kind === 'doc' ? docTabWidth(t.label, docTabActionCount(t.docId ? underlayDrawings.get(t.docId)?.placement : null)) : SLOT_PX)),
+    [tabs, underlayDrawings],
+  );
   const fit = useMemo(
     () => fitTabs({
-      ids: tabs.map((t) => t.id), activeId, besideId, slotWidth: SLOT_PX, moreWidth: MORE_PX,
+      ids: tabs.map((t) => t.id), activeId, besideId, slotWidth: SLOT_PX, slotWidths: widths, moreWidth: MORE_PX,
       available: areaWidth ?? Number.POSITIVE_INFINITY,
     }),
-    [tabs, activeId, besideId, areaWidth],
+    [tabs, widths, activeId, besideId, areaWidth],
   );
   const visibleTabs = tabs.filter((t) => fit.visible.includes(t.id));
   const hiddenTabs = tabs.filter((t) => fit.hidden.includes(t.id));
@@ -105,8 +114,9 @@ export function AimViewTabsBar() {
           return (
             <div
               key={tab.id}
+              style={{ width: `${widths[tabs.indexOf(tab)] ?? SLOT_PX}px` }}
               className={cn(
-                'flex w-32 shrink-0 items-center border-r',
+                'flex shrink-0 items-center border-r',
                 isActive ? 'bg-background' : isBeside ? 'bg-background/70' : 'hover:bg-muted/70',
               )}
             >
@@ -127,12 +137,13 @@ export function AimViewTabsBar() {
                 <span className="truncate">{tab.label}</span>
                 {isBeside && <span className="text-2xs text-muted-foreground">vedľa</span>}
               </button>
+              {tab.kind === 'doc' && tab.docId && <AimDocTabActions docId={tab.docId} />}
               {tab.kind !== '3d' && (
                 <button
                   type="button"
-                  aria-label={`Zavrieť ${tab.label}`}
+                  aria-label={t('aimFork.tabs.close', { name: tab.label })}
                   onClick={() => close(tab.id)}
-                  className="mr-1 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className="mx-1 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   <X className="size-3" aria-hidden />
                 </button>
@@ -179,7 +190,7 @@ export function AimViewTabsBar() {
                     {tab.kind !== '3d' && (
                       <button
                         type="button"
-                        aria-label={`Zavrieť ${tab.label}`}
+                        aria-label={t('aimFork.tabs.close', { name: tab.label })}
                         onClick={() => close(tab.id)}
                         className="mr-1 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                       >
@@ -196,12 +207,12 @@ export function AimViewTabsBar() {
       </div>
       <div className="flex shrink-0 items-center gap-1 px-1">
         <select
-          aria-label="Rozloženie dlaždíc"
+          aria-label={t('aimFork.tiles.layoutAria')}
           className={SELECT}
           value={layout}
           onChange={(e) => { if (isTileLayout(e.target.value)) void setLayout(e.target.value, [], warn); }}
         >
-          {TILE_LAYOUTS.map((l) => <option key={l} value={l}>{`Rozloženie: ${TILE_LAYOUT_LABELS[l]}`}</option>)}
+          {TILE_LAYOUTS.map((l) => <option key={l} value={l}>{t('aimFork.tiles.layoutOption', { name: t(`aimFork.tiles.layout.${l}`) })}</option>)}
         </select>
       </div>
     </div>

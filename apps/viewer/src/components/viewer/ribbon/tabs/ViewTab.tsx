@@ -23,7 +23,13 @@ import {
 } from '../primitives';
 import { RibbonCommandLargeButton, RibbonCommandSmallButton } from '../command-button';
 import { StructuralRibbonGroup } from './StructuralRibbonGroup';
+// >>> AIM-FORK: the structural group leaves when the AIM profile hides all of its commands
+import { anyRibbonCommandAvailable } from '../../surface-command-features';
+// <<< AIM-FORK
 import { hostViewSaveAvailable, subscribeHostViewSave } from '@/lib/host-view/host-view-bridge';
+
+// AIM-FORK (aimUiProfile): next 1 line, the commands of StructuralRibbonGroup
+const STRUCTURAL_IDS = ['vis:structural-both', 'vis:structural-analytical', 'vis:structural-physical', 'vis:structuralGlyphs', 'model:derive-structural'] as const;
 
 export function ViewTab() {
   const { t } = useTranslation();
@@ -173,9 +179,13 @@ export function ViewTab() {
 
       <RibbonGroupDivider />
 
+      {/* >>> AIM-FORK: the AIM profile hides every structural command, so the group and its divider go */}
+      {anyRibbonCommandAvailable(STRUCTURAL_IDS) && <>
       <StructuralRibbonGroup />
 
       <RibbonGroupDivider />
+      </>}
+      {/* <<< AIM-FORK */}
 
       <RibbonGroup label={t('ribbon.view.interfaceGroup')}>
         <RibbonCommandLargeButton

@@ -7,12 +7,17 @@
  * fork's own ribbon tab, gathering the AIM-layer surfaces that upstream's
  * five tabs have no home for:
  *
+ *   · Register: the platform's information register beside the model, Databáza for the selection and Súbory of the
+ *     selected element (AIM D-291 point 15), only when the host announced them
  *   · Underlays  — georeferenced PDF drawing underlays (D-072)
  *   · (Documents and the requirements library left the tab on 12 Dec: the platform shell around the
  *     viewer opens both, so the viewer does not offer a second entry point)
  *   · (the 3D | 2D | Split switch moved to the view tab bar above the center, AIM D-132)
- *   · Derivations: the AIM derivations layer (D-089, DerivationsRibbonGroup.tsx),
- *     whose rules open the `aim-layers` panel (D-104)
+ *   · AIM vrstvy: the AIM derivations layer (D-089, DerivationsRibbonGroup.tsx), one
+ *     menu with the relations eye and one eye per rule (AIM 16 Dec 2026; the rules
+ *     panel in the rail and the GitHub "Prepočítať" link left the tab)
+ *   · ICDD export/check (D-181): left out in the AIM profile (`?ui=aim`), the
+ *     platform has its own ICDD page
  *   · Overovanie: model-wide verification checks (D-185 UI, AimVerifyRibbonGroup.tsx)
  *   · Models: host model tools, only the actions the host announced (AIM D-236, AimModelsRibbonGroup.tsx)
  *
@@ -29,8 +34,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { Boxes, Camera, FileUp, History, Map as MapIcon, MapPin, Package, RotateCcw, Ruler } from 'lucide-react';
-import { DisplayAll, HideSelected, List, Refresh } from '@/icons';
+import { Boxes, Camera, Database, FolderOpen, ScanLine, FileUp, History, Map as MapIcon, MapPin, Network, Package, RotateCcw, Ruler } from 'lucide-react';
 import { useViewerStore } from '@/store';
 import { useCapturePinsStore } from './capturePinsStore';
 import {
@@ -41,18 +45,19 @@ import {
 import { RibbonCommandLargeButton } from '@/components/viewer/ribbon/command-button';
 import type { SurfaceCommandContext } from '@/components/viewer/surface-commands';
 import { useAimDerivationsStore } from './aimDerivationsStore';
-import { safeManageUrl } from './derivations';
+import { isAimUiProfile } from './aimUiProfile';
 import type { DerivationsRibbonUi } from './DerivationsRibbonGroup';
 import type { IcddRibbonUi } from './AimIcddRibbonGroup';
 import type { VerifyRibbonUi } from './AimVerifyRibbonGroup';
 import type { ModelsRibbonUi } from './AimModelsRibbonGroup';
-import { sendHostAction, useAimHostActions } from './aimHostActions';
+import { sendHostAction, sendRegisterAction, useAimHostActions } from './aimHostActions';
 import { useSiteNotePlace } from './siteNotePlace';
+import { toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { useTranslation } from '@/i18n';
 import { useAimVerify } from './aimVerifyStore';
 import { requestIcddCheck, requestIcddExport, useAimIcdd } from './aimIcddStore';
 import { isBusy } from './icddPlan';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 // Lazy: the Derivations group (D-089) loads when the AIM tab is first opened.
 // It gets the entry-chunk primitives and icons from here, not by import.
@@ -86,7 +91,15 @@ const MODELS_UI: ModelsRibbonUi = {
 const DERIVATIONS_UI: DerivationsRibbonUi = {
   Group: RibbonGroup,
   Button: RibbonContentLargeButton,
-  icons: { shown: DisplayAll, hidden: HideSelected, rules: List, recompute: Refresh },
+  menu: {
+    Menu: DropdownMenu,
+    Trigger: DropdownMenuTrigger,
+    Content: DropdownMenuContent,
+    CheckboxItem: DropdownMenuCheckboxItem,
+    Label: DropdownMenuLabel,
+    Separator: DropdownMenuSeparator,
+  } as DerivationsRibbonUi['menu'],
+  icon: Network,
 };
 
 export function DocumentsRibbonTab() {
@@ -97,9 +110,12 @@ export function DocumentsRibbonTab() {
 
   const icddHostReady = useAimIcdd((st) => st.hostReady);
   const hostActions = useAimHostActions((st) => st.actions);
+  const registerActions = useAimHostActions((st) => st.register);
   const { t } = useTranslation();
   const siteNotes = useSiteNotePlace((st) => st.available);
   const siteNotePlacing = useSiteNotePlace((st) => st.placing);
+  const digitizeOn = useAimDigitize((st) => st.activeDoc !== null);
+  const digitizeSheet = useAimDigitize((st) => st.activeDoc ?? st.lastSheet);
   // AIM D-278: photo and note pins are off by default; the toggle shows them all in 3D and on plans.
   const hasPins = useCapturePinsStore((st) => st.pins.length > 0);
   const pinsVisible = useCapturePinsStore((st) => st.visible);
@@ -107,9 +123,7 @@ export function DocumentsRibbonTab() {
   const verifyBusy = useAimVerify((st) => (st.runAll?.busy ? st.runAll.check : null));
   const derivationsLayer = useAimDerivationsStore((s) => s.layer);
   const relationsVisible = useAimDerivationsStore((s) => s.relationsVisible);
-  // AIM layers are a workspace panel of the AIM rail group (D-104), toggled like the library panels.
-  const layersOpen = useViewerStore((s) => s.sidebarActivePanel === 'aim-layers');
-  const toggleLayers = () => useViewerStore.getState().toggleWorkspacePanel('aim-layers', 'ribbon');
+  const hiddenRuleIds = useAimDerivationsStore((s) => s.hiddenRuleIds);
   // The library buttons run the same registered `panel:*` commands as the
   // command palette (surface-commands-panels.ts), so ribbon and palette share
   // one label and one action.
@@ -119,6 +133,34 @@ export function DocumentsRibbonTab() {
 
   return (
     <>
+      {(registerActions.includes('register_database') || registerActions.includes('register_files')) && (
+        <>
+          {/* D-291 point 15 (viewer plan, 16 Dec): the register's two parts beside the model, for the selection. */}
+          <RibbonGroup label={t('aimFork.register.group')}>
+            {registerActions.includes('register_database') && <RibbonContentLargeButton
+              icon={Database}
+              contentLabel={t('aimFork.register.database')}
+              contentSource="extension"
+              contentId="aim-register-database"
+              data-ribbon-extension="aim-register-database"
+              tooltip={t('aimFork.register.databaseHint')}
+              onClick={() => sendRegisterAction('register_database')}
+            />}
+            {registerActions.includes('register_files') && <RibbonContentLargeButton
+              icon={FolderOpen}
+              contentLabel={t('aimFork.register.files')}
+              contentSource="extension"
+              contentId="aim-register-files"
+              data-ribbon-extension="aim-register-files"
+              tooltip={t('aimFork.register.filesHint')}
+              onClick={() => sendRegisterAction('register_files')}
+            />}
+          </RibbonGroup>
+
+          <RibbonGroupDivider />
+        </>
+      )}
+
       {hostActions.length > 0 && (
         <>
           <Suspense fallback={null}>
@@ -165,6 +207,26 @@ export function DocumentsRibbonTab() {
         </>
       )}
 
+      {digitizeSheet && (
+        <>
+          {/* D-292 (Samuel 16 Dec): the mode "Digitalizácia výkresov" is visible and switched here. */}
+          <RibbonGroup label={t('aimFork.digitize.group')}>
+            <RibbonContentLargeButton
+              icon={ScanLine}
+              contentLabel={t('aimFork.digitize.mode')}
+              contentSource="extension"
+              contentId="aim-digitize-mode"
+              data-ribbon-extension="aim-digitize-mode"
+              tooltip={t(digitizeOn ? 'aimFork.digitize.modeOnHint' : 'aimFork.digitize.modeOffHint')}
+              active={digitizeOn}
+              onClick={() => toggleDigitize()}
+            />
+          </RibbonGroup>
+
+          <RibbonGroupDivider />
+        </>
+      )}
+
       <RibbonGroup label={t('aimFork.library.group')}>
         <RibbonCommandLargeButton
           commandId="panel:drawing-underlay"
@@ -181,25 +243,28 @@ export function DocumentsRibbonTab() {
         <DerivationsRibbonGroup
           ui={DERIVATIONS_UI}
           layer={derivationsLayer}
-          manageUrl={safeManageUrl(derivationsLayer?.manageUrl)}
           relationsVisible={relationsVisible}
-          layersOpen={layersOpen}
+          hiddenRuleIds={hiddenRuleIds}
           onToggleRelations={() => useAimDerivationsStore.getState().toggleRelationsVisible()}
-          onToggleLayers={toggleLayers}
+          onToggleRule={(ruleId) => useAimDerivationsStore.getState().toggleRuleVisible(ruleId)}
         />
       </Suspense>
 
-      <RibbonGroupDivider />
+      {!isAimUiProfile() && (
+        <>
+          <RibbonGroupDivider />
 
-      <Suspense fallback={null}>
-        <AimIcddRibbonGroup
-          ui={ICDD_UI}
-          hostAvailable={icddHostReady}
-          busy={icddBusy}
-          onExport={requestIcddExport}
-          onCheck={requestIcddCheck}
-        />
-      </Suspense>
+          <Suspense fallback={null}>
+            <AimIcddRibbonGroup
+              ui={ICDD_UI}
+              hostAvailable={icddHostReady}
+              busy={icddBusy}
+              onExport={requestIcddExport}
+              onCheck={requestIcddCheck}
+            />
+          </Suspense>
+        </>
+      )}
 
       <RibbonGroupDivider />
 
