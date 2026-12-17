@@ -223,6 +223,18 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
         handleIcddStatus(e.data); // Stav exportu a kontroly ICDD z hosta (D-181)
         return;
       }
+      if ((e.data as { type?: unknown } | null)?.type === 'AIM_MODEL_OPS') {
+        // Live operations on AIM's own models (AIM D-296): run with the SDK in place, after the models loaded.
+        const msg: unknown = e.data;
+        gate.run(() => track(import('./aimModelOps.js').then((m) => {
+          m.handleModelOps(msg, bim, {
+            source: SOURCE,
+            resolve: (guid) => resolveGuids(useViewerStore.getState().models, [guid])[0] ?? null,
+            store: useViewerStore as never,
+          });
+        })));
+        return;
+      }
       if (handleAimProperties(e.data)) return; // AIM values as a read-only property set (D-249)
       if (isDerivationsMessage(e.data)) {
         // AIM layer over the models (D-089): rules + model revisions for the
