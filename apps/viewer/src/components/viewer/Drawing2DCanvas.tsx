@@ -4,7 +4,7 @@
 
 import { drawDxfUnderlaysScreenSpace } from './drawing-underlays';
 import { drawReferenceImages } from './drawing-reference-images';
-import { useReferenceImagesForDrawing } from '@/hooks/useReferenceImagesForDrawing';
+import { useReferenceImagesForDrawing } from '@/hooks/useReferenceImagesForDrawing'; import { useAimUnderlayImages } from '@/aim/aimDrawingUnderlays'; // >>> AIM-FORK (AIM 18 Dec) <<< AIM-FORK
 import { titleBlockWithEffectiveScale } from '@/hooks/titleBlockScaleField';
 import React, { useRef, useState, useEffect } from 'react';
 import {
@@ -280,7 +280,7 @@ export function Drawing2DCanvas({
   unitDisplayOverrides = EMPTY_UNIT_DISPLAY_OVERRIDES,
   paperTheme = DEFAULT_PAPER_THEME,
 }: Drawing2DCanvasProps): React.ReactElement {
-  const referenceImages = useReferenceImagesForDrawing(drawing.config.plane);
+  const referenceImages = useAimUnderlayImages(useReferenceImagesForDrawing(drawing.config.plane), drawing.config.plane); // >>> AIM-FORK (AIM 18 Dec): our calibrated PDF underlays in the 2D drawing too <<< AIM-FORK
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
   // Resolved once per (model set, polygon set) change, never per draw frame.

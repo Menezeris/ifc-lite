@@ -3,13 +3,18 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Lišta "Digitalizácia" na záložke výkresu v hostiteľovi AIM (D-292 F1). Ukáže sa len pri dokumente, ktorý AIM
- * pozná ako digitalizovaný výkres (`sheet`). Zapnutá kreslí návrhy na výkres (AimDigitizeLayer), ukazuje počet,
- * Potvrdiť (Enter), Zamietnuť (Delete), Ďalší (Tab) a stav rozpracovaného modelu. Klávesy platia, len kým je lišta
- * zapnutá a fokus nie je v poli na písanie; zachytia sa skôr ako skratky vieweru.
+ * "Digitalizácia" v hostiteľovi AIM (D-292 F1). Platí len pri dokumente, ktorý AIM pozná ako digitalizovaný výkres
+ * (`sheet`). Zapnutá kreslí návrhy na výkres (AimDigitizeLayer), ukazuje počet, Potvrdiť (Enter), Zamietnuť
+ * (Delete), Ďalší (Tab) a stav rozpracovaného modelu. Klávesy platia, len kým je režim zapnutý a fokus nie je v poli
+ * na písanie; zachytia sa skôr ako skratky vieweru.
+ *
+ * Samuel 17 Dec: ovládanie je vlastná skupina na karte AIM pásu (AimDigitizeControls v DocumentsRibbonTab), nie v
+ * lište dokumentu. Lišta dokumentu drží len správanie výkresu (AimDigitizeDocHooks): zistí, či je to výkres
+ * Digitalizácie, zapne režim, prepne pás na kartu AIM a zapne podklad výkresu v 3D, aby boli vidieť návrhy aj ich
+ * 3D náhľad. Na mobile (bez pásu) ostáva ovládanie v lište dokumentu.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { Check, ChevronRight, MousePointer2, PenLine, Plug, ScanLine, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useAimPanelStore } from './aimPanelStore';
@@ -24,6 +29,7 @@ import { AimDigitizeValues } from './AimDigitizeValues.js';
 import { AimDigitizeCalibrate } from './AimDigitizeCalibrate.js';
 import { AimDigitizeReviewList } from './AimDigitizeReviewList.js';
 import { drawsOn } from './sheetMeta.js';
+import { useAimUnderlays3d } from './aimUnderlays3d.js';
 
 const WIP_KEY = {
   none: 'aimFork.digitize.wip.none',
@@ -40,30 +46,37 @@ const typing = (el: Element | null) =>
   !!el && ((el as HTMLElement).isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
 
 export function AimDigitizeBar({ docId }: { docId: string }) {
-  const { t } = useTranslation();
+  const isMobile = useViewerStore((s) => s.isMobile);
+  useDigitizeDoc(docId);
+  return isMobile ? <AimDigitizeControls docId={docId} /> : null;
+}
+
+/** Správanie výkresu Digitalizácie, kým je jeho záložka otvorená (bez ovládania). */
+function useDigitizeDoc(docId: string) {
   const embedded = useAimPanelStore((s) => s.embedded);
-  const known = useAimDigitize((s) => s.sheets[docId]);
   const active = useAimDigitize((s) => s.activeDoc === docId);
   const layers = useAimDigitize((s) => s.layers);
-  const page = useAimDigitize((s) => s.page);
-  const selected = useAimDigitize((s) => s.selected);
-  const busy = useAimDigitize((s) => s.busy);
-  const error = useAimDigitize((s) => s.error);
-  const wip = useAimDigitize((s) => s.wip);
-  const tool = useAimDigitize((s) => s.tool);
-  const elementKey = useAimDigitize((s) => s.elementKey);
-  const drafting = useAimDigitize((s) => !!s.draft);
-  const canDraw = useAimDigitize(drawable);
-  const notPlan = useAimDigitize((st) => !!st.meta && !drawsOn(st.meta.sheetType));
-  const blocked = notPlan ? 'aimFork.digitize.needPlan' : 'aimFork.digitize.needStorey';
   const selectedEntity = useViewerStore((s) => s.selectedEntity);
-  const toggleRef = useRef<HTMLButtonElement>(null);
+  const placed = useViewerStore((s) => !!s.underlayDrawings.get(docId)?.placement);
 
   useEffect(() => {
     if (!active) return;
     setSceneSelect((guid) => void selectGuidIn3d(guid));
     return () => setSceneSelect(null);
   }, [active]);
+
+  // Samuel 17 Dec: zapnutá Digitalizácia je skupina na karte AIM, tak sa karta ukáže sama.
+  useEffect(() => {
+    if (!active) return;
+    const s = useViewerStore.getState();
+    if (!s.isMobile && s.ribbonTab !== 'documents') s.setRibbonTab('documents');
+  }, [active]);
+
+  // Samuel 17 Dec: nakalibrovaný výkres je v režime Digitalizácie aj podkladom v 3D (len v tejto relácii, D-133),
+  // inak 3D náhľad návrhov (AimProposalGhostLayer) nemá kam kresliť. Vypnúť ho dá človek okom podkladu.
+  useEffect(() => {
+    if (active && placed) useAimUnderlays3d.getState().setUnderlayOn(docId, true);
+  }, [active, placed, docId]);
 
   // 3D -> výkres (F2): prvok vybraný v 3D zvýrazní svoj uzol na výkrese, ak ho výkres má.
   useEffect(() => {
@@ -106,9 +119,96 @@ export function AimDigitizeBar({ docId }: { docId: string }) {
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [active]);
+}
+
+/**
+ * Ovládanie Digitalizácie výkresu `docId`: prepínač a, kým je režim zapnutý, počet, zoznam návrhov, Potvrdiť,
+ * Zamietnuť, Ďalší, údaje výkresu, kalibrácia, nástroje a stav modelu. `ribbon` = v skupine karty AIM: prepínač je
+ * veľké tlačidlo skupiny, tu sa nekreslí, a ovládanie sa zalomí do dvoch riadkov.
+ */
+export function AimDigitizeControls({ docId, ribbon = false }: { docId: string; ribbon?: boolean }) {
+  const { t } = useTranslation();
+  const embedded = useAimPanelStore((s) => s.embedded);
+  const known = useAimDigitize((s) => s.sheets[docId]);
+  const active = useAimDigitize((s) => s.activeDoc === docId);
+  const layers = useAimDigitize((s) => s.layers);
+  const page = useAimDigitize((s) => s.page);
+  const selected = useAimDigitize((s) => s.selected);
+  const busy = useAimDigitize((s) => s.busy);
+  const error = useAimDigitize((s) => s.error);
+  const wip = useAimDigitize((s) => s.wip);
+  const tool = useAimDigitize((s) => s.tool);
+  const elementKey = useAimDigitize((s) => s.elementKey);
+  const drafting = useAimDigitize((s) => !!s.draft);
+  const canDraw = useAimDigitize(drawable);
+  const notPlan = useAimDigitize((st) => !!st.meta && !drawsOn(st.meta.sheetType));
+  const blocked = notPlan ? 'aimFork.digitize.needPlan' : 'aimFork.digitize.needStorey';
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const anchorRef = useRef<HTMLDivElement>(null);
 
   if (!embedded || known?.kind !== 'sheet') return null;
   const left = layers ? reviewOrder(layers.candidates, page).length : null;
+
+  const anchor: RefObject<HTMLElement | null> = ribbon ? anchorRef : toggleRef;
+  const controls = active ? (
+    <>
+      <AimDigitizeValues anchor={anchor} />
+      <span className="mx-1 shrink-0 self-center text-2xs text-muted-foreground" data-aim-digitize-left>
+        {left === null ? t('aimFork.digitize.loading') : t('aimFork.digitize.left', { count: left })}
+      </span>
+      <AimDigitizeReviewList />
+      <button type="button" disabled={!selected || busy} onClick={() => void decide('confirm')} title={t('aimFork.digitize.confirmHint')} className={docButtonClass('idle')} data-aim-digitize-confirm>
+        <Check className={DOC_ICON} aria-hidden />
+        {t('aimFork.digitize.confirm')}
+      </button>
+      <button type="button" disabled={!selected || busy} onClick={() => void decide('reject')} title={t('aimFork.digitize.rejectHint')} className={docButtonClass('idle')} data-aim-digitize-reject>
+        <X className={DOC_ICON} aria-hidden />
+        {t('aimFork.digitize.reject')}
+      </button>
+      <button type="button" disabled={!left} onClick={() => step(1)} title={t('aimFork.digitize.nextHint')} className={docButtonClass('idle')} data-aim-digitize-next>
+        <ChevronRight className={DOC_ICON} aria-hidden />
+        {t('aimFork.digitize.next')}
+      </button>
+      <span className="mx-1 my-1.5 w-px shrink-0 self-stretch bg-border" aria-hidden />
+      <AimDigitizeSheetMeta />
+      <AimDigitizeCalibrate />
+      <button type="button" aria-pressed={tool === 'select'} onClick={() => setTool('select')} title={t('aimFork.digitize.toolSelectHint')} className={docButtonClass(tool === 'select' ? 'on' : 'idle')} data-aim-digitize-tool="select">
+        <MousePointer2 className={DOC_ICON} aria-hidden />
+        {t('aimFork.digitize.toolSelect')}
+      </button>
+      <button type="button" aria-pressed={tool === 'room'} disabled={!canDraw} onClick={() => setTool('room')} title={t(canDraw ? 'aimFork.digitize.toolRoomHint' : blocked)} className={docButtonClass(tool === 'room' ? 'on' : 'idle')} data-aim-digitize-tool="room">
+        <PenLine className={DOC_ICON} aria-hidden />
+        {drafting ? t('aimFork.digitize.toolRoomDrafting') : t('aimFork.digitize.toolRoom')}
+      </button>
+      <button type="button" aria-pressed={tool === 'element'} disabled={!canDraw} onClick={() => setElementKey(elementKey)} title={t(canDraw ? 'aimFork.digitize.toolElementHint' : blocked)} className={docButtonClass(tool === 'element' ? 'on' : 'idle')} data-aim-digitize-tool="element">
+        <Plug className={DOC_ICON} aria-hidden />
+        {t('aimFork.digitize.toolElement')}
+      </button>
+      <select
+        value={elementKey}
+        onChange={(e) => setElementKey(e.target.value)}
+        aria-label={t('aimFork.digitize.elementType')}
+        className="mx-1 my-0.5 shrink-0 self-center rounded border bg-background px-1 py-0.5 text-2xs"
+        data-aim-digitize-element-type
+      >
+        {ELEMENT_PALETTE.map((p) => (
+          <option key={p.key} value={p.key}>{`${p.key} ${p.object_type ?? p.ifc_type.replace(/^Ifc/, '')}`}</option>
+        ))}
+      </select>
+      <span className="mx-1 shrink-0 self-center text-2xs text-muted-foreground" data-aim-digitize-wip={wip}>
+        {t(WIP_KEY[wip])}
+      </span>
+      {error && <span className="mx-1 shrink-0 self-center text-2xs text-destructive" role="alert">{error}</span>}
+    </>
+  ) : null;
+
+  if (ribbon) {
+    return controls ? (
+      <div ref={anchorRef} className="flex max-w-[46rem] flex-wrap content-center items-center gap-x-0.5 self-stretch" data-aim-digitize-ribbon>
+        {controls}
+      </div>
+    ) : null;
+  }
 
   return (
     <>
@@ -124,57 +224,7 @@ export function AimDigitizeBar({ docId }: { docId: string }) {
         <ScanLine className={DOC_ICON} aria-hidden />
         {t('aimFork.digitize.label')}
       </button>
-      {active && (
-        <>
-          <AimDigitizeValues anchor={toggleRef} />
-          <span className="mx-1 shrink-0 self-center text-2xs text-muted-foreground" data-aim-digitize-left>
-            {left === null ? t('aimFork.digitize.loading') : t('aimFork.digitize.left', { count: left })}
-          </span>
-          <AimDigitizeReviewList />
-          <button type="button" disabled={!selected || busy} onClick={() => void decide('confirm')} title={t('aimFork.digitize.confirmHint')} className={docButtonClass('idle')} data-aim-digitize-confirm>
-            <Check className={DOC_ICON} aria-hidden />
-            {t('aimFork.digitize.confirm')}
-          </button>
-          <button type="button" disabled={!selected || busy} onClick={() => void decide('reject')} title={t('aimFork.digitize.rejectHint')} className={docButtonClass('idle')} data-aim-digitize-reject>
-            <X className={DOC_ICON} aria-hidden />
-            {t('aimFork.digitize.reject')}
-          </button>
-          <button type="button" disabled={!left} onClick={() => step(1)} title={t('aimFork.digitize.nextHint')} className={docButtonClass('idle')} data-aim-digitize-next>
-            <ChevronRight className={DOC_ICON} aria-hidden />
-            {t('aimFork.digitize.next')}
-          </button>
-          <span className="mx-1 my-1.5 w-px shrink-0 self-stretch bg-border" aria-hidden />
-          <AimDigitizeSheetMeta />
-          <AimDigitizeCalibrate />
-          <button type="button" aria-pressed={tool === 'select'} onClick={() => setTool('select')} title={t('aimFork.digitize.toolSelectHint')} className={docButtonClass(tool === 'select' ? 'on' : 'idle')} data-aim-digitize-tool="select">
-            <MousePointer2 className={DOC_ICON} aria-hidden />
-            {t('aimFork.digitize.toolSelect')}
-          </button>
-          <button type="button" aria-pressed={tool === 'room'} disabled={!canDraw} onClick={() => setTool('room')} title={t(canDraw ? 'aimFork.digitize.toolRoomHint' : blocked)} className={docButtonClass(tool === 'room' ? 'on' : 'idle')} data-aim-digitize-tool="room">
-            <PenLine className={DOC_ICON} aria-hidden />
-            {drafting ? t('aimFork.digitize.toolRoomDrafting') : t('aimFork.digitize.toolRoom')}
-          </button>
-          <button type="button" aria-pressed={tool === 'element'} disabled={!canDraw} onClick={() => setElementKey(elementKey)} title={t(canDraw ? 'aimFork.digitize.toolElementHint' : blocked)} className={docButtonClass(tool === 'element' ? 'on' : 'idle')} data-aim-digitize-tool="element">
-            <Plug className={DOC_ICON} aria-hidden />
-            {t('aimFork.digitize.toolElement')}
-          </button>
-          <select
-            value={elementKey}
-            onChange={(e) => setElementKey(e.target.value)}
-            aria-label={t('aimFork.digitize.elementType')}
-            className="mx-1 my-0.5 shrink-0 self-center rounded border bg-background px-1 py-0.5 text-2xs"
-            data-aim-digitize-element-type
-          >
-            {ELEMENT_PALETTE.map((p) => (
-              <option key={p.key} value={p.key}>{`${p.key} ${p.object_type ?? p.ifc_type.replace(/^Ifc/, '')}`}</option>
-            ))}
-          </select>
-          <span className="mx-1 shrink-0 self-center text-2xs text-muted-foreground" data-aim-digitize-wip={wip}>
-            {t(WIP_KEY[wip])}
-          </span>
-          {error && <span className="mx-1 shrink-0 self-center text-2xs text-destructive" role="alert">{error}</span>}
-        </>
-      )}
+      {controls}
     </>
   );
 }

@@ -76,6 +76,8 @@ const rasterizeWithPdfjs: RasterizeUnderlayPage = async (pdfUrl, page, maxTextur
     .catch(() => rasterizeOnMainThread);
   return (await rasterizeOffThread)(pdfUrl, page, maxTextureDimension);
 };
+/** The same page raster for our underlays in the upstream 2D drawing canvas (aim/aimDrawingUnderlays.ts, AIM 18 Dec). */
+export const rasterizeUnderlayForCanvas: RasterizeUnderlayPage = (pdfUrl, page, maxDimension) => rasterizeWithPdfjs(pdfUrl, page, maxDimension);
 // <<< AIM-FORK
 
 /** Signature of the parts of a placement that force a texture re-upload. */
