@@ -9,7 +9,8 @@
  *
  *   · Register: the platform's information register beside the model, Databáza for the selection and Súbory of the
  *     selected element (AIM D-291 point 15), only when the host announced them
- *   · Underlays  — georeferenced PDF drawing underlays (D-072)
+ *   · Underlays  — georeferenced PDF drawing underlays (D-072); in the AIM profile one "Podklady" menu
+ *     with the drawings by storey, their 3D eyes and "Umiestniť do modelu" (AimUnderlaysMenu.tsx, AIM 18 Dec)
  *   · (Documents and the requirements library left the tab on 12 Dec: the platform shell around the
  *     viewer opens both, so the viewer does not offer a second entry point)
  *   · (the 3D | 2D | Split switch moved to the view tab bar above the center, AIM D-132)
@@ -52,6 +53,7 @@ import type { DerivationsRibbonUi } from './DerivationsRibbonGroup';
 import type { IcddRibbonUi } from './AimIcddRibbonGroup';
 import type { VerifyRibbonUi } from './AimVerifyRibbonGroup';
 import type { ModelsRibbonUi } from './AimModelsRibbonGroup';
+import type { UnderlaysMenuUi } from './AimUnderlaysMenu';
 import { sendHostAction, sendRegisterAction, useAimHostActions } from './aimHostActions';
 import { useSiteNotePlace } from './siteNotePlace';
 import { toggleDigitize, useAimDigitize } from './aimDigitize.js';
@@ -89,6 +91,10 @@ const VERIFY_UI: VerifyRibbonUi = { ...ICDD_UI, icon: Ruler };
 const AimModelsRibbonGroup = lazy(() =>
   import('./AimModelsRibbonGroup').then((m) => ({ default: m.AimModelsRibbonGroup })),
 );
+// Lazy: the Podklady menu of the AIM profile (AIM 18 Dec), drawings by storey instead of the rail panel.
+const AimUnderlaysMenu = lazy(() =>
+  import('./AimUnderlaysMenu').then((m) => ({ default: m.AimUnderlaysMenu })),
+);
 const MODELS_UI: ModelsRibbonUi = {
   Group: RibbonGroup,
   Button: RibbonContentLargeButton,
@@ -106,6 +112,21 @@ const DERIVATIONS_UI: DerivationsRibbonUi = {
     Separator: DropdownMenuSeparator,
   } as DerivationsRibbonUi['menu'],
   icon: Network,
+};
+
+const UNDERLAYS_UI: UnderlaysMenuUi = {
+  Group: RibbonGroup,
+  Button: RibbonContentLargeButton,
+  menu: {
+    Menu: DropdownMenu,
+    Trigger: DropdownMenuTrigger,
+    Content: DropdownMenuContent,
+    CheckboxItem: DropdownMenuCheckboxItem,
+    Item: DropdownMenuItem,
+    Label: DropdownMenuLabel,
+    Separator: DropdownMenuSeparator,
+  } as UnderlaysMenuUi['menu'],
+  icon: MapIcon,
 };
 
 export function DocumentsRibbonTab() {
@@ -239,13 +260,19 @@ export function DocumentsRibbonTab() {
       )}
 
       <RibbonGroup label={t('aimFork.library.group')}>
-        <RibbonCommandLargeButton
-          commandId="panel:drawing-underlay"
-          icon={MapIcon}
-          tooltip="Drawing underlays — georeferenced PDF plans"
-          active={underlayPanelVisible}
-          commandContext={commandContext}
-        />
+        {isAimUiProfile() ? (
+          <Suspense fallback={null}>
+            <AimUnderlaysMenu ui={UNDERLAYS_UI} />
+          </Suspense>
+        ) : (
+          <RibbonCommandLargeButton
+            commandId="panel:drawing-underlay"
+            icon={MapIcon}
+            tooltip="Drawing underlays — georeferenced PDF plans"
+            active={underlayPanelVisible}
+            commandContext={commandContext}
+          />
+        )}
       </RibbonGroup>
 
       <RibbonGroupDivider />

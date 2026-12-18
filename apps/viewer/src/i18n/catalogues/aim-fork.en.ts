@@ -260,6 +260,16 @@ export const aimForkEn = {
   'aimFork.tiles.layoutAria': 'Tile layout',
   'aimFork.tiles.layoutOption': 'Layout: {name}',
   'aimFork.tabs.close': 'Close {name}',
+  'aimFork.underlays.filterAll': 'All storeys',
+  'aimFork.underlays.filterNone': 'No storey / sections',
+  'aimFork.underlays.menuLabel': 'Underlays',
+  'aimFork.underlays.menuHint': 'Drawing underlays from the register by storey: show them in 3D or place them into the model',
+  'aimFork.underlays.groupOther': 'Storey not in the scene',
+  'aimFork.underlays.groupSections': 'Sections',
+  'aimFork.underlays.groupUnplaced': 'Not placed',
+  'aimFork.underlays.place': 'Place into model',
+  'aimFork.underlays.manage': 'Manage underlays',
+  'aimFork.underlays.empty': 'No drawings yet. Upload a PDF in the register and place it into the model.',
   /** Fork-only ribbon tab (D-072 / D-075, labelled AIM since D-089); keyed like upstream's `ribbon.tab.*` because the band reads `t(`ribbon.tab.${tab}`)`. */
   'ribbon.tab.documents': 'AIM',
 } as const;

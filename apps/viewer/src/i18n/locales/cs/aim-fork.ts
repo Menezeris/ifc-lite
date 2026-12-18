@@ -241,5 +241,15 @@ export const aimForkCs = {
   "aimFork.tiles.layoutAria": "Rozložení dlaždic",
   "aimFork.tiles.layoutOption": "Rozložení: {name}",
   "aimFork.tabs.close": "Zavřít {name}",
+  "aimFork.underlays.filterAll": "Všechna podlaží",
+  "aimFork.underlays.filterNone": "Bez podlaží / řezy",
+  "aimFork.underlays.menuLabel": "Podklady",
+  "aimFork.underlays.menuHint": "Podklady výkresů z Registru podle podlaží: zobrazit ve 3D nebo umístit do modelu",
+  "aimFork.underlays.groupOther": "Podlaží mimo scénu",
+  "aimFork.underlays.groupSections": "Řezy",
+  "aimFork.underlays.groupUnplaced": "Neumístěné",
+  "aimFork.underlays.place": "Umístit do modelu",
+  "aimFork.underlays.manage": "Spravovat podklady",
+  "aimFork.underlays.empty": "Zatím žádné výkresy. Nahrajte PDF do Registru a umístěte ho do modelu.",
   "ribbon.tab.documents": "AIM"
 } satisfies Catalogue;
