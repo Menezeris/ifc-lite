@@ -260,5 +260,13 @@ export const aimForkSk = {
   "aimFork.underlays.openPdf": "Otvoriť ako kartu PDF",
   "aimFork.underlays.manage": "Spravovať podklady",
   "aimFork.underlays.empty": "Zatiaľ žiadne výkresy. Nahraj PDF do Registra a umiestni ho do modelu.",
+  "aimFork.proposal.title": "Návrh z digitalizácie",
+  "aimFork.proposal.hint": "AI ho prečítala z výkresu, ešte nie je prijatý. Prijatý prvok ostane v modeli s rovnakým GlobalId, zamietnutý z neho zmizne.",
+  "aimFork.proposal.confidence": "Istota {value} %",
+  "aimFork.proposal.accept": "Prijať",
+  "aimFork.proposal.reject": "Zamietnuť",
+  "aimFork.proposal.acceptMany": "Prijať vybrané ({count})",
+  "aimFork.proposal.rejectMany": "Zamietnuť vybrané ({count})",
+  "aimFork.proposal.done": "Rozhodnuté: {count}, model sa aktualizuje...",
   "ribbon.tab.documents": "AIM"
 } satisfies Catalogue;

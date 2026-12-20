@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { select, setPage, useAimDigitize } from './aimDigitize.js';
 import { moveNode, pagePoint, selectNode } from './aimDigitizeEdit.js';
-import { candidatePin, confidenceBand, fromPercent, moveCorner, ringPoints, toPercent, type DigitizeNode, type PageBox, type Pt } from './digitizePlan.js';
+import { candidatePin, confidenceBand, fromPercent, isProposedNode, moveCorner, ringPoints, toPercent, type DigitizeNode, type PageBox, type Pt } from './digitizePlan.js';
 
 const BAND_COLOR = { low: 'rgb(220 38 38)', medium: 'rgb(217 119 6)', high: 'rgb(22 163 74)' } as const;
 const NODE_COLOR = 'rgb(37 99 235)';
@@ -67,7 +67,8 @@ export function AimDigitizeLayer({ docId, page, pdf }: { docId: string; page: nu
     if (!active || !box || !layers) return null;
     return {
       proposed: layers.candidates.filter((c) => c.page === page && c.state === 'proposed'),
-      nodes: layers.nodes.filter((n) => n.plan.page === page),
+      // a proposal in the model is drawn once, as its candidate (Samuel 20 Dec, feedback 23)
+      nodes: layers.nodes.filter((n) => n.plan.page === page && !isProposedNode(n)),
     };
   }, [active, box, layers, page]);
 

@@ -260,5 +260,13 @@ export const aimForkFr = {
   "aimFork.underlays.openPdf": "Ouvrir en onglet PDF",
   "aimFork.underlays.manage": "Gérer les fonds de plan",
   "aimFork.underlays.empty": "Aucun plan pour le moment. Téléversez un PDF dans le registre et placez-le dans le modèle.",
+  "aimFork.proposal.title": "Proposition de la numérisation",
+  "aimFork.proposal.hint": "Lue par l'IA sur le plan, pas encore acceptée. Un élément accepté reste dans le modèle avec le même GlobalId ; un élément rejeté en sort.",
+  "aimFork.proposal.confidence": "Confiance {value} %",
+  "aimFork.proposal.accept": "Accepter",
+  "aimFork.proposal.reject": "Rejeter",
+  "aimFork.proposal.acceptMany": "Accepter la sélection ({count})",
+  "aimFork.proposal.rejectMany": "Rejeter la sélection ({count})",
+  "aimFork.proposal.done": "{count} décidé(s), le modèle est mis à jour...",
   "ribbon.tab.documents": "AIM",
 } satisfies Catalogue;

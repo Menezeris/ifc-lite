@@ -20,6 +20,8 @@ export interface DigitizeCandidate {
   ifc_type: string | null;
   confidence: number | null;
   state: 'proposed' | 'rejected' | 'confirmed';
+  /** Samuel 20 Dec (feedback 23): a proposal already in the model has its node (pset AIM_Digitalizacia Stav=Návrh). */
+  node_id?: string | null;
 }
 
 export interface DigitizeNode {
@@ -78,6 +80,16 @@ export const ELEMENT_PALETTE: ReadonlyArray<{ ifc_type: string; predefined_type?
 ];
 
 /** Uzol podľa GlobalId (výber v 3D -> výkres). */
+/** Is the node a proposal written into the model and not yet accepted? Its candidate is what the drawing shows. */
+export function isProposedNode(n: DigitizeNode): boolean {
+  return n.passport?.state === 'proposed';
+}
+
+/** The open proposal whose node this is, or null. */
+export function candidateOfNode(candidates: readonly DigitizeCandidate[], nodeId: string): DigitizeCandidate | null {
+  return candidates.find((c) => c.state === 'proposed' && c.node_id === nodeId) ?? null;
+}
+
 export function nodeOfGuid(nodes: DigitizeNode[], guid: string | null): DigitizeNode | null {
   if (!guid) return null;
   return nodes.find((n) => n.ifc_guid === guid) ?? null;

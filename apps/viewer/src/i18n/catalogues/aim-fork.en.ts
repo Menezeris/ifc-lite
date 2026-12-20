@@ -279,6 +279,15 @@ export const aimForkEn = {
   'aimFork.underlays.openPdf': 'Open as a PDF tab',
   'aimFork.underlays.manage': 'Manage underlays',
   'aimFork.underlays.empty': 'No drawings yet. Upload a PDF in the register and place it into the model.',
+  // Samuel 20 Dec (feedback 23): an AI proposal written into the model, accepted or rejected from Properties.
+  'aimFork.proposal.title': 'Proposal from digitization',
+  'aimFork.proposal.hint': 'Read by AI from the drawing, not accepted yet. An accepted element stays in the model with the same GlobalId; a rejected one leaves it.',
+  'aimFork.proposal.confidence': 'Confidence {value} %',
+  'aimFork.proposal.accept': 'Accept',
+  'aimFork.proposal.reject': 'Reject',
+  'aimFork.proposal.acceptMany': 'Accept selected ({count})',
+  'aimFork.proposal.rejectMany': 'Reject selected ({count})',
+  'aimFork.proposal.done': '{count} decided, the model is being updated...',
   /** Fork-only ribbon tab (D-072 / D-075, labelled AIM since D-089); keyed like upstream's `ribbon.tab.*` because the band reads `t(`ribbon.tab.${tab}`)`. */
   'ribbon.tab.documents': 'AIM',
 } as const;

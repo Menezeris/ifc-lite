@@ -260,5 +260,13 @@ export const aimForkDe = {
   "aimFork.underlays.openPdf": "Als PDF-Tab öffnen",
   "aimFork.underlays.manage": "Unterlagen verwalten",
   "aimFork.underlays.empty": "Noch keine Zeichnungen. Laden Sie ein PDF ins Register hoch und platzieren Sie es im Modell.",
+  "aimFork.proposal.title": "Vorschlag aus der Digitalisierung",
+  "aimFork.proposal.hint": "Von der KI aus der Zeichnung gelesen, noch nicht angenommen. Ein angenommenes Element bleibt mit derselben GlobalId im Modell, ein abgelehntes verschwindet.",
+  "aimFork.proposal.confidence": "Sicherheit {value} %",
+  "aimFork.proposal.accept": "Annehmen",
+  "aimFork.proposal.reject": "Ablehnen",
+  "aimFork.proposal.acceptMany": "Ausgewählte annehmen ({count})",
+  "aimFork.proposal.rejectMany": "Ausgewählte ablehnen ({count})",
+  "aimFork.proposal.done": "{count} entschieden, das Modell wird aktualisiert...",
   "ribbon.tab.documents": "AIM",
 } satisfies Catalogue;

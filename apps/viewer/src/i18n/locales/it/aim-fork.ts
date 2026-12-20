@@ -260,5 +260,13 @@ export const aimForkIt = {
   "aimFork.underlays.openPdf": "Apri come scheda PDF",
   "aimFork.underlays.manage": "Gestisci basi di disegno",
   "aimFork.underlays.empty": "Nessun disegno. Carica un PDF nel registro e posizionalo nel modello.",
+  "aimFork.proposal.title": "Proposta dalla digitalizzazione",
+  "aimFork.proposal.hint": "Letta dall'IA dal disegno, non ancora accettata. Un elemento accettato resta nel modello con lo stesso GlobalId; uno rifiutato ne esce.",
+  "aimFork.proposal.confidence": "Affidabilità {value} %",
+  "aimFork.proposal.accept": "Accetta",
+  "aimFork.proposal.reject": "Rifiuta",
+  "aimFork.proposal.acceptMany": "Accetta selezionati ({count})",
+  "aimFork.proposal.rejectMany": "Rifiuta selezionati ({count})",
+  "aimFork.proposal.done": "{count} decisi, il modello si sta aggiornando...",
   "ribbon.tab.documents": "AIM",
 } satisfies Catalogue;

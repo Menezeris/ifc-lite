@@ -56,7 +56,8 @@ export function proposalGhosts(
   const out: Ghost[] = [];
   const z0 = placement.storeyZ;
   for (const c of candidates) {
-    if (c.page !== page || c.state !== 'proposed') continue;
+    // a proposal already in the model is a real element of the light IFC, no ghost (Samuel 20 Dec, feedback 23)
+    if (c.page !== page || c.state !== 'proposed' || c.node_id) continue;
     if (c.kind === 'room' && Array.isArray(c.outline_pt[0])) {
       const ring = c.outline_pt as Pt[];
       if (ring.length < 3) continue;

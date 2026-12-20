@@ -19,7 +19,7 @@ import { Check, ChevronRight, MousePointer2, PenLine, Plug, ScanLine, X } from '
 import { useTranslation } from '@/i18n';
 import { useAimPanelStore } from './aimPanelStore';
 import { activateIfSheet, decide, probeSheet, setActive, step, toggleDigitize, useAimDigitize } from './aimDigitize.js';
-import { ELEMENT_PALETTE, nodeOfGuid, reviewOrder } from './digitizePlan.js';
+import { candidateOfNode, ELEMENT_PALETTE, isProposedNode, nodeOfGuid, reviewOrder } from './digitizePlan.js';
 import { finishRoom, setElementKey, setSceneSelect, setTool, undoPoint } from './aimDigitizeEdit.js';
 import { selectedGuid, selectGuidIn3d } from './digitizeScene.js';
 import { useViewerStore } from '@/store';
@@ -83,7 +83,11 @@ function useDigitizeDoc(docId: string) {
     if (!active) return;
     const st = useAimDigitize.getState();
     const node = st.layers ? nodeOfGuid(st.layers.nodes, selectedGuid()) : null;
-    if (node && node.id !== st.selectedNode) useAimDigitize.setState({ selectedNode: node.id, selected: null });
+    // a proposal in the model selects its candidate, so Enter / Delete accept or reject it (feedback 23)
+    const cand = node && st.layers && isProposedNode(node) ? candidateOfNode(st.layers.candidates, node.id) : null;
+    if (cand) {
+      if (cand.id !== st.selected) useAimDigitize.setState({ selected: cand.id, selectedNode: null });
+    } else if (node && node.id !== st.selectedNode) useAimDigitize.setState({ selectedNode: node.id, selected: null });
   }, [active, selectedEntity, layers]);
 
   useEffect(() => {
