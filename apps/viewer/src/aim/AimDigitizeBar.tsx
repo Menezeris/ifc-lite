@@ -18,7 +18,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { Check, ChevronRight, MousePointer2, PenLine, Plug, ScanLine, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useAimPanelStore } from './aimPanelStore';
-import { decide, probeSheet, setActive, step, toggleDigitize, useAimDigitize } from './aimDigitize.js';
+import { activateIfSheet, decide, probeSheet, setActive, step, toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { ELEMENT_PALETTE, nodeOfGuid, reviewOrder } from './digitizePlan.js';
 import { finishRoom, setElementKey, setSceneSelect, setTool, undoPoint } from './aimDigitizeEdit.js';
 import { selectedGuid, selectGuidIn3d } from './digitizeScene.js';
@@ -87,12 +87,15 @@ function useDigitizeDoc(docId: string) {
   }, [active, selectedEntity, layers]);
 
   useEffect(() => {
-    if (embedded) void probeSheet(docId);
+    if (embedded) void probeSheet(docId).then(() => activateIfSheet(docId));
   }, [embedded, docId]);
 
-  // Another tab in front: the bar of the old drawing goes off (one drawing at a time).
+  // Samuel 20 Dec (proposals not visible): the 3D tab in front unmounts this bar, but the drawing's mode must stay on,
+  // or the 3D preview of the proposals (AimProposalGhostLayer) has nothing to draw. It goes off only when the
+  // drawing's tab is closed (docBridge, DOCUMENT_EVENT closed); another drawing in front takes it over (activateIfSheet).
   useEffect(() => () => {
-    if (useAimDigitize.getState().activeDoc === docId) setActive(null);
+    const open = useViewerStore.getState().docTabs.some((t) => t.docId === docId);
+    if (!open && useAimDigitize.getState().activeDoc === docId) setActive(null);
   }, [docId]);
 
   useEffect(() => {

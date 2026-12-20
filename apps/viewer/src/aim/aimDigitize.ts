@@ -168,6 +168,17 @@ export async function openSheetFromHost(docId: string): Promise<void> {
 /** Výkresy, na ktorých človek režim vypol: znova sa nezapne sám. */
 const dismissed = new Set<string>();
 
+/**
+ * Karta výkresu prišla dopredu (Samuel 20. 12.: návrhy neboli vidieť): známy výkres Digitalizácie, ktorý človek
+ * nevypol, prevezme režim, aj keď bol zapnutý na inom výkrese. Predtým sa zapínal len pri prvom zistení a len bez
+ * iného aktívneho výkresu.
+ */
+export function activateIfSheet(docId: string): void {
+  const st = useAimDigitize.getState();
+  if (st.sheets[docId]?.kind !== 'sheet' || dismissed.has(docId) || st.activeDoc === docId) return;
+  setActive(docId);
+}
+
 /** Prepínač režimu "Digitalizácia výkresov" (ribbon AIM aj lišta dokumentu): vypne ho, alebo zapne na výkrese. */
 export function toggleDigitize(docId?: string): void {
   const { activeDoc, lastSheet } = useAimDigitize.getState();

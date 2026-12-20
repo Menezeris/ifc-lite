@@ -13,7 +13,7 @@
 import { parsePlacement, serializePlacement } from '@ifc-lite/drawing-underlay';
 import { ensureUnderlayDocument, showUnderlayOf, withOpenUnderlayDocs } from './underlayDocument.js';
 import { metaFromWire, useUnderlayMeta } from './underlayMeta.js';
-import { openSheetFromHost } from './aimDigitize.js';
+import { openSheetFromHost, setActive as setDigitizeDoc, useAimDigitize } from './aimDigitize.js';
 import { useViewerStore } from '../store/index.js';
 import { toGlobalIdFromModels } from '../store/globalId.js';
 import { SOURCE, resolveGuids, type InboundMessage, type OutboundMessage } from './bridge-protocol.js';
@@ -155,6 +155,8 @@ export function wireDocumentEvents(post: (msg: OutboundMessage) => void, selectP
     // Session-local files never leave the viewer — the host has no use for
     // (and no way to resolve) `local:` ids.
     if (docId.startsWith('local:')) return;
+    // A closed drawing tab ends its digitization mode (it stays on while only the 3D tab is in front).
+    if (event === 'closed' && useAimDigitize.getState().activeDoc === docId) setDigitizeDoc(null);
     post({ source: SOURCE, type: 'DOCUMENT_EVENT', documentId: docId, event });
   });
 }

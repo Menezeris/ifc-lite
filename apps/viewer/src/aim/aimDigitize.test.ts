@@ -6,7 +6,7 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { SOURCE } from './bridge-core.js';
 import { setIdsHostPost } from './idsHost.js';
-import { decide, handlePassportResult, probeSheet, setActive, step, stopDigitize, toggleDigitize, useAimDigitize, wipPhaseOf } from './aimDigitize.js';
+import { activateIfSheet, decide, handlePassportResult, probeSheet, setActive, step, stopDigitize, toggleDigitize, useAimDigitize, wipPhaseOf } from './aimDigitize.js';
 
 const DOC = 'd1';
 const cand = (id: string, confidence: number) => ({
@@ -89,5 +89,17 @@ describe('lišta Digitalizácia (AIM D-292 F1)', () => {
     await decide('reject');
     assert.equal(useAimDigitize.getState().error, 'Documents editor needed');
     assert.equal(useAimDigitize.getState().selected, 'a1000000-0000-7000-8000-000000000003');
+  });
+  it('výkres vpredu prevezme režim od iného výkresu, vypnutý nie (Samuel 20. 12.)', async () => {
+    host((action) => (action === 'sheet' ? { ok: true, data: { sheet: { name: 'S' } } } : { ok: true, data: { candidates: [] } }));
+    await probeSheet('a');
+    assert.equal(useAimDigitize.getState().activeDoc, 'a');
+    await probeSheet('b');
+    assert.equal(useAimDigitize.getState().activeDoc, 'a');
+    activateIfSheet('b');
+    assert.equal(useAimDigitize.getState().activeDoc, 'b');
+    toggleDigitize('b');
+    activateIfSheet('b');
+    assert.equal(useAimDigitize.getState().activeDoc, null);
   });
 });
