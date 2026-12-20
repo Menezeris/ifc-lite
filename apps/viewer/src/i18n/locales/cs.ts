@@ -10,6 +10,7 @@
 import type { Catalogue } from '../registry';
 import { aimForkCs } from './cs/aim-fork'; // AIM-FORK: this line, fork-only strings (catalogues/aim-fork.en.ts)
 import { panelNamesCs } from './cs/_panel-names';
+import { activityTrayCs } from './cs/activity-tray';
 import { bcfCs } from './cs/bcf';
 import { commandsCs } from './cs/commands';
 import { documentMenuCs } from './cs/document-menu';
@@ -39,6 +40,7 @@ import { webgpuTroubleshootingCs } from './cs/webgpu-troubleshooting';
 
 export default {
   ...panelNamesCs,
+  ...activityTrayCs,
   ...bcfCs,
   ...commandsCs,
   ...documentMenuCs,

@@ -55,7 +55,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { toast } from '@/components/ui/toast';
 import { useViewerStore, type UnderlayDrawing } from '@/store';
 import { useFloorplanView } from '@/hooks/useFloorplanView';
-import { CalibrationPdfSurface } from './CalibrationPdfSurface'; import { AimUnderlayRowNoteLive, useAimRowPlacement, toggleAimUnderlay } from '@/aim/AimUnderlayRowNoteLive'; import { useSectionCalibrateGuard } from '@/aim/sectionCalibrateNote'; // >>> AIM-FORK (#280, #284, start off): row note when Show in 3D is off; section underlays calibrate in AIM; the eye is the session 3D state <<< AIM-FORK
+import { CalibrationPdfSurface } from './CalibrationPdfSurface'; import { AimUnderlayRowNoteLive, useAimRowPlacement, toggleAimUnderlay } from '@/aim/AimUnderlayRowNoteLive'; import { useSectionCalibrateGuard } from '@/aim/sectionCalibrateNote'; import { aimInitialStoreyKey, aimShowAddPdf, aimStoreyValue, useAimCalibrateRequestFor, useAimUnderlayList } from '@/aim/aimUnderlayPanel'; import { AimStoreyFilterOptions } from '@/aim/AimStoreyFilterOptions'; // >>> AIM-FORK (#280, #284, start off, AIM 18 Dec: storey filter, no Add PDF, calibration asked from the AIM tab): row note when Show in 3D is off; section underlays calibrate in AIM; the eye is the session 3D state <<< AIM-FORK
 
 interface DrawingUnderlayPanelProps {
   onClose: () => void;
@@ -83,11 +83,11 @@ export function DrawingUnderlayPanel({ onClose }: DrawingUnderlayPanelProps) {
     useFloorplanView();
   const retargetCalibrationStorey = useViewerStore((s) => s.retargetUnderlayCalibrationStorey);
 
-  const [storeyKey, setStoreyKey] = useState<string>('');
+  const [storeyKey, setStoreyKey] = useState<string>(aimInitialStoreyKey); // >>> AIM-FORK (AIM 18 Dec): in ?ui=aim the picker filters the list, default all storeys <<< AIM-FORK
   const selectedStorey =
     storeyOptions.find((s) => s.key === storeyKey) ?? storeyOptions[0] ?? null;
 
-  const drawingList = useMemo(() => [...drawings.values()], [drawings]);
+  const drawingList = useAimUnderlayList(drawings, storeyKey, storeyOptions); // >>> AIM-FORK (AIM 18 Dec): filtered by the storey picker in ?ui=aim <<< AIM-FORK
   const calibratingDrawing = calibration ? drawings.get(calibration.drawingId) : undefined;
 
   // ── Local PDF import (standalone use + testing without a host) ──────────
@@ -222,7 +222,7 @@ export function DrawingUnderlayPanel({ onClose }: DrawingUnderlayPanelProps) {
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <MapIcon className="size-4 text-muted-foreground" aria-hidden />
         <div className="min-w-0 flex-1 text-xs font-semibold leading-tight">Drawing underlays</div>
-        <Button
+        {aimShowAddPdf() && <Button
           variant="ghost"
           size="sm"
           className="h-6 px-1.5 text-[11px]"
@@ -230,7 +230,7 @@ export function DrawingUnderlayPanel({ onClose }: DrawingUnderlayPanelProps) {
           title="Add a PDF drawing from a local file"
         >
           <FilePlus2 className="mr-1 size-3.5" aria-hidden /> Add PDF
-        </Button>
+        </Button>}
         <input
           ref={fileInputRef}
           type="file"
@@ -251,7 +251,7 @@ export function DrawingUnderlayPanel({ onClose }: DrawingUnderlayPanelProps) {
         <select
           id="underlay-storey"
           className="h-6 min-w-0 flex-1 rounded border bg-background px-1 text-[11px]"
-          value={selectedStorey?.key ?? ''}
+          value={aimStoreyValue(storeyKey, selectedStorey?.key ?? '') /* >>> AIM-FORK (AIM 18 Dec): All / no storey filter values <<< AIM-FORK */}
           onChange={(e) => {
             setStoreyKey(e.target.value);
             // A live calibration view follows the dropdown: re-cut the 3D
@@ -269,7 +269,7 @@ export function DrawingUnderlayPanel({ onClose }: DrawingUnderlayPanelProps) {
             }
           }}
         >
-          {storeyOptions.length === 0 && <option value="">No storeys loaded</option>}
+          {storeyOptions.length === 0 && <option value="">No storeys loaded</option>}<AimStoreyFilterOptions />
           {storeyOptions.map((s) => (
             <option key={s.key} value={s.key}>
               {s.name} ({s.elevation.toFixed(2)} m)
@@ -486,7 +486,7 @@ function DrawingRow({
   onToggleVisible: () => void;
   onRemove: () => void;
 }) {
-  const p = useAimRowPlacement(drawing.placement, drawing.id); // >>> AIM-FORK (start off): eye and note show the session 3D state, not the saved visible <<< AIM-FORK
+  const p = useAimRowPlacement(drawing.placement, drawing.id); useAimCalibrateRequestFor(drawing.id, onCalibrate); // >>> AIM-FORK (start off; AIM 18 Dec: calibration asked from the AIM tab): eye and note show the session 3D state, not the saved visible <<< AIM-FORK
   const [fineTune, setFineTune] = useState(false);
   return (
     <div className={`rounded border p-2 ${calibrating ? 'ring-1 ring-primary/50' : ''}`}>
