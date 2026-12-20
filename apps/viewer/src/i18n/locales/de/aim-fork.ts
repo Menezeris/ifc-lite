@@ -249,6 +249,7 @@ export const aimForkDe = {
   "aimFork.underlays.groupSections": "Schnitte",
   "aimFork.underlays.groupUnplaced": "Nicht platziert",
   "aimFork.underlays.place": "Im Modell platzieren",
+  "aimFork.underlays.openPdf": "Als PDF-Tab öffnen",
   "aimFork.underlays.manage": "Unterlagen verwalten",
   "aimFork.underlays.empty": "Noch keine Zeichnungen. Laden Sie ein PDF ins Register hoch und platzieren Sie es im Modell.",
   "ribbon.tab.documents": "AIM",

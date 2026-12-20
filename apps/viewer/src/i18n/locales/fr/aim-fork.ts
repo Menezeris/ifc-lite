@@ -249,6 +249,7 @@ export const aimForkFr = {
   "aimFork.underlays.groupSections": "Coupes",
   "aimFork.underlays.groupUnplaced": "Non placés",
   "aimFork.underlays.place": "Placer dans le modèle",
+  "aimFork.underlays.openPdf": "Ouvrir en onglet PDF",
   "aimFork.underlays.manage": "Gérer les fonds de plan",
   "aimFork.underlays.empty": "Aucun plan pour le moment. Téléversez un PDF dans le registre et placez-le dans le modèle.",
   "ribbon.tab.documents": "AIM",

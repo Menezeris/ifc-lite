@@ -249,6 +249,7 @@ export const aimForkIt = {
   "aimFork.underlays.groupSections": "Sezioni",
   "aimFork.underlays.groupUnplaced": "Non posizionati",
   "aimFork.underlays.place": "Posiziona nel modello",
+  "aimFork.underlays.openPdf": "Apri come scheda PDF",
   "aimFork.underlays.manage": "Gestisci basi di disegno",
   "aimFork.underlays.empty": "Nessun disegno. Carica un PDF nel registro e posizionalo nel modello.",
   "ribbon.tab.documents": "AIM",

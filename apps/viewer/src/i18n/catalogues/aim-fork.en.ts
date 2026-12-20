@@ -268,6 +268,7 @@ export const aimForkEn = {
   'aimFork.underlays.groupSections': 'Sections',
   'aimFork.underlays.groupUnplaced': 'Not placed',
   'aimFork.underlays.place': 'Place into model',
+  'aimFork.underlays.openPdf': 'Open as a PDF tab',
   'aimFork.underlays.manage': 'Manage underlays',
   'aimFork.underlays.empty': 'No drawings yet. Upload a PDF in the register and place it into the model.',
   /** Fork-only ribbon tab (D-072 / D-075, labelled AIM since D-089); keyed like upstream's `ribbon.tab.*` because the band reads `t(`ribbon.tab.${tab}`)`. */

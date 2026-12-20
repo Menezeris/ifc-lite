@@ -249,6 +249,7 @@ export const aimForkSk = {
   "aimFork.underlays.groupSections": "Rezy",
   "aimFork.underlays.groupUnplaced": "Neumiestnené",
   "aimFork.underlays.place": "Umiestniť do modelu",
+  "aimFork.underlays.openPdf": "Otvoriť ako kartu PDF",
   "aimFork.underlays.manage": "Spravovať podklady",
   "aimFork.underlays.empty": "Zatiaľ žiadne výkresy. Nahraj PDF do Registra a umiestni ho do modelu.",
   "ribbon.tab.documents": "AIM"

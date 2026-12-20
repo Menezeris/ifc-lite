@@ -19,6 +19,7 @@
  */
 
 import { useMemo, type ComponentType, type ReactNode } from 'react';
+import { FileText } from 'lucide-react';
 import type { RibbonGroup, RibbonContentLargeButton } from '@/components/viewer/ribbon/primitives';
 import { useViewerStore } from '@/store';
 import { useFloorplanView } from '@/hooks/useFloorplanView';
@@ -28,6 +29,7 @@ import { underlayOn } from './underlaysPlan.js';
 import { toggleAimUnderlay } from './AimUnderlayRowNoteLive';
 import { openUnderlayPanel, requestUnderlayCalibration } from './aimUnderlayPanel';
 import { groupUnderlaysByStorey, type UnderlayGroupKind } from './underlayGroups';
+import { openUnderlayDocument } from './underlayDocument.js';
 
 export interface UnderlaysMenuUi {
   Group: typeof RibbonGroup;
@@ -48,6 +50,31 @@ export interface UnderlaysMenuUi {
     Separator: ComponentType<Record<string, never>>;
   };
   icon: ComponentType;
+}
+
+/**
+ * Výkres aj ako samostatná karta PDF (Samuel 20. 12.): tlačidlo v riadku nezapne podklad, len otvorí kartu.
+ */
+function PdfButton({ id, label }: { id: string; label: string }) {
+  return (
+    <button
+      type="button"
+      className="ml-1 inline-flex shrink-0 items-center gap-1 rounded px-1 text-2xs text-muted-foreground hover:bg-muted hover:text-foreground"
+      title={label}
+      aria-label={label}
+      data-aim-underlay-pdf={id}
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openUnderlayDocument(id);
+      }}
+    >
+      <FileText className="h-3 w-3" aria-hidden="true" />
+      PDF
+    </button>
+  );
 }
 
 /** Menu ostane otvorené pri prepínaní ôk, ako zoznam vrstiev. */
@@ -109,12 +136,14 @@ export function AimUnderlaysMenu({ ui }: { ui: UnderlaysMenuUi }) {
                   onCheckedChange={() => toggleAimUnderlay(d.id)}
                 >
                   <span className="min-w-0 flex-1 truncate" title={d.name} data-aim-underlay={d.id}>{d.name}</span>
+                  <PdfButton id={d.id} label={t('aimFork.underlays.openPdf')} />
                 </menu.CheckboxItem>
               ) : (
                 <menu.Item key={d.id} onSelect={() => requestUnderlayCalibration(d.id)} className="pl-8">
                   <span className="flex min-w-0 flex-1 items-center gap-2" data-aim-underlay={d.id}>
                     <span className="min-w-0 flex-1 truncate" title={d.name}>{d.name}</span>
                     <span className="shrink-0 text-2xs text-primary">{t('aimFork.underlays.place')}</span>
+                    <PdfButton id={d.id} label={t('aimFork.underlays.openPdf')} />
                   </span>
                 </menu.Item>
               ),

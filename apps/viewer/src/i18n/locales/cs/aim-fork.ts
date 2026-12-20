@@ -249,6 +249,7 @@ export const aimForkCs = {
   "aimFork.underlays.groupSections": "Řezy",
   "aimFork.underlays.groupUnplaced": "Neumístěné",
   "aimFork.underlays.place": "Umístit do modelu",
+  "aimFork.underlays.openPdf": "Otevřít jako kartu PDF",
   "aimFork.underlays.manage": "Spravovat podklady",
   "aimFork.underlays.empty": "Zatím žádné výkresy. Nahrajte PDF do Registru a umístěte ho do modelu.",
   "ribbon.tab.documents": "AIM"

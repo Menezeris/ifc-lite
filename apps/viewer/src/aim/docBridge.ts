@@ -11,6 +11,7 @@
  */
 
 import { parsePlacement, serializePlacement } from '@ifc-lite/drawing-underlay';
+import { ensureUnderlayDocument, showUnderlayOf, withOpenUnderlayDocs } from './underlayDocument.js';
 import { useViewerStore } from '../store/index.js';
 import { toGlobalIdFromModels } from '../store/globalId.js';
 import { SOURCE, resolveGuids, type InboundMessage, type OutboundMessage } from './bridge-protocol.js';
@@ -71,7 +72,8 @@ export function handleDocumentMessage(msg: InboundMessage): boolean {
         folder: d.folder,
         meta: d.meta,
       }));
-      useViewerStore.getState().setViewerDocuments(docs);
+      // Podklad otvorený ako karta PDF, ktorý knižnica hosta nemá, ostáva (inak by nový DOCUMENTS_LOAD kartu zavrel).
+      useViewerStore.getState().setViewerDocuments(withOpenUnderlayDocs(docs));
       // Rez s georefV2 len v knižnici (AIM #284): podklad aj bez UNDERLAYS_LOAD; PDF z url dokumentu.
       const before = documentSections.length;
       documentSections = sectionEntries(msg.documents.map((d) => ({ documentId: d.documentId, name: d.name, pdfUrl: d.url, georefV2: d.georefV2 })));
@@ -83,6 +85,9 @@ export function handleDocumentMessage(msg: InboundMessage): boolean {
       // (openDocument si to ustráži) — host mohol poslať staršiu linku.
       // AIM D-132: záložka na celú plochu, alebo (`layout: 'split'`) vedľa 3D.
       useAimViewTabs.setState({ bridgeDocId: msg.documentId });
+      // Podklad, ktorý knižnica ešte nemá, sa doplní; jeho podklad sa zapne v 3D (Samuel 20. 12.).
+      ensureUnderlayDocument(msg.documentId);
+      showUnderlayOf(msg.documentId);
       useViewerStore.getState().openDocument(msg.documentId, msg.page !== undefined ? { page: msg.page } : undefined);
       const layout = documentLayout(msg);
       const p = withTabs((m) => m.showDoc(msg.documentId, layout, noteIssue));
