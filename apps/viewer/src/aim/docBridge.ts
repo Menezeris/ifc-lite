@@ -12,6 +12,7 @@
 
 import { parsePlacement, serializePlacement } from '@ifc-lite/drawing-underlay';
 import { ensureUnderlayDocument, showUnderlayOf, withOpenUnderlayDocs } from './underlayDocument.js';
+import { metaFromWire, useUnderlayMeta } from './underlayMeta.js';
 import { useViewerStore } from '../store/index.js';
 import { toGlobalIdFromModels } from '../store/globalId.js';
 import { SOURCE, resolveGuids, type InboundMessage, type OutboundMessage } from './bridge-protocol.js';
@@ -55,6 +56,7 @@ export function handleDocumentMessage(msg: InboundMessage): boolean {
       }));
       // Zvislé podklady rezov z georefV2 (AIM #284, D-179).
       underlaySections = sectionEntries(msg.drawings);
+      useUnderlayMeta.getState().setMeta(new Map(msg.drawings.map((d) => [d.documentId, metaFromWire(d)])));
       publishUnderlays();
       return true;
     }
