@@ -13,6 +13,7 @@
 import { parsePlacement, serializePlacement } from '@ifc-lite/drawing-underlay';
 import { ensureUnderlayDocument, showUnderlayOf, withOpenUnderlayDocs } from './underlayDocument.js';
 import { metaFromWire, useUnderlayMeta } from './underlayMeta.js';
+import { openSheetFromHost } from './aimDigitize.js';
 import { useViewerStore } from '../store/index.js';
 import { toGlobalIdFromModels } from '../store/globalId.js';
 import { SOURCE, resolveGuids, type InboundMessage, type OutboundMessage } from './bridge-protocol.js';
@@ -91,6 +92,8 @@ export function handleDocumentMessage(msg: InboundMessage): boolean {
       ensureUnderlayDocument(msg.documentId);
       showUnderlayOf(msg.documentId);
       useViewerStore.getState().openDocument(msg.documentId, msg.page !== undefined ? { page: msg.page } : undefined);
+      // Výkres Digitalizácie sa otvorí rovno v režime kontroly návrhov (Samuel 20. 12.: návrhy neboli vidieť).
+      void openSheetFromHost(msg.documentId);
       const layout = documentLayout(msg);
       const p = withTabs((m) => m.showDoc(msg.documentId, layout, noteIssue));
       if (p) track(p);

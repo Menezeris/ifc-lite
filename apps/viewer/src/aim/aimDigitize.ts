@@ -96,6 +96,7 @@ export function stopDigitize(): void {
   }
   pending.clear();
   setActive(null);
+  noneAt.clear();
   useAimDigitize.setState({ sheets: {} });
 }
 
@@ -115,20 +116,53 @@ export function wipPhaseOf(state: unknown): WipPhase {
 
 const pageList = (v: unknown): number[] => (Array.isArray(v) ? v.filter((n): n is number => Number.isInteger(n) && n > 0) : []);
 
-/** Je dokument digitalizovaný výkres? Raz za dokument; chyba = nie (lišta sa neukáže). */
+/** Kedy sa naposledy zistilo, že dokument nie je výkres Digitalizácie (aby sa "nie" nedržalo celú reláciu). */
+const noneAt = new Map<string, number>();
+/** "Nie" platí len chvíľu: výkres mohol prísť do balíka až po prvom otvorení (Samuel 20. 12., keep-alive viewer). */
+const NONE_TTL_MS = 15_000;
+
+/**
+ * Je dokument digitalizovaný výkres? "Áno" platí celú reláciu; "nie" alebo chyba len NONE_TTL_MS, potom sa pri
+ * ďalšom otvorení pýta znova. Chyba spojenia sa zapíše do konzoly (predtým sa tvárila ako "nie je výkres").
+ */
 export async function probeSheet(docId: string): Promise<void> {
-  if (useAimDigitize.getState().sheets[docId]) return;
+  const prev = useAimDigitize.getState().sheets[docId];
+  if (prev?.kind === 'sheet' || prev?.kind === 'unknown') return;
+  if (prev?.kind === 'none' && Date.now() - (noneAt.get(docId) ?? 0) < NONE_TTL_MS) return;
   useAimDigitize.setState((s) => ({ sheets: { ...s.sheets, [docId]: { kind: 'unknown' } } }));
   let known: SheetKnown = { kind: 'none' };
   try {
     const data = (await request('sheet', { document_id: docId })) as { sheet?: { name?: unknown; calibrated_pages?: unknown } | null } | null;
     if (data?.sheet) known = { kind: 'sheet', name: typeof data.sheet.name === 'string' ? data.sheet.name : '', calibrated: pageList(data.sheet.calibrated_pages) };
-  } catch {
+  } catch (err) {
+    console.warn('[aim digitize] sheet probe failed', err);
     known = { kind: 'none' };
   }
+  if (known.kind === 'none') noneAt.set(docId, Date.now());
   useAimDigitize.setState((s) => ({ sheets: { ...s.sheets, [docId]: known }, ...(known.kind === 'sheet' ? { lastSheet: docId } : {}) }));
   // D-292 (Samuel 16 Dec): výkres z Digitalizácie sa otvorí rovno v režime digitalizácie, kým ho človek nevypne.
   if (known.kind === 'sheet' && !useAimDigitize.getState().activeDoc && !dismissed.has(docId)) setActive(docId);
+}
+
+/**
+ * Host otvoril dokument (DOCUMENT_OPEN, napr. "Skontrolovať v prehliadači" v kroku Kontrola): zistí sa znova, či je
+ * to výkres Digitalizácie, a ak áno, zapne sa na ňom režim, aj keď bol predtým vypnutý alebo bola otvorená iná
+ * karta. Karta už otvorená z predošlého kliku inak nové zisťovanie nespustí (efekt lišty beží len pri novom id).
+ */
+export async function openSheetFromHost(docId: string): Promise<void> {
+  const prev = useAimDigitize.getState().sheets[docId];
+  if (prev?.kind === 'none') {
+    noneAt.delete(docId);
+    useAimDigitize.setState((s) => {
+      const { [docId]: _gone, ...rest } = s.sheets;
+      return { sheets: rest };
+    });
+  }
+  await probeSheet(docId);
+  const known = useAimDigitize.getState().sheets[docId];
+  if (known?.kind !== 'sheet') return;
+  dismissed.delete(docId);
+  if (useAimDigitize.getState().activeDoc !== docId) setActive(docId);
 }
 
 /** Výkresy, na ktorých človek režim vypol: znova sa nezapne sám. */
