@@ -20,6 +20,7 @@ import type { SOURCE } from './bridge-core.js';
 import { aimModelFile, aimModelFileName, aimModelLastModified, streamToBlob } from './modelFile.js';
 import { pruneModelCache, type PruneTarget } from './cachePrune.js';
 import { rememberModelUrl } from './modelUrls.js';
+import { rememberModelLabel } from './storeyTreeFlat.js';
 
 /** Prah cache pre modely z AIM (bez neho platí CACHE_SIZE_THRESHOLD 10 MiB; VZT má 9,98 MB). */
 export const AIM_CACHE_MIN_SIZE = 1024 * 1024;
@@ -118,6 +119,7 @@ export async function autoloadModels(urls: string[], deps: AutoloadDeps): Promis
   const load = async (index: number, file: Promise<File>, report: (phase: LoadPhase, percent: number) => void) => {
     const url = new URL(urls[index]);
     const model = aimModelFileName(url);
+    rememberModelLabel(url, model); // register name for the tree (storeyTreeFlat.ts)
     let unwatch: (() => void) | null = null;
     try {
       const ready = await file;

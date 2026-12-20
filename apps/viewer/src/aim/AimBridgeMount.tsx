@@ -22,6 +22,7 @@ import { AUTOLOAD_COMPLETE_EVENT, parseAutoloadUrls } from '../lib/autoload.js';
 import { useBim } from '../sdk/BimProvider.js';
 import { selectPickedGlobalId } from '../components/viewer/viewport-selection.js';
 import { useAimPanelStore } from './aimPanelStore.js';
+import { setFlatStoreyContributions } from './storeyTreeFlat.js';
 import { createAutoloadLatch } from './autoloadLatch.js';
 
 /**
@@ -92,6 +93,7 @@ export function AimBridgeMount() {
     if (!embedded) return;
     // This app is only ever embedded by the AIM host, so the referrer at
     // mount time IS the trusted origin — no build-time config needed.
+    setFlatStoreyContributions(true); // storeys list elements, not model files (Samuel 20 Dec)
     useAimPanelStore.getState().setEmbedded(true, document.referrer ? new URL(document.referrer).origin : null);
     // Predvolené triedy (miestnosti, otvory, lokalita...) namiesto voľby z minulej relácie; nič sa nezapisuje.
     useViewerStore.setState({ typeVisibility: { ...TYPE_VISIBILITY_SEMANTIC_DEFAULTS } });

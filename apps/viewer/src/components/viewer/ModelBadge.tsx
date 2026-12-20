@@ -5,6 +5,7 @@
 import { FileBox } from 'lucide-react';
 import { useViewerStore } from '@/store';
 import { cn } from '@/lib/utils';
+import { modelLabel } from '@/aim/storeyTreeFlat';
 
 /**
  * Compact source-model badge: a FileBox glyph plus the model / file name,
@@ -19,7 +20,8 @@ import { cn } from '@/lib/utils';
  * onto single-model views.
  */
 export function ModelBadge({ modelId, className }: { modelId: string; className?: string }) {
-  const name = useViewerStore((s) => s.models.get(modelId)?.name);
+  const file = useViewerStore((s) => s.models.get(modelId)?.name);
+  const name = file ? modelLabel(file) : file; // AIM-FORK: register name (storeyTreeFlat.ts)
   if (!name) return null;
   return (
     <span

@@ -38,6 +38,7 @@ import {
   createStoreyDisplayElevationResolver,
 } from '@/lib/geo/storey-elevation';
 import type { GeorefMutationDataLike } from '@/lib/geo/effective-georef';
+import { flatStoreyContributions } from '@/aim/storeyTreeFlat'; // AIM-FORK: storeys without model rows
 
 /** Per-model georef edits, keyed like the store's `georefMutations`. */
 export type GeorefMutationsByModel = ReadonlyMap<string, GeorefMutationDataLike>;
@@ -431,6 +432,19 @@ export function buildTreeData(
           const model = models.get(storey.modelId);
           const modelName = model?.name || storey.modelId;
           const offset = model?.idOffset ?? 0;
+          // >>> AIM-FORK: elements straight under the storey, no model row (setFlatStoreyContributions)
+          if (flatStoreyContributions()) {
+            if (model?.ifcDataStore) {
+              const view = overlayViewFor(overlay, storey.modelId);
+              emitElementsWithOtherBucket(
+                storey.elements, storey.modelId, models, model.ifcDataStore, view, 1, expandedNodes, nodes, sortMode,
+                makeShapeTest(model.ifcDataStore, view, storey.modelId, models, geometricIds, geometryReadyModelIds?.has(storey.modelId)),
+                `${storeyNodeId}-${storey.modelId}-other`,
+              );
+            }
+            continue;
+          }
+          // <<< AIM-FORK
 
           // Add model contribution header
           const contribNodeId = `contrib-${storey.modelId}-${storey.storeyId}`;

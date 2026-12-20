@@ -35,6 +35,7 @@ const ModelSourceSyncIcon = lazyChunk(() =>
 const SOURCE_SYNC_ICON_COLOR = 'text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100';
 // >>> AIM-FORK: AIM model revision pill (D-089)
 import { AimModelRevision } from '@/aim/AimModelRevision';
+import { modelLabel } from '@/aim/storeyTreeFlat';
 // <<< AIM-FORK
 
 export interface ModelHeaderRowProps extends HierarchyNodeAriaProps {
@@ -122,7 +123,8 @@ export function ModelHeaderRow({
 
         <FileBox className="h-3.5 w-3.5 text-primary shrink-0" />
         <span className="flex-1 text-sm truncate ml-1.5 text-zinc-900 dark:text-zinc-100">
-          {node.name}
+          {/* AIM-FORK: the register name the host gave (storeyTreeFlat.ts), not the stored file name */}
+          {modelLabel(node.name)}
         </span>
 
         {node.elementCount !== undefined && (
