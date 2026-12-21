@@ -4,7 +4,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { candidateText, elementGroups, reviewGroups } from './digitizeReview.js';
+import { candidateText, checkReason, elementGroups, reviewGroups } from './digitizeReview.js';
 import type { DigitizeCandidate } from './digitizePlan.js';
 
 const c = (id: string, kind: 'room' | 'element', extra: Partial<DigitizeCandidate> = {}): DigitizeCandidate => ({
@@ -12,6 +12,15 @@ const c = (id: string, kind: 'room' | 'element', extra: Partial<DigitizeCandidat
 });
 
 describe('review list', () => {
+  it('says why the AI check doubts a proposal', () => {
+    const t = (k: string) => k.replace('aimFork.digitize.check.', '');
+    assert.equal(checkReason(c('a', 'element', { ai_check: { verdict: 'wrong', issue: 'not_in_drawing', note: 'len text' } }), t),
+      'wrong - issue.not_in_drawing (len text)');
+    assert.equal(checkReason(c('b', 'room', { ai_check: { verdict: 'missing' } }), t), 'missing');
+    assert.equal(checkReason(c('c', 'room'), t), null);
+    assert.equal(checkReason(c('d', 'room', { ai_check: { verdict: 'odd' as 'wrong' } }), t), null);
+  });
+
   it('says what each proposal is', () => {
     assert.equal(candidateText(c('a', 'room', { label: '1.01', long_name: 'Kuchyňa' })), '1.01 Kuchyňa');
     assert.equal(candidateText(c('b', 'element', { ifc_type: 'IfcDoor', label: 'D1' })), 'Door D1');

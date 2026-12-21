@@ -22,6 +22,14 @@ export interface DigitizeCandidate {
   state: 'proposed' | 'rejected' | 'confirmed';
   /** Samuel 20 Dec (feedback 23): a proposal already in the model has its node (pset AIM_Digitalizacia Stav=Návrh). */
   node_id?: string | null;
+  /** Čo o návrhu povedala kontrola AI (návrh nakreslený cez výkres, AIM D-292): chybné/neisté s dôvodom, alebo doplnené. */
+  ai_check?: DigitizeCheck | null;
+}
+
+export interface DigitizeCheck {
+  verdict: 'wrong' | 'unsure' | 'missing';
+  issue?: 'not_in_drawing' | 'wrong_place' | 'wrong_size' | 'wrong_type' | 'wrong_label' | 'two_in_one' | 'other';
+  note?: string | null;
 }
 
 export interface DigitizeNode {

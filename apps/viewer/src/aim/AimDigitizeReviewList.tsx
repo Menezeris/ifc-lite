@@ -7,7 +7,7 @@
  * Digitalizácie otvorí zoznam všetkých návrhov strany: najprv miestnosti, potom prvky, každý s tým, čo je (číslo
  * a názov miestnosti, trieda prvku) a istotou. Klik na riadok ho vyberie a výkres ho zvýrazní; pri každom je
  * Potvrdiť a Zamietnuť a hore Potvrdiť všetky a Zamietnuť všetky (s otázkou). Prvky sú v skupinách podľa triedy a
- * označenia (D-292 krok 7: všetky dvere DD02 jedným klikom).
+ * označenia (D-292 krok 7: všetky dvere DD02 jedným klikom). Pod návrhom, ktorý kontrola AI označila, je jej dôvod.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -15,7 +15,7 @@ import { Check, ListChecks, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { decideMany, select, useAimDigitize } from './aimDigitize.js';
 import { confidenceBand, type DigitizeCandidate } from './digitizePlan.js';
-import { candidateText, elementGroups, reviewGroups } from './digitizeReview.js';
+import { candidateText, checkReason, elementGroups, reviewGroups } from './digitizeReview.js';
 import { DOC_ICON, docButtonClass } from './docToolbar.js';
 
 const BAND_DOT = { low: 'bg-red-500', medium: 'bg-amber-500', high: 'bg-green-600' } as const;
@@ -47,24 +47,34 @@ export function AimDigitizeReviewList() {
     void decideMany(all.map((c) => c.id), action);
   };
 
-  const row = (c: DigitizeCandidate) => (
-    <li
-      key={c.id}
-      className={`flex items-center gap-1.5 rounded px-1.5 py-1 ${c.id === selected ? 'bg-primary/15' : 'hover:bg-muted'}`}
-      data-aim-digitize-list-row={c.id}
-    >
-      <span className={`size-2 shrink-0 rounded-full ${BAND_DOT[confidenceBand(c.confidence)]}`} aria-hidden />
-      <button type="button" className="min-w-0 flex-1 truncate text-left" onClick={() => select(c.id)} title={candidateText(c)}>
-        {candidateText(c)}
-      </button>
-      <button type="button" disabled={busy} onClick={() => void decideMany([c.id], 'confirm')} title={t('aimFork.digitize.confirm')} aria-label={`${t('aimFork.digitize.confirm')} ${candidateText(c)}`} className="rounded p-0.5 text-green-700 hover:bg-green-600/15 disabled:opacity-40">
-        <Check className="size-3.5" aria-hidden />
-      </button>
-      <button type="button" disabled={busy} onClick={() => void decideMany([c.id], 'reject')} title={t('aimFork.digitize.reject')} aria-label={`${t('aimFork.digitize.reject')} ${candidateText(c)}`} className="rounded p-0.5 text-destructive hover:bg-destructive/15 disabled:opacity-40">
-        <X className="size-3.5" aria-hidden />
-      </button>
-    </li>
-  );
+  const row = (c: DigitizeCandidate) => {
+    const why = checkReason(c, t);
+    return (
+      <li
+        key={c.id}
+        className={`rounded px-1.5 py-1 ${c.id === selected ? 'bg-primary/15' : 'hover:bg-muted'}`}
+        data-aim-digitize-list-row={c.id}
+      >
+        <div className="flex items-center gap-1.5">
+          <span className={`size-2 shrink-0 rounded-full ${BAND_DOT[confidenceBand(c.confidence)]}`} aria-hidden />
+          <button type="button" className="min-w-0 flex-1 truncate text-left" onClick={() => select(c.id)} title={why ? `${candidateText(c)}\n${why}` : candidateText(c)}>
+            {candidateText(c)}
+          </button>
+          <button type="button" disabled={busy} onClick={() => void decideMany([c.id], 'confirm')} title={t('aimFork.digitize.confirm')} aria-label={`${t('aimFork.digitize.confirm')} ${candidateText(c)}`} className="rounded p-0.5 text-green-700 hover:bg-green-600/15 disabled:opacity-40">
+            <Check className="size-3.5" aria-hidden />
+          </button>
+          <button type="button" disabled={busy} onClick={() => void decideMany([c.id], 'reject')} title={t('aimFork.digitize.reject')} aria-label={`${t('aimFork.digitize.reject')} ${candidateText(c)}`} className="rounded p-0.5 text-destructive hover:bg-destructive/15 disabled:opacity-40">
+            <X className="size-3.5" aria-hidden />
+          </button>
+        </div>
+        {why && (
+          <p className={`pl-3.5 text-2xs ${c.ai_check?.verdict === 'wrong' ? 'text-destructive' : 'text-amber-700'}`} data-aim-digitize-check={c.ai_check?.verdict}>
+            {why}
+          </p>
+        )}
+      </li>
+    );
+  };
 
   return (
     <div ref={box} className="relative shrink-0 self-center">

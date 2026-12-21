@@ -4,6 +4,7 @@
 
 /** Zoznam návrhov na kontrolu (AimDigitizeReviewList): čo návrh je a poradie v skupinách. */
 
+import type { TranslationKey } from '@/i18n';
 import { reviewOrder, type DigitizeCandidate } from './digitizePlan.js';
 
 /** Čo návrh je, v jednom riadku: miestnosť číslom a názvom, prvok triedou a označením. */
@@ -11,6 +12,22 @@ export function candidateText(c: DigitizeCandidate): string {
   if (c.kind === 'room') return [c.label, c.long_name].filter(Boolean).join(' ') || '?';
   const type = (c.ifc_type ?? '').replace(/^Ifc/, '');
   return [type, c.label].filter(Boolean).join(' ') || '?';
+}
+
+const VERDICTS = ['wrong', 'unsure', 'missing'] as const;
+const ISSUES = ['not_in_drawing', 'wrong_place', 'wrong_size', 'wrong_type', 'wrong_label', 'two_in_one', 'other'] as const;
+
+/**
+ * Dôvod kontroly AI pri návrhu (AIM D-292, Samuel 21 Dec): "Kontrola AI: chybné - nie je vo výkrese (poznámka)", aby
+ * človek pred Potvrdiť videl, prečo AI návrhu neverí. `null`, keď kontrola návrh neoznačila.
+ */
+export function checkReason(c: DigitizeCandidate, t: (key: TranslationKey) => string): string | null {
+  const k = c.ai_check;
+  if (!k || !(VERDICTS as readonly string[]).includes(k.verdict)) return null;
+  const parts = [t(`aimFork.digitize.check.${k.verdict}` as TranslationKey)];
+  if (k.issue && (ISSUES as readonly string[]).includes(k.issue)) parts.push(t(`aimFork.digitize.check.issue.${k.issue}` as TranslationKey));
+  const note = (k.note ?? '').trim();
+  return parts.join(' - ') + (note ? ` (${note})` : '');
 }
 
 /** Návrhy strany na kontrolu: miestnosti, potom prvky, v každej skupine v poradí kontroly. */
