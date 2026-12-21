@@ -280,5 +280,7 @@ export const aimForkIt = {
   "aimFork.proposal.acceptMany": "Accetta selezionati ({count})",
   "aimFork.proposal.rejectMany": "Rifiuta selezionati ({count})",
   "aimFork.proposal.done": "{count} decisi, il modello si sta aggiornando...",
+  "aimFork.empty.title": "Nessun modello aperto",
+  "aimFork.empty.hint": "Aprine uno dalla scheda AIM (File o Database) oppure dal registro con Mostra nel modello.",
   "ribbon.tab.documents": "AIM",
 } satisfies Catalogue;

@@ -28,6 +28,8 @@ import { msSinceLoadIntent, subscribeLoadIntent } from '@/lib/load-intent';
 import { whenQuiet } from './welcome-mark-schedule';
 // AIM-FORK (D-261): next line, the AIM host check
 import { isAimEmbedded } from '@/aim/aimEmbedded.js';
+// AIM-FORK (D-261): next line, the empty viewer hint of the AIM host
+import { AimEmptyViewerHint } from '@/aim/AimEmptyViewerHint';
 
 /** Viewport width (px) from which the 3D mark has room beside the actions. */
 const SCENE_MIN_WIDTH = 720;
@@ -77,9 +79,14 @@ function useMarkMayStart(): boolean {
   return ready;
 }
 
-// >>> AIM-FORK (D-261): inside the AIM host the empty viewer stays clean, without the start screen
+// >>> AIM-FORK (D-261): inside the AIM host the empty viewer has no start screen, only a hint where models open
 export function ViewportWelcome(props: ViewportWelcomeCardProps) {
-  return isAimEmbedded() ? null : <ViewportWelcomeStart {...props} />;
+  return isAimEmbedded() ? <AimEmptyViewerHintWhenIdle /> : <ViewportWelcomeStart {...props} />;
+}
+
+/** Waits like the start screen (a model the host is about to load must not flash the hint first). */
+function AimEmptyViewerHintWhenIdle() {
+  return useMarkMayStart() ? <AimEmptyViewerHint /> : null;
 }
 // <<< AIM-FORK
 

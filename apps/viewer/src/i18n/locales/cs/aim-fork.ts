@@ -280,5 +280,7 @@ export const aimForkCs = {
   "aimFork.proposal.acceptMany": "Přijmout vybrané ({count})",
   "aimFork.proposal.rejectMany": "Zamítnout vybrané ({count})",
   "aimFork.proposal.done": "Rozhodnuto: {count}, model se aktualizuje...",
+  "aimFork.empty.title": "Není otevřen žádný model",
+  "aimFork.empty.hint": "Otevřete ho na kartě AIM (Soubory nebo Databáze) nebo v registru přes Zobrazit v modelu.",
   "ribbon.tab.documents": "AIM"
 } satisfies Catalogue;

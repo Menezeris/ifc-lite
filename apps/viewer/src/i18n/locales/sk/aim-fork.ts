@@ -280,5 +280,7 @@ export const aimForkSk = {
   "aimFork.proposal.acceptMany": "Prijať vybrané ({count})",
   "aimFork.proposal.rejectMany": "Zamietnuť vybrané ({count})",
   "aimFork.proposal.done": "Rozhodnuté: {count}, model sa aktualizuje...",
+  "aimFork.empty.title": "Nie je otvorený žiadny model",
+  "aimFork.empty.hint": "Otvorte ho na karte AIM (Súbory alebo Databáza) alebo v registri cez Zobraziť v modeli.",
   "ribbon.tab.documents": "AIM"
 } satisfies Catalogue;

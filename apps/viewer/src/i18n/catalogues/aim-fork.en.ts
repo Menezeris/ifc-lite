@@ -300,6 +300,9 @@ export const aimForkEn = {
   'aimFork.proposal.acceptMany': 'Accept selected ({count})',
   'aimFork.proposal.rejectMany': 'Reject selected ({count})',
   'aimFork.proposal.done': '{count} decided, the model is being updated...',
+  /** D-261: the empty viewer inside the AIM host says where models are opened (no ifc-lite start screen there). */
+  'aimFork.empty.title': 'No model is open',
+  'aimFork.empty.hint': 'Open one from the AIM tab (Files or Database), or from the register with Show in model.',
   /** Fork-only ribbon tab (D-072 / D-075, labelled AIM since D-089); keyed like upstream's `ribbon.tab.*` because the band reads `t(`ribbon.tab.${tab}`)`. */
   'ribbon.tab.documents': 'AIM',
 } as const;
