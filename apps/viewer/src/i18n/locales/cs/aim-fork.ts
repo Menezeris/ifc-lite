@@ -99,6 +99,8 @@ export const aimForkCs = {
   "aimFork.digitize.list.rejectAllAsk": "Zamítnout všech {count} návrhů této strany?",
   "aimFork.digitize.list.rooms": "Místnosti ({count})",
   "aimFork.digitize.list.elements": "Prvky ({count})",
+  "aimFork.digitize.list.confirmGroup": "Potvrdit skupinu ({count})",
+  "aimFork.digitize.list.confirmGroupHint": "Potvrdit všechny návrhy této skupiny (stejná třída a označení) tak, jak jsou nakresleny.",
   "aimFork.digitize.list.empty": "Na této straně už není co kontrolovat.",
   "aimFork.digitize.list.working": "Ukládám...",
   "aimFork.digitize.list.note": "Červená, oranžová, zelená tečka = nízká, střední, vysoká jistota AI. Potvrzené místnosti a prvky se ve 3D modelu ukážou po nejbližší aktualizaci.",

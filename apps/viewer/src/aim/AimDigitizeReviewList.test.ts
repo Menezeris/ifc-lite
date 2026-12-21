@@ -4,7 +4,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { candidateText, reviewGroups } from './digitizeReview.js';
+import { candidateText, elementGroups, reviewGroups } from './digitizeReview.js';
 import type { DigitizeCandidate } from './digitizePlan.js';
 
 const c = (id: string, kind: 'room' | 'element', extra: Partial<DigitizeCandidate> = {}): DigitizeCandidate => ({
@@ -28,5 +28,19 @@ describe('review list', () => {
     ], 1);
     assert.deepEqual(g.rooms.map((x) => x.id), ['r2', 'r1']);
     assert.deepEqual(g.elements.map((x) => x.id), ['e1']);
+  });
+
+  it('groups elements by class and tag, in review order (D-292 step 7)', () => {
+    const g = elementGroups([
+      c('d1', 'element', { ifc_type: 'IfcDoor', label: 'DD02' }),
+      c('w1', 'element', { ifc_type: 'IfcWindow', label: 'O1' }),
+      c('d2', 'element', { ifc_type: 'IfcDoor', label: 'DD02' }),
+      c('d3', 'element', { ifc_type: 'IfcDoor', label: 'DD01' }),
+    ]);
+    assert.deepEqual(g.map((x) => [x.text, x.items.map((i) => i.id)]), [
+      ['Door DD02', ['d1', 'd2']],
+      ['Window O1', ['w1']],
+      ['Door DD01', ['d3']],
+    ]);
   });
 });

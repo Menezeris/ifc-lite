@@ -99,6 +99,8 @@ export const aimForkDe = {
   "aimFork.digitize.list.rejectAllAsk": "Alle {count} Vorschläge dieser Seite ablehnen?",
   "aimFork.digitize.list.rooms": "Räume ({count})",
   "aimFork.digitize.list.elements": "Elemente ({count})",
+  "aimFork.digitize.list.confirmGroup": "Gruppe bestätigen ({count})",
+  "aimFork.digitize.list.confirmGroupHint": "Alle Vorschläge dieser Gruppe (gleiche Klasse und Kennzeichnung) wie gezeichnet bestätigen.",
   "aimFork.digitize.list.empty": "Auf dieser Seite ist nichts mehr zu prüfen.",
   "aimFork.digitize.list.working": "Speichern...",
   "aimFork.digitize.list.note": "Roter, oranger, grüner Punkt = niedrige, mittlere, hohe Sicherheit der KI. Bestätigte Räume und Elemente erscheinen nach der nächsten Aktualisierung im 3D-Modell.",

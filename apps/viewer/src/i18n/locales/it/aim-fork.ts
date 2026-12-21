@@ -99,6 +99,8 @@ export const aimForkIt = {
   "aimFork.digitize.list.rejectAllAsk": "Rifiutare tutte le {count} proposte di questa pagina?",
   "aimFork.digitize.list.rooms": "Locali ({count})",
   "aimFork.digitize.list.elements": "Elementi ({count})",
+  "aimFork.digitize.list.confirmGroup": "Conferma gruppo ({count})",
+  "aimFork.digitize.list.confirmGroupHint": "Conferma tutte le proposte di questo gruppo (stessa classe e sigla) come disegnate.",
   "aimFork.digitize.list.empty": "Su questa pagina non c'è più nulla da controllare.",
   "aimFork.digitize.list.working": "Salvataggio...",
   "aimFork.digitize.list.note": "Punto rosso, arancione, verde = fiducia bassa, media, alta dell'IA. Locali ed elementi confermati compaiono nel modello 3D al prossimo aggiornamento.",

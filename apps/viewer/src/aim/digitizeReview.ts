@@ -18,3 +18,17 @@ export function reviewGroups(candidates: DigitizeCandidate[], page: number) {
   const order = reviewOrder(candidates, page);
   return { rooms: order.filter((c) => c.kind === 'room'), elements: order.filter((c) => c.kind === 'element') };
 }
+
+/**
+ * Skupiny prvkov na potvrdenie naraz (AIM D-292 krok 7): rovnaká trieda a rovnaké označenie (všetky dvere DD02), v
+ * poradí, v akom prvý z nich prišiel na rad. Človek skontroluje jeden-dva a potvrdí celú skupinu.
+ */
+export function elementGroups(elements: DigitizeCandidate[]): Array<{ key: string; text: string; items: DigitizeCandidate[] }> {
+  const out = new Map<string, { key: string; text: string; items: DigitizeCandidate[] }>();
+  for (const c of elements) {
+    const key = `${c.ifc_type ?? ''}|${c.label ?? ''}`;
+    if (!out.has(key)) out.set(key, { key, text: candidateText(c), items: [] });
+    out.get(key)!.items.push(c);
+  }
+  return [...out.values()];
+}

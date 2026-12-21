@@ -111,6 +111,8 @@ export const aimForkEn = {
   'aimFork.digitize.list.rejectAllAsk': 'Reject all {count} proposals of this page?',
   'aimFork.digitize.list.rooms': 'Rooms ({count})',
   'aimFork.digitize.list.elements': 'Elements ({count})',
+  'aimFork.digitize.list.confirmGroup': 'Confirm group ({count})',
+  'aimFork.digitize.list.confirmGroupHint': 'Confirm every proposal of this group (same class and tag) as drawn.',
   'aimFork.digitize.list.empty': 'Nothing left to review on this page.',
   'aimFork.digitize.list.working': 'Saving...',
   'aimFork.digitize.list.note': 'Red, orange, green dot = low, medium, high confidence of the AI. Confirmed rooms and elements appear in the 3D model after the next update.',

@@ -84,6 +84,8 @@ export const aimForkFr = {
   "aimFork.digitize.list.rejectAllAsk": "Rejeter les {count} propositions de cette page ?",
   "aimFork.digitize.list.rooms": "Pièces ({count})",
   "aimFork.digitize.list.elements": "Éléments ({count})",
+  "aimFork.digitize.list.confirmGroup": "Confirmer le groupe ({count})",
+  "aimFork.digitize.list.confirmGroupHint": "Confirmer toutes les propositions de ce groupe (même classe et repère) telles que dessinées.",
   "aimFork.digitize.list.empty": "Plus rien à vérifier sur cette page.",
   "aimFork.digitize.list.working": "Enregistrement…",
   "aimFork.digitize.list.note": "Point rouge, orange, vert = confiance faible, moyenne, élevée de l’IA. Les pièces et éléments confirmés apparaissent dans le modèle 3D après la prochaine mise à jour.",

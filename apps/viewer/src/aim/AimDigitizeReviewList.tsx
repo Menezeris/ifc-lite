@@ -6,7 +6,8 @@
  * Zoznam návrhov na kontrolu (AIM D-292, Samuel 17 Dec: "neviem, ako potvrdiť 32 návrhov"). Tlačidlo na lište
  * Digitalizácie otvorí zoznam všetkých návrhov strany: najprv miestnosti, potom prvky, každý s tým, čo je (číslo
  * a názov miestnosti, trieda prvku) a istotou. Klik na riadok ho vyberie a výkres ho zvýrazní; pri každom je
- * Potvrdiť a Zamietnuť a hore Potvrdiť všetky a Zamietnuť všetky (s otázkou).
+ * Potvrdiť a Zamietnuť a hore Potvrdiť všetky a Zamietnuť všetky (s otázkou). Prvky sú v skupinách podľa triedy a
+ * označenia (D-292 krok 7: všetky dvere DD02 jedným klikom).
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -14,7 +15,7 @@ import { Check, ListChecks, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { decideMany, select, useAimDigitize } from './aimDigitize.js';
 import { confidenceBand, type DigitizeCandidate } from './digitizePlan.js';
-import { candidateText, reviewGroups } from './digitizeReview.js';
+import { candidateText, elementGroups, reviewGroups } from './digitizeReview.js';
 import { DOC_ICON, docButtonClass } from './docToolbar.js';
 
 const BAND_DOT = { low: 'bg-red-500', medium: 'bg-amber-500', high: 'bg-green-600' } as const;
@@ -95,7 +96,27 @@ export function AimDigitizeReviewList() {
             {groups.elements.length > 0 && (
               <>
                 <p className="px-1.5 pt-2 font-medium">{t('aimFork.digitize.list.elements', { count: groups.elements.length })}</p>
-                <ul>{groups.elements.map(row)}</ul>
+                {elementGroups(groups.elements).map((g) => (
+                  <div key={g.key} data-aim-digitize-group={g.key}>
+                    {g.items.length > 1 && (
+                      <div className="flex items-center gap-1 px-1.5 pt-1 text-muted-foreground">
+                        <span className="min-w-0 flex-1 truncate">{g.text} ({g.items.length})</span>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void decideMany(g.items.map((c) => c.id), 'confirm')}
+                          title={t('aimFork.digitize.list.confirmGroupHint')}
+                          className="inline-flex items-center gap-0.5 rounded px-1 text-green-700 hover:bg-green-600/15 disabled:opacity-40"
+                          data-aim-digitize-confirm-group={g.key}
+                        >
+                          <Check className="size-3.5" aria-hidden />
+                          {t('aimFork.digitize.list.confirmGroup', { count: g.items.length })}
+                        </button>
+                      </div>
+                    )}
+                    <ul>{g.items.map(row)}</ul>
+                  </div>
+                ))}
               </>
             )}
           </div>
