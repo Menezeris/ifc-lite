@@ -436,11 +436,27 @@ export function buildTreeData(
           if (flatStoreyContributions()) {
             if (model?.ifcDataStore) {
               const view = overlayViewFor(overlay, storey.modelId);
-              emitElementsWithOtherBucket(
-                storey.elements, storey.modelId, models, model.ifcDataStore, view, 1, expandedNodes, nodes, sortMode,
-                makeShapeTest(model.ifcDataStore, view, storey.modelId, models, geometricIds, geometryReadyModelIds?.has(storey.modelId)),
-                `${storeyNodeId}-${storey.modelId}-other`,
-              );
+              const hasShape = makeShapeTest(model.ifcDataStore, view, storey.modelId, models, geometricIds, geometryReadyModelIds?.has(storey.modelId));
+              // Samuel 21 Dec: rooms with what stands in them, as in the model's own tree, then the rest of the storey
+              const root = effectiveSpatialProject(model.ifcDataStore, view);
+              const storeyNode = root ? indexSpatialNodes(root).get(storey.storeyId) : undefined;
+              const spaces = (storeyNode?.children ?? []).filter((c) => isSpaceLikeSpatialType(c.type));
+              if (storeyNode && spaces.length > 0) {
+                const cache = new Map<number, Set<number>>();
+                for (const space of spaces) {
+                  buildSpatialNodes(space, storey.modelId, models, model.ifcDataStore, 1, `${storeyNodeId}-${storey.modelId}`, false,
+                    offset, expandedNodes, nodes, cache, sortMode, hasShape, null, view);
+                }
+                emitElementsWithOtherBucket(
+                  getSpatialNodeElements(storeyNode, model.ifcDataStore, 'IfcBuildingStorey', cache, view), storey.modelId, models,
+                  model.ifcDataStore, view, 1, expandedNodes, nodes, sortMode, hasShape, `${storeyNodeId}-${storey.modelId}-other`,
+                );
+              } else {
+                emitElementsWithOtherBucket(
+                  storey.elements, storey.modelId, models, model.ifcDataStore, view, 1, expandedNodes, nodes, sortMode, hasShape,
+                  `${storeyNodeId}-${storey.modelId}-other`,
+                );
+              }
             }
             continue;
           }
