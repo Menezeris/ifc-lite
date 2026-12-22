@@ -27,6 +27,8 @@ interface AimUnderlays3dStore {
   setOverrides: (overrides: UnderlayOverrides) => void;
   /** Oko v paneli Underlays: zapne alebo vypne jeden podklad v 3D (prepis relácie, bez zápisu do DB). */
   setUnderlayOn: (id: string, on: boolean) => void;
+  /** Všetky podklady naraz (AIM D-303: kostra budovy = všetky výkresy na svojich podlažiach). */
+  setUnderlaysOn: (ids: readonly string[], on: boolean) => void;
 }
 
 const NO_OVERRIDES: UnderlayOverrides = {};
@@ -41,6 +43,10 @@ export const useAimUnderlays3d = create<AimUnderlays3dStore>((set) => ({
   // Turning one underlay on also turns the 3D switch on: the click asked to see it
   setUnderlayOn: (id, on) => set((s) => ({
     overrides: { ...s.overrides, [id]: { ...s.overrides[id], visible: on } },
+    ...(on ? { hidden: false } : {}),
+  })),
+  setUnderlaysOn: (ids, on) => set((s) => ({
+    overrides: { ...s.overrides, ...Object.fromEntries(ids.map((id) => [id, { ...s.overrides[id], visible: on }])) },
     ...(on ? { hidden: false } : {}),
   })),
 }));

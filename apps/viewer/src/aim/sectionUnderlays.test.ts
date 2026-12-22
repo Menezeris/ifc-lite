@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
-  combineSections, mergeSectionUnderlays, rememberSectionSave, resetSectionRegistry, sectionEntries, sectionEntry, sectionSave, setSectionRegistry,
+  combineSections, floorPlacement, mergeSectionUnderlays, rememberSectionSave, resetSectionRegistry, sectionEntries, sectionEntry, sectionSave, setSectionRegistry,
 } from './sectionUnderlays.js';
 import { calibratedDrawings, describeUnderlays, planUnderlaySet, restoreUnderlays, snapshotUnderlays } from './underlaysPlan.js';
 import { underlaysAtCut } from './underlayAtCut.js';
@@ -51,6 +51,31 @@ describe('podklady rezov z georefV2 (AIMviewer #284, D-179)', () => {
     const snap = snapshotUnderlays(list, overrides, true);
     assert.deepEqual(snap.items.map((i) => i.document_id), ['plan-1np', 'rezy']);
     assert.deepEqual(Object.keys(restoreUnderlays(snap, list).overrides).sort(), ['plan-1np', 'rezy#0', 'rezy#1']);
+  });
+
+  it('hárok strechy: pôdorys 4NP pod id dokumentu, výrez 5NP a rez C ako vlastné orezané záznamy (AIM D-303)', () => {
+    resetSectionRegistry();
+    const floor = { ...PLAN_V1, version: undefined, source: 'auto' };
+    const doc = {
+      documentId: 'strecha', name: 'Strecha', pdfUrl: 's.pdf', georef: { ...PLAN_V1, storey_guid: 'G-4NP', storey_z: 13.4 },
+      georefV2: { version: 2, calibrations: [
+        { ...floor, storey_guid: 'G-4NP', storey_z: 13.4, crop: [0, 0, 60, 60] },
+        { ...SECTION, region: [0, 60, 100, 40] },
+        { ...floor, storey_guid: 'G-5NP', storey_z: 17.6, region: [60, 0, 40, 60] },
+      ] },
+    };
+    const entries = setSectionRegistry(sectionEntries([doc]));
+    const merged = mergeSectionUnderlays([{ id: 'strecha', name: 'Strecha', pdfUrl: 's.pdf', placement: floorPlacement(doc) }], entries);
+    assert.deepEqual(merged.map((d) => [d.id, d.placement?.storeyZ, d.placement?.region, !!d.placement?.plane]), [
+      ['strecha', 13.4, { x: 0, y: 0, w: 0.6, h: 0.6 }, false],
+      ['strecha#1', 0, { x: 0, y: 0.6, w: 1, h: 0.4 }, true],
+      ['strecha#2', 17.6, { x: 0.6, y: 0, w: 0.4, h: 0.6 }, false],
+    ]);
+    // posun výrezu 5NP sa uloží do jeho kalibrácie, výrez ostane v percentách
+    const e = sectionEntry('strecha#2')!;
+    const save = sectionSave(e, { ...e.placement, affine: [1, 0, 2, 0, 1, 0] })!;
+    assert.deepEqual([save.documentId, save.calibrationIndex, save.georef.version, save.georef.source, save.georef.region, save.georef.storey_guid],
+      ['strecha', 2, 2, 'manual', [60, 0, 40, 60], 'G-5NP']);
   });
 
   it('rez z UNDERLAYS_LOAD má prednosť pred tým istým z DOCUMENTS_LOAD', () => {

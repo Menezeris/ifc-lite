@@ -12,7 +12,7 @@ import { useMemo } from 'react';
 import { FileBox, BookMarked } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { PropertySetCard } from './PropertySetCard';
-import { GeoreferencingPanel } from './GeoreferencingPanel';
+import { AimGeoreferencingPanel } from '@/aim/AimGeoreferencingPanel'; // AIM-FORK: the project's coordinate system for a light IFC (AIM D-303)
 import type { PropertySet } from './encodingUtils';
 import type { FederatedModel } from '@/store/types';
 import { extractGeoreferencingOnDemand, extractProjectUnits, ProjectUnits, type IfcDataStore } from '@ifc-lite/parser';
@@ -328,7 +328,7 @@ function IfcModelMetadataPanel({ model }: { model: FederatedModel }) {
         {/* Georeferencing — kept at the bottom because it embeds a
             tall location map; placing it earlier would push the
             statistics + project metadata below the fold. */}
-        <GeoreferencingPanel georef={georef} modelId={model.id} enableEditing={georefEditable} schemaVersion={model.schemaVersion} coordinateInfo={model.geometryResult?.coordinateInfo} geometryResult={model.geometryResult} lengthUnitScale={unitInfo?.scale} />
+        <AimGeoreferencingPanel georef={georef} modelId={model.id} enableEditing={georefEditable} schemaVersion={model.schemaVersion} coordinateInfo={model.geometryResult?.coordinateInfo} geometryResult={model.geometryResult} lengthUnitScale={unitInfo?.scale} />
       </ScrollArea>
     </div>
   );

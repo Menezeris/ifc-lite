@@ -19,6 +19,8 @@
 
 import {
   DEFAULT_UNDERLAY_OPACITY,
+  parsePlacement,
+  serializePlacement,
   type DrawingPlacement,
   type PlacementCalibrationPair,
 } from './placement.js';
@@ -77,14 +79,27 @@ export function parseSectionPlane(raw: unknown): SectionPlane | null {
   return { origin, u, v };
 }
 
-/** Region `{x, y, w, h}` (fractions, top-left) clamped to the page; null = whole page. */
+/**
+ * Region of a page as fractions from its top left, clamped to the page; null = whole page. The host stores
+ * `[x, y, w, h]` in percent (AIM D-180); `{x, y, w, h}` in fractions is the older wire form.
+ */
 export function parsePageRegion(raw: unknown): PageRegion | null {
-  if (!isObj(raw) || ![raw.x, raw.y, raw.w, raw.h].every(isNum)) return null;
-  const x = Math.min(Math.max(raw.x as number, 0), 1);
-  const y = Math.min(Math.max(raw.y as number, 0), 1);
-  const w = Math.min(raw.w as number, 1 - x);
-  const h = Math.min(raw.h as number, 1 - y);
+  const r = Array.isArray(raw) && raw.length === 4 && raw.every(isNum)
+    ? { x: raw[0] / 100, y: raw[1] / 100, w: raw[2] / 100, h: raw[3] / 100 }
+    : raw;
+  if (!isObj(r) || ![r.x, r.y, r.w, r.h].every(isNum)) return null;
+  const x = Math.min(Math.max(r.x as number, 0), 1);
+  const y = Math.min(Math.max(r.y as number, 0), 1);
+  const w = Math.min(r.w as number, 1 - x);
+  const h = Math.min(r.h as number, 1 - y);
   return w > 0 && h > 0 ? { x, y, w, h } : null;
+}
+
+const percent = (v: number) => Math.round(v * 1e5) / 1e3;
+
+/** Region as the host stores it: `[x, y, w, h]` in percent of the page (AIM D-180). */
+export function serializePageRegion(r: PageRegion): [number, number, number, number] {
+  return [percent(r.x), percent(r.y), percent(r.w), percent(r.h)];
 }
 
 /** A v2 section calibration parsed into the viewer's placement form. */
@@ -140,7 +155,7 @@ export function parseSectionCalibration(raw: unknown): SectionPlacement | null {
     discipline: typeof raw.discipline === 'string' ? raw.discipline : null,
     calibratedAt: typeof raw.calibrated_at === 'string' ? raw.calibrated_at : null,
     plane,
-    region: parsePageRegion(raw.region),
+    region: parsePageRegion(raw.region ?? raw.crop),
     source: typeof raw.source === 'string' ? raw.source : null,
   };
 }
@@ -153,6 +168,40 @@ export function parseGeorefV2Sections(raw: unknown): { index: number; placement:
     const placement = parseSectionCalibration(entry);
     if (placement) out.push({ index, placement });
   });
+  return out;
+}
+
+/**
+ * One `georefV2.calibrations[]` entry without a plane -> floor plan placement, cropped to its `region` (a sheet with
+ * several drawings) or to `crop` (what the main plan of such a sheet shows). Null for a section and for bad data.
+ */
+export function parseFloorCalibration(raw: unknown): DrawingPlacement | null {
+  if (!isObj(raw) || (raw.plane !== undefined && raw.plane !== null)) return null;
+  const placement = parsePlacement({ ...raw, version: 1 });
+  if (!placement) return null;
+  return {
+    ...placement,
+    region: parsePageRegion(raw.region ?? raw.crop),
+    source: typeof raw.source === 'string' ? raw.source : null,
+  };
+}
+
+/** Floor plan calibrations of a `georefV2` value, with their index in `calibrations[]`. */
+export function parseGeorefV2Floors(raw: unknown): { index: number; placement: DrawingPlacement }[] {
+  if (!isObj(raw) || !Array.isArray(raw.calibrations)) return [];
+  const out: { index: number; placement: DrawingPlacement }[] = [];
+  raw.calibrations.forEach((entry, index) => {
+    const placement = parseFloorCalibration(entry);
+    if (placement) out.push({ index, placement });
+  });
+  return out;
+}
+
+/** Floor plan placement -> v2 calibration entry for `UNDERLAY_SAVE`; `base` as in `serializeSectionCalibration`. */
+export function serializeFloorCalibration(p: DrawingPlacement, base: Raw = {}, source?: string | null): Raw {
+  const out: Raw = { ...base, ...serializePlacement(p), version: 2 };
+  const src = source ?? (typeof base.source === 'string' ? base.source : p.source);
+  if (src) out.source = src;
   return out;
 }
 
@@ -175,7 +224,8 @@ export function serializeSectionCalibration(p: SectionPlacement, base: Raw = {},
     calibrated_at: p.calibratedAt,
   };
   if (p.storeyGuid) out.storey_guid = p.storeyGuid;
-  if (p.region) out.region = { ...p.region };
+  // a `crop` only hides the stamp and the tables: the entry stays the page's own, without a region
+  if (p.region && (base.region || !base.crop)) out.region = Array.isArray(base.region) ? base.region : serializePageRegion(p.region);
   const src = source ?? (typeof base.source === 'string' ? base.source : p.source);
   if (src) out.source = src;
   return out;

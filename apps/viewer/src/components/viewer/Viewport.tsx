@@ -40,7 +40,7 @@ import { useHoverOutline } from './useHoverOutline.js';
 import { frameSelectionBounds } from '@/lib/clash/capture-framing';
 import { fitAllBounds, hiddenModelIds, instancedPassDrawn, noModelShown } from '@/lib/visibility/visible-bounds';
 import { gaussianFitBox } from '@/hooks/ingest/gaussianAssets';
-import { typeNameOfGlobalId } from '@/store/globalId';
+import { toGlobalIdFromModels, typeNameOfGlobalId } from '@/store/globalId';
 import { projectToCssScreen } from '../../utils/projectScreen.js';
 import { getSpatialChunkingConfig } from '../../utils/spatialChunkConfig.js';
 import { getGpuResidencyBudgetBytes, getHostResidencyBudgetBytes } from '../../utils/gpuBudgetConfig.js';
@@ -55,7 +55,7 @@ import { setGlobalCanvasRef, setGlobalRendererRef, clearGlobalRefs } from '../..
 import { installViewportDebugHooks, clearViewportDebugHooks } from '@/lib/viewport-debug-hooks';
 import { expandToGeometryBearingIds } from '../../utils/aggregation.js';
 import { hasNoRenderableTarget } from '@/lib/presentation/resolvePresentationIds';
-import { toGlobalIdFromModels } from '@/store/globalId';
+import { aimUnderlayBox } from '@/aim/underlayBox'; // >>> AIM-FORK: Home and Fit frame the drawings of a model without geometry (AIM D-303) <<< AIM-FORK
 import { currentLevelYForModels } from '@/lib/level-arrival';
 
 import { useMouseControls, type MouseState } from './useMouseControls.js';
@@ -827,14 +827,14 @@ export function Viewport({
           calculateScale();
         },
         fitAll: () => { // Zoom to fit without changing view direction, framing what is VISIBLE (#5884)
-          const target = sceneFit(true); if (target) camera.zoomExtent(target.min, target.max, 300); calculateScale(); // null: only hidden models
+          const target = aimUnderlayBox() ?? sceneFit(true); if (target) camera.zoomExtent(target.min, target.max, 300); calculateScale(); // null: only hidden models
         },
         home: () => {
           // Adaptive home: compact buildings get the historical SE isometric pose, linear infrastructure a
           // side-on view where signals / referents stay visible (packages/renderer/src/camera-fit-policy.ts).
           // A federation is framed whole, hidden elements included but hidden models never (all hidden: the camera stays).
           // The load-time box is fitted once, to the first model only; a single model keeps it, so its Home is unchanged.
-          const models = useViewerStore.getState().models, box = noModelShown(models.values()) ? null : models.size > 1 ? sceneFit(false) : geometryBoundsRef.current; if (!box) return; // all hidden: stay
+          const models = useViewerStore.getState().models, box = aimUnderlayBox() ?? (noModelShown(models.values()) ? null : models.size > 1 ? sceneFit(false) : geometryBoundsRef.current); if (!box) return; // all hidden: stay
           const canvas = rendererRef.current?.getCanvas();
           const canvasShort = Math.min(canvas?.clientHeight ?? 0, canvas?.clientWidth ?? 0); // CSS px (#5383)
           camera.fitBoundsAdaptive(

@@ -163,6 +163,7 @@ export function AimUnderlaysMenu({ ui }: { ui: UnderlaysMenuUi }) {
   const hidden = useAimUnderlays3d((s) => s.hidden);
   const overrides = useAimUnderlays3d((s) => s.overrides);
   const setShown = useAimUnderlays3d((s) => s.setShown);
+  const setUnderlaysOn = useAimUnderlays3d((s) => s.setUnderlaysOn);
   const meta = useUnderlayMeta((s) => s.meta);
   const pkg = useUnderlayMeta((s) => s.pkg);
   const status = useUnderlayMeta((s) => s.status);
@@ -191,6 +192,8 @@ export function AimUnderlaysMenu({ ui }: { ui: UnderlaysMenuUi }) {
   ];
   const statusChoices: StatusFilter[] = ['all', ...UNDERLAY_STATUSES.filter((s) => statuses.has(s))];
   const filtered = pkg !== 'all' || status !== 'all';
+  const placed = shown.filter((d) => d.placement).map((d) => d.id);
+  const allOn = !hidden && placed.every((id) => underlayOn(overrides[id]));
   const anyOn = !hidden && Object.values(overrides).some((o) => underlayOn(o));
 
   return (
@@ -211,6 +214,11 @@ export function AimUnderlaysMenu({ ui }: { ui: UnderlaysMenuUi }) {
         <menu.CheckboxItem checked={!hidden} onSelect={keepOpen} onCheckedChange={(on) => setShown(on)}>
           {t('aimFork.underlays3d.label')}
         </menu.CheckboxItem>
+        {placed.length > 1 && (
+          <menu.CheckboxItem checked={allOn} onSelect={keepOpen} onCheckedChange={() => setUnderlaysOn(placed, !allOn)}>
+            <span data-aim-underlays-all>{t('aimFork.underlays.all', { count: placed.length })}</span>
+          </menu.CheckboxItem>
+        )}
         {filterable && (
           <div className="space-y-1.5 px-2 py-1.5" data-testid="aim-underlays-filter">
             {packages.length > 0 && (

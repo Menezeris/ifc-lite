@@ -24,7 +24,6 @@ import type { Renderer } from '@ifc-lite/renderer';
 import {
   createDrawingPlacement,
   PdfPlanePipeline,
-  placementWorldCorners,
   similarityFromAnchor,
   solveSimilarityFromCalibration,
   type DrawingPlacement,
@@ -39,6 +38,7 @@ import { aimHorizontalCutZ } from '@/aim/underlayCutZ';
 import { underlaysVisibleAtCut } from '@/aim/underlayAtCut';
 // One rasterization per underlay, kept across cut changes (AIMviewer #376)
 import { UnderlayRasterGate } from '@/aim/underlayRasterGate';
+import { cropToRegion, croppedCorners } from '@/aim/underlayCrop';
 import { isSectionPlacement, SECTION_BACK_OPACITY } from '@ifc-lite/drawing-underlay';
 // <<< AIM-FORK
 
@@ -81,9 +81,11 @@ export const rasterizeUnderlayForCanvas: RasterizeUnderlayPage = (pdfUrl, page, 
 // <<< AIM-FORK
 
 /** Signature of the parts of a placement that force a texture re-upload. */
-function textureKey(drawingId: string, pdfUrl: string, page: number): string {
-  return `${drawingId}|${pdfUrl}|${page}`;
+// >>> AIM-FORK: the texture holds only the placement's part of the page (AIM D-303)
+function textureKey(drawingId: string, pdfUrl: string, { page, region }: DrawingPlacement): string {
+  return `${drawingId}|${pdfUrl}|${page}|${JSON.stringify(region ?? null)}`;
 }
+// <<< AIM-FORK
 
 /** Placement geometry/presentation signature — cheap change detection. */
 function placementKey(p: DrawingPlacement): string {
@@ -245,7 +247,7 @@ export function useDrawingUnderlay({ rendererRef, isInitialized, rasterize = ras
 
     for (const drawing of entries) {
       const placement = drawing.placement;
-      const texKey = textureKey(drawing.id, drawing.pdfUrl, placement.page);
+      const texKey = textureKey(drawing.id, drawing.pdfUrl, placement);
       const posKey = placementKey(placement);
       const hasTexture = uploadedTexturesRef.current.get(drawing.id) === texKey;
       const upToDate = appliedPlacementsRef.current.get(drawing.id) === posKey;
@@ -254,7 +256,7 @@ export function useDrawingUnderlay({ rendererRef, isInitialized, rasterize = ras
       if (skipUnderlayRaster(placement, hasTexture)) continue;
       // <<< AIM-FORK
 
-      const corners = placementWorldCorners(placement, offset);
+      const corners = croppedCorners(placement, offset);
 
       if (hasTexture) {
         // Geometry/presentation-only change — no rasterization needed.
@@ -278,11 +280,12 @@ export function useDrawingUnderlay({ rendererRef, isInitialized, rasterize = ras
         let image: ImageBitmap | null = null;
         try {
           image = await rasterize(drawing.pdfUrl, placement.page, descriptor.device.limits.maxTextureDimension2D);
+          if (placement.region) image = await cropToRegion(image, placement.region);
           const latest = latestRef.current.entries.get(drawing.id);
           if (!gate.settle(drawing.id, texKey) || pipelineRef.current !== pipeline || !latest
-            || textureKey(latest.id, latest.pdfUrl, latest.placement.page) !== texKey) return;
+            || textureKey(latest.id, latest.pdfUrl, latest.placement) !== texKey) return;
           pipeline.upsertPlane(drawing.id, {
-            corners: placementWorldCorners(latest.placement, latestRef.current.offset),
+            corners: croppedCorners(latest.placement, latestRef.current.offset),
             image,
             opacity: latest.placement.opacity,
             visible: latest.placement.visible,

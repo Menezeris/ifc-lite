@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isSectionPlacement,
   parseGeorefV2Sections,
+  parseGeorefV2Floors,
   parseSectionCalibration,
   parseSectionPlane,
   sectionPageToIfc,
@@ -58,6 +59,35 @@ describe('section underlay from georefV2 (AIM #284, D-179)', () => {
     expect(c.uv).toEqual({ u0: 0.5, v0: 0.25, u1: 1, v1: 0.75 });
     expect(c.tl.x).toBeCloseTo(595 * K - 2, 9);
     expect(c.tl.y).toBeCloseTo(0.75 * 842 * K - 1, 9);
+  });
+
+  it('the host region [x, y, w, h] in percent crops the same part, and goes back in percent', () => {
+    const p = parseSectionCalibration({ ...ENTRY, region: [50, 25, 50, 50] })!;
+    expect(p.region).toEqual({ x: 0.5, y: 0.25, w: 0.5, h: 0.5 });
+    expect(serializeSectionCalibration(p).region).toEqual([50, 25, 50, 50]);
+    // the value the host sent is returned as it came, without rounding noise
+    expect(serializeSectionCalibration(p, { region: [50.004, 25, 50, 50] }).region).toEqual([50.004, 25, 50, 50]);
+  });
+
+  it('a crop hides the rest of the page and does not become a region when the placement is saved', () => {
+    const entry = { ...ENTRY, region: undefined, crop: [0, 0, 60, 60] };
+    const p = parseSectionCalibration(entry)!;
+    expect(p.region).toEqual({ x: 0, y: 0, w: 0.6, h: 0.6 });
+    const saved = serializeSectionCalibration(p, entry);
+    expect(saved.region).toBeUndefined();
+    expect(saved.crop).toEqual([0, 0, 60, 60]);
+  });
+
+  it('a floor plan of a sheet with several drawings is cropped to its region, else to its crop', () => {
+    const floor = { page: 1, page_size: [1000, 500], affine: [0.01, 0, 0, 0, 0.01, 0], storey_guid: 'G', storey_z: 3, calibration: [], source: 'auto' };
+    const found = parseGeorefV2Floors({ calibrations: [{ ...floor, crop: [0, 0, 60, 100] }, ENTRY, { ...floor, region: [60, 0, 40, 50] }, floor] });
+    expect(found.map((f) => [f.index, f.placement.region])).toEqual([
+      [0, { x: 0, y: 0, w: 0.6, h: 1 }], [2, { x: 0.6, y: 0, w: 0.4, h: 0.5 }], [3, null],
+    ]);
+    const c = placementWorldCorners(found[1].placement, ZERO_OFFSET, 0);
+    // page x 600..1000 pt and the upper half y 250..500 pt, IFC y = world -z
+    expect([c.tl.x, c.br.x, c.tl.z, c.br.z, c.tl.y]).toEqual([6, 10, -5, -2.5, 3]);
+    expect(c.uv).toEqual({ u0: 0.6, v0: 0, u1: 1, v1: 0.5 });
   });
 
   it('a floor plan (no plane) keeps the horizontal quad and no normal', () => {

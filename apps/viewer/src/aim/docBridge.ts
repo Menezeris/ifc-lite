@@ -10,7 +10,7 @@
  * `wireDocumentEvents`.
  */
 
-import { parsePlacement, serializePlacement } from '@ifc-lite/drawing-underlay';
+import { serializePlacement } from '@ifc-lite/drawing-underlay';
 import { ensureUnderlayDocument, showUnderlayOf, withOpenUnderlayDocs } from './underlayDocument.js';
 import { metaFromWire, useUnderlayMeta } from './underlayMeta.js';
 import { openSheetFromHost, setActive as setDigitizeDoc, useAimDigitize } from './aimDigitize.js';
@@ -23,7 +23,7 @@ import { useAimViewTabs, withTabs } from './viewTabsStore.js';
 import { normalizeDocHighlights, normalizeDocRegion, regionApplied, useAimDocRegionStore } from './docRegion.js';
 import { listenDocLinks } from './docLinks.js';
 import {
-  combineSections, mergeSectionUnderlays, rememberSectionSave, sectionEntries, sectionEntry, sectionSave, setSectionRegistry,
+  combineSections, floorPlacement, mergeSectionUnderlays, rememberSectionSave, sectionEntries, sectionEntry, sectionSave, setSectionRegistry,
   type SectionEntry, type UnderlayLike,
 } from './sectionUnderlays.js';
 import { wireSiteNotes } from './siteNoteBridge.js';
@@ -47,13 +47,13 @@ export function handleDocumentMessage(msg: InboundMessage): boolean {
     case 'UNDERLAYS_LOAD': {
       // Georeferencované PDF podklady (D-072): host posiela zoznam
       // dokumentov naviazaných na podlažia + perzistované _georef.
-      // Placement JSON je untrusted — validuje ho parsePlacement;
+      // Placement JSON je untrusted — validuje ho parsePlacement (floorPlacement);
       // nevalidný georef = výkres bez umiestnenia (kalibruje sa znova).
       lastUnderlays = msg.drawings.map((d) => ({
         id: d.documentId,
         name: d.name,
         pdfUrl: d.pdfUrl,
-        placement: d.georef !== undefined ? parsePlacement(d.georef) : null,
+        placement: floorPlacement(d),
       }));
       // Zvislé podklady rezov z georefV2 (AIM #284, D-179).
       underlaySections = sectionEntries(msg.drawings);
@@ -143,7 +143,7 @@ export function wireDocumentEvents(post: (msg: OutboundMessage) => void, selectP
     const entry = sectionEntry(documentId);
     const save = entry ? sectionSave(entry, placement) : null;
     if (entry && save) {
-      rememberSectionSave(entry.id, placement as typeof entry.placement, save.georef);
+      rememberSectionSave(entry.id, placement, save.georef);
       post({ source: SOURCE, type: 'UNDERLAY_SAVE', documentId: save.documentId, page: save.page, calibrationIndex: save.calibrationIndex, georef: save.georef });
       return;
     }

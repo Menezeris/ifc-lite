@@ -123,6 +123,17 @@ export function placementWorldCorners(
   const corner = (u: number, v: number): Vec3 =>
     ifcToWorld(pageToIfcMetres(placement.affine, { x: u, y: v }), z, offset);
 
+  // >>> AIM-FORK: a floor plan cropped to its part of the sheet (AIM D-180, D-303)
+  const r = placement.region;
+  if (r) {
+    const [left, right, top, bottom] = [r.x * w, (r.x + r.w) * w, (1 - r.y) * h, (1 - r.y - r.h) * h];
+    return {
+      tl: corner(left, top), tr: corner(right, top), br: corner(right, bottom), bl: corner(left, bottom),
+      planeY: z - offset.y,
+      uv: { u0: r.x, v0: r.y, u1: r.x + r.w, v1: r.y + r.h },
+    };
+  }
+  // <<< AIM-FORK
   return {
     tl: corner(0, h),
     tr: corner(w, h),

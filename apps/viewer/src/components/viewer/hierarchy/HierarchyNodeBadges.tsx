@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { formatLocaleNumber } from '@/i18n/intlFormat';
 import { CountBadgeTooltip } from './CountBadgeTooltip';
 import type { TreeNode } from './types';
+import { AimStoreyElevation } from '@/aim/AimStoreyElevation'; // AIM-FORK: editable height of a storey (AIM D-303)
 
 export function HierarchyNodeBadges({ node }: { node: TreeNode }) {
   const { t, locale } = useTranslation();
@@ -23,6 +24,7 @@ export function HierarchyNodeBadges({ node }: { node: TreeNode }) {
 
   return <>
     {elevation !== undefined && (
+      <AimStoreyElevation node={node} label={elevationLabel ?? ''}>{/* AIM-FORK: a button in a light IFC, else the label */}
       <Tooltip>
         <TooltipTrigger asChild>
           <span className="shrink-0 text-2xs font-mono tabular-nums text-muted-foreground">
@@ -31,6 +33,7 @@ export function HierarchyNodeBadges({ node }: { node: TreeNode }) {
         </TooltipTrigger>
         <TooltipContent><p className="text-xs">{elevationTitle}</p></TooltipContent>
       </Tooltip>
+      </AimStoreyElevation>
     )}
     {node.elementCount !== undefined && (
       <Tooltip>

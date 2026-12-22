@@ -1,0 +1,24 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { croppedCorners, regionPixels } from './underlayCrop.js';
+
+describe('a placement keeps only its part of the page on the GPU (AIM D-303)', () => {
+  it('the region in pixels stays inside the raster', () => {
+    assert.deepEqual(regionPixels({ x: 0.5, y: 0, w: 0.5, h: 0.25 }, 4096, 2896), [2048, 0, 2048, 724]);
+    assert.deepEqual(regionPixels({ x: 0.9999, y: 0.9999, w: 0.0001, h: 0.0001 }, 100, 100), [99, 99, 1, 1]);
+  });
+
+  it('the quad is the region and the texture is used whole', () => {
+    const corners = croppedCorners({
+      version: 1, storeyGuid: 'G', storeyZ: 0, page: 1, pageSize: [100, 100], affine: [1, 0, 0, 0, 1, 0], calibration: [], opacity: 1,
+      visible: true, discipline: null, calibratedAt: null, region: { x: 0.5, y: 0, w: 0.5, h: 0.5 },
+    }, { x: 0, y: 0, z: 0 });
+    assert.deepEqual([corners.tl.x, corners.br.x], [50, 100]);
+    assert.equal('uv' in corners, false);
+  });
+});
