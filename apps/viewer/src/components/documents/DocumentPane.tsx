@@ -43,9 +43,11 @@ export function DocumentPane({ hideTabs = false }: { hideTabs?: boolean } = {}) 
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden border-l bg-background">
-      {/* >>> AIM-FORK: the tab strip shares its row with "Ukázať v 3D" (D-104 step 4); D-132 tab bar replaces the strip */}
-      <div className="flex items-stretch border-b">
-      <div role="tablist" aria-label="Open documents" className={cn('flex min-w-0 flex-1 items-stretch overflow-x-auto', hideTabs && 'hidden')}>
+      {/* >>> AIM-FORK: the tab strip shares its row with "Ukázať v 3D" (D-104 step 4); D-132 tab bar replaces the strip.
+          The row wraps, so in a narrow pane (Split, ~700 px) the drawing's buttons and the Digitalizácia tools go on to the
+          next line instead of being cut off at the right edge (Samuel 22 Dec). */}
+      <div className="flex flex-wrap items-stretch border-b" data-aim-doc-strip>
+      <div role="tablist" aria-label="Open documents" className={cn('flex min-w-0 flex-1 basis-48 items-stretch overflow-x-auto', hideTabs && 'hidden')}>
         <AimMobileSceneTab />
       {/* <<< AIM-FORK */}
         {tabs.map((tab) => {
