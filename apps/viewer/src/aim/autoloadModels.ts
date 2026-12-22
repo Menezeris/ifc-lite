@@ -17,6 +17,7 @@
  */
 
 import type { SOURCE } from './bridge-core.js';
+import { docFirst } from './docFirst.js';
 import { aimModelFile, aimModelFileName, aimModelLastModified, streamToBlob } from './modelFile.js';
 import { pruneModelCache, type PruneTarget } from './cachePrune.js';
 import { rememberModelUrl } from './modelUrls.js';
@@ -123,6 +124,7 @@ export async function autoloadModels(urls: string[], deps: AutoloadDeps): Promis
     let unwatch: (() => void) | null = null;
     try {
       const ready = await file;
+      await docFirst.settled(); // an opened drawing is drawn before the parse takes the main thread (AIM D-305)
       if (deps.signal?.aborted) return; // superseded by the user's own load: nothing to report
       deps.ownLoadStarts?.();
       report('process', 0);

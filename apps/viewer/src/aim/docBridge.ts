@@ -11,6 +11,7 @@
  */
 
 import { serializePlacement } from '@ifc-lite/drawing-underlay';
+import { docFirst } from './docFirst.js';
 import { ensureUnderlayDocument, showUnderlayOf, withOpenUnderlayDocs } from './underlayDocument.js';
 import { metaFromWire, useUnderlayMeta } from './underlayMeta.js';
 import { openSheetFromHost, setActive as setDigitizeDoc, useAimDigitize } from './aimDigitize.js';
@@ -35,10 +36,20 @@ const REGION_WAIT_MS = 2200;
 let lastUnderlays: UnderlayLike[] = [];
 let underlaySections: SectionEntry[] = [];
 let documentSections: SectionEntry[] = [];
+/** A drawing opened before the models: its underlay comes with the first UNDERLAYS_LOAD and turns on then. */
+let underlayWanted: string | null = null;
 
 function publishUnderlays(): void {
   const sections = combineSections(underlaySections, documentSections);
   useViewerStore.getState().setUnderlayDrawings(mergeSectionUnderlays(lastUnderlays, setSectionRegistry(sections)));
+}
+
+/** A PDF about to be drawn; one already in front, an image or an unknown id holds nothing. */
+function requestDrawn(documentId: string): void {
+  const { viewerDocuments, docTabs, activeDocTabId } = useViewerStore.getState();
+  const doc = viewerDocuments.get(documentId);
+  const inFront = activeDocTabId === documentId && docTabs.some((tab) => tab.docId === documentId);
+  if (doc && doc.kind !== 'image' && !inFront) docFirst.request(documentId);
 }
 
 /** Vybaví správu o dokumentoch; false = správa sem nepatrí. */
@@ -59,6 +70,10 @@ export function handleDocumentMessage(msg: InboundMessage): boolean {
       underlaySections = sectionEntries(msg.drawings);
       useUnderlayMeta.getState().setMeta(new Map(msg.drawings.map((d) => [d.documentId, metaFromWire(d)])));
       publishUnderlays();
+      if (underlayWanted) {
+        if (useViewerStore.getState().docTabs.some((tab) => tab.docId === underlayWanted)) showUnderlayOf(underlayWanted);
+        underlayWanted = null;
+      }
       return true;
     }
     case 'DOCUMENTS_LOAD': {
@@ -91,6 +106,8 @@ export function handleDocumentMessage(msg: InboundMessage): boolean {
       // Podklad, ktorý knižnica ešte nemá, sa doplní; jeho podklad sa zapne v 3D (Samuel 20. 12.).
       ensureUnderlayDocument(msg.documentId);
       showUnderlayOf(msg.documentId);
+      underlayWanted = lastUnderlays.length === 0 ? msg.documentId : null;
+      requestDrawn(msg.documentId); // models wait for its first page (AIM D-305)
       useViewerStore.getState().openDocument(msg.documentId, msg.page !== undefined ? { page: msg.page } : undefined);
       // Výkres Digitalizácie sa otvorí rovno v režime kontroly návrhov (Samuel 20. 12.: návrhy neboli vidieť).
       void openSheetFromHost(msg.documentId);
@@ -155,6 +172,7 @@ export function wireDocumentEvents(post: (msg: OutboundMessage) => void, selectP
     // Session-local files never leave the viewer — the host has no use for
     // (and no way to resolve) `local:` ids.
     if (docId.startsWith('local:')) return;
+    if (event === 'closed') docFirst.drop(docId);
     // A closed drawing tab ends its digitization mode (it stays on while only the 3D tab is in front).
     if (event === 'closed' && useAimDigitize.getState().activeDoc === docId) setDigitizeDoc(null);
     post({ source: SOURCE, type: 'DOCUMENT_EVENT', documentId: docId, event });

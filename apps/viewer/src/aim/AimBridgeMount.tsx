@@ -12,6 +12,7 @@
  */
 
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useViewerStore } from '../store/index.js';
 import { useIfcLoader } from '../hooks/useIfcLoader.js';
 import { useIfcFederation } from '../hooks/useIfcFederation.js';
@@ -61,6 +62,8 @@ export function AimBridgeMount() {
   );
   const [latch] = useState(() => createAutoloadLatch(autoloadVeil));
   const modelCount = useViewerStore((s) => s.models.size);
+  // A drawing opened before the first model (Samuel 22 Dec) must be readable: the veil shrinks to the 3D area.
+  const documentOpen = useViewerStore((s) => s.docTabs.length > 0);
   const bim = useBim();
   const federation = useIfcFederation(useIfcLoader().loadFile);
   const { t } = useTranslation();
@@ -110,15 +113,23 @@ export function AimBridgeMount() {
   return (
     <>
       {/* Veil (viď vyššie): nad celým viewerom, kým autoload nedodá prvý model. */}
-      {autoloadVeil && modelCount === 0 && (
-        <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center gap-4 bg-white dark:bg-black">
-          <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-          <p className="font-mono text-sm text-zinc-500 dark:text-[#565f89]">Loading model…</p>
-        </div>
-      )}
+      {autoloadVeil && modelCount === 0 && <AutoloadVeil sceneOnly={documentOpen} />}
       <Suspense fallback={null}>
         <AimBridge autoload={latch} entry={entry} />
       </Suspense>
     </>
   );
+}
+
+/** Neutral loading cover; with an open document only over the 3D area (`data-aim-tiles`, none on mobile), so the drawing stays visible. */
+function AutoloadVeil({ sceneOnly }: { sceneOnly: boolean }) {
+  const content = (
+    <div className={`${sceneOnly ? 'absolute z-30' : 'fixed z-[9999]'} inset-0 flex flex-col items-center justify-center gap-4 bg-white dark:bg-black`} data-aim-veil>
+      <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      <p className="font-mono text-sm text-zinc-500 dark:text-[#565f89]">Loading model…</p>
+    </div>
+  );
+  if (!sceneOnly) return content;
+  const scene = document.querySelector('[data-aim-tiles]');
+  return scene ? createPortal(content, scene) : null;
 }

@@ -18,6 +18,7 @@
  */
 
 import { createPdfDocCache } from '@/aim/pdfDocCache'; // >>> AIM-FORK (15 Dec) <<< AIM-FORK
+import { docFirst } from '@/aim/docFirst'; // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
@@ -104,7 +105,7 @@ export function PdfDocumentView({ docId, url }: PdfDocumentViewProps) {
         setPdf(doc);
       } catch (err) {
         console.error('pdf document view: open failed', err);
-        if (!stale) setError('Could not open this PDF.');
+        if (!stale) { setError('Could not open this PDF.'); docFirst.drop(docId); /* >>> AIM-FORK (AIM D-305) <<< AIM-FORK */ }
       }
     })();
     return () => {
@@ -584,6 +585,7 @@ function PdfPage({
 
   useEffect(() => {
     const host = hostRef.current;
+    if (host && !render) host.replaceChildren(); // >>> AIM-FORK (AIM D-305): a page in view keeps its last raster, scaled, until the next one is ready (a pane resize while models parse left it blank for seconds) <<< AIM-FORK
     if (!host || !render || rasterWidth <= 0) return;
     let stale = false;
     // The reader is width-fit, but rasterizePdfPage bounds the LONGEST edge —
@@ -602,9 +604,10 @@ function PdfPage({
     const cached = lruGet(key);
     if (cached) {
       styleCanvas(cached);
-      host.replaceChildren(cached);
-      return () => host.replaceChildren();
+      host.replaceChildren(cached); docFirst.drawing(docId)(); // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
+      return;
     }
+    const drawn = docFirst.drawing(docId); // >>> AIM-FORK (AIM D-305): models parse after the first page <<< AIM-FORK
     void (async () => {
       try {
         const raster = await rasterizePdfPage(pdf, page, targetPx, READ_RASTER_MAX_PX);
@@ -623,12 +626,9 @@ function PdfPage({
         if (!stale && hostRef.current) hostRef.current.replaceChildren(canvas);
       } catch (err) {
         console.error(`pdf document view: page ${page} raster failed`, err);
-      }
+      } finally { drawn(); /* >>> AIM-FORK (AIM D-305) <<< AIM-FORK */ }
     })();
-    return () => {
-      stale = true;
-      host.replaceChildren();
-    };
+    return () => { stale = true; }; // AIM-FORK (AIM D-305): the raster stays, see above
     // `aspect` is a real input (portrait scaling above): a lazily refined
     // aspect re-rasters only pages whose orientation differs from page 1 —
     // those need the corrected raster anyway.

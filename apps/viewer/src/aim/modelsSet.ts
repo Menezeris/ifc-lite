@@ -25,6 +25,7 @@ import {
   AIM_CACHE_MIN_SIZE, downloadAimModel, nextFrameOrTimeout, postToHost, progressThrottle,
   type LoadPhase, type LoadProgressMessage,
 } from './autoloadModels.js';
+import { docFirst } from './docFirst.js';
 import { aimModelFileName } from './modelFile.js';
 import { pruneModelCache, type PruneTarget } from './cachePrune.js';
 import { forgetModelUrl, loadedModelUrls, rememberModelUrl } from './modelUrls.js';
@@ -95,6 +96,7 @@ export function createModelsSetRunner(deps: ModelsSetDeps): ModelsSetRunner {
   async function parseOne(url: string, file: File, index: number, total: number, report: (phase: LoadPhase, percent: number) => void, retry: () => void): Promise<PruneTarget | null> {
     const u = new URL(url);
     rememberModelLabel(u, aimModelFileName(u)); // register name for the tree (storeyTreeFlat.ts)
+    await docFirst.settled(); // an opened drawing is drawn before the parse (AIM D-305)
     report('process', 0);
     const unwatch = deps.watchProgress((p) => report('process', p));
     try {
