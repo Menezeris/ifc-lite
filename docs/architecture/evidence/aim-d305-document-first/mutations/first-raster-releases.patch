@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/docFirst.ts a/apps/viewer/src/aim/docFirst.ts
+index 31d39a9a6..9df402ea7 100644
+--- b/apps/viewer/src/aim/docFirst.ts
++++ a/apps/viewer/src/aim/docFirst.ts
+@@ -65,7 +65,7 @@ export function createDocFirst(maxMs = DOC_FIRST_MAX_MS, settleMs = DOC_FIRST_SE
+         if (ended || wait !== mine || mine.docId !== docId) return;
+         ended = true;
+         mine.running -= 1;
+-        mine.finish();
++        if (mine.running === 0) mine.quiet = setTimeout(mine.finish, settleMs);
+       };
+     },
+     drop: (docId) => { if (wait?.docId === docId) wait.finish(); },

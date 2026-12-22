@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/docBridge.ts a/apps/viewer/src/aim/docBridge.ts
+index 7f2f8a85d..f6a6d965c 100644
+--- b/apps/viewer/src/aim/docBridge.ts
++++ a/apps/viewer/src/aim/docBridge.ts
+@@ -106,7 +106,7 @@ export function handleDocumentMessage(msg: InboundMessage): boolean {
+       // Podklad, ktorý knižnica ešte nemá, sa doplní; jeho podklad sa zapne v 3D (Samuel 20. 12.).
+       ensureUnderlayDocument(msg.documentId);
+       showUnderlayOf(msg.documentId);
+-      underlayWanted = null;
++      underlayWanted = lastUnderlays.length === 0 ? msg.documentId : null;
+       requestDrawn(msg.documentId); // models wait for its first page (AIM D-305)
+       useViewerStore.getState().openDocument(msg.documentId, msg.page !== undefined ? { page: msg.page } : undefined);
+       // Výkres Digitalizácie sa otvorí rovno v režime kontroly návrhov (Samuel 20. 12.: návrhy neboli vidieť).

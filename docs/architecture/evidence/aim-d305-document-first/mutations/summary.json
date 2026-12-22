@@ -1,0 +1,86 @@
+{
+  "any-document-releases": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/docFirst.test.ts; that file has a green, attributable baseline.",
+    "base": "5ea2efcb6307e9aadbab4f85cec7e211199673b3",
+    "head": "985722bf7c2397067095aa71aee75f068b9bd344",
+    "production": [
+      "apps/viewer/src/aim/docFirst.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docFirst.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "closed-still-holds": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/docFirst.test.ts; that file has a green, attributable baseline.",
+    "base": "5ea2efcb6307e9aadbab4f85cec7e211199673b3",
+    "head": "985722bf7c2397067095aa71aee75f068b9bd344",
+    "production": [
+      "apps/viewer/src/aim/docFirst.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docFirst.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "first-raster-releases": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/docFirst.test.ts; that file has a green, attributable baseline.",
+    "base": "5ea2efcb6307e9aadbab4f85cec7e211199673b3",
+    "head": "985722bf7c2397067095aa71aee75f068b9bd344",
+    "production": [
+      "apps/viewer/src/aim/docFirst.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docFirst.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "models-do-not-wait": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/docBridge.early.test.ts; that file has a green, attributable baseline.",
+    "base": "5ea2efcb6307e9aadbab4f85cec7e211199673b3",
+    "head": "aecc518032ed9e760bf7845e26af6c33e4a92de7",
+    "production": [
+      "apps/viewer/src/aim/docBridge.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docBridge.early.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "no-limit": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/docFirst.test.ts; that file has a green, attributable baseline.",
+    "base": "5ea2efcb6307e9aadbab4f85cec7e211199673b3",
+    "head": "985722bf7c2397067095aa71aee75f068b9bd344",
+    "production": [
+      "apps/viewer/src/aim/docFirst.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docFirst.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "underlay-stays-off": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/docBridge.early.test.ts; that file has a green, attributable baseline.",
+    "base": "5ea2efcb6307e9aadbab4f85cec7e211199673b3",
+    "head": "aecc518032ed9e760bf7845e26af6c33e4a92de7",
+    "production": [
+      "apps/viewer/src/aim/docBridge.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docBridge.early.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}

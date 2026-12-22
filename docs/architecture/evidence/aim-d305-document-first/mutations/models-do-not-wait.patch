@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/docBridge.ts a/apps/viewer/src/aim/docBridge.ts
+index 3ee2f3f2d..f6a6d965c 100644
+--- b/apps/viewer/src/aim/docBridge.ts
++++ a/apps/viewer/src/aim/docBridge.ts
+@@ -49,7 +49,7 @@ function requestDrawn(documentId: string): void {
+   const { viewerDocuments, docTabs, activeDocTabId } = useViewerStore.getState();
+   const doc = viewerDocuments.get(documentId);
+   const inFront = activeDocTabId === documentId && docTabs.some((tab) => tab.docId === documentId);
+-  if (doc && doc.kind === 'image' && !inFront) docFirst.request(documentId);
++  if (doc && doc.kind !== 'image' && !inFront) docFirst.request(documentId);
+ }
+ 
+ /** Vybaví správu o dokumentoch; false = správa sem nepatrí. */

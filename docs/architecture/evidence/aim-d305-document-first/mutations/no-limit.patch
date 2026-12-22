@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/docFirst.ts a/apps/viewer/src/aim/docFirst.ts
+index 7b6c549b0..9df402ea7 100644
+--- b/apps/viewer/src/aim/docFirst.ts
++++ a/apps/viewer/src/aim/docFirst.ts
+@@ -49,7 +49,7 @@ export function createDocFirst(maxMs = DOC_FIRST_MAX_MS, settleMs = DOC_FIRST_SE
+       wait = null;
+       resolve();
+     };
+-    const limit = setTimeout(() => {}, maxMs);
++    const limit = setTimeout(finish, maxMs);
+     wait = { docId, running: 0, done, finish };
+   };
+ 
