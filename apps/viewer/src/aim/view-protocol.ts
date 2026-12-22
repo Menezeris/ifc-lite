@@ -118,6 +118,8 @@ export type ViewInboundMessage =
       showGizmo?: boolean;
       /** The 2D section drawing laid over the 3D cut (lines of the plan); off unless the AI asks for it. */
       drawingOverlay?: boolean;
+      /** The Section tool with its bar stays closed (AIM D-303, storey cuts). */
+      keepTool?: boolean;
     }
   | {
       source: typeof SOURCE;
@@ -209,6 +211,7 @@ export function isViewMessage(data: unknown): data is ViewInboundMessage {
       if (!optional(m.flipped, (f) => typeof f === 'boolean')) return false;
       if (!optional(m.showGizmo, (f) => typeof f === 'boolean')) return false;
       if (!optional(m.drawingOverlay, (f) => typeof f === 'boolean')) return false;
+      if (!optional(m.keepTool, (f) => typeof f === 'boolean')) return false;
       if (isStr(m.storeyGuid)) {
         // Rez nad podlažím je vždy vodorovný.
         return (m.axis === undefined || m.axis === 'y')

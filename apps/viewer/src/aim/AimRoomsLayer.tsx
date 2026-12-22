@@ -1,0 +1,194 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/**
+ * Step "Walls and rooms" in the scene (AIM D-303 step 3, mockup krok3): over the storey the host cut low every room
+ * carries its number, orange when it needs a look, and a click on the number selects the room. "Correct the walls"
+ * draws the wall axes on top of the cut: a corner or a wall is dragged, a wall or a boundary between two rooms is drawn
+ * by two clicks, the chosen one gets a thickness or goes away. The state is in `roomsEdit.ts`, the floors are coloured
+ * by `AimRoomFillLayer`.
+ */
+
+import { useMemo } from 'react';
+import { MousePointer2, Minus, PencilRuler, SeparatorVertical, Trash2, Undo2 } from 'lucide-react';
+import { useTranslation } from '@/i18n';
+import { useViewerStore } from '@/store';
+import { useProjectorTick } from '@/components/viewport-ui/scene';
+import { selectPickedGlobalId } from '@/components/viewer/viewport-selection';
+import { spaceFootprint } from './aimRoomFill.js';
+import { meshesOf, numberedRooms } from './aimRoomMeshes.js';
+import { WallAxes } from './AimWallAxes.js';
+import { useRoomsView } from './roomsView.js';
+import { applyDraft, discardWalls, editWalls, saveWalls, undoWalls, useRoomsEdit, dropWall, type WallNote, type WallTool } from './roomsEdit.js';
+import { changesOf, MAX_WALL_M, setThickness } from './wallPlan.js';
+
+const CM = 100;
+
+export function AimRoomsLayer() {
+  const view = useRoomsView((s) => s.view);
+  const editing = useRoomsEdit((s) => s.edit !== null);
+  if (!view) return null;
+  return (
+    <>
+      {editing ? <WallAxes elevation={view.elevation} /> : <RoomNumbers />}
+      <RoomsBar documentId={view.documentId} />
+    </>
+  );
+}
+
+function RoomNumbers() {
+  const view = useRoomsView((s) => s.view);
+  const models = useViewerStore((s) => s.models);
+  const project = useViewerStore((s) => s.cameraCallbacks.projectToScreen);
+  const selected = useViewerStore((s) => s.selectedEntityId);
+  const rooms = useMemo(() => {
+    const byId = numberedRooms(models, view);
+    if (byId.size === 0) return [];
+    const meshes = meshesOf(useViewerStore.getState());
+    return [...byId].flatMap(([id, room]) => {
+      const floor = spaceFootprint(meshes.get(id) ?? []);
+      return floor ? [{ id, room, at: floor.anchor }] : [];
+    });
+  }, [models, view]);
+  void useProjectorTick(rooms.length > 0 && !!project);
+  if (!project) return null;
+  return (
+    <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" data-aim-room-numbers={rooms.length}>
+      {rooms.map(({ id, room, at }) => {
+        const p = project(at);
+        if (!p) return null;
+        const tone = room.check ? 'border-orange-500 text-orange-700' : 'border-zinc-300 text-zinc-900';
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={() => selectPickedGlobalId(id)}
+            className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 rounded border bg-white px-1.5 py-0.5 text-xs font-semibold shadow-sm ${tone} ${selected === id ? 'ring-2 ring-blue-600' : ''}`}
+            style={{ left: p.x, top: p.y }}
+            data-aim-room-number={room.check ? 'check' : 'ok'}
+          >
+            {room.number}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const NOTE_KEYS = {
+  reading: 'aimFork.rooms.reading',
+  saved: 'aimFork.rooms.saved',
+  short: 'aimFork.rooms.short',
+  many: 'aimFork.rooms.many',
+} as const satisfies Record<NonNullable<WallNote>, string>;
+
+const TOOLS = [
+  { tool: 'select', icon: MousePointer2, label: 'aimFork.rooms.move', hint: 'aimFork.rooms.moveHint' },
+  { tool: 'wall', icon: Minus, label: 'aimFork.rooms.wall', hint: 'aimFork.rooms.wallHint' },
+  { tool: 'line', icon: SeparatorVertical, label: 'aimFork.rooms.line', hint: 'aimFork.rooms.lineHint' },
+] as const satisfies readonly { tool: WallTool; icon: unknown; label: string; hint: string }[];
+
+const BUTTON = 'inline-flex h-7 items-center gap-1 rounded border border-zinc-300 bg-white px-2 text-xs text-zinc-900 hover:bg-zinc-100 disabled:opacity-40 aria-pressed:border-blue-600 aria-pressed:bg-blue-50 aria-pressed:text-blue-700';
+
+/** What is seen and what to do about it, at the bottom of the scene. */
+function RoomsBar({ documentId }: { documentId: string | null }) {
+  const { t } = useTranslation();
+  const { edit, tool, note, error, busy } = useRoomsEdit();
+  let said = t('aimFork.rooms.lowered');
+  if (edit) said = t(TOOLS.find((item) => item.tool === tool)!.hint);
+  if (note) said = t(NOTE_KEYS[note]);
+  return (
+    <div
+      className="pointer-events-auto absolute bottom-3 left-1/2 z-30 flex max-w-[94%] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white/95 px-2.5 py-1.5 text-xs text-zinc-700 shadow"
+      data-aim-rooms-bar={edit ? 'edit' : 'view'}
+    >
+      {edit ? <WallTools /> : null}
+      <output className={error ? 'text-red-700' : ''}>{error ?? said}</output>
+      {!edit && documentId ? (
+        <button
+          type="button"
+          className={BUTTON}
+          disabled={busy}
+          onClick={() => {
+            useViewerStore.getState().cameraCallbacks.setPresetView?.('top');
+            void editWalls(documentId);
+          }}
+          data-aim-walls-edit
+        >
+          <PencilRuler className="size-3.5" aria-hidden />
+          {t('aimFork.rooms.edit')}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function WallTools() {
+  const { t } = useTranslation();
+  const { edit, tool, selected, thickness, busy } = useRoomsEdit();
+  const wall = edit?.draft.walls.find((w) => w.key === selected) ?? null;
+  const changed = useMemo(() => (edit ? changesOf(edit.draft).length : 0), [edit]);
+  if (!edit) return null;
+  // the field belongs to the chosen wall, else to the next one drawn; a boundary has no thickness
+  const thick = wall ? !wall.line : tool === 'wall';
+  const setThick = (cm: number) => {
+    const m = cm / CM;
+    if (!(m > 0) || m > MAX_WALL_M) return;
+    if (wall) applyDraft(setThickness(edit.draft, wall.key, m));
+    else useRoomsEdit.setState({ thickness: m });
+  };
+  return (
+    <>
+      {TOOLS.map(({ tool: item, icon: Icon, label, hint }) => (
+        <button
+          key={item}
+          type="button"
+          className={BUTTON}
+          aria-pressed={tool === item}
+          title={t(hint)}
+          onClick={() => useRoomsEdit.setState({ tool: item, selected: null, note: null })}
+          data-aim-wall-tool={item}
+        >
+          <Icon className="size-3.5" aria-hidden />
+          {t(label)}
+        </button>
+      ))}
+      {thick ? (
+        <label className="inline-flex items-center gap-1">
+          {t('aimFork.rooms.thickness')}
+          <input
+            type="number"
+            min={1}
+            max={MAX_WALL_M * CM}
+            className="h-7 w-16 rounded border border-zinc-300 bg-white px-1 text-right"
+            value={Math.round((wall?.t ?? thickness) * CM)}
+            onChange={(e) => setThick(e.target.valueAsNumber)}
+            data-aim-wall-thickness
+          />
+          cm
+        </label>
+      ) : null}
+      <button type="button" className={BUTTON} disabled={!wall} onClick={() => wall && dropWall(wall.key)} data-aim-wall-remove>
+        <Trash2 className="size-3.5" aria-hidden />
+        {t('aimFork.rooms.remove')}
+      </button>
+      <button type="button" className={BUTTON} disabled={edit.past.length === 0 || busy} onClick={undoWalls} data-aim-walls-undo>
+        <Undo2 className="size-3.5" aria-hidden />
+        {t('aimFork.rooms.undo')}
+      </button>
+      <button
+        type="button"
+        className={`${BUTTON} border-blue-600 bg-blue-600 text-white hover:bg-blue-700`}
+        disabled={changed === 0 || busy}
+        onClick={() => void saveWalls()}
+        data-aim-walls-save
+      >
+        {t('aimFork.rooms.save', { count: changed })}
+      </button>
+      <button type="button" className={BUTTON} disabled={busy} onClick={discardWalls} data-aim-walls-cancel>
+        {t('aimFork.rooms.cancel')}
+      </button>
+    </>
+  );
+}

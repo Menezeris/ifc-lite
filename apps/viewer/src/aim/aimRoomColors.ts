@@ -11,6 +11,8 @@
  */
 
 export interface RoomColorInput {
+  /** Miestnosti kroku Steny a miestnosti (AIM D-303) podľa globalId; všetko ostatné ich prebíja. */
+  checked?: ReadonlyMap<number, string>;
   /** Farby aktívnej Lens podľa globalId. */
   lens: ReadonlyMap<number, string>;
   /** Vybrané prvky (globalId). */
@@ -25,8 +27,8 @@ export interface RoomColorInput {
 
 /** Lens, k tomu vybrané miestnosti farbou výberu; zvýraznenie z FOCUS prebíja oboje (príkaz hosta je posledné slovo). */
 export function roomColorMap(input: RoomColorInput): Map<number, string> {
-  const colors = new Map(input.lens);
-  for (const id of input.selected) if (input.isRoom(id) && !colors.has(id)) colors.set(id, input.selectedColor);
+  const colors = new Map([...(input.checked ?? []), ...input.lens]);
+  for (const id of input.selected) if (input.isRoom(id) && !input.lens.has(id)) colors.set(id, input.selectedColor);
   for (const id of input.focused) if (input.isRoom(id)) colors.set(id, input.focusColor);
   return colors;
 }

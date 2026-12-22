@@ -35,6 +35,11 @@ export function hostReply(raw: unknown): boolean {
     void loadVerify().then((m) => m.handleVerifyResult(raw)).catch((err) => console.warn('[aim-bridge] VERIFY_RESULT failed', err));
     return true;
   }
+  if (typed(raw, 'ROOMS_VIEW')) {
+    // The rooms are found by GlobalId whenever a model has them, so the message does not wait for the models (AIM D-303).
+    void import('./roomsView.js').then((m) => m.handleRoomsView(raw)).catch((err) => console.warn('[aim-bridge] ROOMS_VIEW failed', err));
+    return true;
+  }
   return false;
 }
 

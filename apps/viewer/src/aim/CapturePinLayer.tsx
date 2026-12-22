@@ -19,6 +19,7 @@ import { Camera, Orbit } from 'lucide-react';
 import { useViewerStore } from '../store/index.js';
 import { useCapturePinsStore } from './capturePinsStore.js';
 import { AimRoomFillLayer } from './AimRoomFillLayer.js';
+import { AimRoomsLayer } from './AimRoomsLayer.js';
 import { AimRouteLayer } from './AimRouteLayer.js';
 import { AimProposalGhostLayer } from './AimProposalGhostLayer.js';
 import { useAimLegendStore } from './aimLegendStore.js';
@@ -146,7 +147,7 @@ export function CapturePinLayer() {
 
   // Výplň miestností (D-119, D-125), čiara trasy (D-137) a malá legenda idú v tom istom lenivom module: ViewportContainer je na strope veľkosti.
   if (!bounds) {
-    return <><AimRoomFillLayer /><AimRouteLayer /><AimProposalGhostLayer /><AimLegendSlot /><AimSiteNotePlacingBanner /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
+    return <><AimRoomFillLayer /><AimRouteLayer /><AimProposalGhostLayer /><AimRoomsLayer /><AimLegendSlot /><AimSiteNotePlacingBanner /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
   }
 
   return (
@@ -154,6 +155,7 @@ export function CapturePinLayer() {
     <AimRoomFillLayer />
     <AimRouteLayer />
     <AimProposalGhostLayer />
+    <AimRoomsLayer />
     <AimLegendSlot />
     <AimSiteNotePlacingBanner />
     <div

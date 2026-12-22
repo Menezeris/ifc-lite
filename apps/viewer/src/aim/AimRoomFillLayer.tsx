@@ -32,10 +32,15 @@ import { fillsRoom, floorLevel, roomFills, type Box3, type RoomFill3d } from './
 import { useAimRoomFill3dStore } from './aimRoomFill3dStore.js';
 import { useAimFocusRoomsStore } from './aimFocusRoomsStore.js';
 import { roomColorMap } from './aimRoomColors.js';
+import { meshesOf, numberedRooms, ROOM_CHECK_COLOR, ROOM_OK_COLOR } from './aimRoomMeshes.js';
+import { useRoomsView } from './roomsView.js';
 import { SPACE_MAX_OPACITY } from './aimSpaceColor.js';
 
 /** Farba vybranej miestnosti, ktorú Lens neofarbila. */
 const SELECTED_COLOR = '#2563eb';
+
+/** The whole storey is seen from far, where the depth bias of the fills pushes them under the floor (AIM D-303), m. */
+const STOREY_LIFT = 0.2;
 
 type State = ReturnType<typeof useViewerStore.getState>;
 
@@ -44,22 +49,6 @@ interface Room {
   color: string;
   label: string;
   footprint: Footprint;
-}
-
-/** Meshe triedy (IfcSpace, IfcCovering) podľa globalId zo všetkých modelov federácie. */
-function meshesOf(state: State, ifcType = 'IfcSpace'): Map<number, MeshData[]> {
-  const out = new Map<number, MeshData[]>();
-  const add = (meshes: readonly MeshData[] | undefined) => {
-    for (const m of meshes ?? []) {
-      if (m.ifcType !== ifcType) continue;
-      const list = out.get(m.expressId);
-      if (list) list.push(m);
-      else out.set(m.expressId, [m]);
-    }
-  };
-  for (const model of state.models.values()) add(model.geometryResult?.meshes);
-  if (state.models.size === 0) add(state.geometryResult?.meshes);
-  return out;
 }
 
 /** Obálky krytín vo svete (kandidáti na podlahu; výšku vyberie `floorLevel`). */
@@ -92,12 +81,18 @@ function spaceLabels(root: SpatialNode | undefined): Map<number, string> {
   return out;
 }
 
+/** Podlahy miestností kroku Steny a miestnosti (AIM D-303): modrá, na kontrolu oranžová. */
+function viewColors(state: State): Map<number, string> {
+  const rooms = numberedRooms(state.models, useRoomsView.getState().view);
+  return new Map([...rooms].map(([id, room]) => [id, room.check ? ROOM_CHECK_COLOR : ROOM_OK_COLOR]));
+}
+
 /** Farby miestností: Lens, vybrané farbou výberu (D-125), zvýraznené z FOCUS oranžovou (#319). */
 function roomColors(state: State, meshes: Map<number, MeshData[]>): Map<number, string> {
   const selected = state.selectedEntityIds.size > 0 ? state.selectedEntityIds : state.selectedEntityId !== null ? [state.selectedEntityId] : [];
   const focus = useAimFocusRoomsStore.getState();
   return roomColorMap({
-    lens: state.lensColorMap, selected, isRoom: (id) => meshes.has(id), focused: focus.ids,
+    checked: viewColors(state), lens: state.lensColorMap, selected, isRoom: (id) => meshes.has(id), focused: focus.ids,
     selectedColor: SELECTED_COLOR, focusColor: focus.color,
   });
 }
@@ -140,7 +135,8 @@ function roomsToFill(
 /** Ofarbené alebo vybrané miestnosti? (spoločná podmienka 2D aj 3D výplne) */
 function useColored(): boolean {
   const focused = useAimFocusRoomsStore((s) => s.ids.size > 0);
-  return useViewerStore((s) => (s.activeLensId !== null && s.lensColorMap.size > 0) || s.selectedEntityIds.size > 0 || s.selectedEntityId !== null) || focused;
+  const viewed = useRoomsView((s) => s.view !== null);
+  return useViewerStore((s) => (s.activeLensId !== null && s.lensColorMap.size > 0) || s.selectedEntityIds.size > 0 || s.selectedEntityId !== null) || focused || viewed;
 }
 
 /**
@@ -160,6 +156,7 @@ function AimRoomFill3d({ off }: { off: boolean }) {
   const models = useViewerStore((s) => s.models);
   const geometryResult = useViewerStore((s) => s.geometryResult);
   const setFills = useAimRoomFill3dStore((s) => s.setFills);
+  const roomsView = useRoomsView((s) => s.view);
   const meshes = useMemo(() => (on ? meshesOf(useViewerStore.getState()) : new Map<number, MeshData[]>()), [on, models, geometryResult]);
   const coverings = useMemo(() => (on ? coveringBoxes(useViewerStore.getState()) : []), [on, models, geometryResult]);
   const footprints = useMemo(() => new Map<number, Footprint | null>(), [meshes]);
@@ -177,10 +174,10 @@ function AimRoomFill3d({ off }: { off: boolean }) {
         footprints.set(id, fp);
       }
       const level = fp ? floorLevel(fp, coverings) : 0;
-      if (fp && fillsRoom(level, cutY)) out.push(...roomFills(fp, level, color));
+      if (fp && fillsRoom(level, cutY)) out.push(...roomFills(fp, level + (roomsView ? STOREY_LIFT : 0), color));
     }
     return out;
-  }, [on, meshes, coverings, footprints, lensColorMap, lensHidden, selectedIds, selectedId, focusIds, sectionPlane, hidden, isolated]);
+  }, [on, meshes, coverings, footprints, lensColorMap, lensHidden, selectedIds, selectedId, focusIds, sectionPlane, hidden, isolated, roomsView, models]);
   useEffect(() => setFills(fills), [fills, setFills]);
   useEffect(() => () => setFills([]), [setFills]);
   return null;
@@ -189,6 +186,7 @@ function AimRoomFill3d({ off }: { off: boolean }) {
 export function AimRoomFillLayer() {
   // Vodorovný rez (D-125): vrstva sleduje kameru, či hľadí zhora.
   const downCut = useViewerStore((s) => activeSectionPlane(s)?.axis === 'down');
+  const roomsView = useRoomsView((s) => s.view);
   const lensColorMap = useViewerStore((s) => s.lensColorMap);
   const selectedIds = useViewerStore((s) => s.selectedEntityIds);
   const selectedId = useViewerStore((s) => s.selectedEntityId);
@@ -211,7 +209,7 @@ export function AimRoomFillLayer() {
     const state = useViewerStore.getState();
     const cutY = horizontalCut(state);
     return cutY === null ? [] : roomsToFill(state, meshes, footprints, cutY);
-  }, [active, meshes, footprints, lensColorMap, selectedIds, selectedId, focusIds, sectionPlane]);
+  }, [active, meshes, footprints, lensColorMap, selectedIds, selectedId, focusIds, sectionPlane, roomsView]);
 
   const fill3d = <AimRoomFill3d off={plan3d} />;
   if (!active || rooms.length === 0 || !project) return fill3d;
@@ -230,7 +228,8 @@ export function AimRoomFillLayer() {
           </g>
         ) : null;
       })}
-      {rooms.map((room) => {
+      {/* the step with numbered rooms has its own labels (AimRoomsLayer) */}
+      {(roomsView ? [] : rooms).map((room) => {
         const at = room.label ? toScreen(room.footprint.anchor) : null;
         return at ? (
           <text

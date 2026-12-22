@@ -238,8 +238,11 @@ export function useAimViewCommands(bim: BimContext) {
             noteIssue('SET_SECTION: podlažie sa vo vieweri nenašlo');
             return;
           }
+          const { activeTool } = useViewerStore.getState();
           if (!cutAtStorey(storey, msg.offsetM ?? 1.2, msg.flipped === true, msg.showGizmo)) noteIssue('SET_SECTION: rozsah modelu pre rez nie je známy');
           else applyDrawingOverlay(msg.drawingOverlay);
+          // The host cuts the storey itself (rooms of a storey, AIM D-303): the bar of the Section tool stays closed.
+          if (msg.keepTool) useViewerStore.getState().setActiveTool(activeTool, 'programmatic');
           return;
         }
         // The 2D overlay changes only together with a section that was set (a failed cut leaves it).

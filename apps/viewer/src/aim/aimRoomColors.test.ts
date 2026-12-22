@@ -28,6 +28,12 @@ describe('farby miestností pre výplň (AIM #319)', () => {
     assert.equal(colors.get(8), BLUE);
   });
 
+  it('podlaha kontrolovaného podlažia ustúpi Lens, výberu aj zvýrazneniu (D-303)', () => {
+    const checked = new Map([6, 7, 8, 9].map((id) => [id, '#60a5fa']));
+    const colors = roomColorMap({ ...base, checked, lens: new Map([[7, '#22c55e']]), selected: [8], focused: [9] });
+    assert.deepEqual([6, 7, 8, 9].map((id) => colors.get(id)), ['#60a5fa', '#22c55e', BLUE, ORANGE]);
+  });
+
   it('prvok, ktorý nie je miestnosť s geometriou (stena), sa nefarbí', () => {
     assert.equal(roomColorMap({ ...base, focused: [500], selected: [501] }).size, 0);
   });
