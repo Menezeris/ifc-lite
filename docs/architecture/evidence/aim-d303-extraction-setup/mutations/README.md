@@ -30,7 +30,7 @@ verified, against base `claude/project-thread-htxp5h` (`0bdaae10`). The full rec
 | `crop-saved-as-region.patch` | saving turns a visual crop into a region | `section-plane.test.ts` |
 
 React and renderer glue (`AimWallAxes`, `AimRoomsLayer`, `AimProjectGeoref`, `AimStoreyElevation*`, the pipeline of the
-cut textures) was checked live in the viewer embedded in the shell, on the ten drawings of OCB.
+cut textures) was checked live in the viewer embedded in the shell, on a package of ten drawings.
 
 ## Replay
 
