@@ -50,6 +50,53 @@ describe('walls corrected over the model (AIM D-303)', () => {
     near(d.walls[2].b, [2, 3]);
   });
 
+  /** Two walls in one line that meet at [4, 0]; `more` stands around the corner. */
+  const run = (...more: Omit<PlanWall, 'i'>[]) => draftOf([
+    { i: 0, a: [0, 0], b: [4, 0], t: 0.2 },
+    { i: 1, a: [4, 0], b: [8, 0], t: 0.15 },
+    ...more.map((w, k) => ({ i: k + 2, ...w })),
+  ]);
+
+  it('closes the step to a wall that runs on with a short wall, and takes it away when the wall goes back', () => {
+    const d = slideWall(run(), 'w0', 0.5);
+    assert.deepEqual(changesOf(d), [
+      { op: 'move', i: 0, a: [0, 0.5], b: [4, 0.5], t: 0.2 },
+      { op: 'add', a: [4, 0], b: [4, 0.5], t: 0.15, joint: true },
+    ]);
+    const further = slideWall(d, 'w0', -1.5);
+    assert.deepEqual(changesOf(further).slice(1), [{ op: 'add', a: [4, 0], b: [4, -1], t: 0.15, joint: true }]);
+    assert.deepEqual(changesOf(slideWall(further, 'w0', 1)), []);
+    // a short step too: only its end at the slid wall goes with it
+    const short = slideWall(slideWall(run(), 'w0', 0.1), 'w0', 0.4);
+    assert.deepEqual(changesOf(short).slice(1), [{ op: 'add', a: [4, 0], b: [4, 0.5], t: 0.15, joint: true }]);
+  });
+
+  it('adds no wall while the bodies of the two still touch', () => {
+    assert.deepEqual(changesOf(slideWall(run(), 'w0', 0.05)), [{ op: 'move', i: 0, a: [0, 0.05], b: [4, 0.05], t: 0.2 }]);
+  });
+
+  it('closes the step with a boundary line when one of the two is only a line', () => {
+    const d = slideWall(draftOf([{ i: 0, a: [0, 0], b: [4, 0], t: 0.2 }, { i: 1, a: [4, 0], b: [8, 0], t: 0, line: true }]), 'w0', 0.5);
+    assert.deepEqual(changesOf(d)[1], { op: 'add', a: [4, 0], b: [4, 0.5], line: true, joint: true });
+  });
+
+  it('lets a wall that stands in the corner fill the step instead of a new one', () => {
+    const room = run({ a: [4, 0], b: [4, 3], t: 0.1 });
+    // into its length: it keeps it; past its end: it gets longer
+    assert.deepEqual(changesOf(slideWall(room, 'w0', 0.5)), [{ op: 'move', i: 0, a: [0, 0.5], b: [4, 0.5], t: 0.2 }]);
+    assert.deepEqual(changesOf(slideWall(room, 'w0', -0.5)), [
+      { op: 'move', i: 0, a: [0, -0.5], b: [4, -0.5], t: 0.2 },
+      { op: 'move', i: 2, a: [4, -0.5], b: [4, 3], t: 0.1 },
+    ]);
+    // slid into its length first, then back past its end
+    assert.deepEqual(changesOf(slideWall(slideWall(room, 'w0', 0.5), 'w0', -1)), changesOf(slideWall(room, 'w0', -0.5)));
+  });
+
+  it('leaves a parallel wall that stands beside the slid one out of it', () => {
+    const d = slideWall(draftOf([{ i: 0, a: [0, 0], b: [4, 0], t: 0.3 }, { i: 1, a: [0, 0.15], b: [4, 0.15], t: 0.05 }]), 'w0', -0.5);
+    assert.deepEqual(changesOf(d), [{ op: 'move', i: 0, a: [0, -0.5], b: [4, -0.5], t: 0.3 }]);
+  });
+
   it('says only what AIM has to change', () => {
     const start = draftOf(ROOM);
     assert.deepEqual(changesOf(start), []);

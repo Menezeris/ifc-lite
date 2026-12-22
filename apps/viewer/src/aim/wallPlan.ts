@@ -29,6 +29,8 @@ export interface DraftWall {
   b: P2;
   t: number;
   line: boolean;
+  /** Put in by a slide to close the step to a wall that stayed; gone again when the slide is taken back. */
+  joint?: true;
 }
 
 export interface WallDraft {
@@ -40,7 +42,7 @@ export interface WallDraft {
 }
 
 export type WallChange =
-  | { op: 'add'; a: P2; b: P2; t?: number; line?: true }
+  | { op: 'add'; a: P2; b: P2; t?: number; line?: true; joint?: true }
   | { op: 'move'; i: number; a: P2; b: P2; t: number }
   | { op: 'remove'; i: number };
 
@@ -87,24 +89,98 @@ export function moveCorner(draft: WallDraft, key: string, end: WallEnd, to: P2):
 }
 
 /**
- * Moves a wall square to its axis by `by` metres. The walls that end in it or at its ends follow; one that runs on in
- * the same direction stays, else it would go askew.
+ * Moves a wall square to its axis by `by` metres. The walls that end in it follow with their end, and so does one it
+ * ends on, when it would run past its end. A wall that runs on in the same direction stays, else it would go askew;
+ * where that would leave a gap, a wall standing there keeps its length or a short new one closes it (`closeStep`), so
+ * the rooms on both sides do not become one.
  */
 export function slideWall(draft: WallDraft, key: string, by: number): WallDraft {
   const wall = draft.walls.find((w) => w.key === key);
   if (!wall) return draft;
   const n = normalOf(wall);
-  const shifted = (p: P2): P2 => [p[0] + n[0] * by, p[1] + n[1] * by];
+  const slid = withEnds(wall, shifted(wall.a, n, by), shifted(wall.b, n, by));
   const reach = wall.t / 2 + CORNER_M;
-  const moved = (p: P2) => (distance(p, onAxis(p, wall)) <= reach ? shifted(p) : p);
-  const parallel = (w: DraftWall) => Math.abs(dot(normalOf(w), n)) > PARALLEL_COS;
-  return {
-    ...draft,
-    walls: draft.walls.map((w) => {
-      if (w.key === key) return withEnds(w, shifted(w.a), shifted(w.b));
-      return parallel(w) ? w : withEnds(w, moved(w.a), moved(w.b));
-    }),
+  const off = (p: P2) => distance(p, onAxis(p, wall));
+  const follow = (w: DraftWall): DraftWall => {
+    if (w.key === key) return slid;
+    if (parallelTo(w, n)) return w;
+    const [atA, atB] = [off(w.a), off(w.b)];
+    if (Math.min(atA, atB) > reach) return w;
+    // a wall shorter than the reach has both ends near: only the one that meets the wall goes with it
+    return atA <= atB ? withEnds(w, shifted(w.a, n, by), w.b) : withEnds(w, w.a, shifted(w.b, n, by));
   };
+  const walls = draft.walls.map(follow).filter((w) => !(w.joint && distance(w.a, w.b) <= Math.max(w.t / 2, MIN_WALL_M)));
+  let next = draft.next;
+  for (const end of ['a', 'b'] as const) {
+    reachOut(draft.walls, walls, wall[end], slid[end], n);
+    for (const on of draft.walls) {
+      const from = on.key !== key && parallelTo(on, n) ? runsOnFrom(on, wall, end) : null;
+      const step = from === null ? null : closeStep(draft.walls, walls, { wall, on, corner: wall[end], from, to: by, n });
+      if (step) walls.push({ key: `n${next++}`, i: null, joint: true, ...step });
+    }
+  }
+  return { ...draft, walls, next };
+}
+
+const shifted = (p: P2, n: P2, by: number): P2 => [p[0] + n[0] * by, p[1] + n[1] * by];
+const parallelTo = (w: DraftWall, n: P2) => Math.abs(dot(normalOf(w), n)) > PARALLEL_COS;
+/** Where a point lies from `origin` along the unit vector `n`. */
+const along = (p: P2, origin: P2, n: P2) => dot([p[0] - origin[0], p[1] - origin[1]], n);
+
+/** The walls square to the slid one that pass its corner, with the piece of the slide (`n` from the corner) they fill. */
+function squareAt(walls: readonly DraftWall[], corner: P2, n: P2): { w: DraftWall; lo: number; hi: number }[] {
+  const d: P2 = [n[1], -n[0]];
+  return walls.flatMap((w) => {
+    const beside = Math.max(Math.abs(along(w.a, corner, d)), Math.abs(along(w.b, corner, d)));
+    if (Math.abs(dot(normalOf(w), d)) <= PARALLEL_COS || beside > w.t / 2 + CORNER_M) return [];
+    const [p, q] = [along(w.a, corner, n), along(w.b, corner, n)];
+    return [{ w, lo: Math.min(p, q), hi: Math.max(p, q) }];
+  });
+}
+
+/** A wall the slid one ended on in the middle gets longer when the end now lies past it. Changes `walls`. */
+function reachOut(before: readonly DraftWall[], walls: DraftWall[], corner: P2, now: P2, n: P2): void {
+  const to = along(now, corner, n);
+  const holds = (s: { lo: number; hi: number }, at: number) => s.lo - CORNER_M <= at && at <= s.hi + CORNER_M;
+  if (squareAt(walls, corner, n).some((s) => holds(s, to))) return;
+  const held = squareAt(before, corner, n).find((s) => holds(s, 0));
+  const at = held ? walls.findIndex((w) => w.key === held.w.key) : -1;
+  if (at < 0) return;
+  const w = walls[at];
+  const [p, q] = [along(w.a, corner, n), along(w.b, corner, n)];
+  walls[at] = Math.abs(p - to) < Math.abs(q - to) ? withEnds(w, shifted(w.a, n, to - p), w.b) : withEnds(w, w.a, shifted(w.b, n, to - q));
+}
+
+/** How far beside the corner (along the normal of `wall`) a wall in its direction runs on from it, null when none does. */
+function runsOnFrom(on: DraftWall, wall: DraftWall, end: WallEnd): number | null {
+  const corner = wall[end];
+  const [near, far] = distance(on.a, corner) <= distance(on.b, corner) ? [on.a, on.b] : [on.b, on.a];
+  if (distance(near, corner) > Math.max(on.t, wall.t) / 2 + CORNER_M) return null;
+  const inside = wall[end === 'a' ? 'b' : 'a'];
+  const out: P2 = [corner[0] - inside[0], corner[1] - inside[1]];
+  return along(far, corner, out) > 0 ? along(near, corner, normalOf(wall)) : null;
+}
+
+type Step = { wall: DraftWall; on: DraftWall; corner: P2; from: number; to: number; n: P2 };
+
+/**
+ * The step between a wall that stayed (`on`) and the slid one: nothing when their bodies still touch or a wall square to
+ * them fills it; one that stood there and got shorter keeps its length (changes `walls`); else the short wall to add.
+ */
+function closeStep(before: readonly DraftWall[], walls: DraftWall[], s: Step): Pick<DraftWall, 'a' | 'b' | 't' | 'line'> | null {
+  const line = s.wall.line || s.on.line;
+  const touch = Math.min(s.wall.t, s.on.t) / 2;
+  if (Math.abs(s.to - s.from) <= Math.max(touch, line ? 0 : MIN_WALL_M / 2)) return null;
+  const fills = (w: { lo: number; hi: number }, slack: number) =>
+    [[s.from, s.on.t / 2 + slack], [s.to, s.wall.t / 2 + CORNER_M]].every(([at, r]) => w.lo - r <= at && at <= w.hi + r);
+  if (squareAt(walls, s.corner, s.n).some((w) => fills(w, 0))) return null;
+  const stood = squareAt(before, s.corner, s.n).find((w) => fills(w, CORNER_M));
+  const at = stood ? walls.findIndex((w) => w.key === stood.w.key) : -1;
+  if (stood && at >= 0) {
+    walls[at] = stood.w;
+    return null;
+  }
+  return { a: shifted(s.corner, s.n, s.from), b: shifted(s.corner, s.n, s.to), t: line ? 0 : Math.min(s.wall.t, s.on.t), line };
 }
 
 /** Unit normal of the axis (left of a -> b). */
@@ -144,7 +220,7 @@ export function changesOf(draft: WallDraft): WallChange[] {
   }
   for (const w of draft.walls) {
     if (w.i !== null) continue;
-    out.push({ op: 'add', a: rounded(w.a), b: rounded(w.b), ...(w.line ? { line: true as const } : { t: w.t }) });
+    out.push({ op: 'add', a: rounded(w.a), b: rounded(w.b), ...(w.line ? { line: true as const } : { t: w.t }), ...(w.joint ? { joint: true as const } : {}) });
   }
   // a boundary line has no thickness AIM would take
   return out.map((c) => (c.op === 'move' && !(c.t > 0) ? ({ op: 'move', i: c.i, a: c.a, b: c.b } as WallChange) : c));

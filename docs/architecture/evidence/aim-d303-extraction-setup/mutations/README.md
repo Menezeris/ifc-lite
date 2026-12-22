@@ -8,12 +8,15 @@ The tests import new modules or new exports, so reverting production makes them 
 (`Changed tests observe production`) reports INCONCLUSIVE. Each decision was instead checked with a surgical mutation.
 
 Each patch is written mutant→fixed; the oracle reverse-applies it. Every run ended `OBSERVED` (exit 0) with restoration
-verified, against base `claude/project-thread-htxp5h` (`0bdaae10`). The full records are in `summary.json`.
+verified, against base `claude/project-thread-htxp5h` (`0bdaae10`; the three about sliding a wall against `5ea2efcb`). The
+full records are in `summary.json`.
 
 | Patch | Mutation | Test that went red |
 |---|---|---|
 | `corner-moves-alone.patch` | dragging a corner leaves behind the walls that meet in it | `wallPlan.test.ts` |
 | `slide-takes-parallel.patch` | sliding a wall also bends the wall that runs on in the same direction | `wallPlan.test.ts` |
+| `step-left-open.patch` | the step between a slid wall and the one that runs on stays open | `wallPlan.test.ts` |
+| `corner-wall-cut-short.patch` | a wall standing in the corner of the step gets shorter with the slid wall | `wallPlan.test.ts` |
 | `short-wall-accepted.patch` | a wall shorter than AIM takes is added | `wallPlan.test.ts` |
 | `unchanged-wall-sent.patch` | walls nobody touched are sent as moved | `wallPlan.test.ts` |
 | `corner-does-not-win.patch` | a point near a corner snaps to an axis instead | `wallPlan.test.ts` |

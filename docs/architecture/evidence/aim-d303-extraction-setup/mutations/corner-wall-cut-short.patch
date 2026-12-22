@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/wallPlan.ts a/apps/viewer/src/aim/wallPlan.ts
+index 9f7b0bda..c4f8043a 100644
+--- b/apps/viewer/src/aim/wallPlan.ts
++++ a/apps/viewer/src/aim/wallPlan.ts
+@@ -177,7 +177,7 @@ function closeStep(before: readonly DraftWall[], walls: DraftWall[], s: Step): P
+   const stood = squareAt(before, s.corner, s.n).find((w) => fills(w, CORNER_M));
+   const at = stood ? walls.findIndex((w) => w.key === stood.w.key) : -1;
+   if (stood && at >= 0) {
+-
++    walls[at] = stood.w;
+     return null;
+   }
+   return { a: shifted(s.corner, s.n, s.from), b: shifted(s.corner, s.n, s.to), t: line ? 0 : Math.min(s.wall.t, s.on.t), line };
