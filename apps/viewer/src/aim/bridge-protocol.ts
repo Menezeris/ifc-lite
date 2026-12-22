@@ -94,8 +94,7 @@ export interface UnderlayDrawingWire {
   name: string;
   pdfUrl: string;
   georef?: unknown; georefV2?: unknown; // georefV2: page calibrations v2 (D-179), an entry with `plane` is a section underlay (sectionUnderlays.ts)
-  /** Drawing package of the drawing digitization it came from, and its state (underlayMeta.ts, Samuel 20. 12.). */
-  packageId?: string; packageName?: string; status?: string;
+  packageId?: string; packageName?: string; status?: string; // drawing package + its state (underlayMeta.ts, Samuel 20. 12.)
 }
 
 /**

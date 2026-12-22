@@ -38,7 +38,7 @@ import {
   createStoreyDisplayElevationResolver,
 } from '@/lib/geo/storey-elevation';
 import type { GeorefMutationDataLike } from '@/lib/geo/effective-georef';
-import { flatStoreyContributions } from '@/aim/storeyTreeFlat'; // AIM-FORK: storeys without model rows
+import { flatStoreyContributions } from '@/aim/storeyTreeFlat'; import { emitFlatStorey } from '@/aim/storeyTreeFlatEmit'; // AIM-FORK
 
 /** Per-model georef edits, keyed like the store's `georefMutations`. */
 export type GeorefMutationsByModel = ReadonlyMap<string, GeorefMutationDataLike>;
@@ -432,35 +432,11 @@ export function buildTreeData(
           const model = models.get(storey.modelId);
           const modelName = model?.name || storey.modelId;
           const offset = model?.idOffset ?? 0;
-          // >>> AIM-FORK: elements straight under the storey, no model row (setFlatStoreyContributions)
-          if (flatStoreyContributions()) {
-            if (model?.ifcDataStore) {
-              const view = overlayViewFor(overlay, storey.modelId);
-              const hasShape = makeShapeTest(model.ifcDataStore, view, storey.modelId, models, geometricIds, geometryReadyModelIds?.has(storey.modelId));
-              // Samuel 21 Dec: rooms with what stands in them, as in the model's own tree, then the rest of the storey
-              const root = effectiveSpatialProject(model.ifcDataStore, view);
-              const storeyNode = root ? indexSpatialNodes(root).get(storey.storeyId) : undefined;
-              const spaces = (storeyNode?.children ?? []).filter((c) => isSpaceLikeSpatialType(c.type));
-              if (storeyNode && spaces.length > 0) {
-                const cache = new Map<number, Set<number>>();
-                for (const space of spaces) {
-                  buildSpatialNodes(space, storey.modelId, models, model.ifcDataStore, 1, `${storeyNodeId}-${storey.modelId}`, false,
-                    offset, expandedNodes, nodes, cache, sortMode, hasShape, null, view);
-                }
-                emitElementsWithOtherBucket(
-                  getSpatialNodeElements(storeyNode, model.ifcDataStore, 'IfcBuildingStorey', cache, view), storey.modelId, models,
-                  model.ifcDataStore, view, 1, expandedNodes, nodes, sortMode, hasShape, `${storeyNodeId}-${storey.modelId}-other`,
-                );
-              } else {
-                emitElementsWithOtherBucket(
-                  storey.elements, storey.modelId, models, model.ifcDataStore, view, 1, expandedNodes, nodes, sortMode, hasShape,
-                  `${storeyNodeId}-${storey.modelId}-other`,
-                );
-              }
-            }
+          if (flatStoreyContributions()) { // AIM-FORK: storey rows without a model row (aim/storeyTreeFlatEmit.ts)
+            if (model?.ifcDataStore) emitFlatStorey({ storeyId: storey.storeyId, modelId: storey.modelId, elements: storey.elements, dataStore: model.ifcDataStore, models, overlay, geometricIds, geometryReady: geometryReadyModelIds?.has(storey.modelId), expandedNodes, nodes, sortMode, prefix: `${storeyNodeId}-${storey.modelId}`,
+              buildSpace: (space, hasShape, cache, view, ds) => buildSpatialNodes(space, storey.modelId, models, ds, 1, `${storeyNodeId}-${storey.modelId}`, false, offset, expandedNodes, nodes, cache, sortMode, hasShape, null, view) });
             continue;
           }
-          // <<< AIM-FORK
 
           // Add model contribution header
           const contribNodeId = `contrib-${storey.modelId}-${storey.storeyId}`;

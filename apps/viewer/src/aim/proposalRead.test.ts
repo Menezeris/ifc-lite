@@ -2,7 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
 import { readProposals } from './proposalRead.js';
 
 const psets: Record<number, Record<string, unknown>> = {
@@ -16,12 +17,12 @@ const reader = { getPropertyValue: (id: number, pset: string, prop: string) => (
 
 describe('readProposals (feedback 23: proposals in the model)', () => {
   it('takes only open proposals, once per candidate, with confidence', () => {
-    expect(readProposals(reader, [1, 2, 3, 4, 5], new Set())).toEqual([
+    assert.deepEqual(readProposals(reader, [1, 2, 3, 4, 5], new Set()), [
       { globalId: 1, candidateId: 'c1', documentId: 'd1', confidence: 90 },
       { globalId: 3, candidateId: 'c3', documentId: 'd2', confidence: null },
     ]);
   });
   it('leaves out the ones decided in this session', () => {
-    expect(readProposals(reader, [1, 3], new Set(['c1'])).map((p) => p.candidateId)).toEqual(['c3']);
+    assert.deepEqual(readProposals(reader, [1, 3], new Set(['c1'])).map((p) => p.candidateId), ['c3']);
   });
 });
