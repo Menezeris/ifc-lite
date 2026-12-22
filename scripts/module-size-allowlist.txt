@@ -95,7 +95,7 @@
    486 apps/viewer/src/components/viewer/SheetSetupPanel.tsx
    435 apps/viewer/src/components/viewer/TitleBlockEditor.tsx
    501 apps/viewer/src/components/viewer/tools/measure-modes/radius.ts
-   813 apps/viewer/src/components/viewer/tools/MeasurementVisuals.tsx
+   815 apps/viewer/src/components/viewer/tools/MeasurementVisuals.tsx
    701 apps/viewer/src/components/viewer/useGeometryStreaming.ts
    900 apps/viewer/src/components/viewer/useMouseControls.ts
    436 apps/viewer/src/components/viewer/ViewerLayout.tsx

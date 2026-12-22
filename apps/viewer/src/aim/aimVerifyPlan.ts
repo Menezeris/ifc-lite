@@ -7,7 +7,7 @@
  * v slovenskom zápise a úseky kót z kotiev. Bez store a renderera, testuje `aimVerifyPlan.test.ts`.
  */
 
-import type { VerifyElementWire, VerifyRecipeWire, VerifyStatus, VerifyTargetWire, VerifyUnit } from './verify-protocol.js';
+import type { VerifyElementWire, VerifyRecipeWire, VerifySegmentWire, VerifyStatus, VerifyTargetWire, VerifyUnit } from './verify-protocol.js';
 
 /** Kľúč riadku: `Qto_SpaceBaseQuantities.Height`. */
 export const targetKey = (qset: string, quantity: string): string => `${qset}.${quantity}`;
@@ -75,14 +75,17 @@ export function anchorGuids(t: VerifyTargetWire): string[] {
   return [...out];
 }
 
+/** Kóta v IFC svete; `kind`, `value` a `unit` z receptu (`VerifySegmentWire`). */
+export interface Dimension extends Pick<VerifySegmentWire, 'kind' | 'value' | 'unit' | 'width'> { a: Vec3; b: Vec3 }
+
 /**
  * Úseky kót v IFC svete (m, Z hore). Prednosť majú úseky od hosta; inak zvislá kóta v strede pôdorysu prvku
  * (`box` v IFC svete) od najnižšej po najvyššiu kotvu s výškou. Bez dvoch rôznych výšok kóta nie je.
  */
-export function measureSegments(r: VerifyRecipeWire | undefined, box: Box3 | null, offset = 0): { a: Vec3; b: Vec3 }[] {
+export function measureSegments(r: VerifyRecipeWire | undefined, box: Box3 | null, offset = 0): Dimension[] {
   if (!r) return [];
   if (r.segments && r.segments.length > 0) {
-    return r.segments.map((s) => ({ a: { x: s.a[0], y: s.a[1], z: s.a[2] }, b: { x: s.b[0], y: s.b[1], z: s.b[2] } }));
+    return r.segments.map(({ a, b, ...rest }) => ({ ...rest, a: { x: a[0], y: a[1], z: a[2] }, b: { x: b[0], y: b[1], z: b[2] } }));
   }
   if (!box) return [];
   const zs = r.anchors.map((a) => a.z_m).filter((z): z is number => typeof z === 'number');
@@ -94,7 +97,7 @@ export function measureSegments(r: VerifyRecipeWire | undefined, box: Box3 | nul
   const alongX = box.max.x - box.min.x >= box.max.y - box.min.y;
   const x = (box.min.x + box.max.x) / 2 + (alongX ? offset : 0);
   const y = (box.min.y + box.max.y) / 2 + (alongX ? 0 : offset);
-  return [{ a: { x, y, z: lo }, b: { x, y, z: hi } }];
+  return [{ a: { x, y, z: lo }, b: { x, y, z: hi }, kind: 'height' }];
 }
 
 /** Text výpočtu na skopírovanie (do e-mailu, BCF): vzorec, bunky, výsledok, porovnanie. */
@@ -178,15 +181,17 @@ export function inputRows(r: VerifyRecipeWire | undefined): InputRow[] {
 }
 
 /** Kóty všetkých zapnutých veličín naraz (očko pri riadku, pripomienka 3); poradie podľa `keys`, bez duplicít. */
-export function segmentsForTargets(el: VerifyElementWire | null, keys: readonly string[], box: Box3 | null): { a: Vec3; b: Vec3 }[] {
+export function segmentsForTargets(el: VerifyElementWire | null, keys: readonly string[], box: Box3 | null): Dimension[] {
   if (!el) return [];
-  const out: { a: Vec3; b: Vec3 }[] = [];
+  const out: Dimension[] = [];
   const seen = new Set<string>();
   keys.forEach((key, i) => {
     const t = el.targets.find((x) => x.target === key);
     // Kóty z kotiev stoja v strede pôdorysu; ďalšie zapnuté veličiny sa odsunú, aby sa čísla neprekrývali.
     for (const s of measureSegments(t?.recipes[0], box, i * SIDE_BY_SIDE_M)) {
-      const id = [s.a.x, s.a.y, s.a.z, s.b.x, s.b.y, s.b.z].map((n) => n.toFixed(4)).join(',');
+      // Obrys plochy (na podlahe) a objemu (od spodku telesa) je ten istý: strana sa nakreslí raz.
+      const plan = s.kind === 'side';
+      const id = [s.a.x, s.a.y, plan ? 0 : s.a.z, s.b.x, s.b.y, plan ? 0 : s.b.z].map((n) => n.toFixed(4)).join(',');
       if (seen.has(id)) continue;
       seen.add(id);
       out.push(s);

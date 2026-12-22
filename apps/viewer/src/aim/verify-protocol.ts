@@ -59,6 +59,17 @@ export interface VerifyCellWire {
 /** Prvok, o ktorý sa výpočet opiera; `ref` = kód prvku (PD02.10.03), ktorým ho text receptu menuje. */
 export interface VerifyAnchorWire { global_id: string; role: string; z_m?: number; ref?: string }
 
+/** Kóta receptu v IFC svete (m, Z hore): strana obrysu, výška alebo odčítaná časť (`value` + `unit` = koľko odčíta, raz na časť;
+ * `width` = druhý rozmer obdĺžnikového pôdorysu časti). */
+export interface VerifySegmentWire {
+  a: [number, number, number];
+  b: [number, number, number];
+  kind?: 'side' | 'height' | 'minus';
+  value?: number;
+  unit?: 'm2' | 'm3';
+  width?: number;
+}
+
 export interface VerifyRecipeWire {
   recipe: string;
   status: VerifyStatus;
@@ -74,7 +85,7 @@ export interface VerifyRecipeWire {
   note?: string;
   anchors: VerifyAnchorWire[];
   /** Úseky kót v IFC svete (m, Z hore); bez nich viewer kótuje v strede pôdorysu z `z_m` kotiev. */
-  segments?: { a: [number, number, number]; b: [number, number, number] }[];
+  segments?: VerifySegmentWire[];
 }
 
 export interface VerifyTargetWire {
@@ -130,6 +141,8 @@ export const safeHref = (v: unknown): string | undefined => {
   return /^https?:\/\//i.test(s) ? s : undefined;
 };
 const MAX_ITEMS = 64;
+/** Najviac kót jedného receptu, rovnaký limit ako host (`MAX_RECIPE_SEGMENTS`). */
+const MAX_SEGMENTS = 200;
 
 export function buildVerifyRequest(id: string, action: VerifyAction, payload: VerifyRequestMessage['payload']): VerifyRequestMessage {
   return { source: SOURCE, type: 'VERIFY_REQUEST', id, action, payload };
@@ -171,11 +184,17 @@ function parseRecipe(raw: unknown): VerifyRecipeWire | null {
     const ref = str(a.ref, 100);
     return [{ global_id, role: str(a.role, 200) ?? '', z_m: num(a.z_m), ...(ref ? { ref } : {}) }];
   });
-  const segments = list(raw.segments).flatMap((s) => {
+  const segments = (Array.isArray(raw.segments) ? raw.segments.slice(0, MAX_SEGMENTS) : []).flatMap((s): VerifySegmentWire[] => {
     if (!isObj(s)) return [];
     const a = vec3(s.a);
     const b = vec3(s.b);
-    return a && b ? [{ a, b }] : [];
+    if (!a || !b) return [];
+    const kind = s.kind === 'side' || s.kind === 'height' || s.kind === 'minus' ? s.kind : undefined;
+    const value = num(s.value);
+    const unit = s.unit === 'm2' || s.unit === 'm3' ? s.unit : undefined;
+    const width = num(s.width);
+    const cut = value !== undefined && unit ? { value, unit, ...(width !== undefined ? { width } : {}) } : {};
+    return [{ a, b, ...(kind ? { kind } : {}), ...cut }];
   });
   return {
     recipe,

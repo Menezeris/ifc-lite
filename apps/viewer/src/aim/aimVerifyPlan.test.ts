@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
-  anchorGuids, calculationText, countByStatus, difference, findTarget, formatDifference, formatValue, measureSegments, needsRun,
+  anchorGuids, calculationText, countByStatus, difference, findTarget, formatDifference, formatValue, measureSegments, needsRun, segmentsForTargets,
 } from './aimVerifyPlan.js';
 import { buildVerifyRequest, isVerifyResult, parseRunAll, parseVerifyElement, safeHref } from './verify-protocol.js';
 
@@ -140,7 +140,7 @@ describe('overenie výmer: riadok, čísla, kóty (AIM D-185 UI)', () => {
   it('kóta v strede pôdorysu od najnižšej po najvyššiu kotvu; úseky od hosta majú prednosť', () => {
     const h = el.targets[0];
     const box = { min: { x: 10, y: 20, z: 4.85 }, max: { x: 30, y: 40, z: 8.8 } };
-    assert.deepEqual(measureSegments(h.recipes[0], box), [{ a: { x: 20, y: 30, z: 4.85 }, b: { x: 20, y: 30, z: 8.8 } }]);
+    assert.deepEqual(measureSegments(h.recipes[0], box), [{ a: { x: 20, y: 30, z: 4.85 }, b: { x: 20, y: 30, z: 8.8 }, kind: 'height' }]);
     assert.deepEqual(measureSegments(h.recipes[0], null), []);
     assert.deepEqual(measureSegments(el.targets[1].recipes[0], box), [], 'objem nemá výšky kotiev');
     const own = { ...h.recipes[0], segments: [{ a: [1, 2, 3] as [number, number, number], b: [1, 2, 7] as [number, number, number] }] };
@@ -153,5 +153,28 @@ describe('overenie výmer: riadok, čísla, kóty (AIM D-185 UI)', () => {
     assert.match(text, /A = spodok dosky nad \(SD02\.03\.0003\) = 8,800 m/);
     assert.match(text, /= A - B = 3,950 m/);
     assert.match(text, /rozdiel 0 mm, tolerancia dĺžka \+- 5 mm/);
+  });
+
+  it('kóty receptu: druh a odpočet prejdú protokolom, obrys plochy a objemu sa nakreslí raz', () => {
+    const side = (z: number) => ({ a: [0, 0, z], b: [4, 0, z], kind: 'side' });
+    const minus = { a: [1, 1, 5], b: [1.4, 1, 5], kind: 'minus', value: 0.16, unit: 'm2' };
+    const recipe = (segments: unknown[]) => [{ recipe: 'r@1', status: 'green', explanation: '', computed_value: 1, cells: [], anchors: [], segments }];
+    const target = (name: string, segments: unknown[]) => ({ ...room201.targets[0], target: `Qto_SpaceBaseQuantities.${name}`, recipes: recipe(segments) });
+    const el = parseVerifyElement({
+      ...room201,
+      targets: [
+        target('NetFloorArea', [side(5), minus, { ...minus, a: [1, 1, 'x'] }]),
+        target('GrossVolume', [{ a: [0, 0, 4], b: [0, 0, 8], kind: 'height' }, side(4), { ...side(6), a: [9, 0, 6], kind: 'iné', value: 1 }]),
+      ],
+    });
+    const out = segmentsForTargets(el, ['Qto_SpaceBaseQuantities.NetFloorArea', 'Qto_SpaceBaseQuantities.GrossVolume'], null);
+    assert.deepEqual(out.map((d) => [d.kind, d.value, d.unit]), [['side', undefined, undefined], ['minus', 0.16, 'm2'], ['height', undefined, undefined], [undefined, undefined, undefined]]);
+    assert.deepEqual(out[0].a, { x: 0, y: 0, z: 5 });
+  });
+
+  it('jeden recept smie niesť viac ako 64 kót (obrys miestnosti s fasádou)', () => {
+    const many = Array.from({ length: 250 }, (_, i) => ({ a: [i, 0, 0], b: [i + 1, 0, 0], kind: 'side' }));
+    const raw = { ...room201, targets: [{ ...room201.targets[0], recipes: [{ ...room201.targets[0].recipes[0], segments: many }] }] };
+    assert.equal(parseVerifyElement(raw)!.targets[0].recipes[0].segments!.length, 200);
   });
 });

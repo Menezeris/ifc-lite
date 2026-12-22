@@ -127,6 +127,7 @@ git grep -n ">>> AIM-FORK" -- apps/ packages/
 | `packages/renderer/src/picking-manager.ts` | 2 | `preparePick()` before `pick` / `pickRect` |
 | `packages/collab-server/src/bin.ts` | 3 | fail-closed startup guard (replaces upstream's warn-only block) |
 | `apps/viewer/src/components/viewer/tools/SectionHint.tsx` | 1 | no Section hint while the AIM host hides the section widget (`showGizmo` false, D-101) |
+| `apps/viewer/src/components/viewer/tools/MeasurementVisuals.tsx` | 2 | a dimension from the AIM host (`Measurement.aim`, type added in `aim/hostMeasurements.ts`) is drawn by `aim/AimDimension.tsx`: length and deduction only, no dX/dY/dZ breakdown (the breakdown is in the renderer's Y-up axes); the user's own measurements keep upstream's label (D-185) |
 | `apps/viewer/src/components/viewer/tools/SectionVisualization.tsx` | 1 | no cardinal drag handle while the section widget is hidden (D-101) |
 | `apps/viewer/src/components/viewer/tools/SectionBoxVisualization.tsx` | 1 | no box faces or handles while the section widget is hidden (`showGizmo` false, D-101, AIMviewer#322) |
 | `apps/viewer/src/lib/lens/native-lens.ts` (was `hooks/useLens.ts` before the 2026-12 sync) | 2 | rooms of the AIM chat lens are left out of the renderer colours (`aim/aimLensPaint.ts`, AIM D-125 / #175): the renderer paints an alpha-0.3 override opaque and 70 % the room's own colour, so the room stays natively translucent and its floor fill carries the Lens colour |

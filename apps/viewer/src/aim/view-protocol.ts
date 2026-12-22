@@ -93,7 +93,7 @@ const MAX_GUIDS = 600;
 /** Obálky sa vracajú po prvkoch, preto menej než pri ofarbení. */
 export const MAX_QUERY_GUIDS = 100;
 /** Najviac kót v jednom `MEASURE_SHOW` - rovnaký limit ako host (AIM D-124). */
-export const MAX_MEASURE_SEGMENTS = 12;
+export const MAX_MEASURE_SEGMENTS = 64;
 /** Najviac bodov čiary trasy v jednom `ROUTE_SHOW` - rovnaký limit ako host (AIM D-137). */
 export const MAX_ROUTE_POINTS = 400;
 type Vec3Wire = { x: number; y: number; z: number };

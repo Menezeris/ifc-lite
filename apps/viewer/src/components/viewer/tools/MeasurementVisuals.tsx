@@ -22,6 +22,7 @@ import { CLOSE_LOOP_SCREEN_RADIUS_PX } from '../measureHandlers';
 import { useTranslation } from '@/i18n/useTranslation';
 import { overlayColor } from '@/lib/viewport-ui/overlay-theme';
 import { OVERLAY_GLOW_FILTER, WorldLabel } from '../../viewport-ui/scene';
+/* >>> AIM-FORK: compact dimensions from the AIM host */ import { AimDimension } from '@/aim/AimDimension'; /* <<< AIM-FORK */
 
 // Overlay tokens (#5490): finished measurements are passive ink; the live
 // drag, polyline, snap and pending marks are the one accent; point fills are
@@ -125,6 +126,7 @@ export const MeasurementOverlays = React.memo(function MeasurementOverlays({ mea
     <>
       {/* Completed measurements */}
       {measurements.map((m) => {
+        /* >>> AIM-FORK */ if (m.aim) return <AimDimension key={m.id} m={m} aim={m.aim} unitDisplayOverrides={unitDisplayOverrides} projectToScreen={projectToScreen} />; /* <<< AIM-FORK */
         const components = distanceComponents(m.start, m.end);
         return (
         <div key={m.id} className="pointer-events-none">

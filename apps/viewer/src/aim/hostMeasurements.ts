@@ -12,7 +12,17 @@ import type { MeasurePoint, Measurement } from '@/store/types';
 import type { ViewInboundMessage } from './view-protocol.js';
 import { ifcPointToRender, type Vec3 } from './viewFrame.js';
 
+declare module '@/store/types' {
+  /** Kóta od hosta: kreslí ju `AimDimension.tsx` (dĺžka a odpočet, bez rozpisu osí); meranie používateľa pole nemá. */
+  interface Measurement {
+    aim?: { kind?: 'side' | 'height' | 'minus'; value?: number; unit?: 'm2' | 'm3'; width?: number };
+  }
+}
+
 export type MeasureMessage = Extract<ViewInboundMessage, { type: 'MEASURE_SHOW' }>;
+
+/** Úsek od hosta; `kind`, `value` a `unit` nesú kóty overenia výmer (D-185), z nich je popis. */
+export type HostSegment = MeasureMessage['segments'][number] & NonNullable<Measurement['aim']>;
 
 /** Časť store, ktorú kóta potrebuje: zoznam hotových meraní. */
 export interface MeasureStore {
@@ -33,7 +43,7 @@ const at = (p: Vec3): MeasurePoint => ({ ...p, screenX: 0, screenY: 0 });
 export function addHostMeasurements(
   get: () => MeasureStore,
   setMeasurements: (measurements: Measurement[]) => void,
-  msg: Pick<MeasureMessage, 'segments' | 'keep'>,
+  msg: { segments: readonly HostSegment[]; keep?: boolean },
   offset: Vec3,
 ): string[] {
   const drop = msg.keep ? new Set<string>() : new Set(hostIds);
@@ -43,7 +53,8 @@ export function addHostMeasurements(
     const start = at(ifcPointToRender(seg.a, offset));
     const end = at(ifcPointToRender(seg.b, offset));
     const distance = Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z);
-    return { id: `aim-m-${Date.now()}-${++counter}`, start, end, distance };
+    const { kind, value, unit, width } = seg;
+    return { id: `aim-m-${Date.now()}-${++counter}`, start, end, distance, aim: { kind, value, unit, width } };
   });
   if (drop.size || added.length) setMeasurements([...kept, ...added]);
   const ids = added.map((m) => m.id);

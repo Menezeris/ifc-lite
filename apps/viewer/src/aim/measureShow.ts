@@ -13,9 +13,9 @@
 
 import { useViewerStore } from '@/store';
 import { bcfWorldOffset } from '@/hooks/bcf/viewpoint-world-frame';
-import { addHostMeasurements, type MeasureMessage } from './hostMeasurements.js';
+import { addHostMeasurements, type HostSegment, type MeasureMessage } from './hostMeasurements.js';
 
-export function showMeasurements(msg: MeasureMessage): void {
+export function showMeasurements(msg: Omit<MeasureMessage, 'segments'> & { segments: readonly HostSegment[] }): void {
   const state = useViewerStore.getState();
   addHostMeasurements(
     () => useViewerStore.getState(),
