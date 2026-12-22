@@ -1,13 +1,13 @@
 diff --git b/apps/viewer/src/aim/wallPlan.ts a/apps/viewer/src/aim/wallPlan.ts
-index 7c652d61..38511ea6 100644
+index d8ac7a12..c4f8043a 100644
 --- b/apps/viewer/src/aim/wallPlan.ts
 +++ a/apps/viewer/src/aim/wallPlan.ts
-@@ -102,7 +102,7 @@ export function slideWall(draft: WallDraft, key: string, by: number): WallDraft
-     ...draft,
-     walls: draft.walls.map((w) => {
-       if (w.key === key) return withEnds(w, shifted(w.a), shifted(w.b));
--      return withEnds(w, moved(w.a), moved(w.b));
-+      return parallel(w) ? w : withEnds(w, moved(w.a), moved(w.b));
-     }),
-   };
- }
+@@ -103,7 +103,7 @@ export function slideWall(draft: WallDraft, key: string, by: number): WallDraft
+   const off = (p: P2) => distance(p, onAxis(p, wall));
+   const follow = (w: DraftWall): DraftWall => {
+     if (w.key === key) return slid;
+-    if (parallelTo(w, n)) return withEnds(w, off(w.a) <= reach ? shifted(w.a, n, by) : w.a, off(w.b) <= reach ? shifted(w.b, n, by) : w.b);
++    if (parallelTo(w, n)) return w;
+     const [atA, atB] = [off(w.a), off(w.b)];
+     if (Math.min(atA, atB) > reach) return w;
+     // a wall shorter than the reach has both ends near: only the one that meets the wall goes with it

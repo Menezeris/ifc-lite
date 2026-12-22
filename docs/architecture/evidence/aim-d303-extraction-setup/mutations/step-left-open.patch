@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/wallPlan.ts a/apps/viewer/src/aim/wallPlan.ts
+index a844ba99..c4f8043a 100644
+--- b/apps/viewer/src/aim/wallPlan.ts
++++ a/apps/viewer/src/aim/wallPlan.ts
+@@ -116,7 +116,7 @@ export function slideWall(draft: WallDraft, key: string, by: number): WallDraft
+     for (const on of draft.walls) {
+       const from = on.key !== key && parallelTo(on, n) ? runsOnFrom(on, wall, end) : null;
+       const step = from === null ? null : closeStep(draft.walls, walls, { wall, on, corner: wall[end], from, to: by, n });
+-      if (step && by === 0) walls.push({ key: `n${next++}`, i: null, joint: true, ...step });
++      if (step) walls.push({ key: `n${next++}`, i: null, joint: true, ...step });
+     }
+   }
+   return { ...draft, walls, next };
