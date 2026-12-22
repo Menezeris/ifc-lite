@@ -64,12 +64,20 @@ describe('kóta od hosta, MEASURE_SHOW (AIM D-124)', () => {
     assert.deepEqual(state.measurements.map((m) => m.id), [userId]);
   });
 
-  it('správa: 0 až 12 úsekov s konečnými súradnicami, keep len boolean', () => {
+  it('kóta od hosta nesie druh a odpočet (kreslí sa bez rozpisu osí), meranie používateľa nie (D-185)', () => {
+    state.measurements = [userMeasurement()];
+    addHostMeasurements(get, setMeasurements, { segments: [seg(0, 1), { ...seg(0, 2), kind: 'minus', value: 0.16, unit: 'm2' }] }, { x: 0, y: 0, z: 0 });
+    assert.equal(state.measurements[0].aim, undefined);
+    assert.ok(state.measurements[1].aim);
+    assert.deepEqual(state.measurements[2].aim, { kind: 'minus', value: 0.16, unit: 'm2', width: undefined });
+  });
+
+  it('správa: 0 až 64 úsekov s konečnými súradnicami, keep len boolean', () => {
     assert.equal(isViewMessage({ source: S, type: 'MEASURE_SHOW', segments: [seg(0, 1)] }), true);
     assert.equal(isViewMessage({ source: S, type: 'MEASURE_SHOW', segments: [seg(0, 1)], keep: true }), true);
     assert.equal(isViewMessage({ source: S, type: 'MEASURE_SHOW', segments: [] }), true);
     for (const bad of [
-      { source: S, type: 'MEASURE_SHOW', segments: Array(13).fill(seg(0, 1)) },
+      { source: S, type: 'MEASURE_SHOW', segments: Array(65).fill(seg(0, 1)) },
       { source: S, type: 'MEASURE_SHOW', segments: [{ a: { x: 0, y: 0, z: 0 } }] },
       { source: S, type: 'MEASURE_SHOW', segments: [{ a: { x: 0, y: 0, z: Number.NaN }, b: { x: 1, y: 0, z: 0 } }] },
       { source: S, type: 'MEASURE_SHOW', segments: [seg(0, 1)], keep: 'yes' },

@@ -92,8 +92,7 @@ import { CopyValueButton } from './properties/CopyValueButton';
 import { SelectionSummaryPanel } from './properties/SelectionSummaryPanel';
 import { AssistantAction } from './assistant/AssistantAction';
 // >>> AIM-FORK: AIM asset card, rendered only inside the AIM host (see docs/FORK_MAINTENANCE.md)
-import { AimProposalCard } from '@/aim/AimProposalCard';
-import { AimInspectorTabs, AimPsetCards, AimVerifyBar, useAimNativeHidden, useAimPanelPinned, AimRecordsContent, AimRecordsLink, AimRecordsTrigger, useAimRecordsTab } from '@/aim/AimInspectorTabs';
+import { AimProposalCard, AimInspectorTabs, AimPsetCards, AimVerifyBar, useAimNativeHidden, useAimPanelPinned, AimRecordsContent, AimRecordsLink, AimRecordsTrigger, useAimRecordsTab } from '@/aim/AimInspectorTabs';
 // <<< AIM-FORK
 
 // >>> AIM-FORK: mobile scroll host (bottom sheet owns the single scroll surface)
@@ -1221,8 +1220,7 @@ export function PropertiesPanel() {
       {/* >>> AIM-FORK: AIM | IFC inspector (D-077) — tab lišta + AIM karta;
           natívny obsah nižšie je pod AIM tabom skrytý (display:contents wrapper,
           layout pri IFC tabe ostáva upstream-identický) */}
-      <AimInspectorTabs />
-      <AimProposalCard />{/* feedback 23: AI proposal in the model, Accept / Reject */}
+      <AimInspectorTabs /><AimProposalCard />{/* feedback 23: AI proposal in the model, Accept / Reject */}
       <div className={aimNativeHidden ? 'hidden' : 'contents'}>
       {/* <<< AIM-FORK */}
 

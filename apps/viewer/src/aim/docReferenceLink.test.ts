@@ -45,6 +45,14 @@ describe('libraryDocumentFor', () => {
     assert.equal(libraryDocumentFor({ identification: 'OCB_SO01_TZB_TP-003_NUTENE-VETRANIE' }, []), null);
   });
 
+  it('opens the library copy for an address of the host files (AIM D-304)', () => {
+    const issued = { ...plan, url: 'https://aim.example/aim/api/files/f1-x/documents/OCB/OCB_SO01_ASR_D-1-1-03_PODORYS-3NP.pdf' };
+    const old = 'https://x.supabase.co/storage/v1/object/public/documents/OCB/OCB_SO01_ASR_D-1-1-03_PODORYS-3NP.pdf';
+    assert.equal(libraryDocumentFor({ location: old }, [vent, issued]), issued);
+    assert.equal(libraryDocumentFor({ location: 'https://aim.example/aim/api/projects/p1/documents/7fed/file' }, [vent, issued]), issued);
+    assert.equal(libraryDocumentFor({ location: 'https://aim.example/aim/api/projects/p1/documents/none/file' }, [vent, issued]), null);
+  });
+
   it('never matches a local blob by its URL', () => {
     assert.equal(libraryDocumentFor({ location: '../1.pdf' }, library), null);
   });

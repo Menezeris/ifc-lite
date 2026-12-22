@@ -125,7 +125,8 @@ export function verifyViewPlan(kind: QuantityKind, room: Box | null, body: Box |
     });
     // Strop tesne nad telesom miestnosti: doska nad by zakryla pohľad dnu, podhľad (vnútri telesa) ostane.
     const box: Box = { min: { ...sectionBox.min }, max: { ...sectionBox.max, y: Math.min(sectionBox.max.y, core.max.y + FACE_CLEARANCE_M) } };
-    return { kind, box, dir, up, projection: 'perspective', frame: box };
+    // Kóty objemu idú po celom obryse telesa, aj v odrezanej polovici: do záberu patrí celé.
+    return { kind, box, dir, up, projection: 'perspective', frame: unionBox([box, core]) ?? box };
   }
   // výška (aj neznámy druh): zvislý rez, kamera vodorovne kolmo naň
   if (option === 'b') return { kind, box: sectionBox, dir: toCamera, up, projection: 'orthographic', frame: sectionBox };

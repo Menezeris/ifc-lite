@@ -20,6 +20,7 @@ import { useAimPanelStore } from './aimPanelStore';
 /** Lišta overenia výmer (D-185 UI) pre kartu Quantities; tu, aby `PropertiesPanel.tsx` mal jeden import AIM. */
 export { AimVerifyBar } from './AimVerifyBar';
 export { useAimPanelPinned } from './aimVerifyStore';
+export { AimProposalCard } from './AimProposalCard';
 // PropertiesPanel ho berie cez existujúci import tohto modulu (súbor je na strope veľkosti).
 export { isReadOnlyFocus } from './aimInspectorStore';
 // AIM D-247: AIM psets as cards in the Properties tab (AimPsetCards.tsx).
