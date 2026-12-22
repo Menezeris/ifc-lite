@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/roomsView.ts a/apps/viewer/src/aim/roomsView.ts
+index 8859bf2e..a92768b4 100644
+--- b/apps/viewer/src/aim/roomsView.ts
++++ a/apps/viewer/src/aim/roomsView.ts
+@@ -55,6 +55,7 @@ export function handleRoomsView(raw: unknown): void {
+   if (view === undefined) return;
+   const was = useRoomsView.getState().view;
+   // another floor plan (or none): what is drawn over this one goes with it
+-  if (was?.builtAt !== view?.builtAt) roomsComputed();
++  if (was?.documentId !== view?.documentId) discardWalls();
++  else if (was?.builtAt !== view?.builtAt) roomsComputed();
+   useRoomsView.setState({ view });
+ }

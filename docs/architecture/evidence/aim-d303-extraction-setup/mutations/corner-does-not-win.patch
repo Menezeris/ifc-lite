@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/wallPlan.ts a/apps/viewer/src/aim/wallPlan.ts
+index cf98aaca..38511ea6 100644
+--- b/apps/viewer/src/aim/wallPlan.ts
++++ a/apps/viewer/src/aim/wallPlan.ts
+@@ -179,6 +179,7 @@ export function snap(p: P2, walls: readonly DraftWall[], reach: number, opts: {
+       if (d <= at) [best, at] = [end, d];
+     }
+   }
++  if (best) return best;
+   for (const w of others) {
+     // the kept direction is followed to the wall it meets, so a square wall also ends square
+     const hit = opts.from && square !== p ? crossing(opts.from, square, w) : null;

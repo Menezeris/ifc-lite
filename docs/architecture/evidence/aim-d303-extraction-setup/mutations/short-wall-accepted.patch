@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/wallPlan.ts a/apps/viewer/src/aim/wallPlan.ts
+index 1d313318..38511ea6 100644
+--- b/apps/viewer/src/aim/wallPlan.ts
++++ a/apps/viewer/src/aim/wallPlan.ts
+@@ -117,7 +117,7 @@ const withEnds = (w: DraftWall, a: P2, b: P2): DraftWall => (a === w.a && b ===
+ 
+ /** Adds a wall, or a boundary line without a body; null when it is too short. */
+ export function addWall(draft: WallDraft, a: P2, b: P2, kind: { line: boolean; t: number }): WallDraft | null {
+-  
++  if (distance(a, b) < MIN_WALL_M) return null;
+   const wall: DraftWall = { key: `n${draft.next}`, i: null, a, b, t: kind.line ? 0 : kind.t, line: kind.line };
+   return { ...draft, walls: [...draft.walls, wall], next: draft.next + 1 };
+ }

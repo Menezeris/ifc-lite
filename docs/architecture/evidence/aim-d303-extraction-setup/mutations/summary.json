@@ -1,0 +1,226 @@
+{
+  "corner-moves-alone": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/wallPlan.test.ts; that file has a green, attributable baseline.",
+    "base": "0bdaae10ce91308df2163386c82fd7f0c42f8274",
+    "head": "4770695a34962d694377c69ce9e115cbff936b59",
+    "production": [
+      "apps/viewer/src/aim/wallPlan.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/wallPlan.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "slide-takes-parallel": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/wallPlan.test.ts; that file has a green, attributable baseline.",
+    "base": "0bdaae10ce91308df2163386c82fd7f0c42f8274",
+    "head": "4770695a34962d694377c69ce9e115cbff936b59",
+    "production": [
+      "apps/viewer/src/aim/wallPlan.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/wallPlan.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "short-wall-accepted": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/wallPlan.test.ts; that file has a green, attributable baseline.",
+    "base": "0bdaae10ce91308df2163386c82fd7f0c42f8274",
+    "head": "4770695a34962d694377c69ce9e115cbff936b59",
+    "production": [
+      "apps/viewer/src/aim/wallPlan.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/wallPlan.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "unchanged-wall-sent": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/wallPlan.test.ts; that file has a green, attributable baseline.",
+    "base": "0bdaae10ce91308df2163386c82fd7f0c42f8274",
+    "head": "4770695a34962d694377c69ce9e115cbff936b59",
+    "production": [
+      "apps/viewer/src/aim/wallPlan.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/wallPlan.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "corner-does-not-win": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/wallPlan.test.ts; that file has a green, attributable baseline.",
+    "base": "0bdaae10ce91308df2163386c82fd7f0c42f8274",
+    "head": "4770695a34962d694377c69ce9e115cbff936b59",
+    "production": [
+      "apps/viewer/src/aim/wallPlan.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/wallPlan.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "draft-kept-on-another-plan": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/roomsView.test.ts; that file has a green, attributable baseline.",
+    "base": "0bdaae10ce91308df2163386c82fd7f0c42f8274",
+    "head": "4770695a34962d694377c69ce9e115cbff936b59",
+    "production": [
+      "apps/viewer/src/aim/roomsView.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/roomsView.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "malformed-room-kept": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/roomsView.test.ts; that file has a green, attributable baseline.",
+    "base": "0bdaae10ce91308df2163386c82fd7f0c42f8274",
+    "head": "4770695a34962d694377c69ce9e115cbff936b59",
+    "production": [
+      "apps/viewer/src/aim/roomsView.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/roomsView.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "sections-frame-the-model": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/underlayBox.test.ts; that file has a green, attributable baseline.",
+    "base": "0bdaae10ce91308df2163386c82fd7f0c42f8274",
+    "head": "4770695a34962d694377c69ce9e115cbff936b59",
+    "production": [
+      "apps/viewer/src/aim/underlayBox.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/underlayBox.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "hidden-drawings-framed": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/underlayBox.test.ts; that file has a green, attributable baseline.",
+    "base": "0bdaae10ce91308df2163386c82fd7f0c42f8274",
+    "head": "4770695a34962d694377c69ce9e115cbff936b59",
+    "production": [
+      "apps/viewer/src/aim/underlayBox.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/underlayBox.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "region-out-of-raster": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/underlayCrop.test.ts; that file has a green, attributable baseline.",
+    "base": "0bdaae10ce91308df2163386c82fd7f0c42f8274",
+    "head": "4770695a34962d694377c69ce9e115cbff936b59",
+    "production": [
+      "apps/viewer/src/aim/underlayCrop.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/underlayCrop.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "page-texture-window": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/underlayCrop.test.ts; that file has a green, attributable baseline.",
+    "base": "0bdaae10ce91308df2163386c82fd7f0c42f8274",
+    "head": "4770695a34962d694377c69ce9e115cbff936b59",
+    "production": [
+      "apps/viewer/src/aim/underlayCrop.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/underlayCrop.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "drawing-before-stored": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/passportSetup.test.tsx; that file has a green, attributable baseline.",
+    "base": "0bdaae10ce91308df2163386c82fd7f0c42f8274",
+    "head": "4770695a34962d694377c69ce9e115cbff936b59",
+    "production": [
+      "apps/viewer/src/aim/passportSetup.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/passportSetup.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "half-position-saved": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/passportSetup.test.tsx; that file has a green, attributable baseline.",
+    "base": "0bdaae10ce91308df2163386c82fd7f0c42f8274",
+    "head": "4770695a34962d694377c69ce9e115cbff936b59",
+    "production": [
+      "apps/viewer/src/aim/passportSetup.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/passportSetup.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "main-plan-not-kept": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/sectionUnderlays.test.ts; that file has a green, attributable baseline.",
+    "base": "0bdaae10ce91308df2163386c82fd7f0c42f8274",
+    "head": "4770695a34962d694377c69ce9e115cbff936b59",
+    "production": [
+      "apps/viewer/src/aim/sectionUnderlays.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/sectionUnderlays.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "floor-not-cropped": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in packages/drawing-underlay/src/section-plane.test.ts; that file has a green, attributable baseline.",
+    "base": "0bdaae10ce91308df2163386c82fd7f0c42f8274",
+    "head": "4770695a34962d694377c69ce9e115cbff936b59",
+    "production": [
+      "packages/drawing-underlay/src/section-plane.ts"
+    ],
+    "tests": [
+      "packages/drawing-underlay/src/section-plane.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "crop-saved-as-region": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in packages/drawing-underlay/src/section-plane.test.ts; that file has a green, attributable baseline.",
+    "base": "0bdaae10ce91308df2163386c82fd7f0c42f8274",
+    "head": "4770695a34962d694377c69ce9e115cbff936b59",
+    "production": [
+      "packages/drawing-underlay/src/section-plane.ts"
+    ],
+    "tests": [
+      "packages/drawing-underlay/src/section-plane.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}

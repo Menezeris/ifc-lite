@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/underlayCrop.ts a/apps/viewer/src/aim/underlayCrop.ts
+index 8dfe8dbf..aea6ade9 100644
+--- b/apps/viewer/src/aim/underlayCrop.ts
++++ a/apps/viewer/src/aim/underlayCrop.ts
+@@ -13,7 +13,7 @@ import { placementWorldCorners, type DrawingPlacement, type PageRegion, type Pla
+ export function regionPixels(region: PageRegion, width: number, height: number): [x: number, y: number, w: number, h: number] {
+   const x = Math.min(Math.round(region.x * width), width - 1);
+   const y = Math.min(Math.round(region.y * height), height - 1);
+-  return [x, y, Math.max(1, Math.round(region.w * width)), Math.max(1, Math.min(Math.round(region.h * height), height - y))];
++  return [x, y, Math.max(1, Math.min(Math.round(region.w * width), width - x)), Math.max(1, Math.min(Math.round(region.h * height), height - y))];
+ }
+ 
+ /** The page raster cut to its region; the whole page's bitmap is closed. */

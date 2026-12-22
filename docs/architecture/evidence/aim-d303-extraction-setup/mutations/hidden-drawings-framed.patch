@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/underlayBox.ts a/apps/viewer/src/aim/underlayBox.ts
+index 957c72ab..7b1684c3 100644
+--- b/apps/viewer/src/aim/underlayBox.ts
++++ a/apps/viewer/src/aim/underlayBox.ts
+@@ -36,7 +36,7 @@ export function aimUnderlayBox(): UnderlayBox | null {
+   const { hidden, overrides } = useAimUnderlays3d.getState();
+   const shown = [...underlayDrawings.values()].flatMap((d) => {
+     const placement = d.placement && underlayIn3d(d.placement, overrides[d.id], hidden);
+-    return placement ? [placement] : [];
++    return placement?.visible ? [placement] : [];
+   });
+   // Plans say where the building is; sections and elevations reach far beyond it on their sheets.
+   const plans = shown.filter((p) => !p.plane);

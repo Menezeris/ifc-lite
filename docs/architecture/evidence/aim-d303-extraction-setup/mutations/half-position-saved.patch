@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/passportSetup.ts a/apps/viewer/src/aim/passportSetup.ts
+index 9f2cae12..daa04f68 100644
+--- b/apps/viewer/src/aim/passportSetup.ts
++++ a/apps/viewer/src/aim/passportSetup.ts
+@@ -116,7 +116,7 @@ export function parseGeoref(raw: unknown): GeorefState {
+ export function georefProblem(v: GeorefValues): 'crs' | 'height' | 'position' | null {
+   if (!v.crs) return 'crs';
+   if (v.orthogonal_height === null) return 'height';
+-  return null;
++  return (v.eastings === null) !== (v.northings === null) ? 'position' : null;
+ }
+ 
+ /** Body of `georeference_save`; the rotation goes only with a position, it means nothing without one. */

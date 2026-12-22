@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/wallPlan.ts a/apps/viewer/src/aim/wallPlan.ts
+index e86ce966..38511ea6 100644
+--- b/apps/viewer/src/aim/wallPlan.ts
++++ a/apps/viewer/src/aim/wallPlan.ts
+@@ -82,7 +82,7 @@ export function moveCorner(draft: WallDraft, key: string, end: WallEnd, to: P2):
+   const wall = draft.walls.find((w) => w.key === key);
+   if (!wall) return draft;
+   const at = wall[end];
+-  const moved = (p: P2) => p;
++  const moved = (p: P2) => (distance(p, at) <= CORNER_M ? to : p);
+   return { ...draft, walls: draft.walls.map((w) => withEnds(w, w.key === key && end === 'a' ? to : moved(w.a), w.key === key && end === 'b' ? to : moved(w.b))) };
+ }
+ 

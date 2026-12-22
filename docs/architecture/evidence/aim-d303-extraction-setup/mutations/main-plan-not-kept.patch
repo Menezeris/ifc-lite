@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/sectionUnderlays.ts a/apps/viewer/src/aim/sectionUnderlays.ts
+index f258ae2c..d86deae3 100644
+--- b/apps/viewer/src/aim/sectionUnderlays.ts
++++ a/apps/viewer/src/aim/sectionUnderlays.ts
+@@ -115,7 +115,7 @@ export function sectionEntries(docs: readonly SectionSourceDoc[]): SectionEntry[
+  * pôdorysu (rez nemá pôdorys); hárok s pôdorysom aj rezom má oba; rez z DOCUMENTS_LOAD sa pridá, aj keď dokument v UNDERLAYS_LOAD nie je.
+  */
+ export function mergeSectionUnderlays(base: readonly UnderlayLike[], sections: readonly SectionEntry[]): UnderlayLike[] {
+-  const sectionDocs = new Set(sections.map((s) => s.documentId));
++  const sectionDocs = new Set(sections.filter((s) => !s.besidePlan).map((s) => s.documentId));
+   const out: UnderlayLike[] = base.filter((d) => !sectionDocs.has(d.id));
+   const seen = new Set(out.map((d) => d.id));
+   for (const s of sections) {

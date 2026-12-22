@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/passportSetup.ts a/apps/viewer/src/aim/passportSetup.ts
+index 84c62081..daa04f68 100644
+--- b/apps/viewer/src/aim/passportSetup.ts
++++ a/apps/viewer/src/aim/passportSetup.ts
+@@ -95,7 +95,7 @@ export function parseGeoref(raw: unknown): GeorefState {
+   const r = isObj(raw) ? raw : {};
+   const supported = Array.isArray(r.supported) ? r.supported.filter((s): s is string => typeof s === 'string') : [];
+   const stored = isObj(r.stored) ? r.stored : null;
+-  if (stored && !isObj(r.proposal)) {
++  if (stored) {
+     return {
+       origin: 'stored', supported,
+       crs: str(stored.crs) ?? '', vertical_datum: str(stored.vertical_datum), orthogonal_height: num(stored.orthogonal_height),

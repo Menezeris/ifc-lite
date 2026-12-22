@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/roomsView.ts a/apps/viewer/src/aim/roomsView.ts
+index 9643b8ad..a92768b4 100644
+--- b/apps/viewer/src/aim/roomsView.ts
++++ a/apps/viewer/src/aim/roomsView.ts
+@@ -40,7 +40,7 @@ export function parseRoomsView(raw: unknown): RoomsView | null | undefined {
+   const v = raw.view;
+   if (!isObj(v) || typeof v.storey !== 'string' || typeof v.elevation !== 'number' || !Number.isFinite(v.elevation) || !Array.isArray(v.rooms)) return undefined;
+   const rooms = v.rooms.flatMap((r: unknown) =>
+-    isObj(r) && typeof r.guid === 'string' ? [{ guid: r.guid, number: r.number, check: r.check === true }] : []);
++    isObj(r) && typeof r.guid === 'string' && typeof r.number === 'string' ? [{ guid: r.guid, number: r.number, check: r.check === true }] : []);
+   return {
+     storey: v.storey,
+     elevation: v.elevation,

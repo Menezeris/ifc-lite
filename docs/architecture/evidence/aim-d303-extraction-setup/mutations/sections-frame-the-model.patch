@@ -1,0 +1,11 @@
+diff --git b/apps/viewer/src/aim/underlayBox.ts a/apps/viewer/src/aim/underlayBox.ts
+index 3f515a9f..7b1684c3 100644
+--- b/apps/viewer/src/aim/underlayBox.ts
++++ a/apps/viewer/src/aim/underlayBox.ts
+@@ -40,5 +40,5 @@ export function aimUnderlayBox(): UnderlayBox | null {
+   });
+   // Plans say where the building is; sections and elevations reach far beyond it on their sheets.
+   const plans = shown.filter((p) => !p.plane);
+-  return placementsBox(shown, totalYupOffset(results.find((g) => g?.coordinateInfo)?.coordinateInfo));
++  return placementsBox(plans.length > 0 ? plans : shown, totalYupOffset(results.find((g) => g?.coordinateInfo)?.coordinateInfo));
+ }

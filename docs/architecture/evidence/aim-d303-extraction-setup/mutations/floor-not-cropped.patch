@@ -1,0 +1,13 @@
+diff --git b/packages/drawing-underlay/src/section-plane.ts a/packages/drawing-underlay/src/section-plane.ts
+index 81a7c920..a8751761 100644
+--- b/packages/drawing-underlay/src/section-plane.ts
++++ a/packages/drawing-underlay/src/section-plane.ts
+@@ -181,7 +181,7 @@ export function parseFloorCalibration(raw: unknown): DrawingPlacement | null {
+   if (!placement) return null;
+   return {
+     ...placement,
+-    region: null,
++    region: parsePageRegion(raw.region ?? raw.crop),
+     source: typeof raw.source === 'string' ? raw.source : null,
+   };
+ }

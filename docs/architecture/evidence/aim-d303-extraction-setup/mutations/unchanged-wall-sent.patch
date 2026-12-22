@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/wallPlan.ts a/apps/viewer/src/aim/wallPlan.ts
+index 6a28b939..38511ea6 100644
+--- b/apps/viewer/src/aim/wallPlan.ts
++++ a/apps/viewer/src/aim/wallPlan.ts
+@@ -138,7 +138,7 @@ export function changesOf(draft: WallDraft): WallChange[] {
+   for (const was of draft.from) {
+     const w = now.get(was.key);
+     if (!w) out.push({ op: 'remove', i: was.i as number });
+-    else if (true || (distance(w.a, was.a) > 1 / ROUND || distance(w.b, was.b) > 1 / ROUND || w.t !== was.t)) {
++    else if (w !== was && (distance(w.a, was.a) > 1 / ROUND || distance(w.b, was.b) > 1 / ROUND || w.t !== was.t)) {
+       out.push({ op: 'move', i: was.i as number, a: rounded(w.a), b: rounded(w.b), t: w.t });
+     }
+   }

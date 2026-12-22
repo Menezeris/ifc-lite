@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/underlayCrop.ts a/apps/viewer/src/aim/underlayCrop.ts
+index fcd9464d..aea6ade9 100644
+--- b/apps/viewer/src/aim/underlayCrop.ts
++++ a/apps/viewer/src/aim/underlayCrop.ts
+@@ -28,5 +28,6 @@ export async function cropToRegion(image: ImageBitmap, region: PageRegion): Prom
+ 
+ /** World corners of the placement for its cut texture: the quad is the region's, the texture is used whole. */
+ export function croppedCorners(placement: DrawingPlacement, offset: Vec3): PlacementCorners {
+-  return placementWorldCorners(placement, offset);
++  const { uv: _window, ...corners } = placementWorldCorners(placement, offset);
++  return corners;
+ }

@@ -1,0 +1,13 @@
+diff --git b/packages/drawing-underlay/src/section-plane.ts a/packages/drawing-underlay/src/section-plane.ts
+index 0bdcfdfe..a8751761 100644
+--- b/packages/drawing-underlay/src/section-plane.ts
++++ a/packages/drawing-underlay/src/section-plane.ts
+@@ -225,7 +225,7 @@ export function serializeSectionCalibration(p: SectionPlacement, base: Raw = {},
+   };
+   if (p.storeyGuid) out.storey_guid = p.storeyGuid;
+   // a `crop` only hides the stamp and the tables: the entry stays the page's own, without a region
+-  if (p.region) out.region = Array.isArray(base.region) ? base.region : serializePageRegion(p.region);
++  if (p.region && (base.region || !base.crop)) out.region = Array.isArray(base.region) ? base.region : serializePageRegion(p.region);
+   const src = source ?? (typeof base.source === 'string' ? base.source : p.source);
+   if (src) out.source = src;
+   return out;
