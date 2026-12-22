@@ -26,6 +26,7 @@ import {
   type LoadPhase, type LoadProgressMessage,
 } from './autoloadModels.js';
 import { docFirst } from './docFirst.js';
+import { fetchModelFile } from './hostFileCache.js';
 import { aimModelFileName } from './modelFile.js';
 import { pruneModelCache, type PruneTarget } from './cachePrune.js';
 import { forgetModelUrl, loadedModelUrls, rememberModelUrl } from './modelUrls.js';
@@ -81,7 +82,7 @@ class RefusedUrlError extends Error {
 }
 
 export function createModelsSetRunner(deps: ModelsSetDeps): ModelsSetRunner {
-  const doFetch = deps.fetch ?? ((u: string) => fetch(u));
+  const doFetch = deps.fetch ?? ((u: string) => fetchModelFile(u));
   const post = deps.post ?? postToHost;
   const nextFrame = deps.nextFrame ?? nextFrameOrTimeout;
   let pending: string[] | null = null;

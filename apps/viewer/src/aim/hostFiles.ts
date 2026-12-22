@@ -4,8 +4,9 @@
 
 /**
  * Files the AIM host serves (AIM D-304). No storage bucket is public any more: the host sends addresses of its own
- * origin, `<host>/api/files/<token>/<bucket>/<key>`, which open one file (or one model with its revisions) for a few
- * hours. The token is renewed while the page is open, so it never belongs to a file's identity. Pure.
+ * origin, `<host>/api/files/<token>/<bucket>/<key>`, for one file (or one model with its revisions). The host asks on
+ * every open whether the person may open it now (D-307) and renews the token while the page is open, so the token never
+ * belongs to a file's identity. Pure.
  */
 
 const TOKEN_SEGMENT_RE = /\/api\/files\/[^/]+\//;

@@ -18,6 +18,7 @@
 
 import type { SOURCE } from './bridge-core.js';
 import { docFirst } from './docFirst.js';
+import { fetchModelFile } from './hostFileCache.js';
 import { aimModelFile, aimModelFileName, aimModelLastModified, streamToBlob } from './modelFile.js';
 import { pruneModelCache, type PruneTarget } from './cachePrune.js';
 import { rememberModelUrl } from './modelUrls.js';
@@ -108,7 +109,7 @@ export function nextFrameOrTimeout(): Promise<void> {
 
 /** Načíta `urls` (absolútne, overené) do federácie; skončí, keď prešli všetky. */
 export async function autoloadModels(urls: string[], deps: AutoloadDeps): Promise<void> {
-  const doFetch = deps.fetch ?? ((u: string) => fetch(u, { signal: deps.signal }));
+  const doFetch = deps.fetch ?? ((u: string) => fetchModelFile(u, { signal: deps.signal }));
   const post = deps.post ?? postToHost;
   const nextFrame = deps.nextFrame ?? nextFrameOrTimeout;
   const total = urls.length;

@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/hostFileCache.ts a/apps/viewer/src/aim/hostFileCache.ts
+--- b/apps/viewer/src/aim/hostFileCache.ts
++++ a/apps/viewer/src/aim/hostFileCache.ts
+@@ -37,7 +37,7 @@ async function keep(cache: Cache, key: string, res: Response): Promise<void> {
+   try {
+     await cache.put(key, res);
+     const kept = await cache.keys();
+-    await Promise.all(kept.slice(0, 0).map((old) => cache.delete(old)));
++    await Promise.all(kept.slice(0, Math.max(0, kept.length - MAX_KEPT_FILES)).map((old) => cache.delete(old)));
+   } catch {
+     /* no room: the next open downloads again */
+   }

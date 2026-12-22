@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/hostFileCache.ts a/apps/viewer/src/aim/hostFileCache.ts
+--- b/apps/viewer/src/aim/hostFileCache.ts
++++ a/apps/viewer/src/aim/hostFileCache.ts
+@@ -49,7 +49,7 @@ export async function fetchModelFile(address: string, init?: RequestInit, deps:
+   const url = new URL(address);
+   if (!HOST_ARCHIVE_RE.test(url.pathname)) return doFetch(address, init);
+   url.hash = '';
+-  const key = url.href;
++  const key = hostFileIdentity(url.href);
+   const cache = await (deps.openCache ?? browserCache)();
+   const kept = await cache?.match(key).catch(() => undefined);
+   if (kept) {

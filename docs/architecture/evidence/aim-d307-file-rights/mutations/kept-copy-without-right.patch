@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/hostFileCache.ts a/apps/viewer/src/aim/hostFileCache.ts
+--- b/apps/viewer/src/aim/hostFileCache.ts
++++ a/apps/viewer/src/aim/hostFileCache.ts
+@@ -57,7 +57,7 @@ export async function fetchModelFile(address: string, init?: RequestInit, deps:
+     check.searchParams.set('check', '1');
+     const answer = await doFetch(check.href, init);
+     if (answer.status === 204) return kept;
+-    if (!answer.ok) return kept;
++    if (!answer.ok) return answer;
+     await answer.body?.cancel(); // a host that does not know the question sent the file
+   }
+   const res = await doFetch(url.href, init);

@@ -153,6 +153,9 @@ export function ImageDocumentView({ url, name }: ImageDocumentViewProps) {
         style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: '0 0' }}
       >
         <img
+          // >>> AIM-FORK: the AIM host gives a file only to a request that names the viewer's origin (AIM D-307)
+          crossOrigin="anonymous"
+          // <<< AIM-FORK
           src={url}
           alt={name}
           draggable={false}
