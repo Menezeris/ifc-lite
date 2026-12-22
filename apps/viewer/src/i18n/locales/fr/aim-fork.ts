@@ -148,6 +148,7 @@ export const aimForkFr = {
   "aimFork.digitize.calibrateLength": "Longueur, p. ex. 33,5 m",
   "aimFork.digitize.calibrateSet": "Définir l'échelle",
   "aimFork.digitize.uncalibrated": "Page non calibrée : choisissez l'échelle ou calibrez",
+  "aimFork.digitize.uncalibratedShort": "Non calibrée",
   "aimFork.digitize.values.title": "Propriétés",
   "aimFork.digitize.values.missing": "{count} obligatoires manquantes",
   "aimFork.digitize.values.none": "Aucun IDS du projet ne demande de propriétés pour cette classe",

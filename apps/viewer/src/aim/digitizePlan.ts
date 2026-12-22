@@ -51,6 +51,15 @@ export interface DigitizeLayers {
 /** Strana PDF: `view` z pdf.js ([x0, y0, x1, y1] v bodoch). */
 export type PageBox = [number, number, number, number];
 
+/**
+ * The page box the points are measured in: from the page's lower left corner, as the sheet job stores them (PyMuPDF
+ * `page.rect`, y flipped). pdf.js `page.view` keeps the PDF's own origin, which drawing exports often centre on 0
+ * (OCB: -1630,-842 .. 1630,842), and every proposal then showed half a page to the right and up (Samuel 22 Dec).
+ */
+export function pageBoxOf(view: ArrayLike<number>): PageBox {
+  return [0, 0, view[2] - view[0], view[3] - view[1]];
+}
+
 const isPt = (v: unknown): v is Pt => Array.isArray(v) && v.length === 2 && typeof v[0] === 'number' && typeof v[1] === 'number';
 
 /** Bod PDF na percentá strany (vľavo hore = 0 %, 0 %). */

@@ -157,7 +157,9 @@ export function AimDigitizeControls({ docId, ribbon = false }: { docId: string; 
   const left = layers ? reviewOrder(layers.candidates, page).length : null;
 
   const anchor: RefObject<HTMLElement | null> = ribbon ? anchorRef : toggleRef;
-  const controls = active ? (
+  // Two parts: reviewing the AI's proposals, and the sheet's scale with the drawing tools. In the ribbon each is one row
+  // that never wraps (Samuel 22 Dec: the wrapped group grew to four rows and the ribbon cut off the top and bottom).
+  const review = active ? (
     <>
       <AimDigitizeValues anchor={anchor} />
       <span className="mx-1 shrink-0 self-center text-2xs text-muted-foreground" data-aim-digitize-left>
@@ -176,7 +178,14 @@ export function AimDigitizeControls({ docId, ribbon = false }: { docId: string; 
         <ChevronRight className={DOC_ICON} aria-hidden />
         {t('aimFork.digitize.next')}
       </button>
-      <span className="mx-1 my-1.5 w-px shrink-0 self-stretch bg-border" aria-hidden />
+      <span className="mx-1 shrink-0 self-center whitespace-nowrap text-2xs text-muted-foreground" data-aim-digitize-wip={wip}>
+        {t(WIP_KEY[wip])}
+      </span>
+      {error && <span className="mx-1 shrink-0 self-center whitespace-nowrap text-2xs text-destructive" role="alert">{error}</span>}
+    </>
+  ) : null;
+  const tools = active ? (
+    <>
       <AimDigitizeSheetMeta />
       <AimDigitizeCalibrate />
       <button type="button" aria-pressed={tool === 'select'} onClick={() => setTool('select')} title={t('aimFork.digitize.toolSelectHint')} className={docButtonClass(tool === 'select' ? 'on' : 'idle')} data-aim-digitize-tool="select">
@@ -202,20 +211,27 @@ export function AimDigitizeControls({ docId, ribbon = false }: { docId: string; 
           <option key={p.key} value={p.key}>{`${p.key} ${p.object_type ?? p.ifc_type.replace(/^Ifc/, '')}`}</option>
         ))}
       </select>
-      <span className="mx-1 shrink-0 self-center text-2xs text-muted-foreground" data-aim-digitize-wip={wip}>
-        {t(WIP_KEY[wip])}
-      </span>
-      {error && <span className="mx-1 shrink-0 self-center text-2xs text-destructive" role="alert">{error}</span>}
     </>
   ) : null;
 
   if (ribbon) {
-    return controls ? (
-      <div ref={anchorRef} className="flex max-w-[46rem] flex-wrap content-center items-center gap-x-0.5 self-stretch" data-aim-digitize-ribbon>
-        {controls}
+    // Two rows of 24 px fill the 48 px band exactly; the band scrolls sideways when the pane is narrow (Split), so
+    // every tool stays reachable instead of being cut off.
+    const row = 'flex h-6 flex-nowrap items-center gap-x-0.5 [&>*]:my-0';
+    return review ? (
+      <div ref={anchorRef} className="flex w-max flex-col justify-center self-stretch" data-aim-digitize-ribbon>
+        <div className={row} data-aim-digitize-row="review">{review}</div>
+        <div className={row} data-aim-digitize-row="tools">{tools}</div>
       </div>
     ) : null;
   }
+  const controls = review ? (
+    <>
+      {review}
+      <span className="mx-1 my-1.5 w-px shrink-0 self-stretch bg-border" aria-hidden />
+      {tools}
+    </>
+  ) : null;
 
   return (
     <>

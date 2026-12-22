@@ -148,6 +148,7 @@ export const aimForkDe = {
   "aimFork.digitize.calibrateLength": "Länge, z. B. 33,5 m",
   "aimFork.digitize.calibrateSet": "Maßstab setzen",
   "aimFork.digitize.uncalibrated": "Seite nicht kalibriert: Maßstab wählen oder kalibrieren",
+  "aimFork.digitize.uncalibratedShort": "Nicht kalibriert",
   "aimFork.digitize.values.title": "Eigenschaften",
   "aimFork.digitize.values.missing": "{count} Pflichtwerte fehlen",
   "aimFork.digitize.values.none": "Keine IDS des Projekts verlangt Eigenschaften dieser Klasse",

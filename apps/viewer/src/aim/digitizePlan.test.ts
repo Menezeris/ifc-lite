@@ -5,7 +5,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  confidenceBand, fromPercent, moveCorner, nextCandidate, nodeOfGuid, parseLayers, reviewOrder, ringPoints, toPercent,
+  confidenceBand, fromPercent, moveCorner, pageBoxOf, nextCandidate, nodeOfGuid, parseLayers, reviewOrder, ringPoints, toPercent,
   type DigitizeCandidate, type PageBox,
 } from './digitizePlan.js';
 
@@ -16,6 +16,15 @@ const cand = (id: string, over: Partial<DigitizeCandidate> = {}): DigitizeCandid
 });
 
 describe('Digitalizácia vo vieweri (AIM D-292 F1)', () => {
+  it('strana so stredom v 0 (OCB) sa meria od ľavého dolného rohu ako v sheet jobe (Samuel 22 Dec)', () => {
+    const box = pageBoxOf([-1630.02, -841.86, 1630.02, 841.86]);
+    assert.deepEqual(box.map((v) => Math.round(v * 100) / 100), [0, 0, 3260.04, 1683.72]);
+    // the room in the lower left quarter stays there, not half a page to the right and up
+    const p = toPercent(box, [815, 421]);
+    assert.ok(Math.abs(p.x - 25) < 0.1 && Math.abs(p.y - 75) < 0.1);
+    assert.deepEqual(pageBoxOf([0, 0, 595, 842]), [0, 0, 595, 842]);
+  });
+
   it('bod PDF (vľavo dole) na percentá strany (vľavo hore)', () => {
     assert.deepEqual(toPercent(BOX, [0, 500]), { x: 0, y: 0 });
     assert.deepEqual(toPercent(BOX, [500, 125]), { x: 50, y: 75 });

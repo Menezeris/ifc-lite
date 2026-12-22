@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { select, setPage, useAimDigitize } from './aimDigitize.js';
 import { moveNode, pagePoint, selectNode } from './aimDigitizeEdit.js';
-import { candidatePin, confidenceBand, fromPercent, isProposedNode, moveCorner, ringPoints, toPercent, type DigitizeNode, type PageBox, type Pt } from './digitizePlan.js';
+import { candidatePin, confidenceBand, fromPercent, pageBoxOf, isProposedNode, moveCorner, ringPoints, toPercent, type DigitizeNode, type PageBox, type Pt } from './digitizePlan.js';
 
 const BAND_COLOR = { low: 'rgb(220 38 38)', medium: 'rgb(217 119 6)', high: 'rgb(22 163 74)' } as const;
 const NODE_COLOR = 'rgb(37 99 235)';
@@ -25,7 +25,7 @@ function usePageBox(pdf: PDFDocumentProxy | null | undefined, page: number, acti
     if (!active || !pdf) return;
     let stale = false;
     void pdf.getPage(page).then((p) => {
-      if (!stale) setBox(p.view as PageBox);
+      if (!stale) setBox(pageBoxOf(p.view));
     }).catch(() => undefined);
     return () => {
       stale = true;

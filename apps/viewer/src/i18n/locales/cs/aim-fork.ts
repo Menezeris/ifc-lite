@@ -148,6 +148,7 @@ export const aimForkCs = {
   "aimFork.digitize.calibrateLength": "Délka, např. 33,5 m",
   "aimFork.digitize.calibrateSet": "Nastavit měřítko",
   "aimFork.digitize.uncalibrated": "Strana není kalibrovaná: zvolte měřítko nebo kalibrujte",
+  "aimFork.digitize.uncalibratedShort": "Nekalibrovaná",
   "aimFork.digitize.values.title": "Vlastnosti",
   "aimFork.digitize.values.missing": "Chybí povinných: {count}",
   "aimFork.digitize.values.none": "Žádné IDS projektu nevyžaduje vlastnosti této třídy",

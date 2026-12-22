@@ -160,6 +160,7 @@ export const aimForkEn = {
   'aimFork.digitize.calibrateLength': 'Length, e.g. 33.5 m',
   'aimFork.digitize.calibrateSet': 'Set scale',
   'aimFork.digitize.uncalibrated': 'Page not calibrated: choose the scale or calibrate',
+  'aimFork.digitize.uncalibratedShort': 'Not calibrated',
   'aimFork.digitize.values.title': 'Properties',
   'aimFork.digitize.values.missing': '{count} required missing',
   'aimFork.digitize.values.none': 'No IDS of the project asks for properties of this class',

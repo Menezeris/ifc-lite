@@ -66,8 +66,10 @@ export function AimDigitizeCalibrate() {
         </>
       )}
       {tool !== 'calibrate' && uncalibrated && (
-        <span className="mx-1 shrink-0 self-center text-2xs text-amber-600" data-aim-digitize-uncalibrated>
-          {t('aimFork.digitize.uncalibrated')}
+        // short in the ribbon (Samuel 22 Dec: the long sentence pushed the tools into rows the ribbon cut off), the
+        // whole hint on hover
+        <span className="mx-1 shrink-0 self-center whitespace-nowrap text-2xs text-amber-600" title={t('aimFork.digitize.uncalibrated')} data-aim-digitize-uncalibrated>
+          {t('aimFork.digitize.uncalibratedShort')}
         </span>
       )}
     </>
