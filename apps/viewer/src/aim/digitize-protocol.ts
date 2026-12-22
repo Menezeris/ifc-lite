@@ -15,6 +15,7 @@
  *  - `update_node` {document_id, node_id, change}: posunuté rohy alebo bod potvrdeného uzla (F2);
  *  - `georeference` {}, `georeference_save` {georeference}: súradnicový systém projektu (AIM D-303, `passportSetup.ts`);
  *  - `storeys` {}, `storey_update` {storey_guid, change, dry_run?}: podlažia projektu a zmena výšky s dopadom;
+ *  - `proposals` {}: ktoré prvky modelu sú ešte návrhy, podľa GlobalId (AIM D-303, `proposalReview.ts`);
  *  - `wip` {}: AIM postaví rozpracovaný model, ak je čas (pravidlo drží AIM), a povie, kde stojí.
  * Host -> viewer: `PASSPORT_RESULT {id, ok, data?, error?, code?}`.
  */
@@ -24,7 +25,7 @@ import { SOURCE } from './bridge-core.js';
 export const PASSPORT_ACTIONS = [
   'sheet', 'layers', 'confirm', 'reject', 'add', 'update_node', 'wip', 'sheet_meta', 'sheet_save', 'storey_add',
   'values', 'values_save', 'extract', 'nameplate_photo', 'calibrate',
-  'georeference', 'georeference_save', 'storeys', 'storey_update',
+  'georeference', 'georeference_save', 'storeys', 'storey_update', 'proposals',
 ] as const;
 export type PassportAction = (typeof PASSPORT_ACTIONS)[number];
 

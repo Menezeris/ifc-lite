@@ -4,44 +4,63 @@
 
 /**
  * AI proposals in the model (Samuel 20 Dec, release 6 feedback 23): AIM writes every proposal read from a drawing into
- * the work-in-progress light IFC at once, as a normal element with the pset `AIM_Digitalizacia` (Stav = Návrh, Istota,
- * NavrhId = the candidate, VykresId = the drawing). Selected in 3D or in the tree, one or many are accepted or rejected
- * from the Properties panel through the host (`PASSPORT_REQUEST` confirm / reject, the person's own rights); the
- * accepted element keeps its GlobalId, the rejected one leaves the model at the next build.
+ * the work-in-progress light IFC at once, as a normal element. Which elements are still proposals AIM says by GlobalId
+ * (`PASSPORT_REQUEST` proposals, D-303), asked for every new version of a model built from drawings. Selected in 3D or
+ * in the tree, one or many are accepted or rejected from the Properties panel through the host (confirm / reject, the
+ * person's own rights); the accepted element keeps its GlobalId, the rejected one leaves the model at the next build.
  */
 
 import { create } from 'zustand';
 import { useViewerStore } from '@/store';
-import { toGlobalIdFromModels } from '@/store/globalId';
 import { stringToEntityRef } from '@/store/entity-ref';
-import { createLensDataProvider } from '@/lib/lens';
+import { toGlobalIdFromModels } from '@/store/globalId';
+import type { EntityRef } from '@/store/types';
 import { reload, request, tickWip, useAimDigitize } from './aimDigitize.js';
-import { readProposals, type ModelProposal } from './proposalRead.js';
+import { guidForEntity } from './bridge-core.js';
+import { parseProposals, readProposals, type ModelProposal, type OpenProposal } from './proposalRead.js';
+import { isPassportLabel } from './AimStoreyElevation';
+import { modelLabel } from './storeyTreeFlat.js';
 
 export type { ModelProposal } from './proposalRead.js';
 
-/** Global ids of the current selection (multi-select first, then the single selected entity). */
-export function selectionGlobalIds(): number[] {
+/** The elements of the current selection (multi-select first, then the single selected entity). */
+export function selectedElements(): EntityRef[] {
   const s = useViewerStore.getState();
-  if (s.selectedEntitiesSet.size > 1) {
-    return [...s.selectedEntitiesSet].map(stringToEntityRef).filter((r) => r.expressId > 0)
-      .map((r) => toGlobalIdFromModels(s.models, r.modelId, r.expressId));
+  if (s.selectedEntitiesSet.size > 1) return [...s.selectedEntitiesSet].map(stringToEntityRef).filter((r) => r.expressId > 0);
+  if (s.selectedEntityIds.size > 0) {
+    return [...s.selectedEntityIds].map((id) => s.resolveGlobalIdFromModels(id)).filter((r): r is EntityRef => !!r);
   }
-  if (s.selectedEntityIds.size > 0) return [...s.selectedEntityIds];
-  if (s.selectedEntity) return [toGlobalIdFromModels(s.models, s.selectedEntity.modelId, s.selectedEntity.expressId)];
-  return s.selectedEntityId !== null ? [s.selectedEntityId] : [];
+  return s.selectedEntity ? [s.selectedEntity] : [];
 }
 
-/** The open proposals of the current selection, read from the loaded models. */
-export function selectedProposals(decided: ReadonlySet<string>): ModelProposal[] {
-  const s = useViewerStore.getState();
-  if (s.models.size === 0 && !s.ifcDataStore) return [];
-  const provider = createLensDataProvider(s.models, s.ifcDataStore, s.mutationViews, s.resolveGlobalIdFromModels);
-  return readProposals(provider, selectionGlobalIds(), decided);
+/** The open proposals of the current selection. */
+export function selectedProposals(open: ReadonlyMap<string, OpenProposal>, decided: ReadonlySet<string>): ModelProposal[] {
+  if (open.size === 0) return [];
+  const { models } = useViewerStore.getState();
+  const elements = selectedElements().map((ref) => ({
+    globalId: toGlobalIdFromModels(models, ref.modelId, ref.expressId), guid: guidForEntity(models, ref),
+  }));
+  return readProposals(open, elements, decided);
+}
+
+/** The loaded models built from drawings, as one text: it changes with every new version of them. */
+export function passportModelsKey(models: ReadonlyMap<string, { name: string; loadedAt: number }>): string {
+  return [...models].filter(([, m]) => isPassportLabel(modelLabel(m.name))).map(([id, m]) => `${id}@${m.loadedAt}`).join('|');
+}
+
+/** Asks AIM which elements are proposals now; an older host leaves the card empty. */
+export async function loadProposals(): Promise<void> {
+  try {
+    useProposalReview.setState({ open: parseProposals(await request('proposals', {})), decided: new Set() });
+  } catch (err) {
+    console.warn('[aim proposals] not loaded', err);
+  }
 }
 
 interface ProposalReviewState {
-  /** Candidates decided here; the card forgets them only when the rebuilt model no longer says Návrh. */
+  /** The open proposals by GlobalId, as AIM last said. */
+  open: ReadonlyMap<string, OpenProposal>;
+  /** Candidates decided here; the card forgets them when AIM is asked again (a rebuilt model). */
   decided: Set<string>;
   busy: boolean;
   error: string | null;
@@ -49,7 +68,7 @@ interface ProposalReviewState {
   lastDone: number;
 }
 
-export const useProposalReview = create<ProposalReviewState>()(() => ({ decided: new Set(), busy: false, error: null, lastDone: 0 }));
+export const useProposalReview = create<ProposalReviewState>()(() => ({ open: new Map(), decided: new Set(), busy: false, error: null, lastDone: 0 }));
 
 /** Accepts or rejects the proposals one by one; the first failure stops the rest and is shown. */
 export async function decideProposals(list: readonly ModelProposal[], action: 'confirm' | 'reject'): Promise<number> {

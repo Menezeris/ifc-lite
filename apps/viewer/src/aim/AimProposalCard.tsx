@@ -8,12 +8,12 @@
  * Standalone (non-embedded) mode and a selection without proposals render nothing.
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Check, Sparkles, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
 import { useAimPanelStore } from './aimPanelStore';
-import { decideProposals, selectedProposals, useProposalReview } from './proposalReview.js';
+import { decideProposals, loadProposals, passportModelsKey, selectedProposals, useProposalReview } from './proposalReview.js';
 
 export function AimProposalCard() {
   const { t } = useTranslation();
@@ -27,9 +27,15 @@ export function AimProposalCard() {
   const error = useProposalReview((s) => s.error);
   const lastDone = useProposalReview((s) => s.lastDone);
 
+  const open = useProposalReview((s) => s.open);
+  const drawn = embedded ? passportModelsKey(models) : '';
+  useEffect(() => {
+    if (drawn) void loadProposals();
+  }, [drawn]);
+
   const list = useMemo(
-    () => (embedded ? selectedProposals(decided) : []),
-    [embedded, selectedEntity, selectedIds, selectedSet, models, decided],
+    () => (drawn ? selectedProposals(open, decided) : []),
+    [drawn, open, selectedEntity, selectedIds, selectedSet, models, decided],
   );
   if (!embedded || (list.length === 0 && !error && !(busy || lastDone > 0))) return null;
   if (list.length === 0) {

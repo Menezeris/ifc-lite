@@ -2,40 +2,44 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** Reading AI proposals out of the model's pset AIM_Digitalizacia (feedback 23); pure, see proposalReview.ts. */
+/** The AI proposals of the model (feedback 23) as AIM answers them (`PASSPORT_REQUEST proposals`); pure, see
+ * proposalReview.ts. The file says nothing about them: a light IFC holds only what an architect would deliver (D-303). */
 
-export const PROPOSAL_PSET = 'AIM_Digitalizacia';
-export const PROPOSED = 'Návrh';
-
-export interface ModelProposal {
-  globalId: number;
+export interface OpenProposal {
   candidateId: string;
   documentId: string;
+  /** 0 to 100, null when the reading gave none. */
   confidence: number | null;
 }
 
-interface ValueReader {
-  getPropertyValue(globalId: number, pset: string, prop: string): unknown;
+export interface ModelProposal extends OpenProposal {
+  globalId: number;
 }
 
-const text = (v: unknown): string | null => {
-  if (v === null || v === undefined) return null;
-  const raw = typeof v === 'object' && 'value' in (v as Record<string, unknown>) ? (v as { value: unknown }).value : v;
-  return raw === null || raw === undefined ? null : String(raw).trim();
-};
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** The open proposals among the given entities; ones decided in this session are left out until the model reloads. */
-export function readProposals(reader: ValueReader, globalIds: Iterable<number>, decided: ReadonlySet<string>): ModelProposal[] {
-  const out: ModelProposal[] = [];
-  const seen = new Set<string>();
-  for (const id of globalIds) {
-    if (text(reader.getPropertyValue(id, PROPOSAL_PSET, 'Stav')) !== PROPOSED) continue;
-    const candidateId = text(reader.getPropertyValue(id, PROPOSAL_PSET, 'NavrhId'));
-    const documentId = text(reader.getPropertyValue(id, PROPOSAL_PSET, 'VykresId'));
-    if (!candidateId || !documentId || decided.has(candidateId) || seen.has(candidateId)) continue;
-    seen.add(candidateId);
-    const conf = Number(text(reader.getPropertyValue(id, PROPOSAL_PSET, 'Istota')));
-    out.push({ globalId: id, candidateId, documentId, confidence: Number.isFinite(conf) && conf > 0 ? conf : null });
+/** The open proposals by the GlobalId of their element. */
+export function parseProposals(raw: unknown): Map<string, OpenProposal> {
+  const list = isObj(raw) && Array.isArray(raw.proposals) ? raw.proposals : [];
+  const out = new Map<string, OpenProposal>();
+  for (const p of list) {
+    if (!isObj(p) || typeof p.ifc_guid !== 'string' || typeof p.candidate_id !== 'string' || typeof p.document_id !== 'string') continue;
+    const share = typeof p.confidence === 'number' ? Math.round(p.confidence * 100) : 0;
+    out.set(p.ifc_guid, { candidateId: p.candidate_id, documentId: p.document_id, confidence: share > 0 ? share : null });
   }
   return out;
+}
+
+/** The open proposals among the given elements; ones decided in this session are left out until AIM is asked again. */
+export function readProposals(
+  open: ReadonlyMap<string, OpenProposal>,
+  elements: Iterable<{ globalId: number; guid: string | null | undefined }>,
+  decided: ReadonlySet<string>,
+): ModelProposal[] {
+  const out = new Map<string, ModelProposal>();
+  for (const { globalId, guid } of elements) {
+    const p = guid ? open.get(guid) : undefined;
+    if (p && !decided.has(p.candidateId) && !out.has(p.candidateId)) out.set(p.candidateId, { ...p, globalId });
+  }
+  return [...out.values()];
 }

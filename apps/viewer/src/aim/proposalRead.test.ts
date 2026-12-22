@@ -4,25 +4,29 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readProposals } from './proposalRead.js';
+import { parseProposals, readProposals } from './proposalRead.js';
 
-const psets: Record<number, Record<string, unknown>> = {
-  1: { Stav: 'Návrh', NavrhId: 'c1', VykresId: 'd1', Istota: 90 },
-  2: { Stav: 'Prijatý', NavrhId: 'c2', VykresId: 'd1' },
-  3: { Stav: { value: 'Návrh' }, NavrhId: { value: 'c3' }, VykresId: 'd2' },
-  4: {},
-  5: { Stav: 'Návrh', NavrhId: 'c1', VykresId: 'd1' },
-};
-const reader = { getPropertyValue: (id: number, pset: string, prop: string) => (pset === 'AIM_Digitalizacia' ? psets[id]?.[prop] : undefined) };
+const open = parseProposals({
+  proposals: [
+    { ifc_guid: 'g1', candidate_id: 'c1', document_id: 'd1', confidence: 0.9 },
+    { ifc_guid: 'g3', candidate_id: 'c3', document_id: 'd2', confidence: null },
+    { ifc_guid: 'g4', candidate_id: 5 },
+    null,
+  ],
+});
+const elements = [
+  { globalId: 1, guid: 'g1' }, { globalId: 2, guid: 'g2' }, { globalId: 3, guid: 'g3' }, { globalId: 4, guid: null }, { globalId: 5, guid: 'g1' },
+];
 
 describe('readProposals (feedback 23: proposals in the model)', () => {
-  it('takes only open proposals, once per candidate, with confidence', () => {
-    assert.deepEqual(readProposals(reader, [1, 2, 3, 4, 5], new Set()), [
+  it('takes only the elements AIM calls proposals, once per candidate, with confidence', () => {
+    assert.deepEqual(readProposals(open, elements, new Set()), [
       { globalId: 1, candidateId: 'c1', documentId: 'd1', confidence: 90 },
       { globalId: 3, candidateId: 'c3', documentId: 'd2', confidence: null },
     ]);
   });
-  it('leaves out the ones decided in this session', () => {
-    assert.deepEqual(readProposals(reader, [1, 3], new Set(['c1'])).map((p) => p.candidateId), ['c3']);
+  it('leaves out the ones decided in this session and stands an unexpected answer', () => {
+    assert.deepEqual(readProposals(open, elements, new Set(['c1'])).map((p) => p.candidateId), ['c3']);
+    assert.equal(parseProposals(undefined).size, 0);
   });
 });
