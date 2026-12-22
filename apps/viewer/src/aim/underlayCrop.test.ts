@@ -11,6 +11,8 @@ describe('a placement keeps only its part of the page on the GPU (AIM D-303)', (
   it('the region in pixels stays inside the raster', () => {
     assert.deepEqual(regionPixels({ x: 0.5, y: 0, w: 0.5, h: 0.25 }, 4096, 2896), [2048, 0, 2048, 724]);
     assert.deepEqual(regionPixels({ x: 0.9999, y: 0.9999, w: 0.0001, h: 0.0001 }, 100, 100), [99, 99, 1, 1]);
+    // both the start and the size round up: together they would reach one pixel past the edge
+    assert.deepEqual(regionPixels({ x: 0.5, y: 0.5, w: 0.5, h: 0.5 }, 101, 101), [51, 51, 50, 50]);
   });
 
   it('the quad is the region and the texture is used whole', () => {

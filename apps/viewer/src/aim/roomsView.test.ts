@@ -44,6 +44,8 @@ describe('rooms of a storey in the scene (AIM D-303)', () => {
     assert.deepEqual(useRoomsView.getState().view, {
       storey: 'S', elevation: 4.2, documentId: 'plan-1', builtAt: null, rooms: [{ guid: 'G', number: '2.01', check: true }],
     });
+    const rooms = [{ guid: 'G', number: '2.01' }, { guid: 'no number' }, null];
+    assert.deepEqual(parseRoomsView({ ...message(), view: { storey: 'S', elevation: 0, rooms } })?.rooms, [{ guid: 'G', number: '2.01', check: false }]);
     assert.equal(parseRoomsView({ ...message(), view: { storey: 'S' } }), undefined);
     assert.equal(parseRoomsView({ ...message(), source: 'other' }), undefined);
     handleRoomsView({ source: SOURCE, type: 'ROOMS_VIEW', view: null });

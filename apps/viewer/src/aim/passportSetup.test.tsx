@@ -62,6 +62,8 @@ describe('values of the project', () => {
     assert.deepEqual(georefBody(drawn), { crs: 'EPSG:5514', vertical_datum: 'Bpv', orthogonal_height: 199.1, source: 'manual' });
     const stored = parseGeoref({ stored: { crs: 'EPSG:5514', orthogonal_height: 1, eastings: -5, northings: -6, x_axis_abscissa: 0, x_axis_ordinate: 1 } });
     assert.equal(stored.rotation_deg, 90);
+    const both = parseGeoref({ stored: { crs: 'EPSG:5514', orthogonal_height: 1 }, proposal: { crs: 'EPSG:5514', orthogonal_height: 199.1 } });
+    assert.deepEqual([both.origin, both.orthogonal_height], ['stored', 1]);
     assert.equal(georefBody(stored).rotation_deg, 90);
     assert.equal(parseGeoref({ stored: null, proposal: null }).origin, 'none');
   });
