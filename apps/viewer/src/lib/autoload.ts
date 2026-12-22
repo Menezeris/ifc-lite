@@ -10,6 +10,10 @@
  * crafted link can't queue dozens of multi-GB parses into one tab.
  */
 
+// >>> AIM-FORK: the page that embeds the viewer serves its private files itself (AIM D-304)
+import { embeddingHostOrigins } from '../aim/hostFiles.js';
+
+// <<< AIM-FORK
 /** Max models a single link may autoload; anything beyond is dropped (logged). */
 export const AUTOLOAD_MAX_MODELS = 16;
 
@@ -64,7 +68,9 @@ export const AUTOLOAD_COMPLETE_EVENT = 'ifc-lite:autoload-complete';
 export function parseAutoloadUrls(
   search: string,
   baseUrl: string,
-  allowedOrigins: string[] = configuredModelOrigins(),
+  // >>> AIM-FORK: plus the embedding host (AIM D-304)
+  allowedOrigins: string[] = [...configuredModelOrigins(), ...embeddingHostOrigins()],
+  // <<< AIM-FORK
 ): string[] {
   const params = new URLSearchParams(search);
   const multi = params.get('models');

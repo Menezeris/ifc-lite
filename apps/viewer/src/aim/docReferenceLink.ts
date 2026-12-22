@@ -64,7 +64,32 @@ function uniqueMatch<D extends LinkableDocument>(docs: readonly D[], test: (doc:
 }
 
 /**
- * The library document the IFC document points to, or null. Web locations
+ * The library document an address of the host's own files points to (AIM D-304). Models written before the storage was
+ * closed carry the public storage address, which opens nothing any more; new ones the lasting document address.
+ */
+function hostFileDocument<D extends LinkableDocument>(location: string, docs: readonly D[]): D | null {
+  let path: string;
+  try {
+    path = decodeURIComponent(new URL(location).pathname);
+  } catch {
+    return null;
+  }
+  const byId = /\/api\/projects\/[^/]+\/documents\/([^/]+)\/file$/.exec(path)?.[1];
+  if (byId) return docs.find((doc) => doc.id === byId) ?? null;
+  const stored = /\/storage\/v1\/object\/public\/(.+)$/.exec(path)?.[1];
+  if (!stored) return null;
+  return uniqueMatch(docs, (doc) => {
+    try {
+      const own = decodeURIComponent(new URL(doc.url).pathname);
+      return own.endsWith(`/object/public/${stored}`) || (own.includes('/api/files/') && own.endsWith(`/${stored}`));
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * The library document the IFC document points to, or null. Other web locations
  * (http, https) are not matched here: the card links them directly.
  */
 export function libraryDocumentFor<D extends LinkableDocument>(
@@ -82,7 +107,8 @@ export function libraryDocumentFor<D extends LinkableDocument>(
   }
 
   const location = info.location ?? '';
-  if (!location || /^https?:\/\//i.test(location)) return null;
+  if (/^https?:\/\//i.test(location)) return hostFileDocument(location, docs);
+  if (!location) return null;
   const stem = fileStem(location);
   if (!stem) return null;
   return uniqueMatch(docs, (doc) => identOf(doc) === stem)
