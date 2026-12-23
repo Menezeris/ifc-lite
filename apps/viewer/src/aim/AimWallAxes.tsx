@@ -13,7 +13,7 @@ import { capturePointer } from '@/lib/pointer-capture';
 import type { Vec3 } from './aimRoomFill.js';
 import { isClickGesture, isSceneTarget } from './focus-dismiss.js';
 import { applyDraft, dropWall, previewDraft, useRoomsEdit } from './roomsEdit.js';
-import { addWall, changesOf, CORNER_M, joinRooms, mainAxis, moveCorner, normalOf, slideWall, snap, type DraftWall, type P2, type WallDraft, type WallEnd } from './wallPlan.js';
+import { addWall, changesOf, CORNER_M, joinRooms, keptJoins, mainAxis, moveCorner, normalOf, slideWall, snap, type DraftWall, type P2, type WallDraft, type WallEnd } from './wallPlan.js';
 
 /** The host cuts the walls this high above the floor (AIM lib/viewer-rooms.ts); the axes lie on the cut. */
 const CUT_M = 1.1;
@@ -220,6 +220,11 @@ export function WallAxes({ elevation }: { elevation: number }) {
             })}
           </g>
         );
+      })}
+      {keptJoins(edit.draft).map((j) => {
+        const a = toScreen(j.a);
+        const b = toScreen(j.b);
+        return a && b ? <Rubber key={`saved${j.j}`} from={a} to={b} dashed /> : null;
       })}
       {(edit.draft.joins ?? []).map((j, n) => {
         const a = toScreen(j.a);

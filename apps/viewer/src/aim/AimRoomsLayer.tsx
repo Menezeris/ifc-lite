@@ -21,7 +21,7 @@ import { meshesOf, numberedRooms } from './aimRoomMeshes.js';
 import { WallAxes } from './AimWallAxes.js';
 import { useRoomsView } from './roomsView.js';
 import { applyDraft, discardWalls, editWalls, saveWalls, undoWalls, useRoomsEdit, dropWall, type WallNote, type WallTool } from './roomsEdit.js';
-import { changesOf, MAX_WALL_M, setThickness } from './wallPlan.js';
+import { changesOf, keptJoins, MAX_WALL_M, setThickness, unjoinAll } from './wallPlan.js';
 
 const CM = 100;
 
@@ -169,6 +169,12 @@ function WallTools() {
           />
           cm
         </label>
+      ) : null}
+      {tool === 'join' && keptJoins(edit.draft).length > 0 ? (
+        // Samuel 23 Dec: a saved join that went wrong is taken back here; the rooms are computed again on save
+        <button type="button" className={BUTTON} disabled={busy} onClick={() => applyDraft(unjoinAll(edit.draft))} data-aim-walls-unjoin>
+          {t('aimFork.rooms.unjoin', { count: keptJoins(edit.draft).length })}
+        </button>
       ) : null}
       <button type="button" className={BUTTON} disabled={!wall} onClick={() => wall && dropWall(wall.key)} data-aim-wall-remove>
         <Trash2 className="size-3.5" aria-hidden />

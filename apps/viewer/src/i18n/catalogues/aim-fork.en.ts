@@ -340,8 +340,9 @@ export const aimForkEn = {
   'aimFork.rooms.undo': "Undo",
   'aimFork.rooms.save': "Save ({count})",
   'aimFork.rooms.cancel': "Cancel",
-  'aimFork.rooms.reading': "The drawing is being read right now. Try again in a moment.",
+  'aimFork.rooms.reading': "Computing the rooms... the editor opens by itself.",
   'aimFork.rooms.saved': "The walls are saved, the rooms are being computed again.",
+  'aimFork.rooms.unjoin': "Undo saved joins ({count})",
   'aimFork.rooms.short': "One of the walls is too short. Undo or remove it.",
   'aimFork.rooms.many': "Too many changes at once (200 at most). Undo some of them.",
   // Samuel 20 Dec (feedback 23): an AI proposal written into the model, accepted or rejected from Properties.

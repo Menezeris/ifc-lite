@@ -4,7 +4,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { addWall, changesOf, draftOf, joinRooms, mainAxis, moveCorner, parseWalls, removeWall, setThickness, slideWall, snap, tooShort, type P2, type PlanWall } from './wallPlan.js';
+import { addWall, changesOf, draftOf, joinRooms, keptJoins, parseJoins, unjoinAll, mainAxis, moveCorner, parseWalls, removeWall, setThickness, slideWall, snap, tooShort, type P2, type PlanWall } from './wallPlan.js';
 
 /** A room 4 x 3 m, corners shared. */
 const ROOM: PlanWall[] = [
@@ -157,5 +157,17 @@ describe('joining rooms (Samuel 23 Dec)', () => {
     assert.ok(joined);
     assert.deepEqual(changesOf(joined), [{ op: 'join', a: [1, 1], b: [3.123, 1] }]);
     assert.equal(joinRooms(d, [1, 1], [1, 1.01]), null);
+  });
+});
+
+describe('saved joins taken back (Samuel 23 Dec)', () => {
+  it('parses the joins of AIM, takes them all back and sends unjoin', () => {
+    const saved = parseJoins([{ j: 0, a: [1, 2], b: [3, 4] }, { j: 'x', a: [1, 2], b: [3, 4] }]);
+    assert.deepEqual(saved, [{ j: 0, a: [1, 2], b: [3, 4] }]);
+    const draft = draftOf([], saved);
+    assert.equal(keptJoins(draft).length, 1);
+    const back = unjoinAll(draft);
+    assert.equal(keptJoins(back).length, 0);
+    assert.deepEqual(changesOf(back), [{ op: 'unjoin', j: 0 }]);
   });
 });

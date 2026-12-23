@@ -10,7 +10,7 @@
 
 import { create } from 'zustand';
 import { request } from './aimDigitize.js';
-import { changesOf, DEFAULT_WALL_M, draftOf, MAX_CHANGES, parseWalls, removeWall, tooShort, type WallDraft } from './wallPlan.js';
+import { changesOf, DEFAULT_WALL_M, draftOf, MAX_CHANGES, parseJoins, parseWalls, removeWall, tooShort, type WallDraft } from './wallPlan.js';
 
 export type WallTool = 'select' | 'wall' | 'line' | 'join';
 
@@ -55,17 +55,31 @@ export function discardWalls(): void {
 
 const text = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
+/** How long the editor waits for the rooms being computed: 4 s steps, 3 minutes at most. */
+const WAIT_MS = 4000;
+const WAIT_TRIES = 45;
+
 export async function editWalls(documentId: string): Promise<void> {
   const mine = ++asked;
   useRoomsEdit.setState({ ...NOTHING, busy: true, note: null, error: null });
   try {
-    const got = (await request('walls', { document_id: documentId })) as { rev?: unknown; busy?: unknown; walls?: unknown };
-    if (mine !== asked) return;
-    if (got.busy === true || typeof got.rev !== 'string') {
-      useRoomsEdit.setState({ busy: false, note: 'reading' });
+    for (let tries = 0; ; tries += 1) {
+      const got = (await request('walls', { document_id: documentId })) as { rev?: unknown; busy?: unknown; walls?: unknown; joins?: unknown };
+      if (mine !== asked) return;
+      if (got.busy === true || typeof got.rev !== 'string') {
+        // Samuel 23 Dec: the rooms are being computed (after a save); the editor waits and opens by itself
+        useRoomsEdit.setState({ busy: true, note: 'reading' });
+        if (tries >= WAIT_TRIES) {
+          useRoomsEdit.setState({ busy: false });
+          return;
+        }
+        await new Promise((done) => setTimeout(done, WAIT_MS));
+        if (mine !== asked) return;
+        continue;
+      }
+      useRoomsEdit.setState({ busy: false, note: null, edit: { documentId, rev: got.rev, draft: draftOf(parseWalls(got.walls), parseJoins(got.joins)), past: [] } });
       return;
     }
-    useRoomsEdit.setState({ busy: false, edit: { documentId, rev: got.rev, draft: draftOf(parseWalls(got.walls)), past: [] } });
   } catch (err) {
     if (mine === asked) useRoomsEdit.setState({ busy: false, error: text(err) });
   }

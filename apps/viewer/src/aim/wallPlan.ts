@@ -41,13 +41,20 @@ export interface WallDraft {
   next: number;
   /** Samuel 23 Dec: rooms joined here, a point in each of the two (m); AIM keeps them with the walls. */
   joins?: readonly { a: P2; b: P2 }[];
+  /** The joins AIM already keeps (j = its place there), shown dashed; `unjoined` are the ones taken back here. */
+  saved?: readonly SavedJoin[];
+  unjoined?: readonly number[];
 }
+
+/** A join AIM keeps: `j` is its place in AIM's list, the points in metres of the plan. */
+export interface SavedJoin { j: number; a: P2; b: P2 }
 
 export type WallChange =
   | { op: 'add'; a: P2; b: P2; t?: number; line?: true; joint?: true }
   | { op: 'move'; i: number; a: P2; b: P2; t: number }
   | { op: 'remove'; i: number }
-  | { op: 'join'; a: P2; b: P2 };
+  | { op: 'join'; a: P2; b: P2 }
+  | { op: 'unjoin'; j: number };
 
 export type WallEnd = 'a' | 'b';
 
@@ -77,9 +84,28 @@ export function parseWalls(raw: unknown): PlanWall[] {
       : []);
 }
 
-export function draftOf(walls: readonly PlanWall[]): WallDraft {
+export function draftOf(walls: readonly PlanWall[], saved: readonly SavedJoin[] = []): WallDraft {
   const from = walls.map((w) => ({ key: `w${w.i}`, i: w.i, a: w.a, b: w.b, t: w.t, line: w.line === true }));
-  return { from, walls: from, next: 1 };
+  return { from, walls: from, next: 1, ...(saved.length > 0 ? { saved } : {}) };
+}
+
+/** The joins of AIM's answer (`joins` of the walls request); what is not well formed is left out. */
+export function parseJoins(raw: unknown): SavedJoin[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((x: Partial<SavedJoin> | null) =>
+    x && Number.isInteger(x.j) && isPoint(x.a) && isPoint(x.b) ? [{ j: x.j as number, a: x.a, b: x.b }] : []);
+}
+
+/** The saved joins that still hold in the draft. */
+export function keptJoins(draft: WallDraft): SavedJoin[] {
+  const gone = new Set(draft.unjoined ?? []);
+  return (draft.saved ?? []).filter((x) => !gone.has(x.j));
+}
+
+/** Takes back every saved join (Samuel 23 Dec: a wrong join must be undone); the rooms are computed again on save. */
+export function unjoinAll(draft: WallDraft): WallDraft {
+  const all = (draft.saved ?? []).map((x) => x.j);
+  return all.length === 0 ? draft : { ...draft, unjoined: all };
 }
 
 /** Moves one end of a wall, and with it the ends of the walls that meet there. */
@@ -231,6 +257,7 @@ export function changesOf(draft: WallDraft): WallChange[] {
     if (w.i !== null) continue;
     out.push({ op: 'add', a: rounded(w.a), b: rounded(w.b), ...(w.line ? { line: true as const } : { t: w.t }), ...(w.joint ? { joint: true as const } : {}) });
   }
+  for (const j of draft.unjoined ?? []) out.push({ op: 'unjoin', j });
   for (const j of draft.joins ?? []) out.push({ op: 'join', a: rounded(j.a), b: rounded(j.b) });
   // a boundary line has no thickness AIM would take
   return out.map((c) => (c.op === 'move' && !(c.t > 0) ? ({ op: 'move', i: c.i, a: c.a, b: c.b } as WallChange) : c));
