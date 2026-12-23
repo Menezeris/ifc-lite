@@ -31,3 +31,13 @@ export function croppedCorners(placement: DrawingPlacement, offset: Vec3): Place
   const { uv: _window, ...corners } = placementWorldCorners(placement, offset);
   return corners;
 }
+
+/**
+ * Samuel 23 Dec: the drawings in 3D are not cut, the whole sheet with its legend and title block is shown, also for a
+ * drawing calibrated with a stored region and for a sheet of several views (each calibrated by its own view, so the
+ * others lie beside it). The region stays in the calibration for reading and the parts of the sheet; only the display
+ * drops it here, and with it all placements of one page share the same texture key.
+ */
+export function wholeSheet<T extends { region?: PageRegion | null }>(placement: T): T {
+  return placement.region ? { ...placement, region: null } : placement;
+}

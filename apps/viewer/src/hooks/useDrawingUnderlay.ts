@@ -38,7 +38,7 @@ import { aimHorizontalCutZ } from '@/aim/underlayCutZ';
 import { underlaysVisibleAtCut } from '@/aim/underlayAtCut';
 // One rasterization per underlay, kept across cut changes (AIMviewer #376)
 import { UnderlayRasterGate } from '@/aim/underlayRasterGate';
-import { cropToRegion, croppedCorners } from '@/aim/underlayCrop';
+import { cropToRegion, croppedCorners, wholeSheet } from '@/aim/underlayCrop';
 import { isSectionPlacement, SECTION_BACK_OPACITY } from '@ifc-lite/drawing-underlay';
 // <<< AIM-FORK
 
@@ -148,7 +148,7 @@ export function useDrawingUnderlay({ rendererRef, isInitialized, rasterize = ras
     // >>> AIM-FORK: placement copy with the 3D overrides and `visible: false` while the underlays are off in 3D
     const aimEntries: RenderEntry[] = [...drawings.values()]
       .filter((d) => d.placement !== null)
-      .map((d) => ({ id: d.id, pdfUrl: d.pdfUrl, name: d.name, placement: underlayIn3d(d.placement!, aimOverrides[d.id], aimHide3d, aimViewLocked ? aimActiveStorey : undefined) }));
+      .map((d) => ({ id: d.id, pdfUrl: d.pdfUrl, name: d.name, placement: wholeSheet(underlayIn3d(d.placement!, aimOverrides[d.id], aimHide3d, aimViewLocked ? aimActiveStorey : undefined)) }));
     // Not while calibrating or under the drawing-view cut, which have their own storey (D-072); a section only without a horizontal cut (AIM #284)
     const entries: RenderEntry[] = calibration !== null || underlayCut !== null ? aimEntries : underlaysVisibleAtCut(aimEntries, aimCutZ, aimCutFlipped);
     // <<< AIM-FORK

@@ -39,12 +39,15 @@ export interface WallDraft {
   walls: readonly DraftWall[];
   /** Number for the next drawn wall. */
   next: number;
+  /** Samuel 23 Dec: rooms joined here, a point in each of the two (m); AIM keeps them with the walls. */
+  joins?: readonly { a: P2; b: P2 }[];
 }
 
 export type WallChange =
   | { op: 'add'; a: P2; b: P2; t?: number; line?: true; joint?: true }
   | { op: 'move'; i: number; a: P2; b: P2; t: number }
-  | { op: 'remove'; i: number };
+  | { op: 'remove'; i: number }
+  | { op: 'join'; a: P2; b: P2 };
 
 export type WallEnd = 'a' | 'b';
 
@@ -207,6 +210,12 @@ export function setThickness(draft: WallDraft, key: string, t: number): WallDraf
   return { ...draft, walls: draft.walls.map((w) => (w.key === key && !w.line ? { ...w, t } : w)) };
 }
 
+/** Two neighbouring rooms become one, with or without a wall between them; null for one place twice. */
+export function joinRooms(draft: WallDraft, a: P2, b: P2): WallDraft | null {
+  if (distance(a, b) < MIN_WALL_M) return null;
+  return { ...draft, joins: [...(draft.joins ?? []), { a, b }] };
+}
+
 /** What AIM has to do so its list becomes the draft. */
 export function changesOf(draft: WallDraft): WallChange[] {
   const now = new Map(draft.walls.map((w) => [w.key, w]));
@@ -222,6 +231,7 @@ export function changesOf(draft: WallDraft): WallChange[] {
     if (w.i !== null) continue;
     out.push({ op: 'add', a: rounded(w.a), b: rounded(w.b), ...(w.line ? { line: true as const } : { t: w.t }), ...(w.joint ? { joint: true as const } : {}) });
   }
+  for (const j of draft.joins ?? []) out.push({ op: 'join', a: rounded(j.a), b: rounded(j.b) });
   // a boundary line has no thickness AIM would take
   return out.map((c) => (c.op === 'move' && !(c.t > 0) ? ({ op: 'move', i: c.i, a: c.a, b: c.b } as WallChange) : c));
 }

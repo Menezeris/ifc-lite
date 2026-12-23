@@ -4,7 +4,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { addWall, changesOf, draftOf, mainAxis, moveCorner, parseWalls, removeWall, setThickness, slideWall, snap, tooShort, type P2, type PlanWall } from './wallPlan.js';
+import { addWall, changesOf, draftOf, joinRooms, mainAxis, moveCorner, parseWalls, removeWall, setThickness, slideWall, snap, tooShort, type P2, type PlanWall } from './wallPlan.js';
 
 /** A room 4 x 3 m, corners shared. */
 const ROOM: PlanWall[] = [
@@ -147,5 +147,15 @@ describe('walls corrected over the model (AIM D-303)', () => {
     const axis = mainAxis([...ROOM.map((w) => ({ a: at(...(w.a as [number, number])), b: at(...(w.b as [number, number])) })), { a: [0, 0], b: [1, 0] }]);
     near(axis, [Math.cos(turn), Math.sin(turn)]);
     near(mainAxis([]), [1, 0]);
+  });
+});
+
+describe('joining rooms (Samuel 23 Dec)', () => {
+  it('sends a point in each room, keeps the walls, and refuses one place twice', () => {
+    const d = draftOf([{ i: 0, a: [0, 0], b: [5, 0], t: 0.2 }]);
+    const joined = joinRooms(d, [1, 1], [3.12345, 1]);
+    assert.ok(joined);
+    assert.deepEqual(changesOf(joined), [{ op: 'join', a: [1, 1], b: [3.123, 1] }]);
+    assert.equal(joinRooms(d, [1, 1], [1, 1.01]), null);
   });
 });

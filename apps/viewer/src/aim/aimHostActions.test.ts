@@ -5,8 +5,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HOST_ACTIONS, announcedRegister, announcesRecordsGallery, hostActionMessage, isHostAction, parseHostActions, sendHostAction,
-  sendRecordsGallery, sendRegisterAction, sendRegisterList, setHostActionPost, setHostActions, useAimHostActions,
+  HOST_ACTIONS, announcedRegister, announcesDigitization, announcesRecordsGallery, hostActionMessage, isHostAction, parseHostActions, sendHostAction,
+  sendDigitization, sendRecordsGallery, sendRegisterAction, sendRegisterList, setHostActionPost, setHostActions, useAimHostActions,
   type HostActionMessage,
 } from './aimHostActions.js';
 import { SOURCE } from './bridge-core.js';
@@ -56,6 +56,23 @@ describe('records gallery (AIM D-278)', () => {
     setHostActions([], true);
     assert.strictEqual(sendRecordsGallery(), true);
     assert.deepStrictEqual(sent, [{ source: SOURCE, type: 'HOST_ACTION', action: 'records_gallery' }]);
+    setHostActionPost(null);
+  });
+});
+
+describe('digitization of the passport model (Samuel 23 Dec)', () => {
+  it('is announced separately and sent only when announced', () => {
+    const data = { source: SOURCE, type: 'HOST_ACTIONS', actions: ['models', 'digitization'] };
+    assert.deepStrictEqual(parseHostActions(data), ['models']);
+    assert.strictEqual(announcesDigitization(data), true);
+    assert.strictEqual(announcesDigitization({ actions: ['models'] }), false);
+    const sent: unknown[] = [];
+    setHostActionPost((m) => sent.push(m));
+    setHostActions([], false, [], false);
+    assert.strictEqual(sendDigitization(), false);
+    setHostActions([], false, [], true);
+    assert.strictEqual(sendDigitization(), true);
+    assert.deepStrictEqual(sent, [{ source: SOURCE, type: 'HOST_ACTION', action: 'digitization' }]);
     setHostActionPost(null);
   });
 });

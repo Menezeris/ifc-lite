@@ -13,7 +13,7 @@ import { capturePointer } from '@/lib/pointer-capture';
 import type { Vec3 } from './aimRoomFill.js';
 import { isClickGesture, isSceneTarget } from './focus-dismiss.js';
 import { applyDraft, dropWall, previewDraft, useRoomsEdit } from './roomsEdit.js';
-import { addWall, changesOf, CORNER_M, mainAxis, moveCorner, normalOf, slideWall, snap, type DraftWall, type P2, type WallDraft, type WallEnd } from './wallPlan.js';
+import { addWall, changesOf, CORNER_M, joinRooms, mainAxis, moveCorner, normalOf, slideWall, snap, type DraftWall, type P2, type WallDraft, type WallEnd } from './wallPlan.js';
 
 /** The host cuts the walls this high above the floor (AIM lib/viewer-rooms.ts); the axes lie on the cut. */
 const CUT_M = 1.1;
@@ -74,6 +74,8 @@ export function WallAxes({ elevation }: { elevation: number }) {
     const landed = (e: { clientX: number; clientY: number }): P2 | null => {
       const at = pointAt.current(e.clientX, e.clientY);
       const walls = useRoomsEdit.getState().edit?.draft.walls ?? [];
+      // a point in a room to join is where the person clicked, not on a wall
+      if (at && tool === 'join') return at.p;
       return at ? snap(at.p, walls, at.reach, from ? { from, axis } : {}) : null;
     };
     const onDown = (e: PointerEvent) => {
@@ -93,7 +95,7 @@ export function WallAxes({ elevation }: { elevation: number }) {
         setFirst(p);
         return;
       }
-      const next = addWall(state.edit.draft, from, p, { line: tool === 'line', t: state.thickness });
+      const next = tool === 'join' ? joinRooms(state.edit.draft, from, p) : addWall(state.edit.draft, from, p, { line: tool === 'line', t: state.thickness });
       if (!next) return;
       applyDraft(next);
       from = null;
@@ -219,7 +221,12 @@ export function WallAxes({ elevation }: { elevation: number }) {
           </g>
         );
       })}
-      {tool !== 'select' && drawn ? <Rubber from={toScreen(drawn)} to={hover ? toScreen(hover) : null} dashed={tool === 'line'} /> : null}
+      {(edit.draft.joins ?? []).map((j, n) => {
+        const a = toScreen(j.a);
+        const b = toScreen(j.b);
+        return a && b ? <Rubber key={`join${n}`} from={a} to={b} dashed /> : null;
+      })}
+      {tool !== 'select' && drawn ? <Rubber from={toScreen(drawn)} to={hover ? toScreen(hover) : null} dashed={tool === 'line' || tool === 'join'} /> : null}
     </svg>
   );
 }
