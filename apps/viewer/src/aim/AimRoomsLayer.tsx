@@ -31,13 +31,16 @@ export function AimRoomsLayer() {
   if (!view) return null;
   return (
     <>
-      {editing ? <WallAxes elevation={view.elevation} /> : <RoomNumbers />}
+      {/* Samuel 23 Dec: the number of a room stays in it, also while the walls are corrected, and a click on it opens
+          the room (a click on its outline often hit the floor under it) */}
+      <RoomNumbers editing={editing} />
+      {editing ? <WallAxes elevation={view.elevation} /> : null}
       <RoomsBar documentId={view.documentId} />
     </>
   );
 }
 
-function RoomNumbers() {
+function RoomNumbers({ editing }: { editing: boolean }) {
   const view = useRoomsView((s) => s.view);
   const models = useViewerStore((s) => s.models);
   const project = useViewerStore((s) => s.cameraCallbacks.projectToScreen);
@@ -54,7 +57,7 @@ function RoomNumbers() {
   void useProjectorTick(rooms.length > 0 && !!project);
   if (!project) return null;
   return (
-    <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" data-aim-room-numbers={rooms.length}>
+    <div className={`pointer-events-none absolute inset-0 overflow-hidden ${editing ? 'z-10' : 'z-20'}`} data-aim-room-numbers={rooms.length}>
       {rooms.map(({ id, room, at }) => {
         const p = project(at);
         if (!p) return null;
@@ -64,7 +67,8 @@ function RoomNumbers() {
             key={id}
             type="button"
             onClick={() => selectPickedGlobalId(id)}
-            className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 rounded border bg-white px-1.5 py-0.5 text-xs font-semibold shadow-sm ${tone} ${selected === id ? 'ring-2 ring-blue-600' : ''}`}
+            // under the wall axes while editing: the number shows, a drag of a corner beside it still works
+            className={`${editing ? 'pointer-events-none opacity-80' : 'pointer-events-auto'} absolute -translate-x-1/2 -translate-y-1/2 rounded border bg-white px-1.5 py-0.5 text-xs font-semibold shadow-sm ${tone} ${selected === id ? 'ring-2 ring-blue-600' : ''}`}
             style={{ left: p.x, top: p.y }}
             data-aim-room-number={room.check ? 'check' : 'ok'}
           >
