@@ -94,9 +94,10 @@ export function RibbonToolbar({ onShowShortcuts }: RibbonToolbarProps = {} as Ri
       {/* ── Tab strip ── */}
       <div className="flex h-8 items-center gap-0.5 px-2">
         <BrandWordmark className="mr-2 shrink-0 border-r border-divider pr-3" />
+        {/* AIM-FORK: next 4 lines, the tabs keep their width at ~1150 px (shrink-0); the search field gives way (AIM release 6) */}
         <TabsList
           aria-label={t('ribbon.tabsAriaLabel')}
-          className="flex h-full items-end justify-start gap-0.5 rounded-none bg-transparent p-0"
+          className="flex h-full shrink-0 items-end justify-start gap-0.5 rounded-none bg-transparent p-0"
           {...tourAnchor(TOUR_ANCHORS.ribbonTabs)}
         >
           {tabs.map((tab) => {
@@ -110,7 +111,8 @@ export function RibbonToolbar({ onShowShortcuts }: RibbonToolbarProps = {} as Ri
                   if (isActive) setRibbonCollapsed(!ribbonCollapsed);
                 }}
                 className={cn(
-                  'relative flex h-8 select-none items-center rounded-t-md px-2.5 text-xs font-medium transition-colors',
+                  // AIM-FORK: next 1 line, shrink-0 whitespace-nowrap (a tab label is never squeezed under an icon)
+                  'relative flex h-8 shrink-0 select-none items-center whitespace-nowrap rounded-t-md px-2.5 text-xs font-medium transition-colors',
                   'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
                   'bg-transparent shadow-none data-[state=active]:bg-transparent data-[state=active]:shadow-none',
                   isActive
