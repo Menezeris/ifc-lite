@@ -31,6 +31,7 @@ import { CAMERA_SETTLE_MAX_MS, waitCameraSettled } from './cameraSettle.js';
 import { AUTO_ROTATE_SPEED } from './autoRotatePlan.js';
 import { applyUnderlaySet } from './underlaysApply.js';
 import { useAimPlanPosition } from './aimPlanPosition.js';
+import { applyFacePreset } from './presetFresh.js';
 
 type FocusSummary = () => { count: number; guids: string[] };
 /** Zvýraznenie z FOCUS (#94) - poskytne ho AimBridge po lenivom načítaní príkazov viditeľnosti. */
@@ -215,7 +216,8 @@ export function useAimViewCommands(bim: BimContext) {
     if (!cutAtStorey(target, TOP_VIEW_CUT_M, false, undefined)) return note('SET_VIEW_MODE: rozsah modelu pre rez nie je známy');
     applyDrawingOverlay(false);
     state.setProjectionMode('orthographic');
-    state.cameraCallbacks.setPresetView?.('top');
+    // a host command always lands in the same orientation, never the ViewCube's next turn (presetFresh.ts)
+    applyFacePreset(state.cameraCallbacks, 'top');
   };
   const run = (msg: ViewInboundMessage, origin = '*') => {
     switch (msg.type) {

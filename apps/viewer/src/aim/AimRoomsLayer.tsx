@@ -19,6 +19,7 @@ import { selectPickedGlobalId } from '@/components/viewer/viewport-selection';
 import { spaceFootprint } from './aimRoomFill.js';
 import { meshesOf, numberedRooms } from './aimRoomMeshes.js';
 import { WallAxes } from './AimWallAxes.js';
+import { applyFacePreset } from './presetFresh.js';
 import { useRoomsView } from './roomsView.js';
 import { applyDraft, discardWalls, editWalls, saveWalls, undoWalls, useRoomsEdit, dropWall, type WallNote, type WallTool } from './roomsEdit.js';
 import { changesOf, keptJoins, MAX_WALL_M, setThickness, unjoinAll } from './wallPlan.js';
@@ -116,7 +117,8 @@ function RoomsBar({ documentId }: { documentId: string | null }) {
           className={BUTTON}
           disabled={busy}
           onClick={() => {
-            useViewerStore.getState().cameraCallbacks.setPresetView?.('top');
+            // Samuel 23 Dec: a second Upraviť steny turned the plan by 90 degrees (the ViewCube's cycle); always the first top
+            applyFacePreset(useViewerStore.getState().cameraCallbacks, 'top');
             void editWalls(documentId);
           }}
           data-aim-walls-edit

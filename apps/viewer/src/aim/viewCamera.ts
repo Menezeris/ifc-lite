@@ -82,8 +82,7 @@ function lookAtSection(state: State): boolean {
     cam.applyViewpoint(customPlaneViewpoint({ flipped: plane.flipped, custom: plane.custom }, current), true, SECTION_VIEW_MS);
     return true;
   }
-  if (!cam.setPresetView) return cameraNotReady('section');
-  cam.setPresetView(presetViewForAxis(plane.axis, plane.flipped));
+  if (!applyFacePreset(cam, presetViewForAxis(plane.axis, plane.flipped))) return cameraNotReady('section');
   return true;
 }
 
