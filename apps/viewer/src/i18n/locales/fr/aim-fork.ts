@@ -323,6 +323,7 @@ export const aimForkFr = {
   'aimFork.rooms.reading': "Calcul des pièces... l'éditeur s'ouvre de lui-même.",
   'aimFork.rooms.saved': "Les murs sont enregistrés, les pièces sont recalculées.",
   'aimFork.rooms.unjoin': "Annuler les fusions enregistrées ({count})",
+  'aimFork.rooms.dims': "Cotes",
   'aimFork.rooms.short': "Un des murs est trop court. Annulez ou supprimez-le.",
   'aimFork.rooms.many': "Trop de modifications à la fois (200 au maximum). Annulez-en certaines.",
   "aimFork.proposal.title": "Proposition de la numérisation",

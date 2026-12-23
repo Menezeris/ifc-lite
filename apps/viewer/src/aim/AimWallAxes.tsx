@@ -36,7 +36,7 @@ function useModelOffset(): Vec3 {
 type Drag = { key: string; end: WallEnd | null; start: WallDraft; from: P2; moved: boolean };
 
 export function WallAxes({ elevation }: { elevation: number }) {
-  const { edit, tool, selected } = useRoomsEdit();
+  const { edit, tool, selected, dims } = useRoomsEdit();
   const offset = useModelOffset();
   const project = useViewerStore((s) => s.cameraCallbacks.projectToScreen);
   const unproject = useViewerStore((s) => s.cameraCallbacks.unprojectToFloor);
@@ -200,6 +200,7 @@ export function WallAxes({ elevation }: { elevation: number }) {
           <g key={w.key} style={{ pointerEvents: tool === 'select' ? 'auto' : 'none' }} onPointerMove={pull} onPointerUp={drop} onPointerCancel={drop}>
             <line {...ends} stroke="transparent" strokeWidth={HIT_PX} style={{ cursor: 'move' }} onPointerDown={(e) => grab(e, w, null)} data-aim-wall={w.key} />
             <line {...ends} stroke={color} strokeWidth={chosen ? 4 : 2.5} strokeDasharray={w.line ? '7 5' : undefined} pointerEvents="none" />
+            {dims && !w.line ? <Dimension a={a} b={b} metres={Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1])} color={color} /> : null}
             {(['a', 'b'] as const).map((end) => {
               const p = end === 'a' ? a : b;
               return (
@@ -232,6 +233,38 @@ export function WallAxes({ elevation }: { elevation: number }) {
       })}
       {tool !== 'select' && drawn ? <Rubber from={toScreen(drawn)} to={hover ? toScreen(hover) : null} dashed={tool === 'line' || tool === 'join'} /> : null}
     </svg>
+  );
+}
+
+/** Shorter on the screen than this (px), a wall gets no length: the text would cover its ends. */
+const DIM_MIN_PX = 40;
+
+/** The length of a wall in mm on its axis, as a drawing gives its dimensions (Samuel 23 Dec: to compare). */
+function Dimension({ a, b, metres, color }: { a: Point; b: Point; metres: number; color: string }) {
+  if (Math.hypot(b.x - a.x, b.y - a.y) < DIM_MIN_PX) return null;
+  let angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+  if (angle > 90) angle -= 180;
+  if (angle < -90) angle += 180;
+  const x = (a.x + b.x) / 2;
+  const y = (a.y + b.y) / 2;
+  return (
+    <text
+      x={x}
+      y={y}
+      dy={-6}
+      transform={`rotate(${angle} ${x} ${y})`}
+      textAnchor="middle"
+      fontSize={11}
+      fontWeight={600}
+      fill={color}
+      stroke="#ffffff"
+      strokeWidth={3}
+      paintOrder="stroke"
+      pointerEvents="none"
+      data-aim-wall-dim
+    >
+      {Math.round(metres * 1000)}
+    </text>
   );
 }
 

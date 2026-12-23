@@ -323,6 +323,7 @@ export const aimForkSk = {
   'aimFork.rooms.reading': "Prepočítavam miestnosti... editor sa otvorí sám.",
   'aimFork.rooms.saved': "Steny sú uložené, miestnosti sa prepočítavajú.",
   'aimFork.rooms.unjoin': "Zrušiť uložené spojenia ({count})",
+  'aimFork.rooms.dims': "Kóty",
   'aimFork.rooms.short': "Jedna zo stien je príliš krátka. Vráť krok alebo ju odstráň.",
   'aimFork.rooms.many': "Príliš veľa zmien naraz (najviac 200). Vráť niektoré späť.",
   "aimFork.proposal.title": "Návrh z digitalizácie",

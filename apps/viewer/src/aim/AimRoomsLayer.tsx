@@ -11,7 +11,7 @@
  */
 
 import { useMemo } from 'react';
-import { Combine, MousePointer2, Minus, PencilRuler, SeparatorVertical, Trash2, Undo2 } from 'lucide-react';
+import { Combine, MousePointer2, Minus, PencilRuler, Ruler, SeparatorVertical, Trash2, Undo2 } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
 import { useProjectorTick } from '@/components/viewport-ui/scene';
@@ -131,7 +131,7 @@ function RoomsBar({ documentId }: { documentId: string | null }) {
 
 function WallTools() {
   const { t } = useTranslation();
-  const { edit, tool, selected, thickness, busy } = useRoomsEdit();
+  const { edit, tool, selected, thickness, busy, dims } = useRoomsEdit();
   const wall = edit?.draft.walls.find((w) => w.key === selected) ?? null;
   const changed = useMemo(() => (edit ? changesOf(edit.draft).length : 0), [edit]);
   if (!edit) return null;
@@ -180,6 +180,16 @@ function WallTools() {
           {t('aimFork.rooms.unjoin', { count: keptJoins(edit.draft).length })}
         </button>
       ) : null}
+      <button
+        type="button"
+        className={`${BUTTON} ${dims ? 'border-blue-600 text-blue-700' : ''}`}
+        aria-pressed={dims}
+        onClick={() => useRoomsEdit.setState({ dims: !dims })}
+        data-aim-walls-dims
+      >
+        <Ruler className="size-3.5" aria-hidden />
+        {t('aimFork.rooms.dims')}
+      </button>
       <button type="button" className={BUTTON} disabled={!wall} onClick={() => wall && dropWall(wall.key)} data-aim-wall-remove>
         <Trash2 className="size-3.5" aria-hidden />
         {t('aimFork.rooms.remove')}

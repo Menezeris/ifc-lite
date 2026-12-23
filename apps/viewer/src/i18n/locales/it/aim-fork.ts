@@ -323,6 +323,7 @@ export const aimForkIt = {
   'aimFork.rooms.reading': "Calcolo dei locali... l'editor si apre da solo.",
   'aimFork.rooms.saved': "I muri sono salvati, i locali vengono ricalcolati.",
   'aimFork.rooms.unjoin': "Annulla le unioni salvate ({count})",
+  'aimFork.rooms.dims': "Quote",
   'aimFork.rooms.short': "Uno dei muri è troppo corto. Annullare o rimuoverlo.",
   'aimFork.rooms.many': "Troppe modifiche in una volta (al massimo 200). Annullarne alcune.",
   "aimFork.proposal.title": "Proposta dalla digitalizzazione",

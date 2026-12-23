@@ -32,6 +32,8 @@ interface RoomsEditState {
   selected: string | null;
   /** Thickness of the next drawn wall (m). */
   thickness: number;
+  /** Samuel 23 Dec: the lengths of the walls written on them, to compare with the dimensions of the drawing. */
+  dims?: boolean;
   busy: boolean;
   note: WallNote;
   error: string | null;

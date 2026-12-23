@@ -323,6 +323,7 @@ export const aimForkDe = {
   'aimFork.rooms.reading': "Die Räume werden berechnet... der Editor öffnet sich von selbst.",
   'aimFork.rooms.saved': "Die Wände sind gespeichert, die Räume werden neu berechnet.",
   'aimFork.rooms.unjoin': "Gespeicherte Verbindungen aufheben ({count})",
+  'aimFork.rooms.dims': "Maße",
   'aimFork.rooms.short': "Eine der Wände ist zu kurz. Rückgängig machen oder entfernen.",
   'aimFork.rooms.many': "Zu viele Änderungen auf einmal (höchstens 200). Einige rückgängig machen.",
   "aimFork.proposal.title": "Vorschlag aus der Digitalisierung",
