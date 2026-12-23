@@ -15,7 +15,19 @@ import { changesOf, DEFAULT_WALL_M, draftOf, MAX_CHANGES, parseJoins, parseWalls
 export type WallTool = 'select' | 'wall' | 'line' | 'join';
 
 /** What to say under the tools; `error` carries the words of AIM. */
-export type WallNote = 'reading' | 'saved' | 'short' | 'many' | null;
+export type WallNote = 'reading' | 'short' | 'many' | null;
+
+/**
+ * Samuel 23 Dec ("realny loading bar ... či možeme dalej medzičasom robit"): after a save, the steps the server really
+ * goes through, as the editor sees them: the job computes the rooms (the walls answer `busy`), then the model is built
+ * and written (a newer `built.applied_at`), then it is here. No made-up percentages; `slow` when it takes too long.
+ */
+export type SaveStep = 'computing' | 'building' | 'done' | 'slow';
+export interface SaveProgress {
+  step: SaveStep;
+  /** When the save was answered (ms), for the seconds shown. */
+  since: number;
+}
 
 interface WallEdit {
   documentId: string;
@@ -36,15 +48,30 @@ interface RoomsEditState {
   dims?: boolean;
   busy: boolean;
   note: WallNote;
+  progress?: SaveProgress | null;
   error: string | null;
 }
 
 const NOTHING = { edit: null, tool: 'select' as const, selected: null, busy: false };
-export const useRoomsEdit = create<RoomsEditState>()(() => ({ ...NOTHING, thickness: DEFAULT_WALL_M, note: null, error: null }));
+export const useRoomsEdit = create<RoomsEditState>()(() => ({ ...NOTHING, thickness: DEFAULT_WALL_M, note: null, progress: null, error: null }));
 
-/** The model with the saved walls is here: nothing to wait for any more. */
+/** How long "done" stays before the usual words come back. */
+const DONE_SHOWN_MS = 8000;
+let doneTimer: ReturnType<typeof setTimeout> | null = null;
+
+function finish(step: 'done' | 'slow'): void {
+  const progress = useRoomsEdit.getState().progress;
+  if (!progress || progress.step === 'done') return;
+  useRoomsEdit.setState({ progress: { ...progress, step } });
+  if (doneTimer) clearTimeout(doneTimer);
+  doneTimer = step === 'done' ? setTimeout(() => {
+    if (useRoomsEdit.getState().progress?.step === 'done') useRoomsEdit.setState({ progress: null });
+  }, DONE_SHOWN_MS) : null;
+}
+
+/** The model with the saved walls is here (the host sent a newer view): nothing to wait for any more. */
 export function roomsComputed(): void {
-  if (useRoomsEdit.getState().note === 'saved') useRoomsEdit.setState({ note: null });
+  finish('done');
 }
 
 /** The answer to an older question (another floor plan opened meanwhile) is not used. */
@@ -52,7 +79,7 @@ let asked = 0;
 
 export function discardWalls(): void {
   asked += 1;
-  useRoomsEdit.setState({ ...NOTHING, note: null, error: null });
+  useRoomsEdit.setState({ ...NOTHING, note: null, progress: null, error: null });
 }
 
 const text = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -63,7 +90,7 @@ const WAIT_TRIES = 45;
 
 export async function editWalls(documentId: string): Promise<void> {
   const mine = ++asked;
-  useRoomsEdit.setState({ ...NOTHING, busy: true, note: null, error: null });
+  useRoomsEdit.setState({ ...NOTHING, busy: true, note: null, progress: null, error: null });
   try {
     for (let tries = 0; ; tries += 1) {
       const got = (await request('walls', { document_id: documentId })) as { rev?: unknown; busy?: unknown; walls?: unknown; joins?: unknown };
@@ -109,7 +136,45 @@ export function undoWalls(): void {
   useRoomsEdit.setState({ edit: { ...edit, draft: last, past: edit.past.slice(0, -1) }, selected: null, note: null, error: null });
 }
 
-export async function saveWalls(): Promise<void> {
+/** A follow of a save gives up after this long and says so (the job and the build go on on the server). */
+const FOLLOW_MAX_MS = 6 * 60 * 1000;
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const appliedAt = (raw: unknown): string | null => {
+  const built = (raw as { state?: { built?: { applied_at?: unknown } | null } } | null)?.state?.built;
+  return typeof built?.applied_at === 'string' ? built.applied_at : null;
+};
+
+/**
+ * Follows a saved change until the model with the new rooms is here. The `wip` request also has AIM build when due and
+ * reloads the models once a newer version is written (viewer-passport.ts), so the person needs no F5; a newer view of
+ * the host (roomsComputed) ends it as well.
+ */
+async function followSave(documentId: string, builtBefore: string | null, mine: number): Promise<void> {
+  const t0 = Date.now();
+  while (mine === asked) {
+    await sleep(WAIT_MS);
+    const progress = useRoomsEdit.getState().progress;
+    if (mine !== asked || !progress || progress.step === 'done') return;
+    if (Date.now() - t0 > FOLLOW_MAX_MS) return finish('slow');
+    try {
+      if (progress.step === 'computing') {
+        const got = (await request('walls', { document_id: documentId })) as { rev?: unknown; busy?: unknown };
+        if (mine === asked && got.busy !== true && typeof got.rev === 'string') {
+          useRoomsEdit.setState({ progress: { ...progress, step: 'building' } });
+        }
+      } else {
+        const at = appliedAt(await request('wip', {}));
+        if (mine === asked && at && at !== builtBefore) finish('done');
+      }
+    } catch {
+      /* a failed look is tried again at the next step; the job does not depend on it */
+    }
+  }
+}
+
+/** `builtBefore` = when the model shown was built: a later one carries the new rooms. */
+export async function saveWalls(builtBefore: string | null = null): Promise<void> {
   const { edit, busy } = useRoomsEdit.getState();
   if (!edit || busy) return;
   const changes = changesOf(edit.draft);
@@ -120,7 +185,10 @@ export async function saveWalls(): Promise<void> {
   useRoomsEdit.setState({ busy: true, note: null, error: null });
   try {
     await request('walls_change', { document_id: edit.documentId, rev: edit.rev, changes });
-    if (mine === asked) useRoomsEdit.setState({ ...NOTHING, note: 'saved' });
+    if (mine === asked) {
+      useRoomsEdit.setState({ ...NOTHING, note: null, progress: { step: 'computing', since: Date.now() } });
+      void followSave(edit.documentId, builtBefore, mine);
+    }
   } catch (err) {
     // the draft stays, so what the person drew is not lost
     if (mine === asked) useRoomsEdit.setState({ busy: false, error: text(err) });

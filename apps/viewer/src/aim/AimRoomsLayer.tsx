@@ -10,8 +10,8 @@
  * by `AimRoomFillLayer`.
  */
 
-import { useMemo } from 'react';
-import { Combine, MousePointer2, Minus, PencilRuler, Ruler, SeparatorVertical, Trash2, Undo2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, Combine, Loader2, MousePointer2, Minus, PencilRuler, Ruler, SeparatorVertical, Trash2, Undo2 } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
 import { useProjectorTick } from '@/components/viewport-ui/scene';
@@ -21,7 +21,7 @@ import { meshesOf, numberedRooms } from './aimRoomMeshes.js';
 import { WallAxes } from './AimWallAxes.js';
 import { applyFacePreset } from './presetFresh.js';
 import { useRoomsView } from './roomsView.js';
-import { applyDraft, discardWalls, editWalls, saveWalls, undoWalls, useRoomsEdit, dropWall, type WallNote, type WallTool } from './roomsEdit.js';
+import { applyDraft, discardWalls, editWalls, saveWalls, undoWalls, useRoomsEdit, dropWall, type SaveProgress, type SaveStep, type WallNote, type WallTool } from './roomsEdit.js';
 import { changesOf, keptJoins, MAX_WALL_M, setThickness, unjoinAll } from './wallPlan.js';
 
 const CM = 100;
@@ -83,7 +83,6 @@ function RoomNumbers({ editing }: { editing: boolean }) {
 
 const NOTE_KEYS = {
   reading: 'aimFork.rooms.reading',
-  saved: 'aimFork.rooms.saved',
   short: 'aimFork.rooms.short',
   many: 'aimFork.rooms.many',
 } as const satisfies Record<NonNullable<WallNote>, string>;
@@ -100,10 +99,11 @@ const BUTTON = 'inline-flex h-7 items-center gap-1 rounded border border-zinc-30
 /** What is seen and what to do about it, at the bottom of the scene. */
 function RoomsBar({ documentId }: { documentId: string | null }) {
   const { t } = useTranslation();
-  const { edit, tool, note, error, busy } = useRoomsEdit();
+  const { edit, tool, note, error, busy, progress } = useRoomsEdit();
   let said = t('aimFork.rooms.lowered');
   if (edit) said = t(TOOLS.find((item) => item.tool === tool)!.hint);
   if (note) said = t(NOTE_KEYS[note]);
+  if (progress && !edit && !note && !error) return <SaveSteps progress={progress} />;
   return (
     <div
       className="pointer-events-auto absolute bottom-3 left-1/2 z-30 flex max-w-[94%] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white/95 px-2.5 py-1.5 text-xs text-zinc-700 shadow"
@@ -127,6 +127,62 @@ function RoomsBar({ documentId }: { documentId: string | null }) {
           {t('aimFork.rooms.edit')}
         </button>
       ) : null}
+    </div>
+  );
+}
+
+const STEPS = [
+  { step: 'computing', label: 'aimFork.rooms.stepComputing' },
+  { step: 'building', label: 'aimFork.rooms.stepBuilding' },
+  { step: 'done', label: 'aimFork.rooms.stepDone' },
+] as const satisfies readonly { step: SaveStep; label: string }[];
+
+/** Seconds since `since`, counted again every second while shown. */
+function useSeconds(since: number, running: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [running]);
+  return Math.max(0, Math.round((now - since) / 1000));
+}
+
+/**
+ * Samuel 23 Dec: after a save the real steps of the server (rooms computed, model built, model here) with the seconds
+ * so far, and what may be done meanwhile: the job runs on the server, so looking around, another storey or another page
+ * are fine; only the walls of this plan wait (AIM answers job_busy until the rooms are computed).
+ */
+function SaveSteps({ progress }: { progress: SaveProgress }) {
+  const { t } = useTranslation();
+  const running = progress.step === 'computing' || progress.step === 'building';
+  const seconds = useSeconds(progress.since, running);
+  const at = progress.step === 'slow' ? -1 : STEPS.findIndex((item) => item.step === progress.step);
+  return (
+    <div
+      className="pointer-events-auto absolute bottom-3 left-1/2 z-30 flex max-w-[94%] -translate-x-1/2 flex-col items-center gap-1 rounded-lg border border-zinc-300 bg-white/95 px-3 py-2 text-xs text-zinc-700 shadow"
+      data-aim-rooms-progress={progress.step}
+      role="status"
+    >
+      <ol className="flex flex-wrap items-center justify-center gap-1.5">
+        {STEPS.map((item, i) => {
+          const state = progress.step === 'done' || i < at ? 'done' : i === at ? 'now' : 'next';
+          return (
+            <li
+              key={item.step}
+              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${state === 'done' ? 'bg-green-50 text-green-800' : state === 'now' ? 'bg-blue-50 font-semibold text-blue-800' : 'text-zinc-400'}`}
+              data-aim-rooms-step={state}
+            >
+              {state === 'done' ? <Check className="size-3.5" aria-hidden /> : state === 'now' ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <span aria-hidden>{i + 1}</span>}
+              {t(item.label)}
+              {state === 'now' ? ` ${t('aimFork.rooms.seconds', { count: seconds })}` : null}
+            </li>
+          );
+        })}
+      </ol>
+      <span className="text-center">
+        {t(progress.step === 'done' ? 'aimFork.rooms.stepsDone' : progress.step === 'slow' ? 'aimFork.rooms.stepsSlow' : 'aimFork.rooms.stepsMeanwhile')}
+      </span>
     </div>
   );
 }
@@ -204,7 +260,7 @@ function WallTools() {
         type="button"
         className={`${BUTTON} border-blue-600 bg-blue-600 text-white hover:bg-blue-700`}
         disabled={changed === 0 || busy}
-        onClick={() => void saveWalls()}
+        onClick={() => void saveWalls(useRoomsView.getState().view?.builtAt ?? null)}
         data-aim-walls-save
       >
         {t('aimFork.rooms.save', { count: changed })}
