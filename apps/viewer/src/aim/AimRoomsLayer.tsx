@@ -10,7 +10,7 @@
  * by `AimRoomFillLayer`.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Combine, Loader2, MousePointer2, Minus, PencilRuler, Ruler, SeparatorVertical, Trash2, Undo2 } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
@@ -29,6 +29,7 @@ const CM = 100;
 export function AimRoomsLayer() {
   const view = useRoomsView((s) => s.view);
   const editing = useRoomsEdit((s) => s.edit !== null);
+  useOrthoWhileEditing(editing);
   if (!view) return null;
   return (
     <>
@@ -39,6 +40,26 @@ export function AimRoomsLayer() {
       <RoomsBar documentId={view.documentId} />
     </>
   );
+}
+
+/**
+ * Samuel 23 Dec: the walls are corrected from above like on a real 2D plan, so the editor works in the orthographic
+ * view and gives back the projection it found once it closes.
+ */
+function useOrthoWhileEditing(editing: boolean): void {
+  const before = useRef<'perspective' | 'orthographic' | null>(null);
+  useEffect(() => {
+    const state = useViewerStore.getState();
+    if (editing) {
+      if (before.current === null) before.current = state.projectionMode as 'perspective' | 'orthographic';
+      if (state.projectionMode !== 'orthographic') state.setProjectionMode('orthographic');
+      return;
+    }
+    if (before.current !== null) {
+      if (before.current !== state.projectionMode) state.setProjectionMode(before.current);
+      before.current = null;
+    }
+  }, [editing]);
 }
 
 function RoomNumbers({ editing }: { editing: boolean }) {
