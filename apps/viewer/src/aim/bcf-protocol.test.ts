@@ -108,6 +108,55 @@ describe('AIM_BCF_LOAD (AIM D-099)', () => {
     ]);
   });
 
+  it('reads topics with their details in one request, and each topic by itself from a host without them', async () => {
+    const vp = { guid: 'v1', perspective_camera: { camera_view_point: { x: 0, y: 0, z: 0 }, camera_direction: { x: 0, y: 1, z: 0 }, camera_up_vector: { x: 0, y: 0, z: 1 }, field_of_view: 60 } };
+    const comments = [{ guid: 'c1', date: '2026-12-23T00:00:00Z', author: 'a', comment: 'ahoj' }];
+    const references = [{ guid: 'r1', url: `${HOST}/drawing/x?page=1` }];
+    const topic = { guid: 't1', title: 'T', description: `X\n\nDokumenty (AIM):\n- x`, creation_date: '2026-12-23T00:00:00Z', creation_author: 'a' };
+    const load = async (expands: boolean) => {
+      const asked: string[] = [];
+      const fetchFn = (async (input: string | URL) => {
+        const url = new URL(String(input));
+        const path = url.pathname.replace('/api/bcf/2.1/projects/aim', '');
+        asked.push(path);
+        const answers: Record<string, unknown> = {
+          '': { project_id: 'aim', name: 'AIM' },
+          '/extensions': {},
+          '/topics': [expands && url.searchParams.get('$expand') === 'aim_details' ? { ...topic, aim_details: { comments, viewpoints: [vp], document_references: references } } : topic],
+          '/topics/t1/comments': comments,
+          '/topics/t1/viewpoints': [vp],
+          '/topics/t1/viewpoints/v1/selection': { selection: [] },
+          '/topics/t1/viewpoints/v1/coloring': { coloring: [] },
+          '/topics/t1/viewpoints/v1/visibility': { visibility: { default_visibility: true } },
+          '/topics/t1/document_references': references,
+        };
+        return new Response(JSON.stringify(answers[path] ?? null), { status: path in answers ? 200 : 404 });
+      }) as typeof fetch;
+      const real = await import('@ifc-lite/bcf-api');
+      const loadApi = async () => ({
+        ...real,
+        BcfApiClient: class extends real.BcfApiClient {
+          constructor(options: ConstructorParameters<typeof real.BcfApiClient>[0]) {
+            super({ ...options, fetchFn });
+          }
+        },
+      });
+      const open: { project: BCFProject | null } = { project: null };
+      const setProject = (next: BCFProject) => (open.project = next);
+      assert.equal(await loadAimBcfTopics(msg() as BcfLoadMessage, { getProject: () => null, setProject, loadApi, fetchFn }), 'loaded');
+      return { asked, topic: open.project!.topics.get('t1')! };
+    };
+
+    const inline = await load(true);
+    const single = await load(false);
+    assert.deepEqual(inline.asked, ['', '/extensions', '/topics']);
+    assert.equal(single.asked.length, 9);
+    assert.equal(inline.topic.comments[0].comment, 'ahoj');
+    assert.equal(inline.topic.viewpoints[0].guid, 'v1');
+    assert.equal(inline.topic.documentReferences?.length, 1);
+    assert.deepEqual(inline.topic, single.topic);
+  });
+
   it('drops a load overtaken by a newer one', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));

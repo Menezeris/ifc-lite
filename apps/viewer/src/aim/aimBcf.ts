@@ -13,6 +13,7 @@
 
 import type { BCFProject } from '@ifc-lite/bcf';
 import type { BcfLoadMessage } from './bcf-protocol.js';
+import { answerFromInlineDetails } from './bcfInlineDetails.js';
 import { mergeAimProject, type AimDocumentReference } from './docIssueModel.js';
 import { normalizeMarkup } from './docMarkup.js';
 
@@ -37,15 +38,23 @@ export const DOCUMENTS_HEADING = 'Dokumenty (AIM):';
  * Only topics whose description lists documents are asked; a failure leaves the
  * topic without them (the description still names the document and page).
  */
-async function attachDocumentReferences(project: BCFProject, msg: BcfLoadMessage, fetchFn: typeof fetch): Promise<void> {
+async function attachDocumentReferences(
+  project: BCFProject,
+  msg: BcfLoadMessage,
+  fetchFn: typeof fetch,
+  inline: (topicGuid: string) => unknown[] | null,
+): Promise<void> {
   const base = msg.baseUrl.replace(/\/+$/, '');
   const wanted = [...project.topics.values()].filter((t) => t.description?.includes(DOCUMENTS_HEADING));
   await Promise.all(wanted.map(async (topic) => {
     try {
-      const url = `${base}/2.1/projects/${encodeURIComponent(msg.projectId)}/topics/${encodeURIComponent(topic.guid)}/document_references`;
-      const res = await fetchFn(url, { headers: { Accept: 'application/json' } });
-      if (!res.ok) return;
-      const rows = (await res.json()) as unknown;
+      let rows: unknown = inline(topic.guid);
+      if (!rows) {
+        const url = `${base}/2.1/projects/${encodeURIComponent(msg.projectId)}/topics/${encodeURIComponent(topic.guid)}/document_references`;
+        const res = await fetchFn(url, { headers: { Accept: 'application/json' } });
+        if (!res.ok) return;
+        rows = await res.json();
+      }
       if (!Array.isArray(rows)) return;
       const refs: AimDocumentReference[] = [];
       for (const r of rows as Record<string, unknown>[]) {
@@ -79,14 +88,15 @@ export async function loadAimBcfTopics(
   const mine = ++generation;
   const api = await deps.loadApi();
   const client = new api.BcfApiClient({ baseUrl: msg.baseUrl });
+  const fetchFn = deps.fetchFn ?? (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
+  const inline = fetchFn ? answerFromInlineDetails(client, msg.baseUrl, fetchFn) : () => null;
   // The host serves a snapshot only for document references (the page region with its frame,
   // AIM D-158 step 3); viewpoints without one are not probed, so the panel and the .bcfzip
   // export get the PDF picture of each saved issue.
   const result = await api.fetchProjectAsBCF(client, msg.projectId, { includeSnapshots: true });
   if (mine !== generation) return 'stale';
   if (result.warnings.length > 0) console.warn('[aim-bridge] AIM_BCF_LOAD:', result.warnings);
-  const fetchFn = deps.fetchFn ?? (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
-  if (fetchFn) await attachDocumentReferences(result.project, msg, fetchFn);
+  if (fetchFn) await attachDocumentReferences(result.project, msg, fetchFn, inline);
   if (mine !== generation) return 'stale';
   // AIM D-158: topics added in the panel (not saved yet) stay; saved ones come back from the host.
   const next = mergeAimProject(deps.getProject(), result.project, lastLoaded);
