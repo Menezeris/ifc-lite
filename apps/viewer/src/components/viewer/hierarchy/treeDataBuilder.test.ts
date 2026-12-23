@@ -242,6 +242,13 @@ describe('buildTypeTree — authored (overlay) products', () => {
     assert.strictEqual(el.name, 'Space 1');
   });
 
+  it('lists a virtual element with a shape as its own class, without one not at all (AIM D-303)', () => {
+    // a provision for void carries a body; a space separator does not
+    const ds = { ...createDataStore(), entities: createEntityTable([[6, 'IfcVirtualElement', 'Provision 100'], [7, 'IfcVirtualElement', 'Separator'], [8, 'IfcWall', 'Wall']]) };
+    const nodes = buildTypeTree(new Map(), ds, new Set(), false, new Set([6, 8]));
+    assert.deepStrictEqual(nodes.map((n) => [n.ifcType, n.elementCount]), [['IfcVirtualElement', 1], ['IfcWall', 1]]);
+  });
+
   it('does nothing when there are no authored products', () => {
     const ds = { ...createDataStore(), entities: createEntityTable([]) };
     const nodes = buildTypeTree(new Map(), ds, new Set(), false, new Set(), []);

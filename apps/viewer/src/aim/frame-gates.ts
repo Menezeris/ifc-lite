@@ -7,10 +7,15 @@
  * (AIM D-102). Čistá funkcia bez store - test ju beží bez načítania viewera.
  */
 
-type Gate = { spaces: boolean; spatialZones: boolean };
+type Gate = { spaces: boolean; spatialZones: boolean; virtualElements: boolean };
 type GateKey = keyof Gate;
 
-const CLASS_GATE: Record<string, GateKey> = { IFCSPACE: 'spaces', IFCSPATIALZONE: 'spatialZones' };
+/** Virtuálny prvok: prestupy pre rozvody (PROVISIONFORVOID, AIM D-303). */
+const CLASS_GATE: Record<string, GateKey> = {
+  IFCSPACE: 'spaces',
+  IFCSPATIALZONE: 'spatialZones',
+  IFCVIRTUALELEMENT: 'virtualElements',
+};
 
 /** Prepínače viditeľnosti, ktoré treba zapnúť, aby boli cieľové triedy v scéne. */
 export function gatesToReveal(ifcTypes: readonly string[], gate: Gate): GateKey[] {

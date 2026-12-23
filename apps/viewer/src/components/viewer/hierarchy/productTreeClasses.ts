@@ -34,5 +34,9 @@ export function isProductTreeClass(typeName: string): boolean {
   if (isPhysicalObjectType(typeName)) return true;
   const enumType = IfcTypeEnumFromString(typeName);
   if (isSpaceLikeSpatialType(enumType)) return true;
+  // >>> AIM-FORK: a provision for void is an IfcVirtualElement with its own shape (IFC 4.3, AIM D-303);
+  // it is listed like a space: only when it renders, never counted as an object
+  if (typeName.toUpperCase() === 'IFCVIRTUALELEMENT') return true;
+  // <<< AIM-FORK
   return typeName.toUpperCase() === 'IFCANNOTATION';
 }

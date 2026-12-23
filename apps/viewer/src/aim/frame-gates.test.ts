@@ -9,10 +9,11 @@ import { gatesToReveal } from './frame-gates.js';
 
 describe('frame-gates (AIM D-102)', () => {
   it('zapne len skryté triedy cieľa: miestnosť a zónu', () => {
-    const off = { spaces: false, spatialZones: false };
+    const off = { spaces: false, spatialZones: false, virtualElements: false };
     assert.deepEqual(gatesToReveal(['IfcSpace'], off), ['spaces']);
     assert.deepEqual(gatesToReveal(['IFCSPACE', 'IfcSpatialZone', 'IfcSpace'], off), ['spaces', 'spatialZones']);
+    assert.deepEqual(gatesToReveal(['IfcVirtualElement'], off), ['virtualElements']);
     assert.deepEqual(gatesToReveal(['IfcWall', 'IfcDoor'], off), []);
-    assert.deepEqual(gatesToReveal(['IfcSpace'], { spaces: true, spatialZones: false }), []);
+    assert.deepEqual(gatesToReveal(['IfcSpace'], { spaces: true, spatialZones: false, virtualElements: false }), []);
   });
 });
