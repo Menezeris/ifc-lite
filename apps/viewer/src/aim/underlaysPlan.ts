@@ -107,11 +107,15 @@ export function planUnderlaySet(
   for (const it of items) {
     const ids = underlayIdsFor(drawings, it.document_id);
     if (ids.length === 0) { unknown.push(it.document_id); continue; }
+    // AIM 23 Dec: switching a whole document on shows only its main floor plan; a section and a further floor plan of
+    // the same sheet (`<document>#<index>`) are switched on by their own id, each as a whole sheet in its own position.
+    const main = it.visible === true && ids.length > 1 && ids.includes(it.document_id);
     for (const id of ids) {
       named.add(id);
+      const switchOn = it.visible !== undefined && (!main || id === it.document_id);
       next[id] = {
         ...next[id],
-        ...(it.visible !== undefined ? { visible: it.visible } : {}),
+        ...(switchOn ? { visible: it.visible } : {}),
         ...(it.opacity !== undefined ? { opacity: it.opacity } : {}),
       };
     }

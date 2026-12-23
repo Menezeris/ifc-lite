@@ -37,12 +37,7 @@ export function croppedCorners(placement: DrawingPlacement, offset: Vec3): Place
  * drawing calibrated with a stored region and for a sheet of several views (each calibrated by its own view, so the
  * others lie beside it). The region stays in the calibration for reading and the parts of the sheet; only the display
  * drops it here, and with it all placements of one page share the same texture key.
- * Only the sheet's main floor plan is shown whole: a section stands upright and another floor plan of the same sheet
- * lies at its own height, so the whole sheet there would show the main plan a second time, standing near the ground
- * or one storey higher (Samuel's 4NP sheet, 23 Dec). Those keep their region (`besidePlan`: a further calibration
- * of a document that already has its main plan).
  */
-export function wholeSheet<T extends { region?: PageRegion | null; plane?: unknown }>(placement: T, besidePlan = false): T {
-  if (besidePlan || placement.plane) return placement;
+export function wholeSheet<T extends { region?: PageRegion | null }>(placement: T): T {
   return placement.region ? { ...placement, region: null } : placement;
 }

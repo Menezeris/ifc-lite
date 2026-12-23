@@ -33,13 +33,4 @@ describe('the whole sheet in 3D (Samuel 23 Dec)', () => {
     const whole: { page: number; region?: null } = { page: 1 };
     assert.equal(wholeSheet(whole), whole);
   });
-
-  it('a section and a further floor plan of the sheet keep their region (4NP sheet near the ground)', () => {
-    const region = { x: 0, y: 0.6, w: 1, h: 0.4 };
-    const section = { page: 1, region, plane: { origin: [0, 0, 0] } };
-    assert.equal(wholeSheet(section), section);
-    const roof = { page: 1, region };
-    assert.equal(wholeSheet(roof, true), roof);
-    assert.deepEqual(wholeSheet(roof), { page: 1, region: null });
-  });
 });

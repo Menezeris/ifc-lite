@@ -81,6 +81,26 @@ describe('jednotlivé podklady v 3D (AIM #323)', () => {
   });
 });
 
+describe('hárok s rezom a ďalším pôdorysom (AIM 23 Dec)', () => {
+  const P = { version: 1 as const, storeyGuid: 'G', storeyZ: 13.4, page: 1, pageSize: [100, 100] as [number, number], affine: [1, 0, 0, 0, 1, 0] as [number, number, number, number, number, number], calibration: [], opacity: 1, visible: true, discipline: null, calibratedAt: null };
+  const sheet = [
+    { id: 'doc', name: '4NP', placement: P },
+    { id: 'doc#1', documentId: 'doc', name: '4NP (1)', placement: { ...P, storeyZ: 17.6 } },
+    { id: 'doc#2', documentId: 'doc', name: '4NP (2)', placement: { ...P, storeyZ: 0 } },
+  ];
+  it('zapnutie dokumentu zapne len hlavný pôdorys, vypnutie a priehľadnosť platia pre všetky', () => {
+    const on = planUnderlaySet(sheet, {}, [{ document_id: 'doc', visible: true, opacity: 0.5 }], false).overrides;
+    assert.equal(underlayOn(on.doc), true);
+    assert.equal(underlayOn(on['doc#1']), false);
+    assert.equal(underlayOn(on['doc#2']), false);
+    assert.equal(on['doc#2'].opacity, 0.5);
+    const section = planUnderlaySet(sheet, on, [{ document_id: 'doc#2', visible: true }], false).overrides;
+    assert.equal(underlayOn(section['doc#2']), true);
+    const off = planUnderlaySet(sheet, section, [{ document_id: 'doc', visible: false }], false).overrides;
+    assert.deepEqual(['doc', 'doc#1', 'doc#2'].map((id) => underlayOn(off[id])), [false, false, false]);
+  });
+});
+
 describe('podklady v uloženom pohľade (AIM #325)', () => {
   it('snímka nesie prepínač 3D a účinný stav každého kalibrovaného podkladu', () => {
     const w = snapshotUnderlays([D1, D2, D3], { d1: { visible: false }, d2: { visible: true, opacity: 0.5 } }, true);
