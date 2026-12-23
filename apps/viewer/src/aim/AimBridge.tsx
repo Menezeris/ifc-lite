@@ -34,7 +34,7 @@ import { useAimDecorationsStore } from './aimDecorationsStore.js';
 import { useAimDerivationsStore } from './aimDerivationsStore.js';
 import { isViewMessage } from './view-protocol.js';
 import { withTabs } from './viewTabsStore.js';
-import { applySectionCap, isSectionCapMessage } from './sectionCap.js';
+import { applySectionCap, followCapChanges, isSectionCapMessage } from './sectionCap.js';
 import { isDerivationsMessage } from './derivations-protocol.js';
 import { handleAimProperties } from './aimProperties.js';
 import { isBcfLoadMessage, loadBcfTopics } from './bcf-protocol.js';
@@ -93,6 +93,9 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
   };
   // Pohľad (AIM D-083): rez, kamera, režim 3D|2D|Split - vlastný protokol.
   const viewCommands = useAimViewCommands(bim);
+
+  // a changed look of the cut surface shows (the overlay that draws it is off after a host cut)
+  useEffect(() => followCapChanges(useViewerStore as never), []);
 
   useEffect(() => {
     // No parent frame (e.g. a standalone viewer tab) — nothing to bridge.
