@@ -93,3 +93,30 @@ export async function decideProposals(list: readonly ModelProposal[], action: 'c
   }
   return done;
 }
+
+/**
+ * Sends the proposals back to the AI with one comment (Samuel 23 Dec): they stay in the model, marked as waiting, and
+ * the comment goes to the next reading of their drawing, which a person starts at the package ("Prepracovať").
+ */
+export async function reworkProposals(list: readonly ModelProposal[], text: string): Promise<number> {
+  const comment = text.trim();
+  if (list.length === 0 || !comment || useProposalReview.getState().busy) return 0;
+  useProposalReview.setState({ busy: true, error: null });
+  let done = 0;
+  try {
+    for (const p of list) {
+      await request('rework', { document_id: p.documentId, candidate_id: p.candidateId, text: comment });
+      done += 1;
+      useProposalReview.setState((s) => {
+        const open = new Map(s.open);
+        for (const [guid, o] of open) if (o.candidateId === p.candidateId) open.set(guid, { ...o, rework: comment });
+        return { open };
+      });
+    }
+  } catch (err) {
+    useProposalReview.setState({ error: err instanceof Error ? err.message : String(err) });
+  } finally {
+    useProposalReview.setState({ busy: false });
+  }
+  return done;
+}

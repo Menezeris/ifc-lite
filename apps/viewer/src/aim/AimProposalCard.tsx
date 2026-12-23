@@ -6,14 +6,18 @@
  * Samuel 20 Dec (release 6 feedback 23): Accept / Reject for the AI proposals among the selected elements, at the top
  * of the Properties panel; with several selected, "Accept selected (N)". What decides is in proposalReview.ts.
  * Standalone (non-embedded) mode and a selection without proposals render nothing.
+ * Samuel 23 Dec: a third way, "back for rework with a comment": the proposal stays in the model, marked as waiting,
+ * and the comment goes to the next AI reading of its drawing (started at the package in the shell, or through MCP).
  */
 
-import { useEffect, useMemo } from 'react';
-import { Check, Sparkles, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, MessageSquareText, Sparkles, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
 import { useAimPanelStore } from './aimPanelStore';
-import { decideProposals, loadProposals, passportModelsKey, selectedProposals, useProposalReview } from './proposalReview.js';
+import { decideProposals, loadProposals, passportModelsKey, reworkProposals, selectedProposals, useProposalReview } from './proposalReview.js';
+
+const REWORK_MAX = 900;
 
 export function AimProposalCard() {
   const { t } = useTranslation();
@@ -28,6 +32,8 @@ export function AimProposalCard() {
   const lastDone = useProposalReview((s) => s.lastDone);
 
   const open = useProposalReview((s) => s.open);
+  const [writing, setWriting] = useState(false);
+  const [comment, setComment] = useState('');
   const drawn = embedded ? passportModelsKey(models) : '';
   useEffect(() => {
     if (drawn) void loadProposals();
@@ -47,6 +53,13 @@ export function AimProposalCard() {
   }
   const many = list.length > 1;
   const conf = !many ? list[0].confidence : null;
+  const waiting = list.filter((p) => p.rework);
+  const sendRework = async () => {
+    if ((await reworkProposals(list, comment)) > 0) {
+      setWriting(false);
+      setComment('');
+    }
+  };
   return (
     <div className="mx-3 my-2 grid gap-2 border-2 border-amber-500/40 bg-amber-500/5 p-2.5 text-xs" data-aim-proposal-card title={t('aimFork.proposal.hint')}>
       <div className="flex items-center gap-2">
@@ -76,7 +89,52 @@ export function AimProposalCard() {
           <X className="size-3.5" aria-hidden />
           {many ? t('aimFork.proposal.rejectMany', { count: list.length }) : t('aimFork.proposal.reject')}
         </button>
+        <button
+          type="button"
+          disabled={busy}
+          aria-expanded={writing}
+          onClick={() => setWriting((w) => !w)}
+          className="inline-flex items-center gap-1 rounded border border-amber-600/40 bg-amber-500/10 px-2 py-1 font-medium text-amber-800 hover:bg-amber-500/20 disabled:opacity-40 dark:text-amber-300"
+          data-aim-proposal-rework
+        >
+          <MessageSquareText className="size-3.5" aria-hidden />
+          {t('aimFork.proposal.rework')}
+        </button>
       </div>
+      {writing && (
+        <div className="grid gap-1.5" data-aim-proposal-rework-form>
+          <textarea
+            value={comment}
+            maxLength={REWORK_MAX}
+            rows={3}
+            autoFocus
+            onChange={(e) => setComment(e.target.value)}
+            placeholder={t('aimFork.proposal.reworkPlaceholder')}
+            aria-label={t('aimFork.proposal.rework')}
+            className="w-full resize-y rounded border border-zinc-300 bg-white p-1.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={busy || !comment.trim()}
+              onClick={() => void sendRework()}
+              className="rounded border border-amber-600/50 bg-amber-500/20 px-2 py-1 font-medium text-amber-900 hover:bg-amber-500/30 disabled:opacity-40 dark:text-amber-200"
+              data-aim-proposal-rework-send
+            >
+              {many ? t('aimFork.proposal.reworkSendMany', { count: list.length }) : t('aimFork.proposal.reworkSend')}
+            </button>
+            <button type="button" onClick={() => setWriting(false)} className="px-1 py-1 text-zinc-600 hover:underline dark:text-zinc-400">
+              {t('aimFork.proposal.reworkCancel')}
+            </button>
+          </div>
+          <p className="text-zinc-500">{t('aimFork.proposal.reworkHint')}</p>
+        </div>
+      )}
+      {waiting.length > 0 && (
+        <p className="border-l-2 border-amber-500 pl-2 text-zinc-700 dark:text-zinc-300" data-aim-proposal-waiting>
+          {many ? t('aimFork.proposal.reworkWaitingMany', { count: waiting.length }) : t('aimFork.proposal.reworkWaiting', { text: waiting[0].rework ?? '' })}
+        </p>
+      )}
       {error && <p className="text-destructive">{error}</p>}
     </div>
   );

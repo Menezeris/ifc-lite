@@ -10,6 +10,8 @@ export interface OpenProposal {
   documentId: string;
   /** 0 to 100, null when the reading gave none. */
   confidence: number | null;
+  /** The comment it was sent back to the AI with (Samuel 23 Dec): it waits for the next reading of its drawing. */
+  rework?: string;
 }
 
 export interface ModelProposal extends OpenProposal {
@@ -25,7 +27,9 @@ export function parseProposals(raw: unknown): Map<string, OpenProposal> {
   for (const p of list) {
     if (!isObj(p) || typeof p.ifc_guid !== 'string' || typeof p.candidate_id !== 'string' || typeof p.document_id !== 'string') continue;
     const share = typeof p.confidence === 'number' ? Math.round(p.confidence * 100) : 0;
-    out.set(p.ifc_guid, { candidateId: p.candidate_id, documentId: p.document_id, confidence: share > 0 ? share : null });
+    const item: OpenProposal = { candidateId: p.candidate_id, documentId: p.document_id, confidence: share > 0 ? share : null };
+    if (typeof p.rework === 'string' && p.rework) item.rework = p.rework;
+    out.set(p.ifc_guid, item);
   }
   return out;
 }
