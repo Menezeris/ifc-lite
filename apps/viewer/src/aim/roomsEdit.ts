@@ -12,7 +12,7 @@ import { create } from 'zustand';
 import { request } from './aimDigitize.js';
 import { changesOf, DEFAULT_WALL_M, draftOf, MAX_CHANGES, parseWalls, removeWall, tooShort, type WallDraft } from './wallPlan.js';
 
-export type WallTool = 'select' | 'wall' | 'line';
+export type WallTool = 'select' | 'wall' | 'line' | 'join';
 
 /** What to say under the tools; `error` carries the words of AIM. */
 export type WallNote = 'reading' | 'saved' | 'short' | 'many' | null;

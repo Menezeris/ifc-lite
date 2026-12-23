@@ -11,7 +11,7 @@
  */
 
 import { useMemo } from 'react';
-import { MousePointer2, Minus, PencilRuler, SeparatorVertical, Trash2, Undo2 } from 'lucide-react';
+import { Combine, MousePointer2, Minus, PencilRuler, SeparatorVertical, Trash2, Undo2 } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
 import { useProjectorTick } from '@/components/viewport-ui/scene';
@@ -87,6 +87,7 @@ const TOOLS = [
   { tool: 'select', icon: MousePointer2, label: 'aimFork.rooms.move', hint: 'aimFork.rooms.moveHint' },
   { tool: 'wall', icon: Minus, label: 'aimFork.rooms.wall', hint: 'aimFork.rooms.wallHint' },
   { tool: 'line', icon: SeparatorVertical, label: 'aimFork.rooms.line', hint: 'aimFork.rooms.lineHint' },
+  { tool: 'join', icon: Combine, label: 'aimFork.rooms.join', hint: 'aimFork.rooms.joinHint' },
 ] as const satisfies readonly { tool: WallTool; icon: unknown; label: string; hint: string }[];
 
 const BUTTON = 'inline-flex h-7 items-center gap-1 rounded border border-zinc-300 bg-white px-2 text-xs text-zinc-900 hover:bg-zinc-100 disabled:opacity-40 aria-pressed:border-blue-600 aria-pressed:bg-blue-50 aria-pressed:text-blue-700';

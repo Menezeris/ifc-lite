@@ -37,7 +37,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { Boxes, Camera, Database, FolderOpen, ScanLine, FileUp, History, Map as MapIcon, MapPin, Network, Package, RotateCcw, Ruler } from 'lucide-react';
+import { Boxes, Camera, Database, FolderOpen, ScanLine, FileUp, History, ListChecks, Map as MapIcon, MapPin, Network, Package, RotateCcw, Ruler } from 'lucide-react';
 import { useViewerStore } from '@/store';
 import { useCapturePinsStore } from './capturePinsStore';
 import {
@@ -54,7 +54,7 @@ import type { IcddRibbonUi } from './AimIcddRibbonGroup';
 import type { VerifyRibbonUi } from './AimVerifyRibbonGroup';
 import type { ModelsRibbonUi } from './AimModelsRibbonGroup';
 import type { UnderlaysMenuUi } from './AimUnderlaysMenu';
-import { sendHostAction, sendRegisterAction, useAimHostActions } from './aimHostActions';
+import { sendDigitization, sendHostAction, sendRegisterAction, useAimHostActions } from './aimHostActions';
 import { useSiteNotePlace } from './siteNotePlace';
 import { toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { useTranslation } from '@/i18n';
@@ -138,6 +138,7 @@ export function DocumentsRibbonTab() {
   const icddHostReady = useAimIcdd((st) => st.hostReady);
   const hostActions = useAimHostActions((st) => st.actions);
   const registerActions = useAimHostActions((st) => st.register);
+  const digitizationAnnounced = useAimHostActions((st) => st.digitization);
   const { t } = useTranslation();
   const siteNotes = useSiteNotePlace((st) => st.available);
   const siteNotePlacing = useSiteNotePlace((st) => st.placing);
@@ -234,6 +235,25 @@ export function DocumentsRibbonTab() {
         </>
       )}
 
+      {!digitizeSheet && digitizationAnnounced && (
+        <>
+          {/* Samuel 23 Dec: with the passport model in the scene, its package of drawings is one click away. */}
+          <RibbonGroup label={t('aimFork.digitize.group')}>
+            <RibbonContentLargeButton
+              icon={ScanLine}
+              contentLabel={t('aimFork.digitize.mode')}
+              contentSource="extension"
+              contentId="aim-digitize-open"
+              data-ribbon-extension="aim-digitize-open"
+              tooltip={t('aimFork.digitize.openHint')}
+              onClick={() => sendDigitization()}
+            />
+          </RibbonGroup>
+
+          <RibbonGroupDivider />
+        </>
+      )}
+
       {digitizeSheet && (
         <>
           {/* D-292 (Samuel 16 Dec): the mode "Digitalizácia výkresov" is visible and switched here. */}
@@ -248,6 +268,17 @@ export function DocumentsRibbonTab() {
               active={digitizeOn}
               onClick={() => toggleDigitize()}
             />
+            {digitizationAnnounced && (
+              <RibbonContentLargeButton
+                icon={ListChecks}
+                contentLabel={t('aimFork.digitize.steps')}
+                contentSource="extension"
+                contentId="aim-digitize-open"
+                data-ribbon-extension="aim-digitize-open"
+                tooltip={t('aimFork.digitize.openHint')}
+                onClick={() => sendDigitization()}
+              />
+            )}
             {digitizeOn && (
               <Suspense fallback={null}>
                 <AimDigitizeControls docId={digitizeSheet} ribbon />

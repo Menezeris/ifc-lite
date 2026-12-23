@@ -19,7 +19,7 @@ export type HostAction = (typeof HOST_ACTIONS)[number];
 export interface HostActionMessage {
   source: typeof SOURCE;
   type: 'HOST_ACTION';
-  action: HostAction | typeof RECORDS_GALLERY_ACTION | RegisterAction;
+  action: HostAction | typeof RECORDS_GALLERY_ACTION | typeof DIGITIZATION_ACTION | RegisterAction;
   /** Only with `register_list`: the shown list for the register's Database part. */
   list?: RegisterList;
 }
@@ -29,6 +29,12 @@ export interface HostActionMessage {
  * the shell). Not a Models button, so it stays out of HOST_ACTIONS; the Records tab shows its link when announced.
  */
 export const RECORDS_GALLERY_ACTION = 'records_gallery';
+
+/**
+ * Samuel 23 Dec: "Digitalizácia výkresov" on the AIM ribbon while the host's own passport model is in the scene; the
+ * host opens the model's package of drawings beside it, at the step that waits. The host announces it only then.
+ */
+export const DIGITIZATION_ACTION = 'digitization';
 
 /**
  * AIM D-291 point 15 (viewer plan, 16 Dec): the shell's information register beside the model. `register_database`
@@ -77,9 +83,11 @@ interface HostActionsState {
   recordsGallery: boolean;
   /** The register actions the host announced (D-291 point 15). */
   register: RegisterAction[];
+  /** The host announced `digitization`: a passport model of its own is in the scene. */
+  digitization: boolean;
 }
 
-export const useAimHostActions = create<HostActionsState>(() => ({ actions: [], recordsGallery: false, register: [] }));
+export const useAimHostActions = create<HostActionsState>(() => ({ actions: [], recordsGallery: false, register: [], digitization: false }));
 
 type Post = (msg: HostActionMessage) => void;
 
@@ -88,11 +96,24 @@ let post: Post | null = null;
 /** Set by AimBridge on connect, cleared on disconnect (the announced actions go with it). */
 export function setHostActionPost(next: Post | null): void {
   post = next;
-  if (!next) useAimHostActions.setState({ actions: [], recordsGallery: false, register: [] });
+  if (!next) useAimHostActions.setState({ actions: [], recordsGallery: false, register: [], digitization: false });
 }
 
-export function setHostActions(actions: HostAction[], recordsGallery = false, register: RegisterAction[] = []): void {
-  useAimHostActions.setState({ actions, recordsGallery, register });
+export function setHostActions(actions: HostAction[], recordsGallery = false, register: RegisterAction[] = [], digitization = false): void {
+  useAimHostActions.setState({ actions, recordsGallery, register, digitization });
+}
+
+/** True when a HOST_ACTIONS announcement lists `digitization`. */
+export function announcesDigitization(data: unknown): boolean {
+  const raw = (data as { actions?: unknown } | null)?.actions;
+  return Array.isArray(raw) && raw.includes(DIGITIZATION_ACTION);
+}
+
+/** Opens the passport model's package of drawings in the host; false when the host did not announce it. */
+export function sendDigitization(): boolean {
+  if (!post || !useAimHostActions.getState().digitization) return false;
+  post({ source: SOURCE, type: 'HOST_ACTION', action: DIGITIZATION_ACTION });
+  return true;
 }
 
 /** The register actions a HOST_ACTIONS announcement lists, in the fork's order. */

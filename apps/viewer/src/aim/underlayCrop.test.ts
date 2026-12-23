@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { croppedCorners, regionPixels } from './underlayCrop.js';
+import { croppedCorners, regionPixels, wholeSheet } from './underlayCrop.js';
 
 describe('a placement keeps only its part of the page on the GPU (AIM D-303)', () => {
   it('the region in pixels stays inside the raster', () => {
@@ -22,5 +22,15 @@ describe('a placement keeps only its part of the page on the GPU (AIM D-303)', (
     }, { x: 0, y: 0, z: 0 });
     assert.deepEqual([corners.tl.x, corners.br.x], [50, 100]);
     assert.equal('uv' in corners, false);
+  });
+});
+
+describe('the whole sheet in 3D (Samuel 23 Dec)', () => {
+  it('drops the stored region for the display only', () => {
+    const cut = { page: 1, region: { x: 0.1, y: 0.2, w: 0.5, h: 0.4 } };
+    assert.deepEqual(wholeSheet(cut), { page: 1, region: null });
+    assert.deepEqual(cut.region, { x: 0.1, y: 0.2, w: 0.5, h: 0.4 });
+    const whole: { page: number; region?: null } = { page: 1 };
+    assert.equal(wholeSheet(whole), whole);
   });
 });
