@@ -161,7 +161,7 @@ describe('pripomienka na PDF (AIM D-158)', () => {
     const t = { docId: DOC, page: 2, region: { x: 0.5, y: 0, w: 0.25, h: 0.5 } };
     assert.equal(docSnapshotUrl(`${HOST}/api/bcf/`, t), `${HOST}/api/drawing/${DOC}/snapshot?page=2&region=50_0_25_50`);
     assert.equal(docSnapshotUrl(`${HOST}/api/bcf`, { ...t, region: null }), `${HOST}/api/drawing/${DOC}/snapshot?page=2`);
-    // Issued to a person, under the host's base path (AIM D-315).
+    // Issued to a person, under the host's base path (AIM D-319).
     assert.equal(docSnapshotUrl(`${HOST}/aim/api/viewer/vabc/bcf`, { ...t, region: null }), `${HOST}/aim/api/viewer/vabc/drawing/${DOC}/snapshot?page=2`);
     assert.equal(docSnapshotUrl(null, t), null);
     // Odkaz hosta s RFC 8118 viewrect za #page sa rozloží rovnako.

@@ -92,7 +92,7 @@ export function parseDocIssueUrl(url: string | undefined): DocIssueTarget | null
 /**
  * Snímka výrezu strany s rámikom od hosta (AIM D-158 krok 3): render pdf.js na serveri, ten
  * istý obrázok, aký BCF API hosta dá uloženej téme. Adresa je vedľa BCF API (`<api>/bcf` a
- * `<api>/drawing/...`), takže platí aj s adresou vydanou pre prihlásenú osobu (AIM D-315).
+ * `<api>/drawing/...`), takže platí aj s adresou vydanou pre prihlásenú osobu (AIM D-319).
  * Bez BCF API hosta null.
  */
 export function docSnapshotUrl(bcfBaseUrl: string | null, t: DocIssueTarget): string | null {

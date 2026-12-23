@@ -16,7 +16,7 @@ import { SOURCE } from './bridge-protocol.js';
 export interface BcfLoadMessage {
   source: typeof SOURCE;
   type: 'AIM_BCF_LOAD';
-  /** BCF API base URL (without the version segment), on the host's origin; may carry whom it was issued to (AIM D-315). */
+  /** BCF API base URL (without the version segment), on the host's origin; may carry whom it was issued to (AIM D-319). */
   baseUrl: string;
   projectId: string;
 }
