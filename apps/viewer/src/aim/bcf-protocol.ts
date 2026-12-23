@@ -16,7 +16,7 @@ import { SOURCE } from './bridge-protocol.js';
 export interface BcfLoadMessage {
   source: typeof SOURCE;
   type: 'AIM_BCF_LOAD';
-  /** BCF API base URL (without the version segment), on the host's origin. */
+  /** BCF API base URL (without the version segment), on the host's origin; may carry whom it was issued to (AIM D-315). */
   baseUrl: string;
   projectId: string;
 }
@@ -46,9 +46,9 @@ export function isBcfLoadMessage(data: unknown, parentOrigin: string | null): da
 }
 
 /** Project and origin of the last AIM_BCF_LOAD: local topics and PDF issue links (AIM D-158). */
-let aimBcf: { projectId: string; origin: string } | null = null;
+let aimBcf: { projectId: string; origin: string; baseUrl: string } | null = null;
 
-export function aimBcfContext(): { projectId: string; origin: string } | null {
+export function aimBcfContext(): { projectId: string; origin: string; baseUrl: string } | null {
   return aimBcf;
 }
 
@@ -60,7 +60,7 @@ export function loadBcfTopics(
   msg: BcfLoadMessage,
   getState: () => { bcfProject: BCFProject | null; setBcfProject: (project: BCFProject) => void },
 ): void {
-  aimBcf = { projectId: msg.projectId, origin: new URL(msg.baseUrl).origin };
+  aimBcf = { projectId: msg.projectId, origin: new URL(msg.baseUrl).origin, baseUrl: msg.baseUrl };
   void import('./aimBcf.js')
     .then(({ loadAimBcfTopics }) => loadAimBcfTopics(msg, {
       getProject: () => getState().bcfProject,

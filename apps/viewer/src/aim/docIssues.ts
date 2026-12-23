@@ -157,7 +157,7 @@ const blobToDataUrl = (blob: Blob) =>
  * export .bcfzip pred uložením v chate. Je to pohodlie: chyba alebo starší host = bez snímky.
  */
 async function attachSnapshot(guid: string, target: DocIssueTarget): Promise<void> {
-  const url = docSnapshotUrl(aimBcfContext()?.origin ?? null, target);
+  const url = docSnapshotUrl(aimBcfContext()?.baseUrl ?? null, target);
   if (!url) return;
   try {
     const res = await fetch(url);

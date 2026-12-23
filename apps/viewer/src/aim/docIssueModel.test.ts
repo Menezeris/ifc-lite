@@ -159,8 +159,10 @@ describe('pripomienka na PDF (AIM D-158)', () => {
 
   it('snímka výrezu od hosta (krok 3): adresa s oblasťou v %, bez hosta nič', () => {
     const t = { docId: DOC, page: 2, region: { x: 0.5, y: 0, w: 0.25, h: 0.5 } };
-    assert.equal(docSnapshotUrl(`${HOST}/`, t), `${HOST}/api/drawing/${DOC}/snapshot?page=2&region=50_0_25_50`);
-    assert.equal(docSnapshotUrl(HOST, { ...t, region: null }), `${HOST}/api/drawing/${DOC}/snapshot?page=2`);
+    assert.equal(docSnapshotUrl(`${HOST}/api/bcf/`, t), `${HOST}/api/drawing/${DOC}/snapshot?page=2&region=50_0_25_50`);
+    assert.equal(docSnapshotUrl(`${HOST}/api/bcf`, { ...t, region: null }), `${HOST}/api/drawing/${DOC}/snapshot?page=2`);
+    // Issued to a person, under the host's base path (AIM D-315).
+    assert.equal(docSnapshotUrl(`${HOST}/aim/api/viewer/vabc/bcf`, { ...t, region: null }), `${HOST}/aim/api/viewer/vabc/drawing/${DOC}/snapshot?page=2`);
     assert.equal(docSnapshotUrl(null, t), null);
     // Odkaz hosta s RFC 8118 viewrect za #page sa rozloží rovnako.
     assert.deepEqual(parseDocIssueUrl(`/drawing/${DOC}#page=3&viewrect=1,2,3,4`), { docId: DOC, page: 3, region: null });

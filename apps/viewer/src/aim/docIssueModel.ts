@@ -91,15 +91,17 @@ export function parseDocIssueUrl(url: string | undefined): DocIssueTarget | null
 
 /**
  * Snímka výrezu strany s rámikom od hosta (AIM D-158 krok 3): render pdf.js na serveri, ten
- * istý obrázok, aký BCF API hosta dá uloženej téme. Bez originu hosta null.
+ * istý obrázok, aký BCF API hosta dá uloženej téme. Adresa je vedľa BCF API (`<api>/bcf` a
+ * `<api>/drawing/...`), takže platí aj s adresou vydanou pre prihlásenú osobu (AIM D-315).
+ * Bez BCF API hosta null.
  */
-export function docSnapshotUrl(origin: string | null, t: DocIssueTarget): string | null {
-  if (!origin) return null;
+export function docSnapshotUrl(bcfBaseUrl: string | null, t: DocIssueTarget): string | null {
+  if (!bcfBaseUrl) return null;
   const q = new URLSearchParams({ page: String(t.page) });
   if (t.region) q.set('region', [t.region.x, t.region.y, t.region.w, t.region.h].map(pct).join('_'));
   // Značky do snímky (AIM #199); starší host parameter ignoruje a dá výrez bez nich.
   if (t.markup?.length) q.set('markup', JSON.stringify(t.markup));
-  return `${origin.replace(/\/+$/, '')}/api/drawing/${t.docId}/snapshot?${q.toString()}`;
+  return `${bcfBaseUrl.replace(/(?:\/bcf)?\/*$/, '')}/drawing/${t.docId}/snapshot?${q.toString()}`;
 }
 
 /**
