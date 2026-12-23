@@ -1,0 +1,776 @@
+{
+  "abort-not-sent": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 5,
+      "total": 5
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 4,
+      "failed": 1,
+      "total": 5,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/pdfPageRaster.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/pdfPageRaster.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/pdfPageRaster.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfPageRaster.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 4,
+          "failed": 1,
+          "total": 5,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfPageRaster.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/pdfPageRaster.test.ts; that file has a green, attributable baseline.",
+    "base": "1872d3c331242e30e4d807d33ff4d35ba34da5b1",
+    "head": "d04de68c6112dc96d29577ae73e708ae39c3cfeb",
+    "production": [
+      "apps/viewer/src/aim/pdfPageRaster.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/pdfPageRaster.test.ts"
+    ],
+    "invocationId": "d40963d0-2bf1-4687-8d56-f9158057f23d",
+    "timing": {
+      "startedAt": "2026-12-23T15:03:46.810Z",
+      "finishedAt": "2026-12-23T15:03:48.934Z"
+    },
+    "restoration": "verified"
+  },
+  "box-of-the-first-line": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 5,
+      "total": 5
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 4,
+      "failed": 1,
+      "total": 5,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/pdfLineJoin.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/pdfLineJoin.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/pdfLineJoin.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfLineJoin.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 4,
+          "failed": 1,
+          "total": 5,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfLineJoin.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/pdfLineJoin.test.ts; that file has a green, attributable baseline.",
+    "base": "1872d3c331242e30e4d807d33ff4d35ba34da5b1",
+    "head": "d04de68c6112dc96d29577ae73e708ae39c3cfeb",
+    "production": [
+      "apps/viewer/src/aim/pdfLineJoin.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/pdfLineJoin.test.ts"
+    ],
+    "invocationId": "ed777a04-b69f-403d-ac71-f21ab76a1252",
+    "timing": {
+      "startedAt": "2026-12-23T15:03:38.944Z",
+      "finishedAt": "2026-12-23T15:03:43.164Z"
+    },
+    "restoration": "verified"
+  },
+  "cancel-keeps-drawing": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 3,
+      "total": 3
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 2,
+      "failed": 1,
+      "total": 3,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/pdfPageRasterEngine.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/pdfPageRasterEngine.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/pdfPageRasterEngine.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 3,
+          "failed": 0,
+          "total": 3,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfPageRasterEngine.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 2,
+          "failed": 1,
+          "total": 3,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfPageRasterEngine.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/pdfPageRasterEngine.test.ts; that file has a green, attributable baseline.",
+    "base": "1872d3c331242e30e4d807d33ff4d35ba34da5b1",
+    "head": "fecf79f6c425e57867de0ba29b4665889745ab0f",
+    "production": [
+      "apps/viewer/src/aim/pdfPageRasterEngine.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/pdfPageRasterEngine.test.ts"
+    ],
+    "invocationId": "f81114fd-5988-4096-9fac-0fb499cc0f5a",
+    "timing": {
+      "startedAt": "2026-12-23T15:04:04.994Z",
+      "finishedAt": "2026-12-23T15:04:07.356Z"
+    },
+    "restoration": "verified"
+  },
+  "crop-redrawn-on-every-pan": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 4,
+      "total": 4
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 3,
+      "failed": 1,
+      "total": 4,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/pdfSharpCrop.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/pdfSharpCrop.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/pdfSharpCrop.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfSharpCrop.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 3,
+          "failed": 1,
+          "total": 4,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfSharpCrop.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/pdfSharpCrop.test.ts; that file has a green, attributable baseline.",
+    "base": "1872d3c331242e30e4d807d33ff4d35ba34da5b1",
+    "head": "d04de68c6112dc96d29577ae73e708ae39c3cfeb",
+    "production": [
+      "apps/viewer/src/aim/pdfSharpCrop.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/pdfSharpCrop.test.ts"
+    ],
+    "invocationId": "2eac884b-1782-4f13-a614-7ffe4421fb98",
+    "timing": {
+      "startedAt": "2026-12-23T15:03:51.052Z",
+      "finishedAt": "2026-12-23T15:03:53.000Z"
+    },
+    "restoration": "verified"
+  },
+  "fills-joined": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 5,
+      "total": 5
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 3,
+      "failed": 2,
+      "total": 5,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/pdfLineJoin.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/pdfLineJoin.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/pdfLineJoin.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfLineJoin.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 3,
+          "failed": 2,
+          "total": 5,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfLineJoin.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/pdfLineJoin.test.ts; that file has a green, attributable baseline.",
+    "base": "1872d3c331242e30e4d807d33ff4d35ba34da5b1",
+    "head": "d04de68c6112dc96d29577ae73e708ae39c3cfeb",
+    "production": [
+      "apps/viewer/src/aim/pdfLineJoin.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/pdfLineJoin.test.ts"
+    ],
+    "invocationId": "e1a1d0ba-bf87-434b-8474-aa140dd9db5c",
+    "timing": {
+      "startedAt": "2026-12-23T15:03:29.567Z",
+      "finishedAt": "2026-12-23T15:03:34.468Z"
+    },
+    "restoration": "verified"
+  },
+  "full-base-behind-crop": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 4,
+      "total": 4
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 3,
+      "failed": 1,
+      "total": 4,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/pdfSharpCrop.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/pdfSharpCrop.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/pdfSharpCrop.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfSharpCrop.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 3,
+          "failed": 1,
+          "total": 4,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfSharpCrop.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/pdfSharpCrop.test.ts; that file has a green, attributable baseline.",
+    "base": "1872d3c331242e30e4d807d33ff4d35ba34da5b1",
+    "head": "d04de68c6112dc96d29577ae73e708ae39c3cfeb",
+    "production": [
+      "apps/viewer/src/aim/pdfSharpCrop.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/pdfSharpCrop.test.ts"
+    ],
+    "invocationId": "1d3937cb-8635-4761-bbeb-0f932045205d",
+    "timing": {
+      "startedAt": "2026-12-23T15:03:53.042Z",
+      "finishedAt": "2026-12-23T15:03:54.977Z"
+    },
+    "restoration": "verified"
+  },
+  "transparent-lines-joined": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 5,
+      "total": 5
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 4,
+      "failed": 1,
+      "total": 5,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/pdfLineJoin.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/pdfLineJoin.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/pdfLineJoin.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfLineJoin.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 4,
+          "failed": 1,
+          "total": 5,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfLineJoin.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/pdfLineJoin.test.ts; that file has a green, attributable baseline.",
+    "base": "1872d3c331242e30e4d807d33ff4d35ba34da5b1",
+    "head": "d04de68c6112dc96d29577ae73e708ae39c3cfeb",
+    "production": [
+      "apps/viewer/src/aim/pdfLineJoin.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/pdfLineJoin.test.ts"
+    ],
+    "invocationId": "37f8b6f8-7167-4770-91c0-158230e1b37c",
+    "timing": {
+      "startedAt": "2026-12-23T15:03:34.510Z",
+      "finishedAt": "2026-12-23T15:03:38.903Z"
+    },
+    "restoration": "verified"
+  },
+  "whole-page-before-crop": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 3,
+      "total": 3
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 2,
+      "failed": 1,
+      "total": 3,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/pdfPageRasterEngine.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/pdfPageRasterEngine.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/pdfPageRasterEngine.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 3,
+          "failed": 0,
+          "total": 3,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfPageRasterEngine.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 2,
+          "failed": 1,
+          "total": 3,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfPageRasterEngine.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/pdfPageRasterEngine.test.ts; that file has a green, attributable baseline.",
+    "base": "1872d3c331242e30e4d807d33ff4d35ba34da5b1",
+    "head": "d04de68c6112dc96d29577ae73e708ae39c3cfeb",
+    "production": [
+      "apps/viewer/src/aim/pdfPageRasterEngine.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/pdfPageRasterEngine.test.ts"
+    ],
+    "invocationId": "ab9a2d97-16fc-4701-8b53-538ca517a322",
+    "timing": {
+      "startedAt": "2026-12-23T15:03:43.212Z",
+      "finishedAt": "2026-12-23T15:03:44.977Z"
+    },
+    "restoration": "verified"
+  },
+  "worker-lives-on": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 5,
+      "total": 5
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 4,
+      "failed": 1,
+      "total": 5,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/pdfPageRaster.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/pdfPageRaster.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/pdfPageRaster.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfPageRaster.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 4,
+          "failed": 1,
+          "total": 5,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/pdfPageRaster.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/pdfPageRaster.test.ts; that file has a green, attributable baseline.",
+    "base": "1872d3c331242e30e4d807d33ff4d35ba34da5b1",
+    "head": "d04de68c6112dc96d29577ae73e708ae39c3cfeb",
+    "production": [
+      "apps/viewer/src/aim/pdfPageRaster.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/pdfPageRaster.test.ts"
+    ],
+    "invocationId": "fa649873-10b3-4b05-89b0-6a1435f1e269",
+    "timing": {
+      "startedAt": "2026-12-23T15:03:48.976Z",
+      "finishedAt": "2026-12-23T15:03:50.993Z"
+    },
+    "restoration": "verified"
+  }
+}

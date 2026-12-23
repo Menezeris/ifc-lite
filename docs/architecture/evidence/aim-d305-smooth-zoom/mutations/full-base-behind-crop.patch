@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/pdfSharpCrop.ts a/apps/viewer/src/aim/pdfSharpCrop.ts
+index 985ef5180..aaec12973 100644
+--- b/apps/viewer/src/aim/pdfSharpCrop.ts
++++ a/apps/viewer/src/aim/pdfSharpCrop.ts
+@@ -29,7 +29,7 @@ const BASE_BEHIND_CROP_AREA = 4;
+ export function baseRasterCeiling(page: { width: number; height: number }, view: { width: number; height: number }): number {
+   const viewArea = view.width * view.height;
+   if (viewArea <= 0) return BASE_MAX_PX;
+-  return page.width * page.height > BASE_BEHIND_CROP_AREA * viewArea ? BASE_MAX_PX : BASE_MAX_PX;
++  return page.width * page.height > BASE_BEHIND_CROP_AREA * viewArea ? BASE_BEHIND_CROP_PX : BASE_MAX_PX;
+ }
+ 
+ /** One axis: the view with its margin, inside the page and at most `cap` long (centred on the visible part). */

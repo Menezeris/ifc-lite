@@ -10,67 +10,15 @@
  * worker nevie: vtedy hlási chybu a stranu nakreslí hlavné vlákno.
  */
 
-import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
-import { pdfDecoderOptions } from './pdfDecoderData.js';
+import { joinPageLines } from './pdfLineJoin.js';
+import { OffscreenCanvasFactory, openOffscreenPdf, UnsupportedError } from './offscreenPdf.js';
 import { underlayRasterScale, type UnderlayRasterRequest, type UnderlayRasterResponse } from './underlayRasterClient.js';
 
-GlobalWorkerOptions.workerSrc = workerUrl;
-
-/** Rovnaké ako `DOCUMENT_OPTIONS` v `lib/pdf/rasterize.ts`: Range požiadavky, bez celého sťahovania. */
-const DOCUMENT_OPTIONS = { disableAutoFetch: true, disableStream: true, rangeChunkSize: 262144 } as const;
-
-interface OffscreenTarget { canvas: OffscreenCanvas | null; context: OffscreenCanvasRenderingContext2D | null }
-
-class OffscreenCanvasFactory {
-  create(width: number, height: number): OffscreenTarget {
-    const canvas = new OffscreenCanvas(width, height);
-    const context = canvas.getContext('2d');
-    if (!context) throw new UnsupportedError('OffscreenCanvas 2D context unavailable');
-    return { canvas, context };
-  }
-  reset(target: OffscreenTarget, width: number, height: number): void {
-    if (!target.canvas) return;
-    target.canvas.width = width;
-    target.canvas.height = height;
-  }
-  destroy(target: OffscreenTarget): void {
-    if (target.canvas) target.canvas.width = target.canvas.height = 0;
-    target.canvas = null;
-    target.context = null;
-  }
-}
-
-/** SVG filtre pdf.js potrebujú DOM: identita prejde, iné hodia chybu (stranu potom nakreslí hlavné vlákno). */
-class NoDomFilterFactory {
-  addFilter(maps?: number[][] | null): string {
-    if (!maps || maps.every((map) => map.every((value, index) => value === index))) return 'none';
-    throw new Error('PDF transfer filter needs the DOM');
-  }
-  addHCMFilter(): string { return 'none'; }
-  addHighlightHCMFilter(): string { return 'none'; }
-  addAlphaFilter(): string { throw new Error('PDF alpha filter needs the DOM'); }
-  addLuminosityFilter(): string { throw new Error('PDF luminosity filter needs the DOM'); }
-  destroy(): void {}
-}
-
-class UnsupportedError extends Error {}
-
 async function rasterize(req: UnderlayRasterRequest): Promise<ImageBitmap> {
-  if (typeof OffscreenCanvas === 'undefined') throw new UnsupportedError('OffscreenCanvas unavailable in workers');
-  const loadingTask = getDocument({
-    // A URL object: pdf.js resolves a string against `window.location`, which a worker does not have
-    url: new URL(req.url, self.location.href),
-    ...DOCUMENT_OPTIONS,
-    ...pdfDecoderOptions,
-    CanvasFactory: OffscreenCanvasFactory,
-    FilterFactory: NoDomFilterFactory,
-    disableFontFace: true,
-    useSystemFonts: false,
-  } as Parameters<typeof getDocument>[0]);
+  const loadingTask = openOffscreenPdf({ url: req.url });
   try {
     const doc = await loadingTask.promise;
-    const page = await doc.getPage(req.page);
+    const page = joinPageLines(await doc.getPage(req.page));
     const base = page.getViewport({ scale: 1 });
     const viewport = page.getViewport({ scale: underlayRasterScale([base.width, base.height], req.targetPx, req.maxTextureDimension) });
     const factory = new OffscreenCanvasFactory();

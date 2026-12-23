@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/pdfPageRaster.ts a/apps/viewer/src/aim/pdfPageRaster.ts
+index ce5330c34..d16287bae 100644
+--- b/apps/viewer/src/aim/pdfPageRaster.ts
++++ a/apps/viewer/src/aim/pdfPageRaster.ts
+@@ -106,6 +106,7 @@ export function createPdfPageRasterizer(opts: PageRasterOptions): PdfPageRasteri
+     let id = 0;
+     const onAbort = () => {
+       if (!jobs.has(id)) return;
++      worker?.postMessage({ type: 'cancel', id });
+       jobs.get(id)!.reject(signal.reason as Error);
+       jobs.delete(id);
+     };

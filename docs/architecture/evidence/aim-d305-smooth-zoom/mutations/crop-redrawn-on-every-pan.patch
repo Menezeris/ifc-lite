@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/pdfSharpCrop.ts a/apps/viewer/src/aim/pdfSharpCrop.ts
+index 36d24e711..aaec12973 100644
+--- b/apps/viewer/src/aim/pdfSharpCrop.ts
++++ a/apps/viewer/src/aim/pdfSharpCrop.ts
+@@ -15,7 +15,7 @@ export interface PageCrop { x0: number; y0: number; x1: number; y1: number; widt
+ /** Margin around the view, as a part of the view, that a crop adds so that small pans need no new one. */
+ export const CROP_MARGIN = 0.5;
+ /** A crop is drawn again once less than this part of the view is left of its margin. */
+-export const CROP_REDRAW_MARGIN = 0.5;
++export const CROP_REDRAW_MARGIN = 0.15;
+ /** Longest edge of one crop, device px. */
+ export const CROP_MAX_PX = 4096;
+ 

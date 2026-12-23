@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/pdfLineJoin.ts a/apps/viewer/src/aim/pdfLineJoin.ts
+index b1bf6f531..e29d13db3 100644
+--- b/apps/viewer/src/aim/pdfLineJoin.ts
++++ a/apps/viewer/src/aim/pdfLineJoin.ts
+@@ -27,7 +27,7 @@ export interface OperatorChunk {
+ type PathArgs = [number, [Float32Array], ArrayLike<number>];
+ 
+ function joinable(fn: number, args: unknown): args is PathArgs {
+-  if (fn !== PDF_OPS.constructPath || !Array.isArray(args) || args[0] === -1) return false;
++  if (fn !== PDF_OPS.constructPath || !Array.isArray(args) || args[0] !== PDF_OPS.stroke) return false;
+   return Array.isArray(args[1]) && args[1][0] instanceof Float32Array && !!args[2];
+ }
+ 

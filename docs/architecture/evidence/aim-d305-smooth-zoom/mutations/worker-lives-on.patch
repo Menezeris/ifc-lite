@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/pdfPageRaster.ts a/apps/viewer/src/aim/pdfPageRaster.ts
+index 167c32a59..d16287bae 100644
+--- b/apps/viewer/src/aim/pdfPageRaster.ts
++++ a/apps/viewer/src/aim/pdfPageRaster.ts
+@@ -146,7 +146,7 @@ export function createPdfPageRasterizer(opts: PageRasterOptions): PdfPageRasteri
+         // The last document stays open for a moment (a switch of tabs unmounts it), others close with their tab
+         if (!shown) {
+           clearTimeout(idle);
+-          idle = setTimeout(() => { docs.clear(); }, idleMs);
++          idle = setTimeout(() => { stop('no PDF is shown'); docs.clear(); }, idleMs);
+         }
+         for (const [other, d] of docs) {
+           if (d.holders > 0 || (!shown && d === doc)) continue;

@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/pdfPageRasterEngine.ts a/apps/viewer/src/aim/pdfPageRasterEngine.ts
+index bbafe504e..913f71229 100644
+--- b/apps/viewer/src/aim/pdfPageRasterEngine.ts
++++ a/apps/viewer/src/aim/pdfPageRasterEngine.ts
+@@ -112,6 +112,7 @@ export function createRasterEngine<P extends { cleanup(): unknown }, I>(deps: En
+       const state = live.get(id);
+       if (!state) return;
+       state.cancelled = true;
++      state.task?.cancel();
+     },
+     close: (doc) => { pages.delete(doc); },
+   };

@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/pdfLineJoin.ts a/apps/viewer/src/aim/pdfLineJoin.ts
+index 5d84bd784..e29d13db3 100644
+--- b/apps/viewer/src/aim/pdfLineJoin.ts
++++ a/apps/viewer/src/aim/pdfLineJoin.ts
+@@ -47,7 +47,7 @@ function join(run: PathArgs[]): PathArgs {
+     at += path.length;
+     box[0] = Math.min(box[0], b[0]);
+     box[1] = Math.min(box[1], b[1]);
+-    box[2] = run[0][2][2];
++    box[2] = Math.max(box[2], b[2]);
+     box[3] = Math.max(box[3], b[3]);
+   }
+   return [PDF_OPS.stroke, [segments], box];

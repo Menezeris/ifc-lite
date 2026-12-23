@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/pdfLineJoin.ts a/apps/viewer/src/aim/pdfLineJoin.ts
+index 5a766a269..e29d13db3 100644
+--- b/apps/viewer/src/aim/pdfLineJoin.ts
++++ a/apps/viewer/src/aim/pdfLineJoin.ts
+@@ -76,7 +76,7 @@ export function createLineJoiner(): <C extends OperatorChunk>(chunk: C) => C {
+         continue;
+       }
+       flush();
+-      if (fn === PDF_OPS.setGState && translucent(args)) opaque = true;
++      if (fn === PDF_OPS.setGState && translucent(args)) opaque = false;
+       fnArray.push(fn);
+       argsArray.push(args);
+     }

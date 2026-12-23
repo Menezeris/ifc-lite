@@ -19,30 +19,19 @@
 
 import { createPdfDocCache } from '@/aim/pdfDocCache'; // >>> AIM-FORK (15 Dec) <<< AIM-FORK
 import { docFirst } from '@/aim/docFirst'; // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
+import { pdfPageRaster, rasterCanvas } from '@/aim/pdfPageRaster'; // >>> AIM-FORK (AIM D-305): rasters off the main thread <<< AIM-FORK
+import { baseRasterCeiling, cropServes, visibleCrop, type PageCrop } from '@/aim/pdfSharpCrop'; // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { Button } from '@/components/ui/button';
 import { useViewerStore } from '@/store';
-import {
-  openPdfDocument,
-  rasterizePdfPage,
-  rasterizePdfRegion,
-  renderPdfTextLayer,
-} from '@/lib/pdf/rasterize';
+import { openPdfDocument, renderPdfTextLayer } from '@/lib/pdf/rasterize'; // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
 import { PageIdentifierLinks } from './PageIdentifierLinks';
 import { useAimDocRegion } from '@/aim/docRegion'; // >>> AIM-FORK (D-117) <<< AIM-FORK
 import { useAimDocBodyWidth } from '@/aim/useDocBodyWidth'; // >>> AIM-FORK (AIM #239) <<< AIM-FORK
 import { AimPlanMarker } from '@/aim/AimPlanMarker'; // >>> AIM-FORK (D-161 step 3, #282) <<< AIM-FORK
 
-/**
- * Raster ceiling (longest edge, device px). Deep zoom into drawings needs
- * real resolution — beyond this the canvas is CSS-upscaled (soft). 4096 is
- * safe on every GPU/canvas backend; memory is held in check by the visible
- * ±1 window plus the pixel-budget LRU below, so the worst case is a couple
- * of ~12 MP canvases, not one per page.
- */
-const READ_RASTER_MAX_PX = 4096;
 /** Live-canvas budget: total detached pixels the LRU may retain (~128 MB
  *  RGBA), plus a count cap so hundreds of tiny thumbnails can't pile up. */
 const CANVAS_LRU_BUDGET_PX = 32_000_000;
@@ -51,17 +40,7 @@ const PAGE_GAP_PX = 12;
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 16;
 /** Trailing debounce before committing a new raster width (CSS scales until). */
-const RASTER_SETTLE_MS = 200;
-/**
- * Sharp-crop overlay ("vector zoom"): once the zoom outgrows the base
- * raster's ceiling, the VISIBLE crop of the page is re-rendered from the PDF
- * vectors at the exact device scale and layered over the base canvas — so
- * any zoom level reads crisp, like a native PDF viewer. The crop extends one
- * margin beyond the viewport to tolerate small pans; each edge is capped so
- * a single overlay can never exceed one safe canvas.
- */
-const SHARP_CROP_MARGIN = 0.5;
-const SHARP_CROP_MAX_PX = 4096;
+const RASTER_SETTLE_MS = 120; // >>> AIM-FORK (AIM D-305): 200 upstream; a raster of a zoom step already left is cancelled <<< AIM-FORK
 
 interface PdfDocumentViewProps {
   docId: string;
@@ -91,12 +70,14 @@ export function PdfDocumentView({ docId, url }: PdfDocumentViewProps) {
   useEffect(() => {
     let stale = false;
     let doc: PDFDocumentProxy | null = null;
+    let release = () => {}; // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
     const held = pdfDocs.acquire(url); // AIM-FORK (15 Dec): the last documents stay open (aim/pdfDocCache.ts)
     void (async () => {
       try {
         const opened = await held.doc;
         if (stale) return; // the cleanup below already released it
         doc = opened;
+        release = pdfPageRaster.hold(doc, url); // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
         const first = await doc.getPage(1);
         const vp = first.getViewport({ scale: 1 });
         if (stale) return; // cleanup owns doc now — it will destroy it
@@ -110,6 +91,7 @@ export function PdfDocumentView({ docId, url }: PdfDocumentViewProps) {
     })();
     return () => {
       stale = true;
+      release(); // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
       held.release(); // AIM-FORK: the cache destroys it once it is no longer among the last documents
       setPdf(null);
       // This document's rasters are useless without its proxy; children have
@@ -574,6 +556,7 @@ function PdfPage({
   const hostRef = useRef<HTMLDivElement>(null);
   const outerRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
+  const cropRef = useRef<PageCrop | null>(null); // >>> AIM-FORK (AIM D-305): what the overlay shows <<< AIM-FORK
   const removeOverlay = useCallback(() => {
     const overlay = overlayRef.current;
     overlayRef.current = null;
@@ -587,7 +570,7 @@ function PdfPage({
     const host = hostRef.current;
     if (host && !render) host.replaceChildren(); // >>> AIM-FORK (AIM D-305): a page in view keeps its last raster, scaled, until the next one is ready (a pane resize while models parse left it blank for seconds) <<< AIM-FORK
     if (!host || !render || rasterWidth <= 0) return;
-    let stale = false;
+    const abort = new AbortController(); // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
     // The reader is width-fit, but rasterizePdfPage bounds the LONGEST edge —
     // for a portrait page that edge is the height, so a width-derived target
     // must be scaled up by h/w or the raster comes out narrower than the
@@ -596,10 +579,11 @@ function PdfPage({
     const wantedWidthPx = rasterWidth * window.devicePixelRatio;
     const wantedLongestPx = aspect < 1 ? wantedWidthPx / aspect : wantedWidthPx;
     // Bucketed to 512 px steps so small zoom nudges reuse the cached canvas.
-    const targetPx = Math.min(
-      READ_RASTER_MAX_PX,
-      Math.ceil(wantedLongestPx / 512) * 512,
-    );
+    // >>> AIM-FORK (AIM D-305): the ceiling depends on how much of the page is in view (READ_RASTER_MAX_PX upstream)
+    const root = scrollRootRef.current;
+    const ceiling = baseRasterCeiling({ width: rasterWidth, height: rasterWidth / aspect }, { width: root?.clientWidth ?? 0, height: root?.clientHeight ?? 0 });
+    const targetPx = Math.min(ceiling, Math.ceil(wantedLongestPx / 512) * 512);
+    // <<< AIM-FORK
     const key = `${pdf.fingerprints[0] ?? 'doc'}:${page}:${targetPx}`;
     const cached = lruGet(key);
     if (cached) {
@@ -610,29 +594,23 @@ function PdfPage({
     const drawn = docFirst.drawing(docId); // >>> AIM-FORK (AIM D-305): models parse after the first page <<< AIM-FORK
     void (async () => {
       try {
-        const raster = await rasterizePdfPage(pdf, page, targetPx, READ_RASTER_MAX_PX);
-        if (stale) {
-          raster.image.close();
-          return;
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = raster.width;
-        canvas.height = raster.height;
-        canvas.getContext('2d')?.drawImage(raster.image, 0, 0);
-        raster.image.close();
+        // >>> AIM-FORK (AIM D-305): drawn in a worker, cancelled when no longer wanted
+        const raster = await pdfPageRaster.page(pdf, page, targetPx, abort.signal);
+        const canvas = rasterCanvas(raster);
+        // <<< AIM-FORK
         onAspect(page, raster.width / raster.height);
         styleCanvas(canvas);
         lruPut(key, canvas);
-        if (!stale && hostRef.current) hostRef.current.replaceChildren(canvas);
+        if (!abort.signal.aborted && hostRef.current) hostRef.current.replaceChildren(canvas); // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
       } catch (err) {
-        console.error(`pdf document view: page ${page} raster failed`, err);
+        if (!abort.signal.aborted) console.error(`pdf document view: page ${page} raster failed`, err); // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
       } finally { drawn(); /* >>> AIM-FORK (AIM D-305) <<< AIM-FORK */ }
     })();
-    return () => { stale = true; }; // AIM-FORK (AIM D-305): the raster stays, see above
+    return () => abort.abort(); // >>> AIM-FORK (AIM D-305): the raster stays, see above <<< AIM-FORK
     // `aspect` is a real input (portrait scaling above): a lazily refined
     // aspect re-rasters only pages whose orientation differs from page 1 —
     // those need the corrected raster anyway.
-  }, [pdf, page, rasterWidth, aspect, render, onAspect]);
+  }, [pdf, page, rasterWidth, aspect, render, onAspect, docId, scrollRootRef]); // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
 
   // ── Sharp-crop overlay: true "vector zoom". When the layout outgrows the
   // base raster (density < 1), re-render the visible crop from the PDF
@@ -644,7 +622,8 @@ function PdfPage({
       removeOverlay();
       return;
     }
-    let stale = false;
+    // >>> AIM-FORK (AIM D-305): geometry in aim/pdfSharpCrop.ts; a crop that still covers the view stays, a raster no longer wanted is cancelled
+    const abort = new AbortController();
     void (async () => {
       const dpr = window.devicePixelRatio;
       const pageRect = outer.getBoundingClientRect();
@@ -657,67 +636,33 @@ function PdfPage({
         removeOverlay();
         return;
       }
-      // Visible intersection in page-local CSS coords, padded by the margin.
-      const marginX = rootRect.width * SHARP_CROP_MARGIN;
-      const marginY = rootRect.height * SHARP_CROP_MARGIN;
-      let x0 = Math.max(0, rootRect.left - marginX - pageRect.left);
-      let y0 = Math.max(0, rootRect.top - marginY - pageRect.top);
-      let x1 = Math.min(pageRect.width, rootRect.right + marginX - pageRect.left);
-      let y1 = Math.min(pageRect.height, rootRect.bottom + marginY - pageRect.top);
-      if (x1 <= x0 || y1 <= y0) {
+      const view = { left: rootRect.left, top: rootRect.top, right: rootRect.left + root.clientWidth, bottom: rootRect.top + root.clientHeight };
+      if (overlayRef.current && cropServes(cropRef.current, pageRect, view, dpr)) return;
+      const crop = visibleCrop(pageRect, view, dpr);
+      if (!crop) {
         removeOverlay();
         return;
       }
-      // Per-edge canvas cap — shrink the margin, keeping the visible center.
-      const capCss = SHARP_CROP_MAX_PX / dpr;
-      if (x1 - x0 > capCss) {
-        const cx = (Math.max(x0, rootRect.left - pageRect.left) + Math.min(x1, rootRect.right - pageRect.left)) / 2;
-        x0 = Math.max(0, cx - capCss / 2);
-        x1 = Math.min(pageRect.width, x0 + capCss);
-      }
-      if (y1 - y0 > capCss) {
-        const cy = (Math.max(y0, rootRect.top - pageRect.top) + Math.min(y1, rootRect.bottom - pageRect.top)) / 2;
-        y0 = Math.max(0, cy - capCss / 2);
-        y1 = Math.min(pageRect.height, y0 + capCss);
-      }
       try {
-        const pdfPage = await pdf.getPage(page);
-        if (stale) return;
-        const basePts = pdfPage.getViewport({ scale: 1 });
-        const pixelsPerPoint = neededDeviceW / basePts.width;
-        const region = await rasterizePdfRegion(pdf, page, pixelsPerPoint, {
-          x: x0 * dpr,
-          y: y0 * dpr,
-          width: (x1 - x0) * dpr,
-          height: (y1 - y0) * dpr,
-        });
-        if (stale) {
-          region.image.close();
-          return;
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = region.width;
-        canvas.height = region.height;
-        canvas.getContext('2d')?.drawImage(region.image, 0, 0);
-        region.image.close();
+        const canvas = rasterCanvas(await pdfPageRaster.crop(pdf, page, crop, dpr, abort.signal));
         canvas.style.position = 'absolute';
-        canvas.style.left = `${(x0 / pageRect.width) * 100}%`;
-        canvas.style.top = `${(y0 / pageRect.height) * 100}%`;
-        canvas.style.width = `${((x1 - x0) / pageRect.width) * 100}%`;
-        canvas.style.height = `${((y1 - y0) / pageRect.height) * 100}%`;
+        canvas.style.left = `${(crop.x0 / pageRect.width) * 100}%`;
+        canvas.style.top = `${(crop.y0 / pageRect.height) * 100}%`;
+        canvas.style.width = `${((crop.x1 - crop.x0) / pageRect.width) * 100}%`;
+        canvas.style.height = `${((crop.y1 - crop.y0) / pageRect.height) * 100}%`;
         canvas.style.pointerEvents = 'none';
-        if (!stale && outerRef.current) {
+        if (!abort.signal.aborted && outerRef.current) {
           removeOverlay();
           overlayRef.current = canvas;
+          cropRef.current = crop;
           outerRef.current.appendChild(canvas);
         }
       } catch (err) {
-        console.error(`pdf document view: sharp crop for page ${page} failed`, err);
+        if (!abort.signal.aborted) console.error(`pdf document view: sharp crop for page ${page} failed`, err);
       }
     })();
-    return () => {
-      stale = true;
-    };
+    return () => abort.abort();
+    // <<< AIM-FORK
     // width is intentionally read fresh from the DOM (pageRect) — the effect
     // fires on settled signals only: raster commit, pan settle, page window.
   }, [pdf, page, rasterWidth, aspect, render, viewportTick, scrollRootRef, removeOverlay]);

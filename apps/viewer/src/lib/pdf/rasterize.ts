@@ -12,7 +12,8 @@
  * AIM app's drawing viewer).
  */
 
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { joinPageLines } from '@/aim/pdfLineJoin'; // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
+import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'; // >>> AIM-FORK (AIM D-305): RenderTask <<< AIM-FORK
 
 /** Lazy singleton — pdf.js (~1 MB) loads only when a drawing is opened. */
 let pdfjsPromise: Promise<typeof import('pdfjs-dist')> | null = null;
@@ -55,6 +56,19 @@ export interface RasterizedPage {
   pixelsPerPoint: number;
 }
 
+// >>> AIM-FORK (AIM D-305): an aborted raster stops drawing instead of only losing its result
+async function paint(task: RenderTask, signal?: AbortSignal): Promise<void> {
+  const cancel = () => task.cancel();
+  if (signal?.aborted) cancel();
+  signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    await task.promise;
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+  }
+}
+// <<< AIM-FORK
+
 /** Open a PDF document by URL. Caller must `destroy()` it when done. */
 export async function openPdfDocument(url: string): Promise<PDFDocumentProxy> {
   const pdfjs = await loadPdfjs();
@@ -86,8 +100,9 @@ export async function rasterizePdfRegion(
   pixelsPerPoint: number,
   /** Crop origin/size in device pixels of the scaled page (top-left frame). */
   crop: { x: number; y: number; width: number; height: number },
+  signal?: AbortSignal, // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
 ): Promise<RasterizedRegion> {
-  const page = await doc.getPage(pageNumber);
+  const page = joinPageLines(await doc.getPage(pageNumber)); // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
   const viewport = page.getViewport({
     scale: pixelsPerPoint,
     offsetX: -crop.x,
@@ -97,13 +112,13 @@ export async function rasterizePdfRegion(
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.ceil(crop.width));
   canvas.height = Math.max(1, Math.ceil(crop.height));
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true }); // >>> AIM-FORK (AIM D-305): on the CPU, like the canvases of pdf.js itself <<< AIM-FORK
   if (!ctx) throw new Error('rasterizePdfRegion: 2D canvas context unavailable');
 
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+  await paint(page.render({ canvas, canvasContext: ctx, viewport }), signal); // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
 
   const image = await createImageBitmap(canvas);
   return { image, width: canvas.width, height: canvas.height };
@@ -278,8 +293,9 @@ export async function rasterizePdfPage(
   pageNumber: number,
   targetPx: number,
   maxTextureDimension: number,
+  signal?: AbortSignal, // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
 ): Promise<RasterizedPage> {
-  const page = await doc.getPage(pageNumber);
+  const page = joinPageLines(await doc.getPage(pageNumber)); // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
   const base = page.getViewport({ scale: 1 });
   const pageSizePts: [number, number] = [base.width, base.height];
 
@@ -291,7 +307,7 @@ export async function rasterizePdfPage(
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(viewport.width);
   canvas.height = Math.ceil(viewport.height);
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true }); // >>> AIM-FORK (AIM D-305): on the CPU, like the canvases of pdf.js itself <<< AIM-FORK
   if (!ctx) throw new Error('rasterizePdfPage: 2D canvas context unavailable');
 
   // Drawings are typically vector linework on a transparent page; fill white
@@ -299,7 +315,7 @@ export async function rasterizePdfPage(
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+  await paint(page.render({ canvas, canvasContext: ctx, viewport }), signal); // >>> AIM-FORK (AIM D-305) <<< AIM-FORK
 
   const image = await createImageBitmap(canvas);
   return {

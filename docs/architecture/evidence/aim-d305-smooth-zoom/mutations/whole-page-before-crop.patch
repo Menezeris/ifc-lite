@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/pdfPageRasterEngine.ts a/apps/viewer/src/aim/pdfPageRasterEngine.ts
+index c59b8118a..913f71229 100644
+--- b/apps/viewer/src/aim/pdfPageRasterEngine.ts
++++ a/apps/viewer/src/aim/pdfPageRasterEngine.ts
+@@ -64,7 +64,7 @@ export function createRasterEngine<P extends { cleanup(): unknown }, I>(deps: En
+     paused = [];
+     for (const next of go) next();
+   };
+-  const behindCrops = (next: () => void) => { deps.yieldTo(next); };
++  const behindCrops = (next: () => void) => { if (crops > 0) paused.push(next); else deps.yieldTo(next); };
+ 
+   const keep = (doc: number, number: number, page: P) => {
+     const own = pages.get(doc) ?? new Map<number, P>();
