@@ -92,7 +92,7 @@ export function RibbonToolbar({ onShowShortcuts }: RibbonToolbarProps = {} as Ri
       {fileCommands.fileInputs}
 
       {/* ── Tab strip ── */}
-      <div className="flex h-8 items-center gap-0.5 px-2">
+      <div className="flex h-8 items-center gap-0.5 overflow-hidden px-2">
         <BrandWordmark className="mr-2 shrink-0 border-r border-divider pr-3" />
         {/* AIM-FORK: next 4 lines, the tabs keep their width at ~1150 px (shrink-0); the search field gives way (AIM release 6) */}
         <TabsList
@@ -167,7 +167,9 @@ export function RibbonToolbar({ onShowShortcuts }: RibbonToolbarProps = {} as Ri
             reading position and slides sideways whenever the tab set
             changes. Docked to the right it lands where a search field is
             looked for, beside the rest of the always-on chrome. */}
-        <div className="mr-2 min-w-0">
+        {/* AIM-FORK: next 3 lines, below 1280 px of pane the inline search hides (Commands keeps search), so no
+            field or icon is squeezed over the tabs; the strip itself clips instead of spilling (AIM release 6) */}
+        <div className="mr-2 hidden min-w-0 overflow-hidden min-[1280px]:block">
           <SearchInline compact />
         </div>
 
@@ -188,11 +190,13 @@ export function RibbonToolbar({ onShowShortcuts }: RibbonToolbarProps = {} as Ri
             variant="ghost"
             size="sm"
             className="h-7 gap-1.5 whitespace-nowrap px-2 text-xs font-normal"
+            title={t('ribbon.commands')}
             onClick={emitOpenCommandPalette}
           >
             <Search className="h-3.5 w-3.5" aria-hidden="true" />
-            {t('ribbon.commands')}
-            <kbd className="rounded border border-divider px-1 font-sans text-2xs text-muted-foreground">{t('ribbon.commandsShortcut')}</kbd>
+            {/* AIM-FORK: next 2 lines, label and shortcut only from 1100 px of pane, below that the icon (title keeps the name) */}
+            <span className="hidden min-[1100px]:inline">{t('ribbon.commands')}</span>
+            <kbd className="hidden rounded border border-divider px-1 font-sans text-2xs text-muted-foreground min-[1100px]:inline">{t('ribbon.commandsShortcut')}</kbd>
           </Button>
           <RibbonCommandSmallButton commandId="pref:settings" icon={Settings} className="h-7 w-auto shrink-0 whitespace-nowrap px-2 text-xs" />
           <ThemeSwitch />
