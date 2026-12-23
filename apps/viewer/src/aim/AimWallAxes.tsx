@@ -13,7 +13,7 @@ import { capturePointer } from '@/lib/pointer-capture';
 import type { Vec3 } from './aimRoomFill.js';
 import { isClickGesture, isSceneTarget } from './focus-dismiss.js';
 import { applyDraft, dropWall, previewDraft, useRoomsEdit } from './roomsEdit.js';
-import { addWall, changesOf, CORNER_M, joinRooms, keptJoins, mainAxis, moveCorner, normalOf, slideWall, snap, type DraftWall, type P2, type WallDraft, type WallEnd } from './wallPlan.js';
+import { addWall, changesOf, cornerEnds, joinRooms, keptJoins, mainAxis, moveCorner, normalOf, slideWall, snap, type DraftWall, type P2, type WallDraft, type WallEnd } from './wallPlan.js';
 
 /** The host cuts the walls this high above the floor (AIM lib/viewer-rooms.ts); the axes lie on the cut. */
 const CUT_M = 1.1;
@@ -155,10 +155,9 @@ export function WallAxes({ elevation }: { elevation: number }) {
     if (!d.moved && Math.hypot(at.p[0] - d.from[0], at.p[1] - d.from[1]) < at.reach / 3) return;
     d.moved = true;
     if (d.end) {
-      const corner = wall[d.end];
       const other = d.end === 'a' ? wall.b : wall.a;
-      const meets = d.start.walls.filter((w) => [w.a, w.b].some((p) => Math.hypot(p[0] - corner[0], p[1] - corner[1]) <= CORNER_M));
-      previewDraft(moveCorner(d.start, d.key, d.end, snap(at.p, d.start.walls, at.reach, { skip: new Set(meets.map((w) => w.key)), from: other, axis })));
+      const meets = new Set([d.key, ...cornerEnds(d.start, d.key, d.end).map((c) => c.key)]);
+      previewDraft(moveCorner(d.start, d.key, d.end, snap(at.p, d.start.walls, at.reach, { skip: meets, from: other, axis })));
       return;
     }
     const n = normalOf(wall);

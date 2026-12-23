@@ -108,13 +108,40 @@ export function unjoinAll(draft: WallDraft): WallDraft {
   return all.length === 0 ? draft : { ...draft, unjoined: all };
 }
 
-/** Moves one end of a wall, and with it the ends of the walls that meet there. */
+/**
+ * The ends that go with a dragged end, like a polyline (Samuel 23 Dec: "spojené a naťahuje sa ako guma"): the ends in
+ * the same point, and the ends of walls in another direction that end within their bodies of it (a corner read from the
+ * drawing, whose axes stop half a wall short of each other). A wall in the same direction is another wall beside it.
+ */
+export function cornerEnds(draft: WallDraft, key: string, end: WallEnd): { key: string; end: WallEnd; same: boolean }[] {
+  const wall = draft.walls.find((w) => w.key === key);
+  if (!wall) return [];
+  const at = wall[end];
+  const n = normalOf(wall);
+  type End = { key: string; end: WallEnd; same: boolean };
+  return draft.walls.flatMap((w) => (['a', 'b'] as const).flatMap((e): End[] => {
+    if (w.key === key && e === end) return [];
+    const gap = distance(w[e], at);
+    if (gap <= CORNER_M) return [{ key: w.key, end: e, same: true }];
+    if (w.key === key || parallelTo(w, n) || gap > (w.t + wall.t) / 2 + CORNER_M) return [];
+    return [{ key: w.key, end: e, same: false }];
+  }));
+}
+
+/** Moves one end of a wall, and with it the ends that meet there (`cornerEnds`): the same point, or kept beside it. */
 export function moveCorner(draft: WallDraft, key: string, end: WallEnd, to: P2): WallDraft {
   const wall = draft.walls.find((w) => w.key === key);
   if (!wall) return draft;
   const at = wall[end];
-  const moved = (p: P2) => (distance(p, at) <= CORNER_M ? to : p);
-  return { ...draft, walls: draft.walls.map((w) => withEnds(w, w.key === key && end === 'a' ? to : moved(w.a), w.key === key && end === 'b' ? to : moved(w.b))) };
+  const by: P2 = [to[0] - at[0], to[1] - at[1]];
+  const goes = new Map<string, boolean>(cornerEnds(draft, key, end).map((c) => [`${c.key}:${c.end}`, c.same]));
+  goes.set(`${key}:${end}`, true);
+  const moved = (w: DraftWall, e: WallEnd): P2 => {
+    const same = goes.get(`${w.key}:${e}`);
+    if (same === undefined) return w[e];
+    return same ? to : [w[e][0] + by[0], w[e][1] + by[1]];
+  };
+  return { ...draft, walls: draft.walls.map((w) => withEnds(w, moved(w, 'a'), moved(w, 'b'))) };
 }
 
 /**
