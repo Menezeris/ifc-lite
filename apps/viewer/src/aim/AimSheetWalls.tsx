@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * The walls and openings of a floor plan corrected over its PDF (AIM D-320: view = the drawing tab, underlay = the drawing).
+ * The walls and openings of a floor plan corrected over its PDF (AIM D-321: view = the drawing tab, underlay = the drawing).
  * Metres of the plan go through the page (`sheetPlan.ts`) to pixels of the shown page; what is dragged or drawn lays
  * itself on the lines of the drawing (`sheetFit.ts`).
  */

@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Openings in the walls of a floor plan (AIM D-320): pure geometry of the draft. An opening keeps the wall it stands in, and
+ * Openings in the walls of a floor plan (AIM D-321): pure geometry of the draft. An opening keeps the wall it stands in, and
  * where it is follows from that wall as it is now (`shownOpenings`), by the same rule AIM uses when it saves
  * (lib/passport/sheet-openings.ts): beside its place on the axis, never past an end; without its wall it is gone.
  */

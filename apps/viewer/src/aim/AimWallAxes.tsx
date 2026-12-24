@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** The walls over the lowered storey in 3D (AIM D-303 step 3); D-320 moves the editing over the PDF and this goes away. */
+/** The walls over the lowered storey in 3D (AIM D-303 step 3); D-321 moves the editing over the PDF and this goes away. */
 
 import { useMemo, type WheelEvent as ReactWheelEvent } from 'react';
 import { ifcToWorld, worldToIfcMetres } from '@ifc-lite/drawing-underlay';

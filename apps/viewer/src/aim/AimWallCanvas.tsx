@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * The walls and openings of a floor plan being corrected: dragged, drawn, chosen (AIM D-303, D-320). It knows only metres of
+ * The walls and openings of a floor plan being corrected: dragged, drawn, chosen (AIM D-303, D-321). It knows only metres of
  * the plan and screen points; the `WallProjection` between them comes from the drawing (AimSheetWalls.tsx) or from the
  * lowered storey in 3D (AimWallAxes.tsx). What a gesture changes is in `roomsEdit.ts`.
  */

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** Laying walls and openings of the plan on the lines of its drawing (AIM D-320): metres in, metres out, over `drawingFit.ts`. */
+/** Laying walls and openings of the plan on the lines of its drawing (AIM D-321): metres in, metres out, over `drawingFit.ts`. */
 
 import { toPercent, type PageBox } from './digitizePlan.js';
 import { fitEdges, type Edge, type InkRaster, type Px } from './drawingFit.js';

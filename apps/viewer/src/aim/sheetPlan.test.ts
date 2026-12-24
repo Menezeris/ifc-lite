@@ -20,7 +20,7 @@ const faces = (y: number, t: number): Edge[] => [
   { a: [20, y + t / 2], b: [180, y + t / 2], out: [0, 1] },
 ];
 
-describe('laying a wall on the lines of the drawing (AIM D-320)', () => {
+describe('laying a wall on the lines of the drawing (AIM D-321)', () => {
   it('puts a wall between its two drawn lines', () => {
     const drawing = paper([0, 40, 200, 42], [0, 60, 200, 62]);
     const by = fitEdges(drawing, faces(46, 20), [0, 1], 12);

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** Gestures of the wall editor laid on the lines of the drawing (AIM D-320): draft in, draft out; the lines are in `sheetFit.ts`. */
+/** Gestures of the wall editor laid on the lines of the drawing (AIM D-321): draft in, draft out; the lines are in `sheetFit.ts`. */
 
 import type { PlanFit } from './sheetFit.js';
 import { alongWall, moveOpening, openingEnds, shownOpenings, stretchOpening, type OpeningKind } from './wallOpenings.js';

@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Fitting what is drawn over a drawing to its lines (AIM D-320): where an edge lies on a line of the drawing, ink is
+ * Fitting what is drawn over a drawing to its lines (AIM D-321): where an edge lies on a line of the drawing, ink is
  * just inside the edge and paper just outside it, for a line and for a filled wall alike. A wall is fitted by both its faces, a jamb of an opening by one edge. Pure pixels, no PDF.
  */
 

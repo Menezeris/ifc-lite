@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** The bar of the wall editor (AIM D-303, D-320): tools, values of the chosen wall or opening, saving and its steps. */
+/** The bar of the wall editor (AIM D-303, D-321): tools, values of the chosen wall or opening, saving and its steps. */
 
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Combine, DoorOpen, Loader2, MousePointer2, Minus, Ruler, SeparatorVertical, Trash2, Undo2 } from 'lucide-react';

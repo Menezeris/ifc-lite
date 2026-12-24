@@ -139,7 +139,7 @@ function RoomsBar({ documentId }: { documentId: string | null }) {
 }
 
 /**
- * Samuel 24 Dec (D-320): the walls of a drawing are edited over its PDF. Only when the viewer does not have the drawing do
+ * Samuel 24 Dec (D-321): the walls of a drawing are edited over its PDF. Only when the viewer does not have the drawing do
  * they open here, over the lowered storey.
  */
 function openWalls(documentId: string): void {

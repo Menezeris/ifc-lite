@@ -24,7 +24,7 @@ const room = (): WallDraft => draftOf(ROOM, [], parseOpenings(HOLES));
 const at = (d: WallDraft, id: string) => shownOpenings(d).find((o) => o.id === id);
 const near = (p: P2 | undefined, q: P2) => assert.ok(p && Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6, `${p} is not ${q}`);
 
-describe('openings in the walls of a drawing (AIM D-320)', () => {
+describe('openings in the walls of a drawing (AIM D-321)', () => {
   it('reads the openings of the answer and leaves out what is not one', () => {
     assert.deepEqual(parseOpenings([HOLES[0], { id: 'x', at: [1], w: 1, kind: 'door' }, { ...HOLES[0], kind: 'gate' }, null]).map((o) => [o.id, o.wall]), [['d1', 'w0']]);
     assert.deepEqual(parseOpenings(undefined), []);

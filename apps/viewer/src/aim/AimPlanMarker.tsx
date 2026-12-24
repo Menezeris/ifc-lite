@@ -22,7 +22,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 const AimSheetWalls = lazy(() => import('./AimSheetWalls.js').then((m) => ({ default: m.AimSheetWalls })));
 
 /** Everything AIM draws over a plan page: the camera marker, the site note pins (AIM D-272, AimSiteNotePins.tsx) and
- * the drawing digitization (D-292, AimDigitizeLayer.tsx; it needs the page size from pdf.js), and over it the walls being corrected (D-320,
+ * the drawing digitization (D-292, AimDigitizeLayer.tsx; it needs the page size from pdf.js), and over it the walls being corrected (D-321,
  * AimSheetWalls.tsx). */
 export function AimPlanMarker({ docId, page, pdf }: { docId: string; page: number; pdf?: PDFDocumentProxy | null }) {
   const walls = useRoomsEdit((s) => s.edit?.view === 'sheet' && s.edit.documentId === docId && s.edit.page?.page === page);

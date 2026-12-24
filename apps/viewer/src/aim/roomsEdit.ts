@@ -16,7 +16,7 @@ import { changesOf, DEFAULT_WALL_M, draftOf, MAX_CHANGES, parseJoins, parseWalls
 
 export type WallTool = 'select' | 'wall' | 'line' | 'join' | 'opening';
 
-/** Where the walls are edited: over the PDF of the drawing (AIM D-320), or over the lowered storey in 3D. */
+/** Where the walls are edited: over the PDF of the drawing (AIM D-321), or over the lowered storey in 3D. */
 export type WallView = 'sheet' | 'scene';
 
 /** What to say under the tools; `error` carries the words of AIM. */

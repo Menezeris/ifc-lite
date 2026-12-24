@@ -46,7 +46,7 @@ export interface WallDraft {
   /** The joins AIM already keeps (j = its place there), shown dashed; `unjoined` are the ones taken back here. */
   saved?: readonly SavedJoin[];
   unjoined?: readonly number[];
-  /** The openings in the walls (AIM D-320); where they stand now says `shownOpenings`. */
+  /** The openings in the walls (AIM D-321); where they stand now says `shownOpenings`. */
   openings?: readonly DraftOpening[];
 }
 

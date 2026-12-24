@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** One opening in a wall being corrected (AIM D-320): the middle moves it, both its ends change the width. */
+/** One opening in a wall being corrected (AIM D-321): the middle moves it, both its ends change the width. */
 
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { ScreenPoint } from './AimWallCanvas.js';

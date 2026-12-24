@@ -4,7 +4,7 @@
 
 /**
  * "Upraviť steny" in the bar of a digitized floor plan and, while the walls are edited over it, a row of its own with the
- * tools (AIM D-320). The row stays while a save is followed, so the person sees when the rooms are computed.
+ * tools (AIM D-321). The row stays while a save is followed, so the person sees when the rooms are computed.
  */
 
 import { useEffect } from 'react';

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** The page of a drawing as ink for fitting walls to its lines (AIM D-320, drawingFit.ts): drawn once, the last one is kept. */
+/** The page of a drawing as ink for fitting walls to its lines (AIM D-321, drawingFit.ts): drawn once, the last one is kept. */
 
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { InkRaster } from './drawingFit.js';

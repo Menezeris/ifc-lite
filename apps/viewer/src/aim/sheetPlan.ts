@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Metres of the plan <-> points of the PDF page (AIM D-320). AIM sends how the page lies in the plan with the walls:
+ * Metres of the plan <-> points of the PDF page (AIM D-321). AIM sends how the page lies in the plan with the walls:
  * `affine` [a, b, c, d, e, f] takes a page point (x, y up) to metres: X = a x + b y + c, Y = d x + e y + f.
  */
 

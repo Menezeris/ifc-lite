@@ -114,7 +114,7 @@ function useDigitizeDoc(docId: string) {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       if (typing(document.activeElement) || e.ctrlKey || e.metaKey || e.altKey) return;
-      // the keys belong to the walls while they are corrected over this drawing (D-320)
+      // the keys belong to the walls while they are corrected over this drawing (D-321)
       if (useRoomsEdit.getState().edit?.view === 'sheet') return;
       const st = useAimDigitize.getState();
       if (st.draft && e.key === 'Enter') void finishRoom();
