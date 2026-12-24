@@ -24,7 +24,7 @@ export function AimRoomOutlineBar({ docId }: { docId: string }) {
   const changed = steps.length > 0;
   const crossed = crossesItself(ring);
   return (
-    <div className="relative h-0 basis-full" data-aim-room-outline-bar>
+    <div className="relative h-0 min-w-0 basis-full" data-aim-room-outline-bar>
       <div className="absolute left-0 top-0 z-30 max-w-[calc(100%-9rem)] rounded-br border-b border-r border-t bg-white/95 px-2 text-xs text-zinc-700">
         <div className="flex h-8 items-center gap-1.5 overflow-x-auto overflow-y-hidden [&>*]:shrink-0">
           <strong className="font-medium">{room.name || t('aimFork.outline.room')}</strong>
