@@ -6,11 +6,18 @@
 
 import { useViewerStore } from '@/store';
 import { useAimDigitize } from './aimDigitize.js';
-import { editWalls } from './roomsEdit.js';
+import { editWalls, unsavedWalls, useRoomsEdit } from './roomsEdit.js';
 import { ensureUnderlayDocument } from './underlayDocument.js';
 
 /** False when the viewer does not have the drawing as a PDF. */
 export function openSheetWalls(documentId: string): boolean {
+  // walls of another drawing changed and not saved: that drawing comes to the front and says so, nothing is lost
+  const unsaved = unsavedWalls();
+  if (unsaved && unsaved !== documentId) {
+    useViewerStore.getState().openDocument(unsaved);
+    useRoomsEdit.setState({ note: 'unsaved' });
+    return true;
+  }
   const known = useViewerStore.getState().viewerDocuments.has(documentId) || ensureUnderlayDocument(documentId);
   if (!known) return false;
   if (useViewerStore.getState().activeDocTabId !== documentId) useViewerStore.getState().openDocument(documentId);

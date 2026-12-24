@@ -20,7 +20,7 @@ export type WallTool = 'select' | 'wall' | 'line' | 'join' | 'opening';
 export type WallView = 'sheet' | 'scene';
 
 /** What to say under the tools; `error` carries the words of AIM. */
-export type WallNote = 'reading' | 'unread' | 'short' | 'wide' | 'many' | 'noWall' | null;
+export type WallNote = 'reading' | 'unread' | 'short' | 'wide' | 'many' | 'noWall' | 'unsaved' | null;
 
 /**
  * Samuel 23 Dec ("realny loading bar ... či možeme dalej medzičasom robit"): after a save, the steps the server really
@@ -90,6 +90,12 @@ export function roomsComputed(): void {
 
 /** The answer to an older question (another floor plan opened meanwhile) is not used. */
 let asked = 0;
+
+/** The drawing whose walls have changes not saved yet, null when none: they must not go without the person's word. */
+export function unsavedWalls(): string | null {
+  const { edit } = useRoomsEdit.getState();
+  return edit && changesOf(edit.draft).length > 0 ? edit.documentId : null;
+}
 
 export function discardWalls(): void {
   asked += 1;

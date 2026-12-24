@@ -123,6 +123,7 @@ export const aimForkEn = {
   'aimFork.digitize.sheetPick': 'Drawing of the package (proposals to check)',
   'aimFork.digitize.sheetPrev': 'Previous drawing of the package',
   'aimFork.digitize.sheetNext': 'Next drawing of the package',
+  'aimFork.digitize.sheetWallsOpen': "Save or cancel the changed walls first.",
   'aimFork.digitize.sheetDocuments': 'Documents without a drawing',
   'aimFork.digitize.confirmHint': 'Confirm the selected proposal (Enter)',
   'aimFork.digitize.reject': 'Reject',
@@ -382,6 +383,7 @@ export const aimForkEn = {
   'aimFork.rooms.wide': "An opening is wider than its wall. Make it narrower or remove it.",
   'aimFork.rooms.noWall': "There is no wall long enough at that place. Click on a wall.",
   'aimFork.rooms.unread': "The walls of this drawing have not been read yet. Read the drawing first, then correct the walls.",
+  'aimFork.rooms.unsaved': "The walls of this drawing have changes that are not saved. Save or cancel them before editing another drawing.",
   'aimFork.rooms.short': "One of the walls is too short. Undo or remove it.",
   'aimFork.rooms.many': "Too many changes at once (200 at most). Undo some of them.",
   // Samuel 20 Dec (feedback 23): an AI proposal written into the model, accepted or rejected from Properties.
