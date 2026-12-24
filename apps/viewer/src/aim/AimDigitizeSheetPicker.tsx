@@ -4,7 +4,7 @@
 
 /**
  * The drawings of the package in the digitizing bar (Samuel 24 Dec): a list with the number of proposals to check by
- * each, and the previous / next drawing. It opens the drawing as a tab and switches the digitizing on there; it does
+ * each, and the previous / next drawing. It opens the drawing in the tab of the open one and switches the digitizing on there; it does
  * not change the type, storey or scale of the open page (those are AimDigitizeSheetMeta).
  */
 
@@ -13,13 +13,22 @@ import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
 import { openSheetFromHost, useAimDigitize } from './aimDigitize.js';
 import { DOC_ICON, docButtonClass } from './docToolbar.js';
-import { neighbourSheet, orderedSheets, sheetGroup, type PackageSheet } from './packageSheets.js';
+import { neighbourSheet, orderedSheets, replacedTabs, sheetGroup, type PackageSheet } from './packageSheets.js';
 
 const NONE: PackageSheet[] = [];
 
-function openSheet(id: string | null): void {
+/** Opens the drawing in the tab of the open one (Samuel 24 Dec: every arrow opened another tab), then its proposals. */
+function openSheet(id: string | null, from: string | null): void {
   if (!id) return;
-  useViewerStore.getState().openDocument(id);
+  const store = useViewerStore.getState();
+  store.openDocument(id);
+  const after = useViewerStore.getState();
+  const tab = after.docTabs.find((t) => t.docId === id);
+  if (tab && from && from !== id && after.docTabs.some((t) => t.docId === from)) {
+    useViewerStore.setState({ docTabs: replacedTabs(after.docTabs, from, tab), activeDocTabId: id });
+    // the host and the bridge learn that the old drawing's tab is gone, as when it is closed by hand
+    after.documentEventHandler?.({ docId: from, event: 'closed' });
+  }
   void openSheetFromHost(id);
 }
 
@@ -39,12 +48,12 @@ export function AimDigitizeSheetPicker() {
   const documents = order.filter((s) => sheetGroup(s) === 2);
   return (
     <>
-      <button type="button" disabled={!prev} onClick={() => openSheet(prev)} title={t('aimFork.digitize.sheetPrev')} aria-label={t('aimFork.digitize.sheetPrev')} className={docButtonClass('idle')} data-aim-digitize-sheet-prev>
+      <button type="button" disabled={!prev} onClick={() => openSheet(prev, doc)} title={t('aimFork.digitize.sheetPrev')} aria-label={t('aimFork.digitize.sheetPrev')} className={docButtonClass('idle')} data-aim-digitize-sheet-prev>
         <ChevronLeft className={DOC_ICON} aria-hidden />
       </button>
       <select
         value={doc ?? ''}
-        onChange={(e) => openSheet(e.target.value)}
+        onChange={(e) => openSheet(e.target.value, doc)}
         aria-label={t('aimFork.digitize.sheetPick')}
         title={t('aimFork.digitize.sheetPick')}
         className="mx-0.5 my-0.5 max-w-56 shrink-0 self-center truncate rounded border bg-background px-1 py-0.5 text-2xs"
@@ -57,7 +66,7 @@ export function AimDigitizeSheetPicker() {
           </optgroup>
         )}
       </select>
-      <button type="button" disabled={!next} onClick={() => openSheet(next)} title={t('aimFork.digitize.sheetNext')} aria-label={t('aimFork.digitize.sheetNext')} className={docButtonClass('idle')} data-aim-digitize-sheet-next>
+      <button type="button" disabled={!next} onClick={() => openSheet(next, doc)} title={t('aimFork.digitize.sheetNext')} aria-label={t('aimFork.digitize.sheetNext')} className={docButtonClass('idle')} data-aim-digitize-sheet-next>
         <ChevronRight className={DOC_ICON} aria-hidden />
       </button>
     </>
