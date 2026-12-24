@@ -35,6 +35,7 @@ import { AimSheetWallsBar } from './AimSheetWallsBar.js';
 import { useRoomsEdit } from './roomsEdit.js';
 import { drawsOn } from './sheetMeta.js';
 import { useAimUnderlays3d } from './aimUnderlays3d.js';
+import { ifcClassName } from './ifcClassName.js';
 
 const WIP_KEY = {
   none: 'aimFork.digitize.wip.none',
@@ -240,7 +241,7 @@ export function AimDigitizeControls({ docId, ribbon = false }: { docId: string; 
         data-aim-digitize-element-type
       >
         {ELEMENT_PALETTE.map((p) => (
-          <option key={p.key} value={p.key}>{`${p.key} ${p.object_type ?? p.ifc_type.replace(/^Ifc/, '')}`}</option>
+          <option key={p.key} value={p.key}>{`${p.key} ${ifcClassName(p.object_type ? `Ifc${p.object_type}` : p.ifc_type, t)}`}</option>
         ))}
       </select>
     </>
