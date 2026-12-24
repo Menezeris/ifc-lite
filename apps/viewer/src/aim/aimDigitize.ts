@@ -86,7 +86,7 @@ export function handlePassportResult(raw: unknown): void {
   pending.delete(raw.id);
   clearTimeout(p.timer);
   if (raw.ok) p.resolve(raw.data);
-  else p.reject(new Error(raw.error ?? raw.code ?? 'Žiadosť zlyhala.'));
+  else p.reject(Object.assign(new Error(raw.error ?? raw.code ?? 'Žiadosť zlyhala.'), { code: raw.code }));
 }
 
 /** Odpojenie mosta: čakajúce žiadosti zlyhajú, lišta sa vypne. */
@@ -199,12 +199,43 @@ export function toggleDigitize(docId?: string): void {
   setActive(target);
 }
 
+/** The model version the proposals on the screen come from; a newer one means they were decided elsewhere. */
+let builtSeen: { doc: string; built: string } | null = null;
+
+/** Audit 24 Dec: rooms confirmed in the platform page stayed "to review" here until the drawing was opened again. */
+function followBuilt(doc: string, state: unknown): void {
+  const raw = state && typeof state === 'object' ? (state as { built?: { intake_id?: unknown } | null }).built?.intake_id : null;
+  const built = typeof raw === 'string' ? raw : '';
+  const newer = builtSeen?.doc === doc && builtSeen.built !== built;
+  // busy: the version stays unseen, so the next tick reads it
+  if (newer && useAimDigitize.getState().busy) return;
+  builtSeen = { doc, built };
+  if (!newer) return;
+  void reload();
+  void refreshSiblings(doc);
+}
+
+/** The counts in the drawing switcher, read again. */
+async function refreshSiblings(doc: string): Promise<void> {
+  try {
+    const data = (await request('sheet', { document_id: doc })) as { package_sheets?: unknown } | null;
+    const siblings = parsePackageSheets(data?.package_sheets);
+    useAimDigitize.setState((s) => {
+      const known = s.sheets[doc];
+      return known?.kind === 'sheet' ? { sheets: { ...s.sheets, [doc]: { ...known, siblings } } } : {};
+    });
+  } catch {
+    /* the old counts stay, the next model version asks again */
+  }
+}
+
 export async function tickWip(): Promise<void> {
   try {
     // the drawing names its package to AIM: the model of that package is built and shown (laptop 24 Dec)
     const doc = useAimDigitize.getState().activeDoc;
     const data = (await request('wip', doc ? { document_id: doc } : {})) as { state?: unknown } | null;
     useAimDigitize.setState({ wip: wipPhaseOf(data?.state) });
+    if (doc && doc === useAimDigitize.getState().activeDoc) followBuilt(doc, data?.state);
   } catch {
     /* čitateľ alebo bez služby IFC: lišta funguje, model sa len nestavia */
   }
@@ -284,7 +315,7 @@ export async function decide(action: 'confirm' | 'reject'): Promise<void> {
 
 /**
  * Potvrdí alebo zamietne návrhy zo zoznamu (jeden alebo všetky na strane, Samuel 17 Dec) jeden po druhom; prvá chyba
- * zastaví zvyšok a ukáže sa na lište. Vrstvy sa načítajú raz na konci.
+ * zastaví zvyšok a ukáže sa na lište, už rozhodnutý návrh sa preskočí. Vrstvy sa načítajú raz na konci.
  */
 export async function decideMany(ids: string[], action: 'confirm' | 'reject'): Promise<number> {
   const { activeDoc, busy } = useAimDigitize.getState();
@@ -293,8 +324,13 @@ export async function decideMany(ids: string[], action: 'confirm' | 'reject'): P
   let done = 0;
   try {
     for (const id of ids) {
-      await request(action, { document_id: activeDoc, candidate_id: id });
-      done += 1;
+      try {
+        await request(action, { document_id: activeDoc, candidate_id: id });
+        done += 1;
+      } catch (err) {
+        // decided meanwhile by someone else or in the platform page: nothing to do, the rest goes on (audit 24 Dec)
+        if ((err as { code?: unknown }).code !== 'proposal_closed') throw err;
+      }
     }
   } catch (err) {
     useAimDigitize.setState({ error: err instanceof Error ? err.message : String(err) });
