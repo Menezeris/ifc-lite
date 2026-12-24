@@ -45,6 +45,25 @@ export function AimProposalGhostLayer() {
   if (!active || !project) return null;
   void tick; // nový tick = tie isté body na nových súradniciach obrazovky
 
+  // Laptop 24 Dec (K): names of small rooms side by side overlapped; a name that would cover one already placed is left
+  // out (the selected one is placed first), its room still has its outline.
+  const placed: Array<[number, number, number, number]> = [];
+  const fits = (x: number, y: number, text: string) => {
+    const w = text.length * 6.2 + 4;
+    const box: [number, number, number, number] = [x - w / 2, y - 15, x + w / 2, y - 1];
+    if (placed.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) return false;
+    placed.push(box);
+    return true;
+  };
+  const order = [...ghosts].sort((a, b) => Number(b.id === selected) - Number(a.id === selected));
+  const labels = new Set<string>();
+  for (const g of order) {
+    const c = byId.get(g.id);
+    if (!c || (g.kind !== 'room' && g.id !== selected)) continue;
+    const at = project(g.labelAt);
+    if (at && fits(at.x, at.y, candidateText(c, t))) labels.add(g.id);
+  }
+
   return (
     <svg className="absolute inset-0 pointer-events-none z-20" style={{ overflow: 'visible' }} data-aim-proposal-ghosts={ghosts.length}>
       {ghosts.map((g) => {
@@ -62,7 +81,7 @@ export function AimProposalGhostLayer() {
           <g key={g.id}>
             {d && <path d={d} fill="none" stroke={color} strokeWidth={g.id === selected ? 2.5 : 1.5} strokeDasharray="5 4" strokeLinecap="round" />}
             {/* Laptop 24 Dec: dozens of element labels covered the model; an element shows its name only when selected. */}
-            {at && c && (g.kind === 'room' || g.id === selected) && (
+            {at && c && labels.has(g.id) && (
               <text x={at.x} y={at.y - 4} fill={color} fontSize={11} textAnchor="middle" stroke="#ffffff" strokeWidth={3} paintOrder="stroke">
                 {candidateText(c, t)}
               </text>
