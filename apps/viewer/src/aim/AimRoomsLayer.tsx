@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Combine, Loader2, MousePointer2, Minus, PencilRuler, Ruler, SeparatorVertical, Trash2, Undo2 } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
+import type { CameraViewpoint } from '@/store/types';
 import { useProjectorTick } from '@/components/viewport-ui/scene';
 import { selectPickedGlobalId } from '@/components/viewer/viewport-selection';
 import { spaceFootprint } from './aimRoomFill.js';
@@ -46,6 +47,13 @@ export function AimRoomsLayer() {
  * Samuel 23 Dec: the walls are corrected from above like on a real 2D plan, so the editor works in the orthographic
  * view and gives back the projection it found once it closes.
  */
+/** The camera before Upraviť steny turned it to the top view; it comes back when the editor closes (24 Dec). */
+let poseBefore: CameraViewpoint | null = null;
+
+function rememberPose(): void {
+  poseBefore = useViewerStore.getState().cameraCallbacks.getViewpoint?.() ?? null;
+}
+
 function useOrthoWhileEditing(editing: boolean): void {
   const before = useRef<'perspective' | 'orthographic' | null>(null);
   useEffect(() => {
@@ -58,6 +66,11 @@ function useOrthoWhileEditing(editing: boolean): void {
     if (before.current !== null) {
       if (before.current !== state.projectionMode) state.setProjectionMode(before.current);
       before.current = null;
+    }
+    // Zrušiť or Uložiť: back to the view the person had (the top view stayed, coordinator 24 Dec)
+    if (poseBefore !== null) {
+      state.cameraCallbacks.applyViewpoint?.(poseBefore, true);
+      poseBefore = null;
     }
   }, [editing]);
 }
@@ -139,6 +152,7 @@ function RoomsBar({ documentId }: { documentId: string | null }) {
           disabled={busy}
           onClick={() => {
             // Samuel 23 Dec: a second Upraviť steny turned the plan by 90 degrees (the ViewCube's cycle); always the first top
+            rememberPose();
             applyFacePreset(useViewerStore.getState().cameraCallbacks, 'top');
             void editWalls(documentId);
           }}
