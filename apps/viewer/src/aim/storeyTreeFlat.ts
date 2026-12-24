@@ -22,10 +22,18 @@ export const flatStoreyContributions = (): boolean => flat;
  * strom ukáže meno.
  */
 const labels = new Map<string, string>();
+/** Kľúč modelu v AIM (`#label=XXX-ZZ-M3-A-0001&model=PASSPORT`), keď sa meno riadi konvenciou projektu (AIM D-340). */
+const keys = new Map<string, string>();
 
 export function rememberModelLabel(url: URL, fileName: string): void {
-  const label = new URLSearchParams(url.hash.replace(/^#/, '')).get('label')?.trim().slice(0, 120);
+  const hash = new URLSearchParams(url.hash.replace(/^#/, ''));
+  const label = hash.get('label')?.trim().slice(0, 120);
   if (label) labels.set(fileName, label);
+  const key = hash.get('model')?.trim().slice(0, 120);
+  if (key) keys.set(fileName, key);
 }
 
 export const modelLabel = (fileName: string): string => labels.get(fileName) ?? fileName;
+
+/** Podľa čoho sa pozná, čí je model: kľúč z AIM, a kým ho host neposiela, meno (vtedy je menom kľúč). */
+export const modelKey = (fileName: string): string => keys.get(fileName) ?? modelLabel(fileName);

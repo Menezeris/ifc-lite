@@ -14,14 +14,14 @@ import { GeoreferencingPanel, type GeoreferencingPanelProps } from '@/components
 import { useViewerStore } from '@/store';
 import { isAimEmbedded } from './aimEmbedded.js';
 import { isPassportLabel } from './AimStoreyElevation';
-import { modelLabel } from './storeyTreeFlat.js';
+import { modelKey } from './storeyTreeFlat.js';
 
 const AimProjectGeoref = lazy(() => import('./AimProjectGeoref'));
 
 export function AimGeoreferencingPanel(props: GeoreferencingPanelProps) {
   const passport = useViewerStore((s) => {
     const model = props.modelId ? s.models.get(props.modelId) : undefined;
-    return !!model && isAimEmbedded() && isPassportLabel(modelLabel(model.name));
+    return !!model && isAimEmbedded() && isPassportLabel(modelKey(model.name));
   });
   const panel = <GeoreferencingPanel {...props} />;
   if (!passport) return panel;

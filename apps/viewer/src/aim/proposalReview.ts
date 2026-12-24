@@ -19,7 +19,7 @@ import { reload, request, tickWip, useAimDigitize } from './aimDigitize.js';
 import { guidForEntity } from './bridge-core.js';
 import { parseProposals, readProposals, type ModelProposal, type OpenProposal } from './proposalRead.js';
 import { isPassportLabel } from './AimStoreyElevation';
-import { modelLabel } from './storeyTreeFlat.js';
+import { modelKey } from './storeyTreeFlat.js';
 
 export type { ModelProposal } from './proposalRead.js';
 
@@ -45,7 +45,7 @@ export function selectedProposals(open: ReadonlyMap<string, OpenProposal>, decid
 
 /** The loaded models built from drawings, as one text: it changes with every new version of them. */
 export function passportModelsKey(models: ReadonlyMap<string, { name: string; loadedAt: number }>): string {
-  return [...models].filter(([, m]) => isPassportLabel(modelLabel(m.name))).map(([id, m]) => `${id}@${m.loadedAt}`).join('|');
+  return [...models].filter(([, m]) => isPassportLabel(modelKey(m.name))).map(([id, m]) => `${id}@${m.loadedAt}`).join('|');
 }
 
 /** Asks AIM which elements are proposals now; an older host leaves the card empty. */
