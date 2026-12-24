@@ -35,6 +35,19 @@ export interface SaveProgress {
   since: number;
 }
 
+/** The last save of the walls kept by AIM, the one that can be taken back (D-321 point 10). */
+export interface LastSave {
+  id: string;
+  at: string;
+  by: string | null;
+}
+
+export function parseLastSave(raw: unknown): LastSave | null {
+  const last = raw as { id?: unknown; at?: unknown; by_name?: unknown } | null | undefined;
+  if (typeof last?.id !== 'string' || typeof last.at !== 'string') return null;
+  return { id: last.id, at: last.at, by: typeof last.by_name === 'string' ? last.by_name : null };
+}
+
 interface WallEdit {
   documentId: string;
   rev: string;
@@ -44,6 +57,7 @@ interface WallEdit {
   view: WallView;
   /** The page of the PDF the walls lie on. */
   page: SheetPage | null;
+  lastSave?: LastSave | null;
 }
 
 interface RoomsEditState {
@@ -125,7 +139,7 @@ export async function editWalls(documentId: string, view: WallView = 'scene', at
   useRoomsEdit.setState({ ...NOTHING, target: { documentId, view }, busy: true, note: null, progress: null, error: null });
   try {
     for (let tries = 0; ; tries += 1) {
-      const got = (await request('walls', { document_id: documentId })) as { rev?: unknown; busy?: unknown; walls?: unknown; joins?: unknown; openings?: unknown; page?: unknown };
+      const got = (await request('walls', { document_id: documentId })) as { rev?: unknown; busy?: unknown; walls?: unknown; joins?: unknown; openings?: unknown; page?: unknown; last_save?: unknown };
       if (mine !== asked) return;
       if (got.busy !== true && typeof got.rev !== 'string') return useRoomsEdit.setState({ busy: false, note: 'unread' });
       if (got.busy === true || typeof got.rev !== 'string') {
@@ -145,7 +159,7 @@ export async function editWalls(documentId: string, view: WallView = 'scene', at
       // changes kept in the tab before the viewer loaded again come back; Undo goes to the saved walls
       const kept = keptDraft(documentId, got.rev);
       const draft = kept ?? saved;
-      useRoomsEdit.setState({ busy: false, note: kept ? 'restored' : null, edit: { documentId, rev: got.rev, draft, past: kept ? [saved] : [], view, page } });
+      useRoomsEdit.setState({ busy: false, note: kept ? 'restored' : null, edit: { documentId, rev: got.rev, draft, past: kept ? [saved] : [], view, page, lastSave: parseLastSave(got.last_save) } });
       if (at && page) chooseNear(draft, page, at);
       return;
     }
@@ -229,19 +243,12 @@ async function followSave(documentId: string, builtBefore: string | null, mine: 
   }
 }
 
-/** `builtBefore` = when the model shown was built: a later one carries the new rooms. */
-export async function saveWalls(builtBefore: string | null = null): Promise<void> {
-  const { edit, busy } = useRoomsEdit.getState();
-  if (!edit || busy) return;
-  const changes = changesOf(edit.draft);
-  if (changes.length === 0) return discardWalls();
-  if (tooShort(edit.draft)) return useRoomsEdit.setState({ note: 'short' });
-  if (tooWide(edit.draft)) return useRoomsEdit.setState({ note: 'wide' });
-  if (changes.length > MAX_CHANGES) return useRoomsEdit.setState({ note: 'many' });
+/** Sends a change of the saved walls and follows it until the model with it is here; `builtBefore` = when the shown model was built. */
+async function send(edit: WallEdit, change: Record<string, unknown>, builtBefore: string | null): Promise<void> {
   const mine = asked;
   useRoomsEdit.setState({ busy: true, note: null, error: null });
   try {
-    await request('walls_change', { document_id: edit.documentId, rev: edit.rev, changes });
+    await request('walls_change', { document_id: edit.documentId, ...change });
     forgetDraft();
     if (mine === asked) {
       useRoomsEdit.setState({ ...NOTHING, note: null, progress: { step: 'computing', since: Date.now() } });
@@ -251,6 +258,24 @@ export async function saveWalls(builtBefore: string | null = null): Promise<void
     // the draft stays, so what the person drew is not lost
     if (mine === asked) useRoomsEdit.setState({ busy: false, error: text(err) });
   }
+}
+
+export async function saveWalls(builtBefore: string | null = null): Promise<void> {
+  const { edit, busy } = useRoomsEdit.getState();
+  if (!edit || busy) return;
+  const changes = changesOf(edit.draft);
+  if (changes.length === 0) return discardWalls();
+  if (tooShort(edit.draft)) return useRoomsEdit.setState({ note: 'short' });
+  if (tooWide(edit.draft)) return useRoomsEdit.setState({ note: 'wide' });
+  if (changes.length > MAX_CHANGES) return useRoomsEdit.setState({ note: 'many' });
+  await send(edit, { rev: edit.rev, changes }, builtBefore);
+}
+
+/** Takes the last save back, never over changes not saved yet; AIM refuses when somebody saved meanwhile. */
+export async function undoLastSave(builtBefore: string | null = null): Promise<void> {
+  const { edit, busy } = useRoomsEdit.getState();
+  if (!edit?.lastSave || busy || changesOf(edit.draft).length > 0) return;
+  await send(edit, { undo: edit.lastSave.id }, builtBefore);
 }
 
 /** The chosen wall goes away. */

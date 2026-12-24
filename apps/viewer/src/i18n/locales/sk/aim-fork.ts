@@ -126,7 +126,7 @@ export const aimForkSk = {
   "aimFork.digitize.toolSelectHint": "Vyber návrhy a potvrdené miestnosti alebo prvky; ťahom rohu alebo bodu ich posunieš (V)",
   "aimFork.digitize.toolRoom": "Miestnosť",
   "aimFork.digitize.toolRoomDrafting": "Miestnosť: Enter uzavrie",
-  "aimFork.digitize.list.label": "Návrhy ({count})",
+  "aimFork.digitize.list.label": "Návrhy na tomto výkrese ({count})",
   "aimFork.digitize.list.hint": "Všetky návrhy tejto strany: najprv miestnosti, potom prvky. Klik ukáže návrh na výkrese; potvrď alebo zamietni jeden alebo všetky.",
   "aimFork.digitize.list.confirmAll": "Potvrdiť všetky ({count})",
   "aimFork.digitize.list.rejectAll": "Zamietnuť všetky",
