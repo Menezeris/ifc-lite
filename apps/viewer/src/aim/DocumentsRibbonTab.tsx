@@ -11,6 +11,8 @@
  *     selected element (AIM D-291 point 15), only when the host announced them
  *   · Underlays  — georeferenced PDF drawing underlays (D-072); in the AIM profile one "Podklady" menu
  *     with the drawings by storey, their 3D eyes and "Umiestniť do modelu" (AimUnderlaysMenu.tsx, AIM 18 Dec)
+ *   · Scans: LiDAR scans of the project over the models, on/off and the two-point alignment (AIM D-345), only when
+ *     the host sent some
  *   · (Documents and the requirements library left the tab on 12 Dec: the platform shell around the
  *     viewer opens both, so the viewer does not offer a second entry point)
  *   · (the 3D | 2D | Split switch moved to the view tab bar above the center, AIM D-132)
@@ -37,7 +39,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { Boxes, Camera, Database, FolderOpen, ScanLine, FileUp, History, ListChecks, Map as MapIcon, MapPin, Network, Package, QrCode, RotateCcw, Ruler } from 'lucide-react';
+import { Boxes, Camera, Scan, Database, FolderOpen, ScanLine, FileUp, History, ListChecks, Map as MapIcon, MapPin, Network, Package, QrCode, RotateCcw, Ruler } from 'lucide-react';
 import { useViewerStore } from '@/store';
 import { useCapturePinsStore } from './capturePinsStore';
 import {
@@ -58,6 +60,7 @@ import { sendDigitization, sendHostAction, sendQrLabel, sendRegisterAction, useA
 import { useSiteNotePlace } from './siteNotePlace';
 import { toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { useTranslation } from '@/i18n';
+import { useAimScans } from './aimScans';
 import { useAimVerify } from './aimVerifyStore';
 import { requestIcddCheck, requestIcddExport, useAimIcdd } from './aimIcddStore';
 import { isBusy } from './icddPlan';
@@ -95,6 +98,10 @@ const AimModelsRibbonGroup = lazy(() =>
 const AimUnderlaysMenu = lazy(() =>
   import('./AimUnderlaysMenu').then((m) => ({ default: m.AimUnderlaysMenu })),
 );
+// Lazy: the menu of LiDAR scans (AIM D-345).
+const AimScansMenu = lazy(() =>
+  import('./AimScansMenu').then((m) => ({ default: m.AimScansMenu })),
+);
 const MODELS_UI: ModelsRibbonUi = {
   Group: RibbonGroup,
   Button: RibbonContentLargeButton,
@@ -129,6 +136,8 @@ const UNDERLAYS_UI: UnderlaysMenuUi = {
   icon: MapIcon,
 };
 
+const SCANS_UI: UnderlaysMenuUi = { ...UNDERLAYS_UI, icon: Scan };
+
 export function DocumentsRibbonTab() {
   // The underlay panel is a single-tenant sidebar panel like every other
   // one, so their store flag IS the latched state (same read the mobile
@@ -141,6 +150,7 @@ export function DocumentsRibbonTab() {
   const qrLabel = useAimHostActions((st) => st.qrLabel);
   const digitizationAnnounced = useAimHostActions((st) => st.digitization);
   const { t } = useTranslation();
+  const hasScans = useAimScans((st) => st.scans.length > 0);
   const siteNotes = useSiteNotePlace((st) => st.available);
   const siteNotePlacing = useSiteNotePlace((st) => st.placing);
   const digitizeOn = useAimDigitize((st) => st.activeDoc !== null);
@@ -313,6 +323,11 @@ export function DocumentsRibbonTab() {
             active={underlayPanelVisible}
             commandContext={commandContext}
           />
+        )}
+        {hasScans && (
+          <Suspense fallback={null}>
+            <AimScansMenu ui={SCANS_UI} />
+          </Suspense>
         )}
       </RibbonGroup>
 

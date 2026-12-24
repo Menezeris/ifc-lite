@@ -26,6 +26,7 @@ import { useAimLegendStore } from './aimLegendStore.js';
 import { AimSiteNotePlacingBanner } from './AimSiteNotePins.js';
 import { usePlacedPins, viewOutline } from './capturePinPlace.js';
 import { pinAge } from './siteNoteGeometry.js';
+import { useAimScans } from './aimScans.js';
 import { useCapturePinEdit } from './capturePinEdit.js';
 
 /** Malá legenda AIM chat lens (D-125) - modul až keď ju chat zapne. */
@@ -35,6 +36,12 @@ const AimCapturePinEdit = lazy(() => import('./AimCapturePinEdit.js').then((m) =
 function AimCapturePinEditSlot() {
   const editing = useCapturePinEdit((s) => s.id !== null);
   return editing ? <Suspense fallback={null}><AimCapturePinEdit /></Suspense> : null;
+}
+/** Two-point alignment of a LiDAR scan (AIM D-345) - module only while it runs. */
+const AimScanAlign = lazy(() => import('./AimScanAlign.js').then((m) => ({ default: m.AimScanAlign })));
+function AimScanAlignSlot() {
+  const running = useAimScans((s) => s.align !== null);
+  return running ? <Suspense fallback={null}><AimScanAlign /></Suspense> : null;
 }
 function AimLegendSlot() {
   const visible = useAimLegendStore((s) => s.visible);
@@ -147,7 +154,7 @@ export function CapturePinLayer() {
 
   // Výplň miestností (D-119, D-125), čiara trasy (D-137) a malá legenda idú v tom istom lenivom module: ViewportContainer je na strope veľkosti.
   if (!bounds) {
-    return <><AimRoomFillLayer /><AimRouteLayer /><AimProposalGhostLayer /><AimRoomsLayer /><AimLegendSlot /><AimSiteNotePlacingBanner /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
+    return <><AimRoomFillLayer /><AimRouteLayer /><AimProposalGhostLayer /><AimRoomsLayer /><AimLegendSlot /><AimSiteNotePlacingBanner /><AimScanAlignSlot /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
   }
 
   return (
@@ -158,6 +165,7 @@ export function CapturePinLayer() {
     <AimRoomsLayer />
     <AimLegendSlot />
     <AimSiteNotePlacingBanner />
+    <AimScanAlignSlot />
     <div
       ref={containerRef}
       className="absolute inset-0 pointer-events-none overflow-hidden"

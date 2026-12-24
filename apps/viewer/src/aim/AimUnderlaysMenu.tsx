@@ -54,7 +54,7 @@ export interface UnderlaysMenuUi {
       className?: string;
       children: ReactNode;
     }>;
-    Item: ComponentType<{ onSelect?: (event: Event) => void; className?: string; children: ReactNode }>;
+    Item: ComponentType<{ onSelect?: (event: Event) => void; disabled?: boolean; className?: string; children: ReactNode }>;
     Label: ComponentType<{ className?: string; children: ReactNode }>;
     Separator: ComponentType<Record<string, never>>;
   };
