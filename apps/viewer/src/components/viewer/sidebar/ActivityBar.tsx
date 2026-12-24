@@ -55,6 +55,9 @@ import { ActivityBarItem } from './ActivityBarItem';
 import { ActivityBarOverflow } from './ActivityBarOverflow';
 import { layoutRail } from './rail-overflow';
 import { useEmptyStartFoldsSidebarPane } from '../welcome/useEmptyStartFold';
+// >>> AIM-FORK: less used panels wait in More in the AIM profile (aim/aimUiProfile.ts)
+import { isAimMorePanel, isAimUiProfile } from '@/aim/aimUiProfile';
+// <<< AIM-FORK
 const CustomizeSidebar = lazyChunk(() => import('./CustomizeSidebar').then(module => ({ default: module.CustomizeSidebar })));
 
 /** Alt+N shortcut KEY per panel, by registry index (frozen since #1200): 1-9,
@@ -156,7 +159,9 @@ export function ActivityBar() {
       : layoutRail(entries, listHeight, {
         anchors: [tourRailAnchor, primaryId && rendered.has(primaryId) ? primaryId : null],
         rendered,
-        waits: viewerEmpty ? needsModel : null,
+        // >>> AIM-FORK: less used panels wait in More in the AIM profile
+        waits: viewerEmpty || isAimUiProfile() ? (id) => (viewerEmpty && needsModel(id)) || isAimMorePanel(id) : null,
+        // <<< AIM-FORK
       })),
     [customizing, entries, listHeight, primaryId, rendered, tourRailAnchor, viewerEmpty],
   );
@@ -249,7 +254,9 @@ export function ActivityBar() {
           );
         })}
         {fit.overflow.length > 0 && (
-          <ActivityBarOverflow ids={fit.overflow} locationOf={panelLocation} onSelect={onIconClick} waiting={fit.waiting} />
+          // >>> AIM-FORK: a less used panel in More does not wait for a model
+          <ActivityBarOverflow ids={fit.overflow} locationOf={panelLocation} onSelect={onIconClick} waiting={viewerEmpty ? fit.waiting.filter(needsModel) : []} />
+          // <<< AIM-FORK
         )}
       </div>
 

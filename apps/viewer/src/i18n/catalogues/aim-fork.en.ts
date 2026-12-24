@@ -16,6 +16,7 @@ export const aimForkEn = {
   'aimFork.mobileScene.documents': 'Documents',
   'aimFork.panel.drawingUnderlay': 'Drawing underlays',
   'aimFork.panel.documents': 'Documents',
+  'aimFork.panel.moreHint': 'Less used panels',
   'aimFork.panel.aimLayers': 'AIM layers',
   /** Header of the small AIM chat legend card (#218): a plain title, not the technical lens name. */
   'aimFork.ids.save': 'Save to AIM',
@@ -162,6 +163,8 @@ export const aimForkEn = {
   'aimFork.digitize.list.working': 'Saving...',
   'aimFork.digitize.list.note': 'Red, orange, green dot = low, medium, high confidence of the AI. Confirmed rooms and elements appear in the 3D model after the next update.',
   'aimFork.digitize.toolRoomHint': 'Click the corners of a room; Enter or a click on the first corner closes it, Backspace removes the last corner (R)',
+  'aimFork.digitize.tools': 'Tools',
+  'aimFork.digitize.toolsHint': 'Drawing type, storey, scale, calibration and drawing rooms and elements',
   'aimFork.digitize.toolElement': 'Element',
   'aimFork.digitize.toolElementHint': 'Click where the element is; the type is chosen next to it or with keys 1 to 8',
   'aimFork.digitize.elementType': 'Element type',
