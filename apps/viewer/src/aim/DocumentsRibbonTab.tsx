@@ -37,7 +37,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { Boxes, Camera, Database, FolderOpen, ScanLine, FileUp, History, ListChecks, Map as MapIcon, MapPin, Network, Package, RotateCcw, Ruler } from 'lucide-react';
+import { Boxes, Camera, Database, FolderOpen, ScanLine, FileUp, History, ListChecks, Map as MapIcon, MapPin, Network, Package, QrCode, RotateCcw, Ruler } from 'lucide-react';
 import { useViewerStore } from '@/store';
 import { useCapturePinsStore } from './capturePinsStore';
 import {
@@ -54,7 +54,7 @@ import type { IcddRibbonUi } from './AimIcddRibbonGroup';
 import type { VerifyRibbonUi } from './AimVerifyRibbonGroup';
 import type { ModelsRibbonUi } from './AimModelsRibbonGroup';
 import type { UnderlaysMenuUi } from './AimUnderlaysMenu';
-import { sendDigitization, sendHostAction, sendRegisterAction, useAimHostActions } from './aimHostActions';
+import { sendDigitization, sendHostAction, sendQrLabel, sendRegisterAction, useAimHostActions } from './aimHostActions';
 import { useSiteNotePlace } from './siteNotePlace';
 import { toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { useTranslation } from '@/i18n';
@@ -138,6 +138,7 @@ export function DocumentsRibbonTab() {
   const icddHostReady = useAimIcdd((st) => st.hostReady);
   const hostActions = useAimHostActions((st) => st.actions);
   const registerActions = useAimHostActions((st) => st.register);
+  const qrLabel = useAimHostActions((st) => st.qrLabel);
   const digitizationAnnounced = useAimHostActions((st) => st.digitization);
   const { t } = useTranslation();
   const siteNotes = useSiteNotePlace((st) => st.available);
@@ -182,6 +183,15 @@ export function DocumentsRibbonTab() {
               data-ribbon-extension="aim-register-files"
               tooltip={t('aimFork.register.filesHint')}
               onClick={() => sendRegisterAction('register_files')}
+            />}
+            {qrLabel && <RibbonContentLargeButton
+              icon={QrCode}
+              contentLabel={t('aimFork.qrLabel.label')}
+              contentSource="extension"
+              contentId="aim-qr-label"
+              data-ribbon-extension="aim-qr-label"
+              tooltip={t('aimFork.qrLabel.hint')}
+              onClick={() => sendQrLabel()}
             />}
           </RibbonGroup>
 

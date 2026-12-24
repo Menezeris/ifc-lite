@@ -19,7 +19,7 @@ export type HostAction = (typeof HOST_ACTIONS)[number];
 export interface HostActionMessage {
   source: typeof SOURCE;
   type: 'HOST_ACTION';
-  action: HostAction | typeof RECORDS_GALLERY_ACTION | typeof DIGITIZATION_ACTION | RegisterAction;
+  action: HostAction | typeof RECORDS_GALLERY_ACTION | typeof DIGITIZATION_ACTION | typeof QR_LABEL_ACTION | RegisterAction;
   /** Only with `register_list`: the shown list for the register's Database part. */
   list?: RegisterList;
 }
@@ -35,6 +35,12 @@ export const RECORDS_GALLERY_ACTION = 'records_gallery';
  * host opens the model's package of drawings beside it, at the step that waits. The host announces it only then.
  */
 export const DIGITIZATION_ACTION = 'digitization';
+
+/**
+ * AIM D-323: the QR label of the selected room or element. The host opens its page beside the model, where a printed
+ * code is scanned and assigned; without a selection it opens the scanner. Announced only inside the shell.
+ */
+export const QR_LABEL_ACTION = 'qr_label';
 
 /**
  * AIM D-291 point 15 (viewer plan, 16 Dec): the shell's information register beside the model. `register_database`
@@ -85,9 +91,11 @@ interface HostActionsState {
   register: RegisterAction[];
   /** The host announced `digitization`: a passport model of its own is in the scene. */
   digitization: boolean;
+  /** The host announced `qr_label` (AIM D-323). */
+  qrLabel: boolean;
 }
 
-export const useAimHostActions = create<HostActionsState>(() => ({ actions: [], recordsGallery: false, register: [], digitization: false }));
+export const useAimHostActions = create<HostActionsState>(() => ({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false }));
 
 type Post = (msg: HostActionMessage) => void;
 
@@ -96,11 +104,24 @@ let post: Post | null = null;
 /** Set by AimBridge on connect, cleared on disconnect (the announced actions go with it). */
 export function setHostActionPost(next: Post | null): void {
   post = next;
-  if (!next) useAimHostActions.setState({ actions: [], recordsGallery: false, register: [], digitization: false });
+  if (!next) useAimHostActions.setState({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false });
 }
 
-export function setHostActions(actions: HostAction[], recordsGallery = false, register: RegisterAction[] = [], digitization = false): void {
-  useAimHostActions.setState({ actions, recordsGallery, register, digitization });
+export function setHostActions(actions: HostAction[], recordsGallery = false, register: RegisterAction[] = [], digitization = false, qrLabel = false): void {
+  useAimHostActions.setState({ actions, recordsGallery, register, digitization, qrLabel });
+}
+
+/** True when a HOST_ACTIONS announcement lists `qr_label`. */
+export function announcesQrLabel(data: unknown): boolean {
+  const raw = (data as { actions?: unknown } | null)?.actions;
+  return Array.isArray(raw) && raw.includes(QR_LABEL_ACTION);
+}
+
+/** Opens the QR label page of the selection in the host; false when the host did not announce it. */
+export function sendQrLabel(): boolean {
+  if (!post || !useAimHostActions.getState().qrLabel) return false;
+  post({ source: SOURCE, type: 'HOST_ACTION', action: QR_LABEL_ACTION });
+  return true;
 }
 
 /** True when a HOST_ACTIONS announcement lists `digitization`. */

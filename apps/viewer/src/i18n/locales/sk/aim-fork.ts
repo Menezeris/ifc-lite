@@ -238,6 +238,8 @@ export const aimForkSk = {
   "aimFork.siteNote.placing": "Klikni na prvok v 3D alebo na miesto v pôdoryse, kam patrí poznámka. Esc zruší.",
   "aimFork.siteNote.cancel": "Zrušiť",
   "aimFork.siteNote.group": "Miesto",
+  "aimFork.qrLabel.label": "QR kód",
+  "aimFork.qrLabel.hint": "Priradiť vytlačený QR kód k vybranej miestnosti alebo prvku (bez výberu otvorí skener)",
   "aimFork.register.group": "Register",
   "aimFork.register.database": "Databáza",
   "aimFork.register.databaseHint": "Otvoriť databázu registra vedľa modelu pre vybrané prvky (bez výberu všetko)",

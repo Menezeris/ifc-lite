@@ -5,8 +5,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HOST_ACTIONS, announcedRegister, announcesDigitization, announcesRecordsGallery, hostActionMessage, isHostAction, parseHostActions, sendHostAction,
-  sendDigitization, sendRecordsGallery, sendRegisterAction, sendRegisterList, setHostActionPost, setHostActions, useAimHostActions,
+  HOST_ACTIONS, announcedRegister, announcesDigitization, announcesQrLabel, announcesRecordsGallery, hostActionMessage, isHostAction, parseHostActions, sendHostAction,
+  sendDigitization, sendQrLabel, sendRecordsGallery, sendRegisterAction, sendRegisterList, setHostActionPost, setHostActions, useAimHostActions,
   type HostActionMessage,
 } from './aimHostActions.js';
 import { SOURCE } from './bridge-core.js';
@@ -74,6 +74,24 @@ describe('digitization of the passport model (Samuel 23 Dec)', () => {
     assert.strictEqual(sendDigitization(), true);
     assert.deepStrictEqual(sent, [{ source: SOURCE, type: 'HOST_ACTION', action: 'digitization' }]);
     setHostActionPost(null);
+  });
+});
+
+describe('QR label of the selection (AIM D-323)', () => {
+  it('is announced separately and sent only when announced', () => {
+    const data = { source: SOURCE, type: 'HOST_ACTIONS', actions: ['models', 'qr_label'] };
+    assert.deepStrictEqual(parseHostActions(data), ['models']);
+    assert.strictEqual(announcesQrLabel(data), true);
+    assert.strictEqual(announcesQrLabel({ actions: ['models'] }), false);
+    const sent: unknown[] = [];
+    setHostActionPost((m) => sent.push(m));
+    setHostActions([]);
+    assert.strictEqual(sendQrLabel(), false);
+    setHostActions([], false, [], false, true);
+    assert.strictEqual(sendQrLabel(), true);
+    assert.deepStrictEqual(sent, [{ source: SOURCE, type: 'HOST_ACTION', action: 'qr_label' }]);
+    setHostActionPost(null);
+    assert.strictEqual(useAimHostActions.getState().qrLabel, false);
   });
 });
 

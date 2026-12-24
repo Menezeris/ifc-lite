@@ -238,6 +238,8 @@ export const aimForkIt = {
   "aimFork.siteNote.placing": "Clicca l'elemento in 3D o il punto della pianta per la nota. Esc annulla.",
   "aimFork.siteNote.cancel": "Annulla",
   "aimFork.siteNote.group": "Luogo",
+  "aimFork.qrLabel.label": "Codice QR",
+  "aimFork.qrLabel.hint": "Assegna un codice QR stampato al locale o all'elemento selezionato (senza selezione apre lo scanner)",
   "aimFork.register.group": "Registro",
   "aimFork.register.database": "Database",
   "aimFork.register.databaseHint": "Apri il database del registro accanto al modello, per gli elementi selezionati (tutti senza selezione)",
