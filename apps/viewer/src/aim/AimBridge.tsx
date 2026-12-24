@@ -394,10 +394,8 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
     // bottom sheet sa sám neotvorí a plávajúce tlačidlo je ľahké prehliadnuť —
     // po selekcii sheet otvoríme; default tab je AIM inspector. Standalone sa nemení (guard
     // embeddedRef na začiatku effectu). SELECT hosta ukazuje prvok v 3D, panel ho nezakryje (D-323).
-    {
-      const store = useViewerStore.getState();
-      if (!shownByHost && store.isMobile && store.rightPanelCollapsed) store.setRightPanelCollapsed(false);
-    }
+    const store = useViewerStore.getState();
+    if (!shownByHost && store.isMobile && store.rightPanelCollapsed) store.setRightPanelCollapsed(false);
     const guid = guidForEntity(useViewerStore.getState().models, selectedEntity);
     verifySelected(guid ?? null); // fajočky výmer len pre tento prvok (D-185 UI)
     if (guid) {

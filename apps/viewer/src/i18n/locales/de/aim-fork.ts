@@ -127,7 +127,7 @@ export const aimForkDe = {
   "aimFork.digitize.toolSelectHint": "Vorschläge und bestätigte Räume oder Elemente auswählen; Ecken oder Punkt ziehen zum Verschieben (V)",
   "aimFork.digitize.toolRoom": "Raum",
   "aimFork.digitize.toolRoomDrafting": "Raum: Enter schließt",
-  "aimFork.digitize.list.label": "Vorschläge ({count})",
+  "aimFork.digitize.list.label": "Vorschläge auf dieser Zeichnung ({count})",
   "aimFork.digitize.list.hint": "Alle Vorschläge dieser Seite: zuerst Räume, dann Elemente. Ein Klick zeigt ihn auf der Zeichnung; einen oder alle bestätigen oder ablehnen.",
   "aimFork.digitize.list.confirmAll": "Alle bestätigen ({count})",
   "aimFork.digitize.list.rejectAll": "Alle ablehnen",

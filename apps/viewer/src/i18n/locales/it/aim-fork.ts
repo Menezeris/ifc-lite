@@ -127,7 +127,7 @@ export const aimForkIt = {
   "aimFork.digitize.toolSelectHint": "Seleziona proposte e stanze o elementi confermati; trascina un angolo o un punto per spostarlo (V)",
   "aimFork.digitize.toolRoom": "Stanza",
   "aimFork.digitize.toolRoomDrafting": "Stanza: Invio chiude",
-  "aimFork.digitize.list.label": "Proposte ({count})",
+  "aimFork.digitize.list.label": "Proposte su questo disegno ({count})",
   "aimFork.digitize.list.hint": "Tutte le proposte di questa pagina: prima i locali, poi gli elementi. Un clic la mostra sul disegno; conferma o rifiuta una o tutte.",
   "aimFork.digitize.list.confirmAll": "Conferma tutte ({count})",
   "aimFork.digitize.list.rejectAll": "Rifiuta tutte",

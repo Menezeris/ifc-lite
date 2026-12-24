@@ -106,7 +106,7 @@ export const aimForkFr = {
   "aimFork.digitize.hint": "Vérifier les pièces et éléments lus sur ce plan : Entrée confirme, Suppr rejette, Tab passe à la proposition suivante. Les confirmés vont dans le modèle en cours.",
   "aimFork.digitize.loading": "Chargement des propositions...",
   "aimFork.digitize.left": "{count} à vérifier sur cette page",
-  "aimFork.digitize.list.label": "Propositions ({count})",
+  "aimFork.digitize.list.label": "Propositions sur ce dessin ({count})",
   "aimFork.digitize.list.hint": "Toutes les propositions de cette page : d’abord les pièces, puis les éléments. Un clic l’affiche sur le plan ; confirmez ou rejetez une proposition ou toutes.",
   "aimFork.digitize.list.confirmAll": "Tout confirmer ({count})",
   "aimFork.digitize.list.rejectAll": "Tout rejeter",
