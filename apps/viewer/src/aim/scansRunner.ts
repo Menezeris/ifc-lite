@@ -1,0 +1,292 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/**
+ * LiDAR scans (AIM D-338), the working part: download on the first switch-on, the scan as one more model of the scene,
+ * its placement, and the two-point alignment. Loaded on the first `SCANS_LOAD`, never at boot.
+ *
+ * During an alignment only one side is on the scene: first the scan (its two points are inside the rooms, behind the
+ * model's walls), then the model. What was visible before comes back at the end.
+ */
+
+import { getGlobalRenderer } from '@/hooks/useBCF';
+import { hostPlacedCloud, setHostScanPlacement } from '@/hooks/ingest/pointCloudAlignmentRegistry';
+import { resolveEntityRef, useViewerStore } from '@/store';
+import type { BridgeModelsDeps } from './AimBridgeMount.js';
+import { downloadAimModel } from './autoloadModels.js';
+import { parseScansLoad, useAimScans, type ScanAlignment, type ScanEntry } from './aimScans.js';
+import { SOURCE } from './bridge-core.js';
+import { fetchModelFile } from './hostFileCache.js';
+import { modelPointAt, modelPointOnScene, parseScanPlacement, scanPointAt, scanPointOnScene, type ScanPlacement, type ScanUpAxis } from './scanPlacement.js';
+import { solveScanPlacement } from './scanSolve.js';
+
+interface Channel { models: BridgeModelsDeps; post: (msg: object) => void }
+
+let channel: Channel | null = null;
+let stopWatching: (() => void) | null = null;
+/** What each scan is drawn with; the renderer handle it was applied to (a new handle after a lost graphics device). */
+const placed = new Map<string, { placement: ScanPlacement | null; handle: number | null }>();
+/** Visibility before the alignment. */
+let before: Map<string, boolean> | null = null;
+
+const scans = () => useAimScans.getState();
+const store = () => useViewerStore.getState();
+const entryOf = (documentId: string) => scans().scans.find((s) => s.documentId === documentId);
+
+function modelIdOf(documentId: string): string | null {
+  const state = scans().states[documentId];
+  return state && 'modelId' in state ? state.modelId : null;
+}
+
+/** The file name decides the decoder of PTS and XYZ, so it always ends with the format. */
+export function scanFileName(scan: Pick<ScanEntry, 'name' | 'format'>): string {
+  return scan.name.toLowerCase().endsWith(`.${scan.format}`) ? scan.name : `${scan.name}.${scan.format}`;
+}
+
+function draw(documentId: string): void {
+  const modelId = modelIdOf(documentId);
+  const handle = modelId ? store().models.get(modelId)?.pointCloudHandleId : undefined;
+  const renderer = getGlobalRenderer();
+  const entry = placed.get(documentId);
+  if (handle === undefined || !renderer || !entry) return;
+  setHostScanPlacement(renderer, handle, entry.placement);
+  entry.handle = handle;
+  renderer.requestRender();
+}
+
+function place(documentId: string, placement: ScanPlacement | null): void {
+  placed.set(documentId, { placement, handle: null });
+  draw(documentId);
+}
+
+/** Follows the federation: a removed scan is off, a scan streamed again (new handle) gets its placement back. */
+function watchModels(): void {
+  stopWatching ??= useViewerStore.subscribe((state, previous) => {
+    if (state.models === previous.models) return;
+    for (const [documentId, entry] of placed) {
+      const modelId = modelIdOf(documentId);
+      if (!modelId) continue;
+      const model = state.models.get(modelId);
+      if (!model) {
+        placed.delete(documentId);
+        scans().setState(documentId, null);
+        if (scans().align?.documentId === documentId) endAlignment();
+        continue;
+      }
+      if (model.pointCloudHandleId !== undefined && model.pointCloudHandleId !== entry.handle) draw(documentId);
+      const status = model.visible ? 'on' : 'off';
+      if (!before && scans().states[documentId]?.status !== status) scans().setState(documentId, { status, modelId });
+    }
+  });
+}
+
+async function load(scan: ScanEntry): Promise<void> {
+  if (!channel) return;
+  const { models } = channel;
+  const { documentId } = scan;
+  scans().setState(documentId, { status: 'loading', percent: 0 });
+  try {
+    const [address] = models.allowUrls([scan.url]);
+    if (!address) throw new Error('address not allowed');
+    const file = await downloadAimModel((url) => fetchModelFile(url), new URL(address), (_phase, percent) =>
+      scans().setState(documentId, { status: 'loading', percent }));
+    const named = new File([file], scanFileName(scan), { lastModified: file.lastModified });
+    const modelId = await models.addModel(named, { federatedCache: { minSize: Number.MAX_SAFE_INTEGER } });
+    if (!modelId) throw new Error(store().error ?? 'not loaded');
+    scans().setState(documentId, { status: 'on', modelId });
+    place(documentId, parseScanPlacement(entryOf(documentId)?.placement ?? scan.placement));
+  } catch (err) {
+    scans().setState(documentId, { status: 'error', message: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+/** One download and parse at a time: the parser is not reentrant and a scan can be large. */
+let queue: Promise<unknown> = Promise.resolve();
+
+export function toggleScan(documentId: string): Promise<unknown> {
+  const state = scans().states[documentId];
+  if (state?.status === 'loading' || scans().align) return queue;
+  if (state && 'modelId' in state) {
+    store().setModelVisibility(state.modelId, state.status !== 'on');
+    return queue;
+  }
+  const scan = entryOf(documentId);
+  if (!scan) return queue;
+  scans().setState(documentId, { status: 'loading', percent: 0 });
+  queue = queue.then(() => load(scan));
+  return queue;
+}
+
+// ── alignment ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** `scan` = only the scan, `model` = everything but scans, `both` = the scan with what was visible before. */
+function showSide(side: 'scan' | 'model' | 'both', scanModelId: string): void {
+  const { models, setModelVisibility } = store();
+  before ??= new Map([...models].map(([id, m]) => [id, m.visible]));
+  for (const [id, model] of models) {
+    const isScan = model.pointCloudHandleId !== undefined;
+    const visible = side === 'scan' ? id === scanModelId
+      : side === 'model' ? !isScan && before.get(id) !== false
+        : id === scanModelId || before.get(id) !== false;
+    if (model.visible !== visible) setModelVisibility(id, visible);
+  }
+  requestAnimationFrame(() => store().cameraCallbacks.fitAll?.());
+}
+
+const start = (documentId: string, up: ScanUpAxis): ScanAlignment =>
+  ({ documentId, up, scan: [], model: [], result: null, lengths: null, problem: null, saving: false });
+
+export async function startAlignment(documentId: string): Promise<void> {
+  if (!scans().canEdit || scans().align) return;
+  if (!modelIdOf(documentId)) await toggleScan(documentId);
+  const modelId = modelIdOf(documentId);
+  if (!modelId || scans().align) return;
+  scans().setAlign(start(documentId, placed.get(documentId)?.placement?.up ?? 'z'));
+  showSide('scan', modelId);
+}
+
+/** Back to the first point; the scan stays where it is until the new points are complete. */
+export function restartAlignment(): void {
+  const align = scans().align;
+  const modelId = align && modelIdOf(align.documentId);
+  if (!align || !modelId || align.saving) return;
+  scans().setAlign(start(align.documentId, align.up));
+  showSide('scan', modelId);
+}
+
+/** The file has the other vertical axis: turn it upright and start again. */
+export function flipUpAxis(): void {
+  const align = scans().align;
+  if (!align || align.saving) return;
+  const up: ScanUpAxis = align.up === 'z' ? 'y' : 'z';
+  place(align.documentId, { v: 1, up, rotation: 0, translation: [0, 0, 0] });
+  scans().setAlign({ ...align, up });
+  restartAlignment();
+}
+
+function endAlignment(): void {
+  scans().setAlign(null);
+  const visible = before;
+  before = null;
+  if (!visible) return;
+  const { models, setModelVisibility } = store();
+  for (const [id, was] of visible) {
+    const model = models.get(id);
+    if (model && model.visible !== was) setModelVisibility(id, was);
+  }
+}
+
+export function cancelAlignment(): void {
+  const align = scans().align;
+  if (!align || align.saving) return;
+  place(align.documentId, parseScanPlacement(entryOf(align.documentId)?.placement));
+  endAlignment();
+}
+
+/** The picked points where they are drawn now; scan points only while the scan is shown. */
+export function alignmentMarkers(): { side: 'scan' | 'model'; index: number; at: { x: number; y: number; z: number } }[] {
+  const align = scans().align;
+  const modelId = align && modelIdOf(align.documentId);
+  const handle = modelId ? store().models.get(modelId)?.pointCloudHandleId : undefined;
+  if (!align || handle === undefined) return [];
+  const { matrix, origin, offset } = hostPlacedCloud(handle);
+  const showScan = align.scan.length < 2 || align.result !== null;
+  return [
+    ...(showScan ? align.scan.map((p, index) => ({ side: 'scan' as const, index, at: scanPointOnScene(matrix, origin, p) })) : []),
+    ...align.model.map((p, index) => ({ side: 'model' as const, index, at: modelPointOnScene(p, offset) })),
+  ];
+}
+
+/** A click in 3D while the alignment waits for a point. */
+export function pickAlignmentPoint(x: number, y: number): void {
+  const align = scans().align;
+  const modelId = align && modelIdOf(align.documentId);
+  const renderer = getGlobalRenderer();
+  const handle = modelId ? store().models.get(modelId)?.pointCloudHandleId : undefined;
+  if (!align || align.result || !modelId || !renderer || handle === undefined) return;
+  const side = align.scan.length < 2 ? 'scan' : 'model';
+  const { hiddenEntities, isolatedEntities, models } = store();
+  const hit = renderer.raycastSceneMagnetic(x, y, { edge: null, meshExpressId: null, lockStrength: 0 }, {
+    hiddenIds: hiddenEntities, isolatedIds: isolatedEntities ?? undefined,
+    snapOptions: { snapToVertices: true, snapToEdges: true, snapToFaces: true, snapToPointClouds: side === 'scan', screenSnapRadius: side === 'scan' ? 5 : 12 },
+  });
+  const point = hit.snapTarget?.position ?? hit.intersection?.point;
+  const id = hit.snapTarget?.expressId ?? hit.intersection?.expressId;
+  const hitModel = point && id !== undefined ? resolveEntityRef(id).modelId : null;
+  const ofSide = hitModel !== null && (side === 'scan' ? hitModel === modelId : models.get(hitModel)?.pointCloudHandleId === undefined);
+  if (!point || !ofSide) {
+    scans().setAlign({ ...align, problem: 'missed' });
+    return;
+  }
+  const { matrix, origin, offset } = hostPlacedCloud(handle);
+  const next: ScanAlignment = side === 'scan'
+    ? { ...align, problem: null, scan: [...align.scan, scanPointAt(matrix, origin, point)] }
+    : { ...align, problem: null, model: [...align.model, modelPointAt(point, offset)] };
+  if (next.model.length < 2) {
+    scans().setAlign(next);
+    if (side === 'scan' && next.scan.length === 2) showSide('model', modelId);
+    return;
+  }
+  const solved = solveScanPlacement(next.up, [next.scan[0], next.scan[1]], [next.model[0], next.model[1]]);
+  if (!solved.ok) {
+    // Two points above each other give no direction; the other side stays picked.
+    const again = solved.reason === 'moving-pair-degenerate' ? start(align.documentId, align.up) : { ...next, model: [] };
+    scans().setAlign({ ...again, problem: 'same-point' });
+    if (again.scan.length === 0) showSide('scan', modelId);
+    return;
+  }
+  place(align.documentId, solved.placement);
+  scans().setAlign({ ...next, result: solved.placement, lengths: solved.lengths });
+  showSide('both', modelId);
+}
+
+export function saveAlignment(): void {
+  const align = scans().align;
+  if (!align?.result || align.saving || !channel) return;
+  scans().setAlign({ ...align, saving: true, problem: null });
+  channel.post({ source: SOURCE, type: 'SCAN_SAVE', documentId: align.documentId, placement: align.result });
+}
+
+function onSaved(data: { documentId?: unknown; ok?: unknown; error?: unknown }): void {
+  const align = scans().align;
+  if (!align?.saving || data.documentId !== align.documentId) return;
+  if (data.ok !== true) {
+    scans().setAlign({ ...align, saving: false, problem: 'save', problemText: typeof data.error === 'string' ? data.error : undefined });
+    return;
+  }
+  useAimScans.setState((s) => ({ scans: s.scans.map((x) => (x.documentId === align.documentId ? { ...x, placement: align.result } : x)) }));
+  const modelId = modelIdOf(align.documentId);
+  if (modelId) before?.set(modelId, true);
+  endAlignment();
+}
+
+/** `SCANS_LOAD` and `SCAN_SAVED` of the host. */
+export function handleScansMessage(data: { type?: unknown; documentId?: unknown; ok?: unknown; error?: unknown }, next: Channel): void {
+  channel = next;
+  watchModels();
+  if (data.type === 'SCAN_SAVED') return onSaved(data);
+  const parsed = parseScansLoad(data);
+  if (!parsed) {
+    console.warn('[aim-bridge] SCANS_LOAD: invalid message');
+    return;
+  }
+  useAimScans.setState(parsed);
+  // Another person moved a scan that is on the scene: it moves here too, unless it is just being aligned.
+  for (const scan of parsed.scans) {
+    const now = placed.get(scan.documentId);
+    if (!now || scans().align?.documentId === scan.documentId) continue;
+    const placement = parseScanPlacement(scan.placement);
+    if (JSON.stringify(placement) !== JSON.stringify(parseScanPlacement(now.placement))) place(scan.documentId, placement);
+  }
+}
+
+/** The bridge went away: no list, no alignment. Scans on the scene stay ordinary models. */
+export function stopScans(): void {
+  if (scans().align) endAlignment();
+  stopWatching?.();
+  stopWatching = null;
+  channel = null;
+  placed.clear();
+  useAimScans.setState({ scans: [], canEdit: false, states: {}, align: null });
+}

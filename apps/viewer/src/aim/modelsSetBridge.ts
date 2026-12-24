@@ -8,6 +8,7 @@
  *   there and runs every change through one runner. While a change runs, MODELS_LOADED comes from its end
  *   (`onSettled`, also for an empty or unchanged list), not from the bridge's model-count latch, which
  *   the bridge holds like during the autoload.
+ * - `SCANS_LOAD`, `SCAN_SAVED`: LiDAR scans beside the models (AIM D-338, `scansRunner.ts`, lazy).
  * - `HOST_ACTIONS`: the actions the host handles, for the AIM ribbon group "Models" (`aimHostActions.ts`).
  */
 
@@ -22,6 +23,8 @@ import { SITE_NOTE_ACTION, useSiteNotePlace } from './siteNotePlace.js';
 let modelsSet: Promise<typeof import('./modelsSet.js')> | null = null;
 const loadModelsSet = () => (modelsSet ??= import('./modelsSet.js'));
 
+let scans: Promise<typeof import('./scansRunner.js')> | null = null;
+
 export interface ModelsSetBridge {
   autoload: AutoloadLatch;
   /** Stable forwarders to the latest federation hooks (AimBridgeMount). */
@@ -32,7 +35,7 @@ export interface ModelsSetBridge {
 }
 
 export interface ModelsSetHandler {
-  /** true = the message was MODELS_SET or HOST_ACTIONS and is handled. */
+  /** true = the message was MODELS_SET, HOST_ACTIONS or about scans and is handled. */
   handle: (data: unknown) => boolean;
   dispose: () => void;
 }
@@ -72,6 +75,12 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
       useSiteNotePlace.getState().setAvailable(Array.isArray(raw) && raw.includes(SITE_NOTE_ACTION));
       return true;
     }
+    if (typed(data, 'SCANS_LOAD') || typed(data, 'SCAN_SAVED')) {
+      (scans ??= import('./scansRunner.js'))
+        .then((m) => m.handleScansMessage(data as { type?: unknown }, { models, post: bridge.post }))
+        .catch((err: unknown) => console.warn('[aim-bridge] scans failed', err));
+      return true;
+    }
     if (!typed(data, 'MODELS_SET')) return false;
     // The initial autoload owns the scene until it ends; onComplete fires at once when it already ended.
     if (bridge.autoload.active) bridge.autoload.onComplete(() => run(data));
@@ -84,6 +93,7 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
     dispose: () => {
       setHostActionPost(null);
       setAimEditAllowed(false);
+      void scans?.then((m) => m.stopScans());
     },
   };
 }
