@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** The placement of a LiDAR scan from two pairs of clicked points (AIM D-338). Pure; loaded with the alignment. */
+/** The placement of a LiDAR scan from two pairs of clicked points (AIM D-339). Pure; loaded with the alignment. */
 
 import { alignTwoPoints, type TwoPointAlignRefusal } from '../lib/model-placement/two-point-align.js';
 import { turn, upright, type Point3, type ScanPlacement, type ScanUpAxis } from './scanPlacement.js';

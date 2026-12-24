@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * The two-point alignment of a scan over the 3D view (AIM D-338): what to click next, the picked points, the result
+ * The two-point alignment of a scan over the 3D view (AIM D-339): what to click next, the picked points, the result
  * with its error, and Save. Left clicks go to the alignment while it waits for a point; the other buttons and the wheel
  * keep moving the camera. A drag with the left button is no pick. Mounted by CapturePinLayer only while it runs.
  */

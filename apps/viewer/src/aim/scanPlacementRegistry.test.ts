@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** The host's placement of a scan in the point cloud registry (AIM D-338, the AIM-FORK blocks of the registry). */
+/** The host's placement of a scan in the point cloud registry (AIM D-339, the AIM-FORK blocks of the registry). */
 
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
@@ -18,7 +18,7 @@ const POINT: Point3 = [1, 0, 0];
 const TARGET: Point3 = [10, 21, 3];
 
 it('a placed scan stays on the model through a new decode origin, a new frame, a realign and the CRS toggle', () => {
-  const handle = { id: 33_801 };
+  const handle = { id: 33_901 };
   let drawn: ArrayLike<number> = [];
   const renderer = { setPointCloudTransform: (_h: { id: number }, m: Float32Array | Float64Array | null) => { drawn = m ?? []; } };
   let origin: Point3 = [0, 0, 0];

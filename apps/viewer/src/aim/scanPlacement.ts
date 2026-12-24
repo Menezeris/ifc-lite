@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Placement of a LiDAR scan in the model (AIM D-338). A phone scan has its own origin and heading, so the host keeps
+ * Placement of a LiDAR scan in the model (AIM D-339). A phone scan has its own origin and heading, so the host keeps
  * one rigid placement per scan and the original file stays as it is:
  *
  *   model point = rotation around Z * upright(file point) + translation        (metres, IFC axes, Z up)

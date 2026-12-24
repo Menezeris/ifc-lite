@@ -8,7 +8,7 @@
  *   there and runs every change through one runner. While a change runs, MODELS_LOADED comes from its end
  *   (`onSettled`, also for an empty or unchanged list), not from the bridge's model-count latch, which
  *   the bridge holds like during the autoload.
- * - `SCANS_LOAD`, `SCAN_SAVED`: LiDAR scans beside the models (AIM D-338, `scansRunner.ts`, lazy).
+ * - `SCANS_LOAD`, `SCAN_SAVED`: LiDAR scans beside the models (AIM D-339, `scansRunner.ts`, lazy).
  * - `HOST_ACTIONS`: the actions the host handles, for the AIM ribbon group "Models" (`aimHostActions.ts`).
  */
 
