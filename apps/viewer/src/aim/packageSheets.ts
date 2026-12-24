@@ -59,3 +59,15 @@ export function neighbourSheet(list: readonly PackageSheet[], current: string | 
   const next = order[at === -1 ? (dir > 0 ? 0 : order.length - 1) : at + dir];
   return next ? next.id : null;
 }
+
+/**
+ * The tabs after the picker put drawing `to` in place of `from` (Samuel 24 Dec: every arrow opened another tab): `to`
+ * takes the place of `from`, a tab of `to` open elsewhere goes, the others stay in their order.
+ */
+export function replacedTabs<T extends { docId: string }>(tabs: readonly T[], from: string | null, to: T): T[] {
+  const at = from === null ? -1 : tabs.findIndex((t) => t.docId === from);
+  const rest = tabs.filter((t) => t.docId !== to.docId);
+  if (at === -1) return [...rest, to];
+  const place = rest.findIndex((t) => t.docId === from);
+  return rest.map((t, i) => (i === place ? to : t));
+}

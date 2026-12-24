@@ -4,7 +4,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { neighbourSheet, orderedSheets, parsePackageSheets } from './packageSheets.js';
+import { neighbourSheet, orderedSheets, parsePackageSheets, replacedTabs } from './packageSheets.js';
 
 const list = parsePackageSheets([
   { id: 'ts', name: '1 - Technická správa', sheet_type: 'document', proposed: 0 },
@@ -23,5 +23,16 @@ describe('package sheets (Samuel 24 Dec)', () => {
     assert.equal(neighbourSheet(list, 'np1', -1), null);
     assert.equal(neighbourSheet(list, 'ts', 1), null);
     assert.equal(neighbourSheet(list, 'unknown', 1), 'np1');
+  });
+
+  it('puts the picked drawing in the tab of the open one, without another tab (Samuel 24 Dec)', () => {
+    const tab = (docId: string) => ({ docId, view: { page: 1, zoom: 1 } });
+    const ids = (tabs: Array<{ docId: string }>) => tabs.map((t) => t.docId);
+    assert.deepEqual(ids(replacedTabs([tab('a'), tab('1np'), tab('b')], '1np', tab('2np'))), ['a', '2np', 'b']);
+    // the picked one was open already: one tab of it, where the open one was
+    assert.deepEqual(ids(replacedTabs([tab('2np'), tab('a'), tab('1np')], '1np', tab('2np'))), ['a', '2np']);
+    // nothing open to replace: a new tab at the end
+    assert.deepEqual(ids(replacedTabs([tab('a')], null, tab('2np'))), ['a', '2np']);
+    assert.deepEqual(ids(replacedTabs([tab('a')], 'gone', tab('2np'))), ['a', '2np']);
   });
 });
