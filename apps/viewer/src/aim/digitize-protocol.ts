@@ -17,7 +17,7 @@
  *  - `storeys` {}, `storey_update` {storey_guid, change, dry_run?}: podlažia projektu a zmena výšky s dopadom;
  *  - `proposals` {}: ktoré prvky modelu sú ešte návrhy, podľa GlobalId (AIM D-303, `proposalReview.ts`);
  *  - `walls` {document_id}, `walls_change` {document_id, rev, changes}: steny pôdorysu v metroch plánu a ich oprava
- *    nad modelom (AIM D-303 krok 3, `roomsEdit.ts`);
+ *    (AIM D-303 krok 3, `roomsEdit.ts`); `walls_change` {document_id, undo: id z `last_save`} vráti posledné uloženie (D-321);
  *  - `wip` {}: AIM postaví rozpracovaný model, ak je čas (pravidlo drží AIM), a povie, kde stojí.
  * Host -> viewer: `PASSPORT_RESULT {id, ok, data?, error?, code?}`.
  */
