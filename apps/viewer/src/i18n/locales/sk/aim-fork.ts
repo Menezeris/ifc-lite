@@ -105,7 +105,6 @@ export const aimForkSk = {
   "aimFork.digitize.label": "Digitalizácia",
   "aimFork.digitize.hint": "Skontroluj miestnosti a prvky prečítané z tohto výkresu: Enter potvrdí, Delete zamietne, Tab ide na ďalší návrh. Potvrdené idú do rozpracovaného modelu.",
   "aimFork.digitize.loading": "Načítavam návrhy...",
-  "aimFork.digitize.left": "Na kontrolu na strane: {count}",
   "aimFork.digitize.confirm": "Potvrdiť",
   "aimFork.digitize.nothingOnPage": "Na tejto strane nie je čo kontrolovať: nie je na nej žiadny návrh AI.",
   "aimFork.digitize.sheetPick": "Výkres balíka (návrhy na kontrolu)",

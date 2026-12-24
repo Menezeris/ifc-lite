@@ -117,7 +117,6 @@ export const aimForkEn = {
   'aimFork.digitize.label': 'Digitize',
   'aimFork.digitize.hint': 'Review the rooms and elements read from this drawing: Enter confirms, Delete rejects, Tab moves to the next proposal. Confirmed ones go into the work-in-progress model.',
   'aimFork.digitize.loading': 'Loading proposals...',
-  'aimFork.digitize.left': '{count} to review on this page',
   'aimFork.digitize.confirm': 'Confirm',
   'aimFork.digitize.nothingOnPage': 'Nothing to review on this page: no proposal of the AI lies on it.',
   'aimFork.digitize.sheetPick': 'Drawing of the package (proposals to check)',
