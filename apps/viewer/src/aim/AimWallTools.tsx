@@ -5,11 +5,11 @@
 /** The bar of the wall editor (AIM D-303, D-321): tools, values of the chosen wall or opening, saving and its steps. */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Combine, DoorOpen, Loader2, MousePointer2, Minus, Ruler, SeparatorVertical, Trash2, Undo2 } from 'lucide-react';
+import { ArrowLeftRight, ArrowUpDown, Check, Combine, DoorOpen, Loader2, MousePointer2, Minus, Ruler, SeparatorVertical, Trash2, Undo2 } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { applyDraft, discardWalls, dropOpening, dropWall, saveWalls, undoWalls, useRoomsEdit, type SaveProgress, type SaveStep, type WallNote, type WallTool } from './roomsEdit.js';
-import { MIN_OPENING_M, OPENING_KINDS, setOpeningKind, setOpeningWidth, shownOpenings, type OpeningKind } from './wallOpenings.js';
-import { changesOf, keptJoins, MAX_WALL_M, setThickness, unjoinAll } from './wallPlan.js';
+import { fillingOf, LEAF_WAYS, MIN_OPENING_M, OPENING_KINDS, setFilling, setOpeningKind, setOpeningWidth, shownOpenings, tagsOf, type LeafWay, type OpeningKind, type ShownOpening } from './wallOpenings.js';
+import { changesOf, keptJoins, MAX_WALL_M, setThickness, unjoinAll, type WallDraft } from './wallPlan.js';
 
 const NOTE_KEYS = {
   reading: 'aimFork.rooms.reading',
@@ -35,12 +35,15 @@ const CM = 100;
 const MM = 1000;
 const KIND_KEYS = { door: 'aimFork.rooms.kindDoor', window: 'aimFork.rooms.kindWindow', opening: 'aimFork.rooms.kindOpening' } as const satisfies Record<OpeningKind, string>;
 
-/** A number taken over on Enter or on leaving the field, so that half of it typed changes nothing. */
-function NumberField({ value, min, onValue }: { value: number; min: number; onValue: (v: number) => void }) {
+/** A number taken over on Enter or on leaving the field, so that half of it typed changes nothing. `onClear`: an emptied one. */
+function NumberField({ value, min, onValue, onClear, usual, name = 'width' }: {
+  value: number | null; min: number; onValue: (v: number) => void; onClear?: () => void; usual?: number; name?: string;
+}) {
   const [typed, setTyped] = useState<string | null>(null);
   const take = () => {
     const v = Number(typed);
-    if (typed !== null && v >= min && v !== value) onValue(v);
+    if (typed === '') onClear?.();
+    else if (typed !== null && v >= min && v !== value) onValue(v);
     setTyped(null);
   };
   return (
@@ -49,13 +52,101 @@ function NumberField({ value, min, onValue }: { value: number; min: number; onVa
       min={min}
       step={10}
       className="h-7 w-20 rounded border border-zinc-300 bg-white px-1 text-right"
-      value={typed ?? value}
+      value={typed ?? value ?? ''}
+      placeholder={usual === undefined ? undefined : `~${usual}`}
       onChange={(e) => setTyped(e.target.value)}
       onBlur={take}
       onKeyDown={(e) => e.key === 'Enter' && take()}
-      data-aim-opening-width
+      data-aim-opening-field={name}
     />
   );
+}
+
+const WAY_KEYS = { swing: 'aimFork.rooms.leafSwing', double: 'aimFork.rooms.leafDouble', sliding: 'aimFork.rooms.leafSliding' } as const satisfies Record<LeafWay, string>;
+/** What the model takes where the drawing prints nothing (AIM: etl/openings.py OPENING_SIZE_M), mm. */
+const USUAL = { door: { h: 2000, z: 0 }, window: { h: 1500, z: 900 }, opening: { h: 2000, z: 0 } } as const satisfies Record<OpeningKind, { h: number; z: number }>;
+const TAGS_ID = 'aim-opening-tags';
+
+/** The door or window in the chosen opening: its type, height, sill and how it opens. */
+function FillingFields({ draft, hole }: { draft: WallDraft; hole: ShownOpening }) {
+  const { t } = useTranslation();
+  const [typed, setTyped] = useState<string | null>(null);
+  const { h, z, tag, leaf } = fillingOf(hole);
+  const say = (change: Parameters<typeof setFilling>[2]) => applyDraft(setFilling(draft, hole.id, change));
+  const takeTag = () => {
+    if (typed !== null) say({ tag: typed.trim() || null });
+    setTyped(null);
+  };
+  const mm = (v: number | undefined) => (v === undefined ? null : Math.round(v * MM));
+  return (
+    <>
+      <label className="inline-flex items-center gap-1">
+        {t('aimFork.rooms.openingHeight')}
+        <NumberField name="height" value={mm(h)} min={MIN_OPENING_M * MM} usual={USUAL[hole.kind].h} onValue={(v) => say({ h: v / MM })} onClear={() => say({ h: null })} />
+        mm
+      </label>
+      {hole.kind === 'window' ? (
+        <label className="inline-flex items-center gap-1">
+          {t('aimFork.rooms.openingSill')}
+          <NumberField name="sill" value={mm(z)} min={0} usual={USUAL.window.z} onValue={(v) => say({ z: v / MM })} onClear={() => say({ z: null })} />
+          mm
+        </label>
+      ) : null}
+      {hole.kind === 'opening' ? null : (
+        <label className="inline-flex items-center gap-1" title={t('aimFork.rooms.openingTagHint')}>
+          {t('aimFork.rooms.openingTag')}
+          <input
+            type="text"
+            maxLength={40}
+            list={TAGS_ID}
+            className="h-7 w-20 rounded border border-zinc-300 bg-white px-1"
+            value={typed ?? tag ?? ''}
+            onChange={(e) => setTyped(e.target.value)}
+            onBlur={takeTag}
+            onKeyDown={(e) => e.key === 'Enter' && takeTag()}
+            data-aim-opening-field="tag"
+          />
+          <datalist id={TAGS_ID}>{tagsOf(draft, hole.kind).map((code) => <option key={code} value={code} />)}</datalist>
+        </label>
+      )}
+      {hole.kind === 'door' && hole.host ? (
+        <>
+          <select
+            className="h-7 rounded border border-zinc-300 bg-white px-1"
+            aria-label={t('aimFork.rooms.leaf')}
+            title={t('aimFork.rooms.leaf')}
+            value={leaf?.way ?? ''}
+            onChange={(e) => {
+              const way = LEAF_WAYS.find((w) => w === e.target.value);
+              say({ leaf: way ? { hinge: 'a', side: 'left', ...leaf, way } : null });
+            }}
+            data-aim-opening-leaf-way
+          >
+            <option value="">{t('aimFork.rooms.leafDrawn')}</option>
+            {LEAF_WAYS.map((way) => <option key={way} value={way}>{t(WAY_KEYS[way])}</option>)}
+          </select>
+          {leaf && leaf.way !== 'double' ? (
+            <button type="button" className={BUTTON} title={t('aimFork.rooms.leafHinge')} aria-label={t('aimFork.rooms.leafHinge')} onClick={() => say({ leaf: { ...leaf, hinge: leaf.hinge === 'a' ? 'b' : 'a' } })} data-aim-opening-flip="hinge">
+              <ArrowLeftRight className="size-3.5" aria-hidden />
+            </button>
+          ) : null}
+          {leaf ? (
+            <button type="button" className={BUTTON} title={t('aimFork.rooms.leafSide')} aria-label={t('aimFork.rooms.leafSide')} onClick={() => say({ leaf: { ...leaf, side: leaf.side === 'left' ? 'right' : 'left' } })} data-aim-opening-flip="side">
+              <ArrowUpDown className="size-3.5" aria-hidden />
+            </button>
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** The fields of the door or window in the chosen opening, null when none is chosen (over the PDF only, D-321). */
+export function ChosenFilling() {
+  const edit = useRoomsEdit((s) => s.edit);
+  const opening = useRoomsEdit((s) => s.opening);
+  const hole = edit && opening ? shownOpenings(edit.draft).find((o) => o.id === opening) : null;
+  return edit && hole ? <FillingFields key={hole.id} draft={edit.draft} hole={hole} /> : null;
 }
 
 /** What to do now, or what went wrong. */

@@ -8,9 +8,10 @@ import { useViewerStore } from '@/store';
 import { useAimDigitize } from './aimDigitize.js';
 import { editWalls, unsavedWalls, useRoomsEdit } from './roomsEdit.js';
 import { ensureUnderlayDocument } from './underlayDocument.js';
+import type { P2 } from './wallPlan.js';
 
-/** False when the viewer does not have the drawing as a PDF. */
-export function openSheetWalls(documentId: string): boolean {
+/** False when the viewer does not have the drawing as a PDF. `at` (page points) = the door or window to choose. */
+export function openSheetWalls(documentId: string, at?: P2): boolean {
   // walls of another drawing changed and not saved: that drawing comes to the front and says so, nothing is lost
   const unsaved = unsavedWalls();
   if (unsaved && unsaved !== documentId) {
@@ -23,6 +24,6 @@ export function openSheetWalls(documentId: string): boolean {
   if (useViewerStore.getState().activeDocTabId !== documentId) useViewerStore.getState().openDocument(documentId);
   // a room or an element half drawn would take the clicks meant for the walls
   useAimDigitize.setState({ tool: 'select', draft: null, selected: null });
-  void editWalls(documentId, 'sheet');
+  void editWalls(documentId, 'sheet', at);
   return true;
 }

@@ -4,7 +4,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { addOpening, moveOpening, openingChanges, openingEnds, parseOpenings, removeOpening, setOpeningKind, setOpeningWidth, shownOpenings, stretchOpening, tooWide } from './wallOpenings.js';
+import { addOpening, fillingOf, moveOpening, openingChanges, openingEnds, parseOpenings, removeOpening, setFilling, setOpeningKind, setOpeningWidth, shownOpenings, stretchOpening, tagsOf, tooWide } from './wallOpenings.js';
 import type { PlanFit } from './sheetFit.js';
 import { fitCorner, fitDrawn, fitMiddle, sameOpening } from './wallDraftFit.js';
 import { addWall, changesOf, draftOf, moveCorner, removeWall, slideWall, type P2, type PlanWall, type WallDraft } from './wallPlan.js';
@@ -130,5 +130,24 @@ describe('gestures laid on the lines of the drawing', () => {
   it('knows an opening that came back to its place, also one read beside the axis', () => {
     assert.equal(sameOpening(room(), moveOpening(room(), 'd1', [1.005, 0]), 'd1'), true);
     assert.equal(sameOpening(room(), moveOpening(room(), 'd1', [1.1, 0]), 'd1'), false);
+  });
+
+  it('says what the door in it is, and only what is new goes to AIM', () => {
+    const leaf = { way: 'swing', hinge: 'a', side: 'left' } as const;
+    const from = draftOf(ROOM, [], parseOpenings([{ ...HOLES[0], h: 2, tag: 'DD02', leaf, own: ['h', 'x'] }, { ...HOLES[1], leaf: { way: 'up' } }]));
+    assert.deepEqual(fillingOf(at(from, 'd1')!), { h: 2, tag: 'DD02', leaf });
+    assert.equal(at(from, 'v1')?.fill, undefined);
+    const said = setFilling(setFilling(from, 'd1', { h: 2.1, tag: 'DD05' }), 'd1', { leaf: { ...leaf, hinge: 'b' } });
+    assert.deepEqual(openingChanges(said), [{ op: 'opening_move', id: 'd1', at: [1, 0], h: 2.1, tag: 'DD05', leaf: { ...leaf, hinge: 'b' } }]);
+    assert.deepEqual(tagsOf(said, 'door'), ['DD05']);
+    // the same as AIM has is no change; back to the drawing only what a person said there
+    assert.deepEqual(openingChanges(setFilling(from, 'd1', { h: 2, tag: null })), []);
+    assert.deepEqual(openingChanges(setFilling(from, 'd1', { h: null })).map((c) => 'h' in c && c.h), [null]);
+  });
+
+  it('says the leaf again when a door goes into another wall', () => {
+    const from = draftOf(ROOM, [], parseOpenings([{ ...HOLES[0], leaf: { way: 'swing', hinge: 'b', side: 'right' }, own: ['leaf'] }]));
+    const [change] = openingChanges(moveOpening(from, 'd1', [4, 1.5]));
+    assert.deepEqual('leaf' in change && change.leaf, { way: 'swing', hinge: 'b', side: 'right' });
   });
 });

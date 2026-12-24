@@ -10,7 +10,7 @@
 import { useEffect } from 'react';
 import { PencilRuler } from 'lucide-react';
 import { useTranslation } from '@/i18n';
-import { SaveSteps, WallSays, WallTools } from './AimWallTools.js';
+import { ChosenFilling, SaveSteps, WallSays, WallTools } from './AimWallTools.js';
 import { reload, useAimDigitize } from './aimDigitize.js';
 import { DOC_ICON, docButtonClass } from './docToolbar.js';
 import { useRoomsEdit } from './roomsEdit.js';
@@ -49,7 +49,7 @@ export function AimSheetWallsBar({ docId }: { docId: string }) {
         // two lines of a fixed height: a row that grew when something was chosen would move the drawing under the pointer
         <div className="basis-full border-t bg-white text-xs text-zinc-700" data-aim-sheet-walls-bar="edit">
           <div className="flex h-9 items-center gap-1.5 overflow-x-auto overflow-y-hidden px-2 [&>*]:shrink-0"><WallTools builtAt={builtAt} /></div>
-          <div className="h-5 truncate px-2"><WallSays /></div>
+          <div className="flex h-9 items-center gap-1.5 overflow-x-auto overflow-y-hidden px-2 pb-1 [&>*]:shrink-0"><ChosenFilling /><WallSays /></div>
         </div>
       ) : null}
       {!open && (says || (here && progress)) ? (

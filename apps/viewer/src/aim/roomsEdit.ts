@@ -10,9 +10,9 @@
 
 import { create } from 'zustand';
 import { request } from './aimDigitize.js';
-import { parseSheetPage, type SheetPage } from './sheetPlan.js';
-import { parseOpenings, removeOpening, tooWide, type OpeningKind } from './wallOpenings.js';
-import { changesOf, DEFAULT_WALL_M, draftOf, MAX_CHANGES, parseJoins, parseWalls, removeWall, tooShort, type WallDraft } from './wallPlan.js';
+import { parseSheetPage, toPlan, type SheetPage } from './sheetPlan.js';
+import { parseOpenings, removeOpening, shownOpenings, tooWide, type OpeningKind } from './wallOpenings.js';
+import { changesOf, DEFAULT_WALL_M, draftOf, MAX_CHANGES, parseJoins, parseWalls, removeWall, tooShort, type P2, type WallDraft } from './wallPlan.js';
 
 export type WallTool = 'select' | 'wall' | 'line' | 'join' | 'opening';
 
@@ -108,7 +108,11 @@ const text = (err: unknown) => (err instanceof Error ? err.message : String(err)
 const WAIT_MS = 4000;
 const WAIT_TRIES = 45;
 
-export async function editWalls(documentId: string, view: WallView = 'scene'): Promise<void> {
+/** A door or window asked for is this near (m) to the place the host names. */
+const ASKED_M = 0.4;
+
+/** `at` = a point of the page (points): the opening there is chosen at once (a door of step 4 of the extraction setup). */
+export async function editWalls(documentId: string, view: WallView = 'scene', at?: P2): Promise<void> {
   const mine = ++asked;
   useRoomsEdit.setState({ ...NOTHING, target: { documentId, view }, busy: true, note: null, progress: null, error: null });
   try {
@@ -131,6 +135,11 @@ export async function editWalls(documentId: string, view: WallView = 'scene'): P
       if (view === 'sheet' && !page) return useRoomsEdit.setState({ busy: false, note: 'unread' });
       const draft = draftOf(parseWalls(got.walls), parseJoins(got.joins), parseOpenings(got.openings));
       useRoomsEdit.setState({ busy: false, note: null, edit: { documentId, rev: got.rev, draft, past: [], view, page } });
+      if (at && page) {
+        const p = toPlan(page.affine, at);
+        const [near] = shownOpenings(draft).map((o) => ({ id: o.id, d: Math.hypot(o.at[0] - p[0], o.at[1] - p[1]) })).sort((x, y) => x.d - y.d);
+        if (near && near.d <= ASKED_M) useRoomsEdit.setState({ opening: near.id });
+      }
       return;
     }
   } catch (err) {
@@ -154,10 +163,12 @@ export function previewDraft(draft: WallDraft): void {
 }
 
 export function undoWalls(): void {
-  const { edit } = useRoomsEdit.getState();
+  const { edit, selected, opening } = useRoomsEdit.getState();
   const last = edit?.past.at(-1);
   if (!edit || !last) return;
-  useRoomsEdit.setState({ edit: { ...edit, draft: last, past: edit.past.slice(0, -1) }, selected: null, opening: null, note: null, error: null });
+  // what is chosen stays chosen while the earlier draft has it: a value is often corrected again right after a step back
+  const kept = { selected: last.walls.some((w) => w.key === selected) ? selected : null, opening: last.openings?.some((o) => o.id === opening && !o.gone) ? opening : null };
+  useRoomsEdit.setState({ edit: { ...edit, draft: last, past: edit.past.slice(0, -1) }, ...kept, note: null, error: null });
 }
 
 /** A follow of a save gives up after this long and says so (the job and the build go on on the server). */
