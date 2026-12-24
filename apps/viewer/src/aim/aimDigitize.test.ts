@@ -6,7 +6,7 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { SOURCE } from './bridge-core.js';
 import { setIdsHostPost } from './idsHost.js';
-import { activateIfSheet, decide, handlePassportResult, probeSheet, setActive, step, stopDigitize, toggleDigitize, useAimDigitize, wipPhaseOf } from './aimDigitize.js';
+import { activateIfSheet, decide, decideMany, handlePassportResult, probeSheet, setActive, step, stopDigitize, tickWip, toggleDigitize, useAimDigitize, wipPhaseOf } from './aimDigitize.js';
 
 const DOC = 'd1';
 const cand = (id: string, confidence: number) => ({
@@ -14,7 +14,7 @@ const cand = (id: string, confidence: number) => ({
 });
 
 /** A fake host: answers each request at once with `reply(action, payload)`. */
-function host(reply: (action: string, payload: Record<string, unknown>) => { ok: boolean; data?: unknown; error?: string }) {
+function host(reply: (action: string, payload: Record<string, unknown>) => { ok: boolean; data?: unknown; error?: string; code?: string }) {
   const sent: Array<{ action: string; payload: Record<string, unknown> }> = [];
   setIdsHostPost((msg) => {
     const { id, action, payload } = msg as { id: string; action: string; payload: Record<string, unknown> };
@@ -90,6 +90,37 @@ describe('lišta Digitalizácia (AIM D-292 F1)', () => {
     assert.equal(useAimDigitize.getState().error, 'Documents editor needed');
     assert.equal(useAimDigitize.getState().selected, 'a1000000-0000-7000-8000-000000000003');
   });
+  it('potvrdenie všetkých preskočí návrh rozhodnutý inde a ide ďalej (audit 24 Dec)', async () => {
+    const sent = host((action, p) => {
+      if (action === 'confirm' && p.candidate_id === 'a') return { ok: false, error: 'closed', code: 'proposal_closed' };
+      if (action === 'confirm' && p.candidate_id === 'c') return { ok: false, error: 'spadlo' };
+      return { ok: true, data: action === 'layers' ? { candidates: [], nodes: [] } : {} };
+    });
+    setActive(DOC);
+    await settle();
+    assert.equal(await decideMany(['a', 'b'], 'confirm'), 1);
+    assert.equal(useAimDigitize.getState().error, null);
+    // any other error still stops the rest
+    assert.equal(await decideMany(['c', 'd'], 'confirm'), 0);
+    assert.deepEqual(sent.filter((s) => s.action === 'confirm').map((s) => s.payload.candidate_id), ['a', 'b', 'c']);
+    setActive(null);
+  });
+
+  it('nová verzia modelu načíta návrhy znova, rovnaká nie (audit 24 Dec)', async () => {
+    let built = 'v1';
+    const sent = host((action) => ({ ok: true, data: action === 'wip' ? { state: { built: { intake_id: built } } } : { candidates: [], nodes: [] } }));
+    setActive(DOC);
+    await settle();
+    const reads = () => sent.filter((s) => s.action === 'layers').length;
+    const before = reads();
+    await tickWip();
+    assert.equal(reads(), before);
+    built = 'v2';
+    await tickWip();
+    assert.equal(reads(), before + 1);
+    setActive(null);
+  });
+
   it('výkres vpredu prevezme režim od iného výkresu, vypnutý nie (Samuel 20. 12.)', async () => {
     host((action) => (action === 'sheet' ? { ok: true, data: { sheet: { name: 'S' } } } : { ok: true, data: { candidates: [] } }));
     await probeSheet('a');
