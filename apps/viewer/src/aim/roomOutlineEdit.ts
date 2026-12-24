@@ -151,18 +151,26 @@ export async function outlineForAnswer(candidateId: string): Promise<{ outline_p
   return (await saveOutline()) ? {} : null;
 }
 
-/** The keys of a changed outline: Enter saves, Escape drops the changes, Ctrl+Z takes one back. True = it was for the outline. */
+/**
+ * The keys of a changed outline: Ctrl+Enter saves, Escape drops the changes, Ctrl+Z takes one back. True = it was for the
+ * outline. Samuel 24 Dec: a plain Enter saved by mistake; with a changed outline it now saves nothing and does nothing
+ * else either (no acceptance of a proposal), the bar says Ctrl+Enter.
+ */
 export function outlineKey(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>): boolean {
   const st = useRoomOutline.getState();
   if (!st.room || st.steps.length === 0 || e.altKey || e.shiftKey) return false;
   if (e.ctrlKey || e.metaKey) {
+    if (e.key === 'Enter') {
+      // a proposal without a room takes the changed outline with its acceptance, which Ctrl+Enter then asks for
+      if (!st.room.nodeId) return false;
+      void saveOutline();
+      return true;
+    }
     if (e.key.toLowerCase() !== 'z') return false;
     undoOutline();
     return true;
   }
   if (e.key === 'Escape') dropOutline();
-  // a proposal without a room takes the changed outline with its acceptance, that is what Enter does anyway
-  else if (e.key === 'Enter' && st.room.nodeId) void saveOutline();
-  else return false;
+  else if (e.key !== 'Enter') return false;
   return true;
 }

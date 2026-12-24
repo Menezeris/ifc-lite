@@ -375,6 +375,7 @@ export const aimForkCs = {
   'aimFork.rooms.noWall': "Na tom místě není dost dlouhá stěna. Klikni na stěnu.",
   'aimFork.rooms.unread': "Stěny tohoto výkresu ještě nejsou přečtené. Nejdřív nech výkres přečíst, pak uprav stěny.",
   'aimFork.rooms.unsaved': "Stěny tohoto výkresu mají neuložené změny. Ulož je nebo zruš, až potom uprav jiný výkres.",
+  'aimFork.rooms.restored': "Neuložené úpravy stěn jsou zpět (viewer se mezitím načetl znovu). Ulož je nebo zruš.",
   'aimFork.rooms.short': "Jedna ze stěn je příliš krátká. Vrať krok nebo ji odstraň.",
   'aimFork.rooms.many': "Příliš mnoho změn najednou (nejvíce 200). Některé vrať zpět.",
   "aimFork.proposal.title": "Návrh z digitalizace",

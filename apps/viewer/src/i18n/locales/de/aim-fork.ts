@@ -375,6 +375,7 @@ export const aimForkDe = {
   'aimFork.rooms.noWall': "Dort gibt es keine ausreichend lange Wand. Eine Wand anklicken.",
   'aimFork.rooms.unread': "Die Wände dieser Zeichnung sind noch nicht gelesen. Zuerst die Zeichnung lesen lassen, dann die Wände korrigieren.",
   'aimFork.rooms.unsaved': "Die Wände dieser Zeichnung haben nicht gespeicherte Änderungen. Erst speichern oder verwerfen, dann eine andere Zeichnung bearbeiten.",
+  'aimFork.rooms.restored': "Ihre nicht gespeicherten Wandänderungen sind zurück (der Viewer wurde neu geladen). Speichern oder verwerfen Sie sie.",
   'aimFork.rooms.short': "Eine der Wände ist zu kurz. Rückgängig machen oder entfernen.",
   'aimFork.rooms.many': "Zu viele Änderungen auf einmal (höchstens 200). Einige rückgängig machen.",
   "aimFork.proposal.title": "Vorschlag aus der Digitalisierung",

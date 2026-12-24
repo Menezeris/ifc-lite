@@ -126,8 +126,10 @@ function useDigitizeDoc(docId: string) {
         e.stopPropagation();
         return;
       }
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const st = useAimDigitize.getState();
+      // a proposal whose outline was changed is accepted with Ctrl+Enter (roomOutlineEdit.ts outlineKey)
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === 'Enter' && st.selected) return void decide('confirm');
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (st.draft && e.key === 'Enter') void finishRoom();
       else if (st.draft && e.key === 'Backspace') undoPoint();
       else if (e.key === 'Tab') step(e.shiftKey ? -1 : 1);

@@ -41,7 +41,7 @@ export function AimRoomOutlineBar({ docId }: { docId: string }) {
                 {t('aimFork.outline.cancel')}
               </button>
               {room.nodeId ? (
-                <button type="button" disabled={busy || !canSave({ steps, ring })} onClick={() => void saveOutline()} title="Enter" className={docButtonClass('on')} data-aim-outline-save>
+                <button type="button" disabled={busy || !canSave({ steps, ring })} onClick={() => void saveOutline()} title="Ctrl+Enter" className={docButtonClass('on')} data-aim-outline-save>
                   <Save className={DOC_ICON} aria-hidden />
                   {t(busy ? 'aimFork.outline.saving' : 'aimFork.outline.save')}
                 </button>

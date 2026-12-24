@@ -375,6 +375,7 @@ export const aimForkFr = {
   'aimFork.rooms.noWall': "Il n'y a pas de mur assez long à cet endroit. Cliquez sur un mur.",
   'aimFork.rooms.unread': "Les murs de ce plan n'ont pas encore été lus. Faites d'abord lire le plan, puis corrigez les murs.",
   'aimFork.rooms.unsaved': "Les murs de ce plan ont des modifications non enregistrées. Enregistrez-les ou annulez-les avant de modifier un autre plan.",
+  'aimFork.rooms.restored': "Vos modifications de murs non enregistrées sont revenues (le visualiseur s'est rechargé). Enregistrez-les ou annulez-les.",
   'aimFork.rooms.short': "Un des murs est trop court. Annulez ou supprimez-le.",
   'aimFork.rooms.many': "Trop de modifications à la fois (200 au maximum). Annulez-en certaines.",
   "aimFork.proposal.title": "Proposition de la numérisation",

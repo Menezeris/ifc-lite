@@ -201,7 +201,9 @@ export function toggleDigitize(docId?: string): void {
 
 export async function tickWip(): Promise<void> {
   try {
-    const data = (await request('wip', {})) as { state?: unknown } | null;
+    // the drawing names its package to AIM: the model of that package is built and shown (laptop 24 Dec)
+    const doc = useAimDigitize.getState().activeDoc;
+    const data = (await request('wip', doc ? { document_id: doc } : {})) as { state?: unknown } | null;
     useAimDigitize.setState({ wip: wipPhaseOf(data?.state) });
   } catch {
     /* čitateľ alebo bez služby IFC: lišta funguje, model sa len nestavia */

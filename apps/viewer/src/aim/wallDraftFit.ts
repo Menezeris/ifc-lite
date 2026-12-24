@@ -6,7 +6,7 @@
 
 import type { PlanFit } from './sheetFit.js';
 import { alongWall, moveOpening, openingEnds, shownOpenings, stretchOpening, type OpeningKind } from './wallOpenings.js';
-import { CORNER_M, cornerEnds, moveCorner, normalOf, type P2, type WallDraft, type WallEnd } from './wallPlan.js';
+import { changesOf, CORNER_M, cornerEnds, moveCorner, normalOf, slideWall, type P2, type WallDraft, type WallEnd } from './wallPlan.js';
 
 /** Laid on the drawing this near to where it was, a thing is back in its place: no change of a few millimetres. */
 export const BACK_M = 0.015;
@@ -79,4 +79,38 @@ export function fitEnd(draft: WallDraft, id: string, end: 'a' | 'b', fit: PlanFi
   if (!o?.host || !at || by === null) return draft;
   const n = normalOf(o.host);
   return stretchOpening(draft, id, end, moved(at, [n[1], -n[0]], by));
+}
+
+/** Where (m, along the wall's normal `n`) the wall stood when the drawing was opened; null for a wall drawn here. */
+export function homeOf(draft: WallDraft, key: string, n: P2): number | null {
+  const was = draft.from.find((w) => w.key === key);
+  const now = draft.walls.find((w) => w.key === key);
+  if (!was || !now) return null;
+  return (was.a[0] - now.a[0]) * n[0] + (was.a[1] - now.a[1]) * n[1];
+}
+
+/** Steps looked back for the draft before a wall was slid away. */
+const BACK_STEPS = 10;
+const same = (x: WallDraft, y: WallDraft) => JSON.stringify(changesOf(x)) === JSON.stringify(changesOf(y));
+
+/**
+ * Samuel 24 Dec: a wall slid away and dragged back to its line ended 1 cm aside, with the walls that followed it changed
+ * and some removed. Back on its line it takes the draft from before the slides (`past`, newest last), when the steps
+ * since then were only slides of this wall; null when they were not (the caller slides it home then).
+ */
+export function backHome(past: readonly WallDraft[], start: WallDraft, key: string): WallDraft | null {
+  let cur = start;
+  for (let i = past.length - 1; i >= Math.max(0, past.length - BACK_STEPS); i -= 1) {
+    const before = past[i];
+    const was = before.walls.find((w) => w.key === key);
+    const now = cur.walls.find((w) => w.key === key);
+    if (!was || !now) return null;
+    const n = normalOf(was);
+    const by = (now.a[0] - was.a[0]) * n[0] + (now.a[1] - was.a[1]) * n[1];
+    if (!same(slideWall(before, key, by), cur)) return null;
+    const home = homeOf(before, key, n);
+    if (home !== null && Math.abs(home) < BACK_M) return before;
+    cur = before;
+  }
+  return null;
 }

@@ -57,7 +57,9 @@ export function handleRoomsView(raw: unknown): void {
   // another floor plan (or none): what is drawn over this one goes with it
   // what is drawn over the PDF of a drawing has its own tab and stays
   if (was?.documentId !== view?.documentId) {
-    if (useRoomsEdit.getState().target?.view !== 'sheet') discardWalls();
+    // nothing open, nothing to drop: changes kept in the tab wait for their drawing (wallDraftKeep.ts)
+    const { edit, target } = useRoomsEdit.getState();
+    if ((edit || target) && target?.view !== 'sheet') discardWalls();
   }
   else if (was?.builtAt !== view?.builtAt) roomsComputed();
   useRoomsView.setState({ view });

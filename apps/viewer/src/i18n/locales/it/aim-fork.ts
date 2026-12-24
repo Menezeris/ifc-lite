@@ -375,6 +375,7 @@ export const aimForkIt = {
   'aimFork.rooms.noWall': "In quel punto non c'è un muro abbastanza lungo. Fare clic su un muro.",
   'aimFork.rooms.unread': "I muri di questo disegno non sono ancora stati letti. Prima far leggere il disegno, poi correggere i muri.",
   'aimFork.rooms.unsaved': "I muri di questo disegno hanno modifiche non salvate. Salvale o annullale prima di modificare un altro disegno.",
+  'aimFork.rooms.restored': "Le modifiche ai muri non salvate sono tornate (il visualizzatore è stato ricaricato). Salvale o annullale.",
   'aimFork.rooms.short': "Uno dei muri è troppo corto. Annullare o rimuoverlo.",
   'aimFork.rooms.many': "Troppe modifiche in una volta (al massimo 200). Annullarne alcune.",
   "aimFork.proposal.title": "Proposta dalla digitalizzazione",

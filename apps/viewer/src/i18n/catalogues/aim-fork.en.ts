@@ -395,6 +395,7 @@ export const aimForkEn = {
   'aimFork.rooms.noWall': "There is no wall long enough at that place. Click on a wall.",
   'aimFork.rooms.unread': "The walls of this drawing have not been read yet. Read the drawing first, then correct the walls.",
   'aimFork.rooms.unsaved': "The walls of this drawing have changes that are not saved. Save or cancel them before editing another drawing.",
+  'aimFork.rooms.restored': "Your unsaved wall changes are back (the viewer had loaded again). Save them or cancel them.",
   'aimFork.rooms.short': "One of the walls is too short. Undo or remove it.",
   'aimFork.rooms.many': "Too many changes at once (200 at most). Undo some of them.",
   // Samuel 20 Dec (feedback 23): an AI proposal written into the model, accepted or rejected from Properties.

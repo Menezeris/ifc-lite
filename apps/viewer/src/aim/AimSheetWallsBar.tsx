@@ -7,13 +7,14 @@
  * tools (AIM D-321). The row stays while a save is followed, so the person sees when the rooms are computed.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { PencilRuler } from 'lucide-react';
 import { useTranslation } from '@/i18n';
-import { ChosenFilling, SaveSteps, WallSays, WallTools } from './AimWallTools.js';
+import { ChosenFilling, SaveSteps, WallActions, WallSays, WallTools } from './AimWallTools.js';
 import { reload, useAimDigitize } from './aimDigitize.js';
 import { DOC_ICON, docButtonClass } from './docToolbar.js';
-import { useRoomsEdit } from './roomsEdit.js';
+import { unsavedWalls, useRoomsEdit } from './roomsEdit.js';
+import { keptDocument } from './wallDraftKeep.js';
 import { useRoomsView } from './roomsView.js';
 import { drawsOn } from './sheetMeta.js';
 import { openSheetWalls } from './sheetWalls.js';
@@ -34,6 +35,24 @@ export function AimSheetWallsBar({ docId }: { docId: string }) {
     if (step === 'building' || step === 'done') void reload();
   }, [step]);
 
+  // Samuel 24 Dec: changes kept in the tab (the viewer loaded again) open the editor of their drawing by themselves, once
+  const reopened = useRef(false);
+  useEffect(() => {
+    if (reopened.current || !traced || edit || busy || keptDocument() !== docId) return;
+    reopened.current = true;
+    openSheetWalls(docId);
+  }, [traced, edit, busy, docId]);
+  useEffect(() => {
+    // closing or reloading the page with unsaved walls asks first (the browser's own question)
+    const ask = (e: BeforeUnloadEvent) => {
+      if (!unsavedWalls()) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, []);
+
   if (!traced && !here) return null;
   const open = here && edit !== null;
   const says = here && (note !== null || error !== null || busy);
@@ -48,7 +67,10 @@ export function AimSheetWallsBar({ docId }: { docId: string }) {
       {open ? (
         // two lines of a fixed height: a row that grew when something was chosen would move the drawing under the pointer
         <div className="basis-full border-t bg-white text-xs text-zinc-700" data-aim-sheet-walls-bar="edit">
-          <div className="flex h-9 items-center gap-1.5 overflow-x-auto overflow-y-hidden px-2 [&>*]:shrink-0"><WallTools builtAt={builtAt} /></div>
+          <div className="flex h-9 items-center gap-1.5 pr-2">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overflow-y-hidden pl-2 [&>*]:shrink-0"><WallTools builtAt={builtAt} actions={false} /></div>
+            <div className="flex shrink-0 items-center gap-1.5 border-l pl-1.5" data-aim-walls-actions><WallActions builtAt={builtAt} /></div>
+          </div>
           <div className="flex h-9 items-center gap-1.5 overflow-x-auto overflow-y-hidden px-2 pb-1 [&>*]:shrink-0"><ChosenFilling /><WallSays /></div>
         </div>
       ) : null}

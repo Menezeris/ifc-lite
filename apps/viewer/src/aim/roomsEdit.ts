@@ -12,6 +12,7 @@ import { create } from 'zustand';
 import { request } from './aimDigitize.js';
 import { parseSheetPage, toPlan, type SheetPage } from './sheetPlan.js';
 import { parseOpenings, removeOpening, shownOpenings, tooWide, type OpeningKind } from './wallOpenings.js';
+import { forgetDraft, keepDraft, keptDraft } from './wallDraftKeep.js';
 import { changesOf, DEFAULT_WALL_M, draftOf, MAX_CHANGES, parseJoins, parseWalls, removeWall, tooShort, type P2, type WallDraft } from './wallPlan.js';
 
 export type WallTool = 'select' | 'wall' | 'line' | 'join' | 'opening';
@@ -20,7 +21,7 @@ export type WallTool = 'select' | 'wall' | 'line' | 'join' | 'opening';
 export type WallView = 'sheet' | 'scene';
 
 /** What to say under the tools; `error` carries the words of AIM. */
-export type WallNote = 'reading' | 'unread' | 'short' | 'wide' | 'many' | 'noWall' | 'unsaved' | null;
+export type WallNote = 'reading' | 'unread' | 'short' | 'wide' | 'many' | 'noWall' | 'unsaved' | 'restored' | null;
 
 /**
  * Samuel 23 Dec ("realny loading bar ... či možeme dalej medzičasom robit"): after a save, the steps the server really
@@ -99,6 +100,7 @@ export function unsavedWalls(): string | null {
 
 export function discardWalls(): void {
   asked += 1;
+  forgetDraft();
   useRoomsEdit.setState({ ...NOTHING, target: null, note: null, progress: null, error: null });
 }
 
@@ -113,6 +115,12 @@ const ASKED_M = 0.4;
 
 /** `at` = a point of the page (points): the opening there is chosen at once (a door of step 4 of the extraction setup). */
 export async function editWalls(documentId: string, view: WallView = 'scene', at?: P2): Promise<void> {
+  // Samuel 24 Dec: the same drawing asked again (the page switched its layout, a step reopened it) keeps what is not saved
+  const open = useRoomsEdit.getState().edit;
+  if (open?.documentId === documentId && changesOf(open.draft).length > 0) {
+    if (at && open.page) chooseNear(open.draft, open.page, at);
+    return;
+  }
   const mine = ++asked;
   useRoomsEdit.setState({ ...NOTHING, target: { documentId, view }, busy: true, note: null, progress: null, error: null });
   try {
@@ -133,18 +141,29 @@ export async function editWalls(documentId: string, view: WallView = 'scene', at
       }
       const page = parseSheetPage(got.page);
       if (view === 'sheet' && !page) return useRoomsEdit.setState({ busy: false, note: 'unread' });
-      const draft = draftOf(parseWalls(got.walls), parseJoins(got.joins), parseOpenings(got.openings));
-      useRoomsEdit.setState({ busy: false, note: null, edit: { documentId, rev: got.rev, draft, past: [], view, page } });
-      if (at && page) {
-        const p = toPlan(page.affine, at);
-        const [near] = shownOpenings(draft).map((o) => ({ id: o.id, d: Math.hypot(o.at[0] - p[0], o.at[1] - p[1]) })).sort((x, y) => x.d - y.d);
-        if (near && near.d <= ASKED_M) useRoomsEdit.setState({ opening: near.id });
-      }
+      const saved = draftOf(parseWalls(got.walls), parseJoins(got.joins), parseOpenings(got.openings));
+      // changes kept in the tab before the viewer loaded again come back; Undo goes to the saved walls
+      const kept = keptDraft(documentId, got.rev);
+      const draft = kept ?? saved;
+      useRoomsEdit.setState({ busy: false, note: kept ? 'restored' : null, edit: { documentId, rev: got.rev, draft, past: kept ? [saved] : [], view, page } });
+      if (at && page) chooseNear(draft, page, at);
       return;
     }
   } catch (err) {
     if (mine === asked) useRoomsEdit.setState({ busy: false, error: text(err) });
   }
+}
+
+function chooseNear(draft: WallDraft, page: SheetPage, at: P2): void {
+  const p = toPlan(page.affine, at);
+  const [near] = shownOpenings(draft).map((o) => ({ id: o.id, d: Math.hypot(o.at[0] - p[0], o.at[1] - p[1]) })).sort((x, y) => x.d - y.d);
+  if (near && near.d <= ASKED_M) useRoomsEdit.setState({ opening: near.id, selected: null });
+}
+
+/** Every step is kept in the tab, so a viewer loaded again (or the page closed by mistake) loses nothing. */
+function keep(edit: WallEdit, draft: WallDraft): void {
+  if (changesOf(draft).length > 0) keepDraft(edit.documentId, edit.rev, draft);
+  else forgetDraft();
 }
 
 /** A step of the correction: Undo goes back to `before` (the draft at the start of a drag), or to the last draft. */
@@ -154,6 +173,7 @@ export function applyDraft(draft: WallDraft, before?: WallDraft): void {
   const from = before ?? edit.draft;
   if (draft === from) return;
   useRoomsEdit.setState({ edit: { ...edit, draft, past: [...edit.past, from] }, note: null, error: null });
+  keep(edit, draft);
 }
 
 /** The draft while a wall is dragged: shown, not a step yet. */
@@ -169,6 +189,7 @@ export function undoWalls(): void {
   // what is chosen stays chosen while the earlier draft has it: a value is often corrected again right after a step back
   const kept = { selected: last.walls.some((w) => w.key === selected) ? selected : null, opening: last.openings?.some((o) => o.id === opening && !o.gone) ? opening : null };
   useRoomsEdit.setState({ edit: { ...edit, draft: last, past: edit.past.slice(0, -1) }, ...kept, note: null, error: null });
+  keep(edit, last);
 }
 
 /** A follow of a save gives up after this long and says so (the job and the build go on on the server). */
@@ -199,7 +220,7 @@ async function followSave(documentId: string, builtBefore: string | null, mine: 
           useRoomsEdit.setState({ progress: { ...progress, step: 'building' } });
         }
       } else {
-        const at = appliedAt(await request('wip', {}));
+        const at = appliedAt(await request('wip', { document_id: documentId }));
         if (mine === asked && at && at !== builtBefore) finish('done');
       }
     } catch {
@@ -221,6 +242,7 @@ export async function saveWalls(builtBefore: string | null = null): Promise<void
   useRoomsEdit.setState({ busy: true, note: null, error: null });
   try {
     await request('walls_change', { document_id: edit.documentId, rev: edit.rev, changes });
+    forgetDraft();
     if (mine === asked) {
       useRoomsEdit.setState({ ...NOTHING, note: null, progress: { step: 'computing', since: Date.now() } });
       void followSave(edit.documentId, builtBefore, mine);

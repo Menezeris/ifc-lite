@@ -22,6 +22,8 @@ const FIT_M = 0.15;
 const DRAG_PX = 3;
 /** A shorter side has no handle of its own, its corners are enough. */
 const SIDE_HANDLE_PX = 36;
+/** A double click this near (px) to a corner takes the corner away. */
+const CORNER_HIT_PX = 14;
 
 type Grip = { kind: 'corner' | 'side'; i: number };
 
@@ -107,6 +109,13 @@ export function AimRoomOutline({ pdf, box, eventPt }: { pdf: PDFDocumentProxy; b
             onPointerDown={(e) => grab(e, { kind: 'side', i })}
             onDoubleClick={(e) => {
               const at = eventPt(e);
+              // a double click this near to a corner is meant for the corner: it goes away instead of a new one beside it
+              const near = at ? saved.findIndex((p) => Math.hypot(p[0] - at[0], p[1] - at[1]) * pxPerPt <= CORNER_HIT_PX) : -1;
+              if (near >= 0) {
+                const fewer = removeCorner(saved, near);
+                if (fewer) changeOutline(fewer);
+                return;
+              }
               const next = at && addCorner(saved, i, at);
               if (next) changeOutline(next);
             }}
@@ -130,10 +139,12 @@ export function AimRoomOutline({ pdf, box, eventPt }: { pdf: PDFDocumentProxy; b
       {ring.map((p, i) => {
         const at = toPercent(box, p);
         return (
+          // laptop 24 Dec: a double click a few pixels beside the small square hit the side and added a corner; the
+          // corner now takes the clicks of a larger square around it, the visible one stays small
           <span
             key={i}
-            className="pointer-events-auto absolute size-3 cursor-move rounded-sm border-2 bg-white"
-            style={{ left: `${at.x}%`, top: `${at.y}%`, borderColor: color, transform: 'translate(-50%, -50%)' }}
+            className="pointer-events-auto absolute flex size-5 cursor-move items-center justify-center"
+            style={{ left: `${at.x}%`, top: `${at.y}%`, transform: 'translate(-50%, -50%)' }}
             onPointerDown={(e) => grab(e, { kind: 'corner', i })}
             onDoubleClick={() => {
               const next = removeCorner(saved, i);
@@ -141,7 +152,9 @@ export function AimRoomOutline({ pdf, box, eventPt }: { pdf: PDFDocumentProxy; b
             }}
             data-aim-outline-corner={i}
             data-aim-drag
-          />
+          >
+            <span className="size-3 rounded-sm border-2 bg-white" style={{ borderColor: color }} />
+          </span>
         );
       })}
     </div>

@@ -14,7 +14,7 @@ import { isClickGesture } from './focus-dismiss.js';
 import { OpeningMarks, type OpeningGrip } from './AimWallOpeningMarks.js';
 import { applyDraft, dropOpening, dropWall, previewDraft, undoWalls, useRoomsEdit } from './roomsEdit.js';
 import type { PlanFit } from './sheetFit.js';
-import { BACK_M, END_FIT_M, apart, fitAdded, fitCorner, fitDrawn, fitEnd, fitMiddle, moved, sameOpening } from './wallDraftFit.js';
+import { BACK_M, END_FIT_M, apart, backHome, fitAdded, fitCorner, fitDrawn, fitEnd, fitMiddle, homeOf, moved, sameOpening } from './wallDraftFit.js';
 import { addOpening, moveOpening, shownOpenings, stretchOpening, type ShownOpening } from './wallOpenings.js';
 import { addWall, changesOf, cornerEnds, joinRooms, keptJoins, mainAxis, moveCorner, normalOf, slideWall, snap, type DraftWall, type P2, type WallDraft, type WallEnd } from './wallPlan.js';
 
@@ -173,6 +173,11 @@ export function WallCanvas({ projection }: { projection: WallProjection }) {
     const by = (at.p[0] - d.from[0]) * n[0] + (at.p[1] - d.from[1]) * n[1];
     const onLine = fit && !wall.line ? fit.wall({ a: moved(wall.a, n, by), b: moved(wall.b, n, by), t: wall.t }) : null;
     const to = by + (onLine ?? 0);
+    // back on the line it stood on when the drawing was opened: exactly there, before the lines of the drawing
+    const home = homeOf(d.start, d.key, n);
+    if (home !== null && Math.abs(home) >= BACK_M && Math.abs(by - home) < at.reach) {
+      return previewDraft(backHome(useRoomsEdit.getState().edit?.past ?? [], d.start, d.key) ?? slideWall(d.start, d.key, home));
+    }
     previewDraft(onLine !== null && onLine !== undefined && Math.abs(to) < BACK_M ? d.start : slideWall(d.start, d.key, to));
   };
   const drop = () => {

@@ -19,6 +19,7 @@ const NOTE_KEYS = {
   noWall: 'aimFork.rooms.noWall',
   many: 'aimFork.rooms.many',
   unsaved: 'aimFork.rooms.unsaved',
+  restored: 'aimFork.rooms.restored',
 } as const satisfies Record<NonNullable<WallNote>, string>;
 
 export const TOOLS = [
@@ -216,12 +217,42 @@ export function SaveSteps({ progress }: { progress: SaveProgress }) {
 }
 
 /** The tools, the chosen wall or opening, Undo and Save: the same over the PDF and in 3D. */
-export function WallTools({ builtAt = null }: { builtAt?: string | null }) {
+/**
+ * Undo, save and cancel. Samuel 24 Dec: in a narrow split pane the bar scrolled and Save was out of reach, so over the PDF
+ * they stand on their own at the right end of the row (`actions={false}` on WallTools there).
+ */
+export function WallActions({ builtAt = null }: { builtAt?: string | null }) {
+  const { t } = useTranslation();
+  const { edit, busy } = useRoomsEdit();
+  const changed = useMemo(() => (edit ? changesOf(edit.draft).length : 0), [edit]);
+  if (!edit) return null;
+  return (
+    <>
+      <button type="button" className={BUTTON} disabled={edit.past.length === 0 || busy} onClick={undoWalls} data-aim-walls-undo>
+        <Undo2 className="size-3.5" aria-hidden />
+        {t('aimFork.rooms.undo')}
+      </button>
+      <button
+        type="button"
+        className={`${BUTTON} border-blue-600 bg-blue-600 text-white hover:bg-blue-700`}
+        disabled={changed === 0 || busy}
+        onClick={() => void saveWalls(builtAt)}
+        data-aim-walls-save
+      >
+        {t('aimFork.rooms.save', { count: changed })}
+      </button>
+      <button type="button" className={BUTTON} disabled={busy} onClick={discardWalls} data-aim-walls-cancel>
+        {t('aimFork.rooms.cancel')}
+      </button>
+    </>
+  );
+}
+
+export function WallTools({ builtAt = null, actions = true }: { builtAt?: string | null; actions?: boolean }) {
   const { t } = useTranslation();
   const { edit, tool, selected, opening, openingKind, thickness, busy, dims } = useRoomsEdit();
   const wall = edit?.draft.walls.find((w) => w.key === selected) ?? null;
   const hole = edit && opening ? (shownOpenings(edit.draft).find((o) => o.id === opening) ?? null) : null;
-  const changed = useMemo(() => (edit ? changesOf(edit.draft).length : 0), [edit]);
   if (!edit) return null;
   // the field belongs to the chosen wall, else to the next one drawn; a boundary has no thickness
   const thick = wall ? !wall.line : tool === 'wall';
@@ -304,22 +335,7 @@ export function WallTools({ builtAt = null }: { builtAt?: string | null }) {
         <Trash2 className="size-3.5" aria-hidden />
         {t('aimFork.rooms.remove')}
       </button>
-      <button type="button" className={BUTTON} disabled={edit.past.length === 0 || busy} onClick={undoWalls} data-aim-walls-undo>
-        <Undo2 className="size-3.5" aria-hidden />
-        {t('aimFork.rooms.undo')}
-      </button>
-      <button
-        type="button"
-        className={`${BUTTON} border-blue-600 bg-blue-600 text-white hover:bg-blue-700`}
-        disabled={changed === 0 || busy}
-        onClick={() => void saveWalls(builtAt)}
-        data-aim-walls-save
-      >
-        {t('aimFork.rooms.save', { count: changed })}
-      </button>
-      <button type="button" className={BUTTON} disabled={busy} onClick={discardWalls} data-aim-walls-cancel>
-        {t('aimFork.rooms.cancel')}
-      </button>
+      {actions ? <WallActions builtAt={builtAt} /> : null}
     </>
   );
 }
