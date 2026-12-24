@@ -67,7 +67,7 @@ export function AimSheetWallsBar({ docId }: { docId: string }) {
       {open ? (
         // two lines of a fixed height: a row that grew when something was chosen would move the drawing under the pointer;
         // min-w-0, else the bar is as wide as its tools and Uložiť / Zrušiť end past the pane's edge (laptop 24 Dec, H)
-        <div className="min-w-0 basis-full border-t bg-white text-xs text-zinc-700" data-aim-sheet-walls-bar="edit">
+        <div className="@container min-w-0 basis-full border-t bg-white text-xs text-zinc-700" data-aim-sheet-walls-bar="edit">
           <div className="flex h-9 items-center gap-1.5 pr-2">
             <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overflow-y-hidden pl-2 [&>*]:shrink-0"><WallTools builtAt={builtAt} actions={false} /></div>
             <div className="flex shrink-0 items-center gap-1.5 border-l pl-1.5" data-aim-walls-actions><WallActions builtAt={builtAt} /></div>

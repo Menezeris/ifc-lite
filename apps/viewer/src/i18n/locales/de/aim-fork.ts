@@ -105,7 +105,6 @@ export const aimForkDe = {
   "aimFork.digitize.label": "Digitalisieren",
   "aimFork.digitize.hint": "Räume und Elemente aus dieser Zeichnung prüfen: Enter bestätigt, Entf verwirft, Tab springt zum nächsten Vorschlag. Bestätigte gehen in das Arbeitsmodell.",
   "aimFork.digitize.loading": "Vorschläge werden geladen...",
-  "aimFork.digitize.left": "{count} zu prüfen auf dieser Seite",
   "aimFork.digitize.confirm": "Bestätigen",
   "aimFork.digitize.nothingOnPage": "Auf dieser Seite gibt es nichts zu prüfen: kein Vorschlag der KI liegt darauf.",
   "aimFork.digitize.sheetPick": "Zeichnung des Pakets (zu prüfende Vorschläge)",

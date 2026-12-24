@@ -173,6 +173,7 @@ export function AimDigitizeControls({ docId, ribbon = false }: { docId: string; 
   const canDraw = useAimDigitize(drawable);
   const notPlan = useAimDigitize((st) => !!st.meta && !drawsOn(st.meta.sheetType));
   const blocked = notPlan ? 'aimFork.digitize.needPlan' : 'aimFork.digitize.needStorey';
+  const wallsOpen = useRoomsEdit((s) => s.edit?.view === 'sheet' && s.edit.documentId === docId);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
 
@@ -182,13 +183,23 @@ export function AimDigitizeControls({ docId, ribbon = false }: { docId: string; 
   const anchor: RefObject<HTMLElement | null> = ribbon ? anchorRef : toggleRef;
   // Two parts: reviewing the AI's proposals, and the sheet's scale with the drawing tools. In the ribbon each is one row
   // that never wraps (Samuel 22 Dec: the wrapped group grew to four rows and the ribbon cut off the top and bottom).
-  const review = active ? (
+  // While the walls are corrected over the drawing, only the model's state stays: the keys belong to the walls then, and
+  // a second set of tools with its own "Vybrať" took up to three rows above the drawing in Split.
+  const state = (
+    <>
+      <span className="mx-1 shrink-0 self-center whitespace-nowrap text-2xs text-muted-foreground" data-aim-digitize-wip={wip}>
+        {t(WIP_KEY[wip])}
+      </span>
+      {error && <span className="mx-1 shrink-0 self-center whitespace-nowrap text-2xs text-destructive" role="alert">{error}</span>}
+    </>
+  );
+  const review = active && !wallsOpen ? (
     <>
       <AimDigitizeSheetPicker />
       <AimDigitizeValues anchor={anchor} />
-      <span className="mx-1 shrink-0 self-center text-2xs text-muted-foreground" data-aim-digitize-left>
-        {left === null ? t('aimFork.digitize.loading') : t('aimFork.digitize.left', { count: left })}
-      </span>
+      {left === null && (
+        <span className="mx-1 shrink-0 self-center text-2xs text-muted-foreground">{t('aimFork.digitize.loading')}</span>
+      )}
       <AimDigitizeReviewList />
       <button type="button" disabled={!selected || busy} onClick={() => void decide('confirm')} title={t(left === 0 ? 'aimFork.digitize.nothingOnPage' : 'aimFork.digitize.confirmHint')} className={docButtonClass('idle')} data-aim-digitize-confirm>
         <Check className={DOC_ICON} aria-hidden />
@@ -202,13 +213,10 @@ export function AimDigitizeControls({ docId, ribbon = false }: { docId: string; 
         <ChevronRight className={DOC_ICON} aria-hidden />
         {t('aimFork.digitize.next')}
       </button>
-      <span className="mx-1 shrink-0 self-center whitespace-nowrap text-2xs text-muted-foreground" data-aim-digitize-wip={wip}>
-        {t(WIP_KEY[wip])}
-      </span>
-      {error && <span className="mx-1 shrink-0 self-center whitespace-nowrap text-2xs text-destructive" role="alert">{error}</span>}
+      {state}
     </>
   ) : null;
-  const tools = active ? (
+  const tools = active && !wallsOpen ? (
     <>
       <AimDigitizeSheetMeta />
       <AimDigitizeCalibrate />
@@ -242,10 +250,10 @@ export function AimDigitizeControls({ docId, ribbon = false }: { docId: string; 
     // Two rows of 24 px fill the 48 px band exactly; the band scrolls sideways when the pane is narrow (Split), so
     // every tool stays reachable instead of being cut off.
     const row = 'flex h-6 flex-nowrap items-center gap-x-0.5 [&>*]:my-0';
-    return review ? (
+    return active ? (
       <div ref={anchorRef} className="flex w-max flex-col justify-center self-stretch" data-aim-digitize-ribbon>
-        <div className={row} data-aim-digitize-row="review">{review}</div>
-        <div className={row} data-aim-digitize-row="tools">{tools}</div>
+        <div className={row} data-aim-digitize-row="review">{review ?? state}</div>
+        {tools && <div className={row} data-aim-digitize-row="tools">{tools}</div>}
       </div>
     ) : null;
   }
@@ -255,7 +263,7 @@ export function AimDigitizeControls({ docId, ribbon = false }: { docId: string; 
       <span className="mx-1 my-1.5 w-px shrink-0 self-stretch bg-border" aria-hidden />
       {tools}
     </>
-  ) : null;
+  ) : active ? state : null;
 
   return (
     <>

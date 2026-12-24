@@ -32,6 +32,12 @@ export const TOOLS = [
 
 export const BUTTON = 'inline-flex h-7 items-center gap-1 rounded border border-zinc-300 bg-white px-2 text-xs text-zinc-900 hover:bg-zinc-100 disabled:opacity-40 aria-pressed:border-blue-600 aria-pressed:bg-blue-50 aria-pressed:text-blue-700';
 
+/**
+ * The label of a tool that has an icon. In a pane too narrow for all of them (Split) only the tool in use keeps its
+ * label: the row scrolled sideways and hid "Otvor", "Kóty" and "Odstrániť" (audit 24 Dec). Outside a container it stays.
+ */
+const LABEL = '@max-5xl:sr-only';
+
 const CM = 100;
 const MM = 1000;
 const KIND_KEYS = { door: 'aimFork.rooms.kindDoor', window: 'aimFork.rooms.kindWindow', opening: 'aimFork.rooms.kindOpening' } as const satisfies Record<OpeningKind, string>;
@@ -275,7 +281,7 @@ export function WallTools({ builtAt = null, actions = true }: { builtAt?: string
           data-aim-wall-tool={item}
         >
           <Icon className="size-3.5" aria-hidden />
-          {t(label)}
+          <span className={tool === item ? '' : LABEL}>{t(label)}</span>
         </button>
       ))}
       {thick ? (
@@ -325,15 +331,16 @@ export function WallTools({ builtAt = null, actions = true }: { builtAt?: string
         type="button"
         className={`${BUTTON} ${dims ? 'border-blue-600 text-blue-700' : ''}`}
         aria-pressed={dims}
+        title={t('aimFork.rooms.dims')}
         onClick={() => useRoomsEdit.setState({ dims: !dims })}
         data-aim-walls-dims
       >
         <Ruler className="size-3.5" aria-hidden />
-        {t('aimFork.rooms.dims')}
+        <span className={LABEL}>{t('aimFork.rooms.dims')}</span>
       </button>
-      <button type="button" className={BUTTON} disabled={!wall && !hole} onClick={() => (hole ? dropOpening(hole.id) : wall && dropWall(wall.key))} data-aim-wall-remove>
+      <button type="button" className={BUTTON} disabled={!wall && !hole} title={t('aimFork.rooms.remove')} onClick={() => (hole ? dropOpening(hole.id) : wall && dropWall(wall.key))} data-aim-wall-remove>
         <Trash2 className="size-3.5" aria-hidden />
-        {t('aimFork.rooms.remove')}
+        <span className={LABEL}>{t('aimFork.rooms.remove')}</span>
       </button>
       {actions ? <WallActions builtAt={builtAt} /> : null}
     </>

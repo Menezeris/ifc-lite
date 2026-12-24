@@ -105,7 +105,6 @@ export const aimForkIt = {
   "aimFork.digitize.label": "Digitalizza",
   "aimFork.digitize.hint": "Controlla stanze ed elementi letti da questo disegno: Invio conferma, Canc rifiuta, Tab passa alla proposta successiva. Quelli confermati vanno nel modello in lavorazione.",
   "aimFork.digitize.loading": "Caricamento proposte...",
-  "aimFork.digitize.left": "{count} da controllare in questa pagina",
   "aimFork.digitize.confirm": "Conferma",
   "aimFork.digitize.nothingOnPage": "Niente da controllare in questa pagina: nessuna proposta dell'IA.",
   "aimFork.digitize.sheetPick": "Disegno del pacchetto (proposte da controllare)",
