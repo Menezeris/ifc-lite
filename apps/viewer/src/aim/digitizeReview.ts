@@ -6,11 +6,12 @@
 
 import type { TranslationKey } from '@/i18n';
 import { reviewOrder, type DigitizeCandidate } from './digitizePlan.js';
+import { ifcClassName } from './ifcClassName.js';
 
 /** Čo návrh je, v jednom riadku: miestnosť číslom a názvom, prvok triedou a označením. */
-export function candidateText(c: DigitizeCandidate): string {
+export function candidateText(c: DigitizeCandidate, t?: (key: TranslationKey) => string): string {
   if (c.kind === 'room') return [c.label, c.long_name].filter(Boolean).join(' ') || '?';
-  const type = (c.ifc_type ?? '').replace(/^Ifc/, '');
+  const type = ifcClassName(c.ifc_type, t);
   return [type, c.label].filter(Boolean).join(' ') || '?';
 }
 

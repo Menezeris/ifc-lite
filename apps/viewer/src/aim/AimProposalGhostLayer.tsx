@@ -14,6 +14,7 @@ import { useViewerStore } from '../store/index.js';
 import { useProjectorTick } from '@/components/viewport-ui/scene';
 import { totalYupOffset } from '@/lib/geo/coordinate-frame';
 import { useAimDigitize } from './aimDigitize.js';
+import { useTranslation } from '@/i18n';
 import { candidateText } from './digitizeReview.js';
 import { proposalGhosts } from './digitizeGhost.js';
 
@@ -22,6 +23,7 @@ const ELEMENT = '#8b5cf6';
 const SELECTED = '#2563eb';
 
 export function AimProposalGhostLayer() {
+  const { t } = useTranslation();
   const doc = useAimDigitize((s) => s.activeDoc);
   const layers = useAimDigitize((s) => s.layers);
   const page = useAimDigitize((s) => s.page);
@@ -59,9 +61,10 @@ export function AimProposalGhostLayer() {
         return (
           <g key={g.id}>
             {d && <path d={d} fill="none" stroke={color} strokeWidth={g.id === selected ? 2.5 : 1.5} strokeDasharray="5 4" strokeLinecap="round" />}
-            {at && c && (
+            {/* Laptop 24 Dec: dozens of element labels covered the model; an element shows its name only when selected. */}
+            {at && c && (g.kind === 'room' || g.id === selected) && (
               <text x={at.x} y={at.y - 4} fill={color} fontSize={11} textAnchor="middle" stroke="#ffffff" strokeWidth={3} paintOrder="stroke">
-                {candidateText(c)}
+                {candidateText(c, t)}
               </text>
             )}
           </g>
