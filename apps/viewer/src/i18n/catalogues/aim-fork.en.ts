@@ -369,6 +369,7 @@ export const aimForkEn = {
   'aimFork.proposal.reworkHint': 'The element stays in the model. The AI reads its drawing again with your comments when you run "Rework with comments" at the package (paid, price shown first).',
   'aimFork.proposal.reworkWaiting': 'Waiting for rework: {text}',
   'aimFork.proposal.reworkWaitingMany': '{count} waiting for rework with a comment',
+  'aimFork.proposal.reworkWaitingSheet': 'Waiting for rework with a comment',
   /** D-261: the empty viewer inside the AIM host says where models are opened (no ifc-lite start screen there). */
   'aimFork.empty.title': 'No model is open',
   'aimFork.empty.hint': 'Open one from the AIM tab (Files or Database), or from the register with Show in model.',

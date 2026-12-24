@@ -348,6 +348,7 @@ export const aimForkIt = {
   "aimFork.proposal.reworkHint": "L'elemento resta nel modello. L'IA rilegge il suo disegno con i tuoi commenti quando avvii \"Rielabora con i commenti\" nel pacchetto (a pagamento, prezzo mostrato prima).",
   "aimFork.proposal.reworkWaiting": "In attesa di revisione: {text}",
   "aimFork.proposal.reworkWaitingMany": "{count} in attesa di revisione con commento",
+  "aimFork.proposal.reworkWaitingSheet": "In attesa di revisione con commento",
   "aimFork.empty.title": "Nessun modello aperto",
   "aimFork.empty.hint": "Aprine uno dalla scheda AIM (File o Database) oppure dal registro con Mostra nel modello.",
   "ribbon.tab.documents": "AIM",

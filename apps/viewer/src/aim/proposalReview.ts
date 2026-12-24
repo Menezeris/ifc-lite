@@ -117,6 +117,8 @@ export async function reworkProposals(list: readonly ModelProposal[], text: stri
     useProposalReview.setState({ error: err instanceof Error ? err.message : String(err) });
   } finally {
     useProposalReview.setState({ busy: false });
+    // a proposal picked on the drawing shows its mark from the layers
+    if (done > 0 && useAimDigitize.getState().activeDoc) void reload();
   }
   return done;
 }

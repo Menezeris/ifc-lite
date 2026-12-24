@@ -348,6 +348,7 @@ export const aimForkSk = {
   "aimFork.proposal.reworkHint": "Prvok ostane v modeli. AI prečíta jeho výkres znova s vašimi komentármi, keď v balíku spustíte \"Prepracovať s komentármi\" (platené, cenu uvidíte vopred).",
   "aimFork.proposal.reworkWaiting": "Čaká na úpravu: {text}",
   "aimFork.proposal.reworkWaitingMany": "Na úpravu s komentárom čaká {count}",
+  "aimFork.proposal.reworkWaitingSheet": "Čaká na úpravu s komentárom",
   "aimFork.empty.title": "Nie je otvorený žiadny model",
   "aimFork.empty.hint": "Otvorte ho na karte AIM (Súbory alebo Databáza) alebo v registri cez Zobraziť v modeli.",
   "ribbon.tab.documents": "AIM"

@@ -348,6 +348,7 @@ export const aimForkCs = {
   "aimFork.proposal.reworkHint": "Prvek zůstane v modelu. AI přečte jeho výkres znovu s vašimi komentáři, když v balíku spustíte \"Přepracovat s komentáři\" (placené, cenu uvidíte předem).",
   "aimFork.proposal.reworkWaiting": "Čeká na úpravu: {text}",
   "aimFork.proposal.reworkWaitingMany": "Na úpravu s komentářem čeká {count}",
+  "aimFork.proposal.reworkWaitingSheet": "Čeká na úpravu s komentářem",
   "aimFork.empty.title": "Není otevřen žádný model",
   "aimFork.empty.hint": "Otevřete ho na kartě AIM (Soubory nebo Databáze) nebo v registru přes Zobrazit v modelu.",
   "ribbon.tab.documents": "AIM"

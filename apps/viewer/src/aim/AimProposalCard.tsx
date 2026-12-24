@@ -15,6 +15,8 @@ import { Check, MessageSquareText, Sparkles, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
 import { useAimPanelStore } from './aimPanelStore';
+import { useAimDigitize } from './aimDigitize.js';
+import type { ModelProposal } from './proposalReview.js';
 import { decideProposals, loadProposals, passportModelsKey, reworkProposals, selectedProposals, useProposalReview } from './proposalReview.js';
 
 const REWORK_MAX = 900;
@@ -39,10 +41,24 @@ export function AimProposalCard() {
     if (drawn) void loadProposals();
   }, [drawn]);
 
-  const list = useMemo(
+  // 24 Dec: a proposal picked on the drawing (Digitize, Vybrať) shows here too, also one not in the model yet
+  const activeDoc = useAimDigitize((s) => s.activeDoc);
+  const picked = useAimDigitize((s) => s.selected);
+  const layers = useAimDigitize((s) => s.layers);
+  const onSheet = useMemo((): ModelProposal | null => {
+    const c = activeDoc && picked ? layers?.candidates.find((x) => x.id === picked) : undefined;
+    if (!c || c.state !== 'proposed' || decided.has(c.id)) return null;
+    const share = typeof c.confidence === 'number' ? Math.round(c.confidence * 100) : 0;
+    return {
+      candidateId: c.id, documentId: activeDoc!, confidence: share > 0 ? share : null, globalId: 0,
+      ...(c.rework_note_id ? { rework: t('aimFork.proposal.reworkWaitingSheet') } : {}),
+    };
+  }, [activeDoc, picked, layers, decided, t]);
+  const inModel = useMemo(
     () => (drawn ? selectedProposals(open, decided) : []),
     [drawn, open, selectedEntity, selectedIds, selectedSet, models, decided],
   );
+  const list = inModel.length > 0 || !onSheet ? inModel : [onSheet];
   if (!embedded || (list.length === 0 && !error && !(busy || lastDone > 0))) return null;
   if (list.length === 0) {
     return (

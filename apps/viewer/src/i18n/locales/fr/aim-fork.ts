@@ -348,6 +348,7 @@ export const aimForkFr = {
   "aimFork.proposal.reworkHint": "L'élément reste dans le modèle. L'IA relit son plan avec vos commentaires quand vous lancez \"Retravailler avec les commentaires\" dans le lot (payant, prix affiché avant).",
   "aimFork.proposal.reworkWaiting": "En attente de reprise : {text}",
   "aimFork.proposal.reworkWaitingMany": "{count} en attente de reprise avec commentaire",
+  "aimFork.proposal.reworkWaitingSheet": "En attente de reprise avec commentaire",
   "aimFork.empty.title": "Aucun modèle n'est ouvert",
   "aimFork.empty.hint": "Ouvrez-en un depuis l'onglet AIM (Fichiers ou Base de données) ou depuis le registre avec Afficher dans le modèle.",
   "ribbon.tab.documents": "AIM",

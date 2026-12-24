@@ -10,13 +10,17 @@
  * označenia (D-292 krok 7: všetky dvere DD02 jedným klikom). Pod návrhom, ktorý kontrola AI označila, je jej dôvod.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ListChecks, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { decideMany, select, useAimDigitize } from './aimDigitize.js';
 import { confidenceBand, type DigitizeCandidate } from './digitizePlan.js';
 import { candidateText, checkReason, elementGroups, reviewGroups } from './digitizeReview.js';
 import { DOC_ICON, docButtonClass } from './docToolbar.js';
+import { popoverBox, type PopoverBox } from './fixedPopover.js';
+
+const PANEL_PX = 320;
 
 const BAND_DOT = { low: 'bg-red-500', medium: 'bg-amber-500', high: 'bg-green-600' } as const;
 
@@ -28,14 +32,34 @@ export function AimDigitizeReviewList() {
   const busy = useAimDigitize((s) => s.busy);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<PopoverBox | null>(null);
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+      const at = e.target as Node;
+      if (box.current?.contains(at) || panel.current?.contains(at)) return;
+      setOpen(false);
     };
     window.addEventListener('mousedown', onDown);
     return () => window.removeEventListener('mousedown', onDown);
+  }, [open]);
+
+  // Samuel 24 Dec: inside the bar the list was cut off; it is drawn over the window, under the button
+  useLayoutEffect(() => {
+    if (!open) return;
+    const follow = () => {
+      const r = box.current?.getBoundingClientRect();
+      if (r) setPlace(popoverBox(r, PANEL_PX, { width: window.innerWidth, height: window.innerHeight }));
+    };
+    follow();
+    window.addEventListener('resize', follow);
+    window.addEventListener('scroll', follow, true);
+    return () => {
+      window.removeEventListener('resize', follow);
+      window.removeEventListener('scroll', follow, true);
+    };
   }, [open]);
 
   const groups = layers ? reviewGroups(layers.candidates, page) : { rooms: [], elements: [] };
@@ -82,8 +106,15 @@ export function AimDigitizeReviewList() {
         <ListChecks className={DOC_ICON} aria-hidden />
         {t('aimFork.digitize.list.label', { count: all.length })}
       </button>
-      {open && (
-        <div className="absolute left-0 top-full z-50 mt-1 flex max-h-[60vh] w-80 flex-col rounded-md border bg-popover text-xs shadow-lg" role="dialog" aria-label={t('aimFork.digitize.list.hint')}>
+      {open && place && createPortal(
+        <div
+          ref={panel}
+          style={{ position: 'fixed', top: place.top, bottom: place.bottom, left: place.left, maxHeight: place.maxHeight, width: PANEL_PX }}
+          className="z-[1000] flex flex-col rounded-md border bg-popover text-xs shadow-lg"
+          role="dialog"
+          aria-label={t('aimFork.digitize.list.hint')}
+          data-aim-digitize-list-panel
+        >
           <div className="flex flex-wrap items-center gap-1 border-b p-2">
             <button type="button" disabled={busy || all.length === 0} onClick={() => bulk('confirm')} className="inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-primary-foreground disabled:opacity-40" data-aim-digitize-confirm-all>
               <Check className="size-3.5" aria-hidden />
@@ -131,7 +162,8 @@ export function AimDigitizeReviewList() {
             )}
           </div>
           <p className="border-t p-2 text-2xs text-muted-foreground">{t('aimFork.digitize.list.note')}</p>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

@@ -24,6 +24,8 @@ export interface DigitizeCandidate {
   node_id?: string | null;
   /** Čo o návrhu povedala kontrola AI (návrh nakreslený cez výkres, AIM D-292): chybné/neisté s dôvodom, alebo doplnené. */
   ai_check?: DigitizeCheck | null;
+  /** Sent back to the AI with a comment (Samuel 23 Dec): waits for the next reading of the drawing. */
+  rework_note_id?: string | null;
 }
 
 export interface DigitizeCheck {

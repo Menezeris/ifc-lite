@@ -348,6 +348,7 @@ export const aimForkDe = {
   "aimFork.proposal.reworkHint": "Das Element bleibt im Modell. Die KI liest seine Zeichnung mit Ihren Kommentaren erneut, wenn Sie im Paket \"Mit Kommentaren überarbeiten\" starten (kostenpflichtig, Preis vorab).",
   "aimFork.proposal.reworkWaiting": "Wartet auf Überarbeitung: {text}",
   "aimFork.proposal.reworkWaitingMany": "{count} warten auf Überarbeitung mit Kommentar",
+  "aimFork.proposal.reworkWaitingSheet": "Wartet auf Überarbeitung mit Kommentar",
   "aimFork.empty.title": "Kein Modell geöffnet",
   "aimFork.empty.hint": "Öffnen Sie eines über den Reiter AIM (Dateien oder Datenbank) oder im Register mit Im Modell zeigen.",
   "ribbon.tab.documents": "AIM",
