@@ -25,6 +25,7 @@ import { applyStartLocale, handleSetLocale } from './aimLocale.js';
 import { isCommandMessage, type AppliedMessage, type CommandInboundMessage } from './command-protocol.js';
 import { ACK_TOTAL_MS, createAckBudget, withinBudget } from './ackBudget.js';
 import { createCommandGate, noteIssue, resetCommandState, settled, takeIssues, track } from './command-gate.js';
+import { isShownByHost } from './host-select-scene.js';
 import { useAimPanelStore } from './aimPanelStore.js';
 import { useCapturePinsStore } from './capturePinsStore.js';
 import { handleCaptureEdit, setCaptureEditPost } from './capturePinEdit.js';
@@ -376,6 +377,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
   useEffect(() => {
     if (!embeddedRef.current) return;
     const targetOrigin = parentOriginRef.current ?? '*';
+    const shownByHost = isShownByHost(selectedEntity);
     if (!selectedEntity) {
       // Úvodný render má selectedEntity === null — DESELECTED posielaj až
       // po skutočnej selekcii, inak host dostane šum hneď po READY.
@@ -391,10 +393,10 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
     // Mobil v embede (D-077 dodatok): tap síce prvok vyberie, ale Properties
     // bottom sheet sa sám neotvorí a plávajúce tlačidlo je ľahké prehliadnuť —
     // po selekcii sheet otvoríme; default tab je AIM inspector. Standalone sa nemení (guard
-    // embeddedRef na začiatku effectu).
+    // embeddedRef na začiatku effectu). SELECT hosta ukazuje prvok v 3D, panel ho nezakryje (D-323).
     {
       const store = useViewerStore.getState();
-      if (store.isMobile && store.rightPanelCollapsed) store.setRightPanelCollapsed(false);
+      if (!shownByHost && store.isMobile && store.rightPanelCollapsed) store.setRightPanelCollapsed(false);
     }
     const guid = guidForEntity(useViewerStore.getState().models, selectedEntity);
     verifySelected(guid ?? null); // fajočky výmer len pre tento prvok (D-185 UI)

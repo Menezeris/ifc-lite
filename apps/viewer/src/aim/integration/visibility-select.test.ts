@@ -10,6 +10,9 @@ import { useViewerStore, type ViewerState } from '../../store/index.js';
 import { selectPickedGlobalId } from '../../components/viewer/viewport-selection.js';
 import { runVisibilityCommand, type VisibilityDeps } from '../visibility-commands.js';
 import type { InboundMessage } from '../bridge-protocol.js';
+import { frameRefs } from '../frame-refs.js';
+import { isShownByHost } from '../host-select-scene.js';
+import { formFactorState } from '../../test/form-factor-state.js';
 
 const COUNT = 300;
 const GUIDS = Array.from({ length: COUNT }, (_, i) => `G${i}`);
@@ -63,5 +66,49 @@ describe('SELECT s mnohými prvkami (AIM #273)', () => {
     assert.equal(s.selectedEntityIds.size, COUNT);
     assert.equal(s.selectedEntitiesSet.size, COUNT);
     assert.ok(writes <= 10, `SELECT ${COUNT} prvkov zapísal store ${writes} x (rad Ctrl+klikov: ${COUNT * 4})`);
+  });
+});
+
+describe('SELECT on a phone (AIM D-323)', () => {
+  const calls = (): Calls => ({ colorize: [], colorizeRgba: [], resetColors: [] });
+  beforeEach(() => {
+    seedModels('IfcDoor');
+    useViewerStore.setState({ ...formFactorState(true), rightPanelCollapsed: false });
+  });
+
+  it('leaves the 3D view uncovered until the user picks an element', () => {
+    runVisibilityCommand(msg({ type: 'SELECT', guid: GUIDS[0] }), fakeBim(calls()), deps);
+    assert.equal(useViewerStore.getState().rightPanelCollapsed, true);
+    assert.equal(isShownByHost(useViewerStore.getState().selectedEntity), true);
+
+    selectPickedGlobalId(refOf(GUIDS[1]).expressId);
+    assert.equal(isShownByHost(useViewerStore.getState().selectedEntity), false);
+  });
+
+  it('opens the properties when the host asks for a part of them, and always on a desktop', () => {
+    runVisibilityCommand(msg({ type: 'SELECT', guid: GUIDS[0], panel: { section: 'quantities' } }), fakeBim(calls()), deps);
+    assert.equal(useViewerStore.getState().rightPanelCollapsed, false);
+
+    useViewerStore.setState({ ...formFactorState(false), rightPanelCollapsed: true });
+    runVisibilityCommand(msg({ type: 'SELECT', guid: GUIDS[0] }), fakeBim(calls()), deps);
+    assert.equal(useViewerStore.getState().rightPanelCollapsed, false);
+  });
+});
+
+describe('frameRefs of a hidden room (AIM D-323)', () => {
+  it('flies only once the room is in the scene', async () => {
+    seedModels('IfcSpace');
+    let polls = 0;
+    let drawn = false;
+    const flights: boolean[] = [];
+    const before = useViewerStore.getState().cameraCallbacks;
+    useViewerStore.setState({ cameraCallbacks: { ...before, resolveHighlightIds: (ids: number[]) => (drawn ? ids : []) } });
+    const bim = { viewer: { flyTo: () => { flights.push(drawn); } } } as unknown as BimContext;
+    await frameRefs(bim, [refOf(GUIDS[0])], 'SELECT', assert.fail, async () => {
+      polls += 1;
+      drawn = polls >= 3;
+    });
+    useViewerStore.setState({ cameraCallbacks: before });
+    assert.deepEqual(flights, [true]);
   });
 });
