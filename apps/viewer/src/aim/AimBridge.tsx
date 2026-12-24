@@ -80,8 +80,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
   const visDeps = { resolveGuids, resolveSelector, selectPickedGlobalId, noteIssue, track, FOCUS_COLOR, FILTER_COLOR };
   const parentOriginRef = useRef<string | null>(null);
   const embeddedRef = useRef(false);
-  // Brána príkazov (AIM D-101): do načítania modelov a dotečenia geometrie sa
-  // príkazy radia a vykonajú potom v poradí, predtým sa zahodili.
+  // Brána príkazov (AIM D-101): do načítania modelov a dotečenia geometrie sa príkazy radia a vykonajú potom v poradí.
   const modelsAnnouncedRef = useRef(false);
   // Odklad sa ráta od ohlásenia modelov alebo od začiatku ďalšieho prúdu geometrie (neskorší model), čo je neskôr.
   const graceFromRef = useRef(0);
@@ -94,9 +93,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
   // Pohľad (AIM D-083): rez, kamera, režim 3D|2D|Split - vlastný protokol.
   const viewCommands = useAimViewCommands(bim);
 
-  // a changed look of the cut surface shows (the overlay that draws it is off after a host cut)
-  useEffect(() => followCapChanges(useViewerStore as never), []);
-
+  useEffect(() => followCapChanges(useViewerStore as never), []); // a changed look of the cut surface shows (D-083)
   useEffect(() => {
     // No parent frame (e.g. a standalone viewer tab) — nothing to bridge.
     embeddedRef.current = window.parent !== window;

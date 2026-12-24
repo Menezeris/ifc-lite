@@ -2022,5 +2022,13 @@
   "zonesPanel.roomPanel.status.offline": {
     "value": "Offline",
     "reason": "Same-spelling German label or established UI term (Offline); placeholders retain runtime content."
+  },
+  "aimFork.outline.area": {
+    "value": "{area} m²",
+    "reason": "Only the area placeholder and the SI unit m², written the same in every language."
+  },
+  "aimFork.rooms.seconds": {
+    "value": "{count} s",
+    "reason": "Only the count placeholder and the SI symbol s for seconds, the same in every language."
   }
 }

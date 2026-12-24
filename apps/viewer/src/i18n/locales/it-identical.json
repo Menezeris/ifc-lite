@@ -1794,5 +1794,13 @@
   "aimFork.tiles.layoutOption": {
     "value": "Layout: {name}",
     "reason": "\"Layout\" is the usual Italian UI word for a screen arrangement; the rest is a placeholder."
+  },
+  "aimFork.outline.area": {
+    "value": "{area} m²",
+    "reason": "Only the area placeholder and the SI unit m², written the same in every language."
+  },
+  "aimFork.rooms.seconds": {
+    "value": "{count} s",
+    "reason": "Only the count placeholder and the SI symbol s for seconds, the same in every language."
   }
 }
