@@ -22,6 +22,7 @@ import { computeModelStats } from './modelMetadataStats';
 import { effectiveEntityCount, effectiveMaxExpressId } from '@/lib/effective-entity-count';
 import { sharedEffectivePhysicalEntityIds } from '@/lib/physical-objects';
 import { useTranslation } from '@/i18n';
+import { modelLabel } from '@/aim/storeyTreeFlat';
 import { ACTION_NAME_KEYS } from '@/lib/commands/action-names';
 import { formatLocaleDate, formatLocaleNumber } from '@/i18n/intlFormat';
 import { InspectorHeading, InspectorRow } from './inspector-ui';
@@ -200,10 +201,11 @@ function IfcModelMetadataPanel({ model }: { model: FederatedModel }) {
 
   return (
     <div className="h-full flex flex-col bg-background">
-      {/* Header: the model's name in real case, its kind and schema quietly below */}
+      {/* Header: the model's name in real case, its kind and schema quietly below.
+          AIM-FORK: the register name the host gave (storeyTreeFlat.ts), the file name stays in the tooltip */}
       <div className="border-b border-border px-3 py-2.5">
         <h3 className="line-clamp-2 break-words text-row font-semibold text-foreground" title={model.name}>
-          {model.name}
+          {modelLabel(model.name)}
         </h3>
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
           <FileBox className="h-3 w-3 shrink-0" />

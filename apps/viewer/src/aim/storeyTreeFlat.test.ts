@@ -4,7 +4,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { modelLabel, rememberModelLabel } from './storeyTreeFlat.js';
+import { modelKey, modelLabel, rememberModelLabel } from './storeyTreeFlat.js';
 
 describe('mená modelov z registra (Samuel 20. 12.)', () => {
   it('hash #label dá meno, bez neho ostane názov súboru', () => {
@@ -12,5 +12,14 @@ describe('mená modelov z registra (Samuel 20. 12.)', () => {
     assert.equal(modelLabel('569b.ifc'), 'PASSPORT 02');
     rememberModelLabel(new URL('https://x.test/ifc/ASR.ifc'), 'ASR.ifc');
     assert.equal(modelLabel('ASR.ifc'), 'ASR.ifc');
+  });
+
+  it('model s menom podľa konvencie sa pozná podľa kľúča, starší host podľa mena (AIM D-340)', () => {
+    rememberModelLabel(new URL('https://x.test/ifc/77aa.ifc#label=XXX-ZZ-M3-A-0001&model=PASSPORT'), '77aa.ifc');
+    assert.equal(modelLabel('77aa.ifc'), 'XXX-ZZ-M3-A-0001');
+    assert.equal(modelKey('77aa.ifc'), 'PASSPORT');
+    rememberModelLabel(new URL('https://x.test/ifc/88bb.ifc#label=PASSPORT%2002'), '88bb.ifc');
+    assert.equal(modelKey('88bb.ifc'), 'PASSPORT 02');
+    assert.equal(modelKey('unknown.ifc'), 'unknown.ifc');
   });
 });
