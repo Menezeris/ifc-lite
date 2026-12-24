@@ -238,6 +238,8 @@ export const aimForkDe = {
   "aimFork.siteNote.placing": "Element in 3D oder Stelle im Grundriss für die Notiz anklicken. Esc bricht ab.",
   "aimFork.siteNote.cancel": "Abbrechen",
   "aimFork.siteNote.group": "Ort",
+  "aimFork.qrLabel.label": "QR-Code",
+  "aimFork.qrLabel.hint": "Einen gedruckten QR-Code dem gewählten Raum oder Bauteil zuweisen (ohne Auswahl öffnet sich der Scanner)",
   "aimFork.register.group": "Register",
   "aimFork.register.database": "Datenbank",
   "aimFork.register.databaseHint": "Die Datenbank des Registers neben dem Modell öffnen, für die ausgewählten Elemente (ohne Auswahl alle)",

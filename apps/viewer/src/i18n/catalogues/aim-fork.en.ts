@@ -254,6 +254,8 @@ export const aimForkEn = {
   'aimFork.siteNote.placing': 'Click the element in 3D or the place on the floor plan for the note. Esc cancels.',
   'aimFork.siteNote.cancel': 'Cancel',
   'aimFork.siteNote.group': 'Site',
+  'aimFork.qrLabel.label': "QR code",
+  'aimFork.qrLabel.hint': "Assign a printed QR code to the selected room or element (without a selection open the scanner)",
   'aimFork.register.group': "Register",
   'aimFork.register.database': "Database",
   'aimFork.register.databaseHint': "Open the register's database beside the model, for the selected elements (all without a selection)",
