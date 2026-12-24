@@ -69,14 +69,15 @@ export function AimSheetWallsBar({ docId }: { docId: string }) {
         // two lines of a fixed height: a row that grew when something was chosen would move the drawing under the pointer;
         // min-w-0, else the bar is as wide as its tools and Uložiť / Zrušiť end past the pane's edge (laptop 24 Dec, H)
         // a narrow pane gives the tools two lines instead of a sideways scroll (laptop 24 Dec, J); the height follows only
-        // the width of the pane (container query), never a choice, so the drawing does not move under the pointer
+        // the width of the pane (container query), never a choice, so the drawing does not move under the pointer;
+        // in a narrow pane (about 425 px, laptop 24 Dec, M) the rows grow to fit all tools and the hint wraps, no inner scrollbars
         <div className="@container min-w-0 basis-full border-t bg-white text-xs text-zinc-700" data-aim-sheet-walls-bar="edit">
-          <div className="flex h-9 items-center gap-1.5 pr-2 @max-[56rem]:h-16">
-            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overflow-y-hidden pl-2 [&>*]:shrink-0 @max-[56rem]:h-full @max-[56rem]:flex-wrap @max-[56rem]:content-center @max-[56rem]:gap-y-1 @max-[56rem]:overflow-y-auto"><WallTools builtAt={builtAt} actions={false} /></div>
+          <div className="flex h-9 items-center gap-1.5 pr-2 @max-[56rem]:h-auto @max-[56rem]:min-h-16 @max-[56rem]:py-1">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overflow-y-hidden pl-2 [&>*]:shrink-0 @max-[56rem]:flex-wrap @max-[56rem]:content-center @max-[56rem]:gap-y-1 @max-[56rem]:overflow-visible"><WallTools builtAt={builtAt} actions={false} /></div>
             <div className="flex shrink-0 items-center gap-1.5 border-l pl-1.5" data-aim-walls-actions><WallActions builtAt={builtAt} /></div>
           </div>
-          <div className="flex h-9 items-center gap-1.5 pb-1 pr-2">
-            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overflow-y-hidden pl-2 [&>*]:shrink-0"><ChosenFilling /><WallSays /></div>
+          <div className="flex h-9 items-center gap-1.5 pb-1 pr-2 @max-[56rem]:h-auto @max-[56rem]:min-h-9">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overflow-y-hidden pl-2 [&>*]:shrink-0 @max-[56rem]:flex-wrap @max-[56rem]:overflow-visible @max-[56rem]:[&>*]:shrink"><ChosenFilling /><WallSays /></div>
             <div className="flex shrink-0 items-center"><AimWallsLastSave builtAt={builtAt} /></div>
           </div>
         </div>
