@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * LiDAR scans (AIM D-344), the working part: download on the first switch-on, the scan as one more model of the scene,
+ * LiDAR scans (AIM D-345), the working part: download on the first switch-on, the scan as one more model of the scene,
  * its placement, and the two-point alignment. Loaded on the first `SCANS_LOAD`, never at boot.
  *
  * During an alignment only one side is on the scene: first the scan (its two points are inside the rooms, behind the

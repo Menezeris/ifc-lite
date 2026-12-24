@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * LiDAR scans of the project (AIM D-344): the list from the host, what is switched on, and the running alignment.
+ * LiDAR scans of the project (AIM D-345): the list from the host, what is switched on, and the running alignment.
  *
  *   host -> viewer  `SCANS_LOAD {scans, canEdit}` after MODELS_LOADED and after a change, `SCAN_SAVED {documentId, ok, error?}`
  *                   `SCAN_SHOW {documentId}` switches one on (a click on it in the register)

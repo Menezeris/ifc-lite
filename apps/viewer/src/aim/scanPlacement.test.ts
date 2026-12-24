@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** The placement of a LiDAR scan (AIM D-344): two pairs of points in, one rigid placement out. */
+/** The placement of a LiDAR scan (AIM D-345): two pairs of points in, one rigid placement out. */
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * The "Scans" menu of the AIM ribbon tab (AIM D-344): one row per scan with its switch, what it is tied to and the
+ * The "Scans" menu of the AIM ribbon tab (AIM D-345): one row per scan with its switch, what it is tied to and the
  * alignment. Lazy from `DocumentsRibbonTab`, which passes the ribbon and menu primitives of the entry chunk.
  */
 

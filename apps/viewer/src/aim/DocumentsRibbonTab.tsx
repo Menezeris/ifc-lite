@@ -11,7 +11,7 @@
  *     selected element (AIM D-291 point 15), only when the host announced them
  *   · Underlays  — georeferenced PDF drawing underlays (D-072); in the AIM profile one "Podklady" menu
  *     with the drawings by storey, their 3D eyes and "Umiestniť do modelu" (AimUnderlaysMenu.tsx, AIM 18 Dec)
- *   · Scans: LiDAR scans of the project over the models, on/off and the two-point alignment (AIM D-344), only when
+ *   · Scans: LiDAR scans of the project over the models, on/off and the two-point alignment (AIM D-345), only when
  *     the host sent some
  *   · (Documents and the requirements library left the tab on 12 Dec: the platform shell around the
  *     viewer opens both, so the viewer does not offer a second entry point)
@@ -98,7 +98,7 @@ const AimModelsRibbonGroup = lazy(() =>
 const AimUnderlaysMenu = lazy(() =>
   import('./AimUnderlaysMenu').then((m) => ({ default: m.AimUnderlaysMenu })),
 );
-// Lazy: the menu of LiDAR scans (AIM D-344).
+// Lazy: the menu of LiDAR scans (AIM D-345).
 const AimScansMenu = lazy(() =>
   import('./AimScansMenu').then((m) => ({ default: m.AimScansMenu })),
 );

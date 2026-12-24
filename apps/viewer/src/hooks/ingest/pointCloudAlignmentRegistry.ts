@@ -5,7 +5,7 @@
 import type { ModelSpatialReference } from '@ifc-lite/geometry';
 import type { PointCloudAlignmentTransform, PointCloudSourceUnit } from './pointCloudAlignment';
 import { rebasePointCloudDecodeOrigin, nativePointCloudOriginMatrix } from './pointCloudDecodeOrigin';
-// >>> AIM-FORK: a scan placed by the AIM host, rotation included (AIM D-344)
+// >>> AIM-FORK: a scan placed by the AIM host, rotation included (AIM D-345)
 import { scanMatrix, type ScanPlacement } from '@/aim/scanPlacement';
 // <<< AIM-FORK
 
@@ -16,7 +16,7 @@ interface RegisteredAlignment {
   origin?: readonly [number, number, number];
   sourceSpatialReference?: ModelSpatialReference;
   sourceUnit: PointCloudSourceUnit;
-  // >>> AIM-FORK: replaces the CRS alignment and the native frame of this scan (AIM D-344)
+  // >>> AIM-FORK: replaces the CRS alignment and the native frame of this scan (AIM D-345)
   hostPlacement?: ScanPlacement;
   // <<< AIM-FORK
 }
@@ -88,14 +88,14 @@ function matrixFor(
   transform = entry.transform,
   offset = renderOffset,
 ): Float32Array | Float64Array | null {
-  // >>> AIM-FORK: here, so that a reframe, a realign and the export keep the host's placement (AIM D-344)
+  // >>> AIM-FORK: here, so that a reframe, a realign and the export keep the host's placement (AIM D-345)
   if (entry.hostPlacement) return scanMatrix(entry.hostPlacement, entry.origin, offset);
   // <<< AIM-FORK
   if (transform) return entry.enabled ? transform.alignedMatrix : unalignedMatrix(transform.unalignedMatrix, offset);
   return nativeMatrix(entry.origin, offset);
 }
 
-// >>> AIM-FORK: placement of a scan by the AIM host (AIM D-344, `aim/scansRunner.ts`)
+// >>> AIM-FORK: placement of a scan by the AIM host (AIM D-345, `aim/scansRunner.ts`)
 /** Places one scan (null = back to its own frame). */
 export function setHostScanPlacement(renderer: PointCloudTransformTarget, handleId: number, placement: ScanPlacement | null): void {
   const entry = registry.get(handleId);

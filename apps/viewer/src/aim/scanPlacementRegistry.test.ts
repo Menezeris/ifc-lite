@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** The host's placement of a scan in the point cloud registry (AIM D-344, the AIM-FORK blocks of the registry). */
+/** The host's placement of a scan in the point cloud registry (AIM D-345, the AIM-FORK blocks of the registry). */
 
 import assert from 'node:assert/strict';
 import { it } from 'node:test';

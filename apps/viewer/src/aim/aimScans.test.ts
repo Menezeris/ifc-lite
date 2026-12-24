@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** The `SCANS_LOAD` message (AIM D-344). */
+/** The `SCANS_LOAD` message (AIM D-345). */
 
 import assert from 'node:assert/strict';
 import { it } from 'node:test';

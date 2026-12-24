@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** Scans on the scene (AIM D-344): shown by the host, brought to the model, loaded again after the 3D view changes. */
+/** Scans on the scene (AIM D-345): shown by the host, brought to the model, loaded again after the 3D view changes. */
 
 import '@/test/setup-dom.js';
 import assert from 'node:assert/strict';
