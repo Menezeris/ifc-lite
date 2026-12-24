@@ -15,7 +15,7 @@
  */
 
 import { useEffect, useRef, type RefObject } from 'react';
-import { Check, ChevronRight, MousePointer2, PenLine, Plug, ScanLine, X } from 'lucide-react';
+import { Check, ChevronRight, MousePointer2, PenLine, Plug, ScanLine, Wrench, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useAimPanelStore } from './aimPanelStore';
 import { activateIfSheet, decide, probeSheet, setActive, setAnswerFields, step, toggleDigitize, useAimDigitize } from './aimDigitize.js';
@@ -47,6 +47,10 @@ const WIP_KEY = {
 
 const drawable = (st: { meta: { confirmed: boolean; storeyId: string | null; sheetType: string } | null; calibrated: number[]; page: number }) =>
   !!st.meta?.confirmed && !!st.meta.storeyId && drawsOn(st.meta.sheetType) && st.calibrated.includes(st.page);
+
+/** The sheet waits for its storey, confirmation or scale: nothing can be drawn or reviewed in place before that. */
+const needsTools = (st: { meta: { confirmed: boolean } | null; calibrated: number[]; page: number }) =>
+  !!st.meta && (!st.meta.confirmed || !st.calibrated.includes(st.page));
 
 setAnswerFields(outlineForAnswer);
 
@@ -175,6 +179,12 @@ export function AimDigitizeControls({ docId, ribbon = false }: { docId: string; 
   const notPlan = useAimDigitize((st) => !!st.meta && !drawsOn(st.meta.sheetType));
   const blocked = notPlan ? 'aimFork.digitize.needPlan' : 'aimFork.digitize.needStorey';
   const wallsOpen = useRoomsEdit((s) => s.edit?.view === 'sheet' && s.edit.documentId === docId);
+  // Without the ribbon (a drawing beside a page, a phone) only what reviewing needs is in sight; the sheet's data, the scale
+  // and the drawing tools wait under "Nástroje" (UI audit 24 Dec: up to five rows of controls above the drawing). They
+  // open by themselves for a sheet that is not placed or calibrated yet, and while a tool is in use.
+  const toolsOpen = useAimDigitize((s) => s.toolsOpen);
+  const unready = useAimDigitize(needsTools);
+  const showTools = tool !== 'select' || (toolsOpen ?? unready);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
 
@@ -261,8 +271,26 @@ export function AimDigitizeControls({ docId, ribbon = false }: { docId: string; 
   const controls = review ? (
     <>
       {review}
-      <span className="mx-1 my-1.5 w-px shrink-0 self-stretch bg-border" aria-hidden />
-      {tools}
+      <button
+        type="button"
+        aria-expanded={showTools}
+        onClick={() => {
+          if (showTools && tool !== 'select') setTool('select');
+          useAimDigitize.setState({ toolsOpen: !showTools });
+        }}
+        title={t('aimFork.digitize.toolsHint')}
+        className={docButtonClass(showTools ? 'on' : 'idle')}
+        data-aim-digitize-tools
+      >
+        <Wrench className={DOC_ICON} aria-hidden />
+        {t('aimFork.digitize.tools')}
+      </button>
+      {showTools ? (
+        <>
+          <span className="mx-1 my-1.5 w-px shrink-0 self-stretch bg-border" aria-hidden />
+          {tools}
+        </>
+      ) : null}
     </>
   ) : active ? state : null;
 

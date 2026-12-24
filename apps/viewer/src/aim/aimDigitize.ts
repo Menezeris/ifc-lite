@@ -51,13 +51,15 @@ export interface DigitizeState {
   meta: SheetMeta | null;
   /** Kalibrované strany aktívneho výkresu (bez kalibrácie sa nedá kresliť). */
   calibrated: number[];
+  /** Riadok nástrojov nad výkresom otvorený alebo zatvorený človekom; null = otvorí sa, len keď ho výkres potrebuje. */
+  toolsOpen: boolean | null;
   /** Veľkosť strán v bodoch PDF, ako ju prečítal pdf.js (AIM ju potrebuje pri neindexovanom výkrese). */
   pageSizes: Record<number, Pt>;
 }
 
 export const useAimDigitize = create<DigitizeState>()(() => ({
   sheets: {}, activeDoc: null, lastSheet: null, page: 1, layers: null, selected: null, busy: false, error: null, wip: 'none',
-  tool: 'select', elementKey: '1', draft: null, selectedNode: null, meta: null, calibrated: [], pageSizes: {},
+  tool: 'select', elementKey: '1', draft: null, selectedNode: null, meta: null, calibrated: [], pageSizes: {}, toolsOpen: null,
 }));
 
 let seq = 0;
@@ -248,6 +250,8 @@ export function setActive(docId: string | null): void {
   useAimDigitize.setState({
     activeDoc: docId, layers: null, selected: null, error: null, busy: false, tool: 'select', draft: null, selectedNode: null,
     meta: null, pageSizes: {},
+    // opened by the person it stays open on the next drawing, closed it opens again for a drawing that needs it
+    toolsOpen: useAimDigitize.getState().toolsOpen || null,
     calibrated: (() => {
       const known = docId ? useAimDigitize.getState().sheets[docId] : undefined;
       return known?.kind === 'sheet' ? known.calibrated : [];
