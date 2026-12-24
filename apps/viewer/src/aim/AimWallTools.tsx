@@ -18,6 +18,7 @@ const NOTE_KEYS = {
   wide: 'aimFork.rooms.wide',
   noWall: 'aimFork.rooms.noWall',
   many: 'aimFork.rooms.many',
+  unsaved: 'aimFork.rooms.unsaved',
 } as const satisfies Record<NonNullable<WallNote>, string>;
 
 export const TOOLS = [

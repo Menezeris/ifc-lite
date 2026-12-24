@@ -15,6 +15,7 @@ import { docFirst } from './docFirst.js';
 import { ensureUnderlayDocument, showUnderlayOf, withOpenUnderlayDocs } from './underlayDocument.js';
 import { metaFromWire, useUnderlayMeta } from './underlayMeta.js';
 import { openSheetFromHost, setActive as setDigitizeDoc, useAimDigitize } from './aimDigitize.js';
+import { openSheetWalls } from './sheetWalls.js';
 import { useViewerStore } from '../store/index.js';
 import { toGlobalIdFromModels } from '../store/globalId.js';
 import { SOURCE, resolveGuids, type InboundMessage, type OutboundMessage } from './bridge-protocol.js';
@@ -111,6 +112,8 @@ export function handleDocumentMessage(msg: InboundMessage): boolean {
       useViewerStore.getState().openDocument(msg.documentId, msg.page !== undefined ? { page: msg.page } : undefined);
       // Výkres Digitalizácie sa otvorí rovno v režime kontroly návrhov (Samuel 20. 12.: návrhy neboli vidieť).
       void openSheetFromHost(msg.documentId);
+      // "Upraviť steny" at a question of step 3 in the shell (D-321): the wall editor opens over this drawing
+      if (msg.walls === true) openSheetWalls(msg.documentId);
       const layout = documentLayout(msg);
       const p = withTabs((m) => m.showDoc(msg.documentId, layout, noteIssue));
       if (p) track(p);
