@@ -139,7 +139,7 @@ export const aimForkEn = {
   'aimFork.digitize.toolSelectHint': 'Select proposals and confirmed rooms or elements; drag corners or a pin to move it (V)',
   'aimFork.digitize.toolRoom': 'Room',
   'aimFork.digitize.toolRoomDrafting': 'Room: Enter closes',
-  'aimFork.digitize.list.label': 'Proposals ({count})',
+  'aimFork.digitize.list.label': 'Proposals on this drawing ({count})',
   'aimFork.digitize.list.hint': 'All proposals of this page: rooms first, then elements. Click one to show it on the drawing; confirm or reject one or all.',
   'aimFork.digitize.list.confirmAll': 'Confirm all ({count})',
   'aimFork.digitize.list.rejectAll': 'Reject all',

@@ -11,6 +11,7 @@ import { useEffect, useRef } from 'react';
 import { PencilRuler } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { ChosenFilling, SaveSteps, WallActions, WallSays, WallTools } from './AimWallTools.js';
+import { AimWallsLastSave } from './AimWallsLastSave.js';
 import { reload, useAimDigitize } from './aimDigitize.js';
 import { DOC_ICON, docButtonClass } from './docToolbar.js';
 import { unsavedWalls, useRoomsEdit } from './roomsEdit.js';
@@ -72,7 +73,10 @@ export function AimSheetWallsBar({ docId }: { docId: string }) {
             <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overflow-y-hidden pl-2 [&>*]:shrink-0"><WallTools builtAt={builtAt} actions={false} /></div>
             <div className="flex shrink-0 items-center gap-1.5 border-l pl-1.5" data-aim-walls-actions><WallActions builtAt={builtAt} /></div>
           </div>
-          <div className="flex h-9 items-center gap-1.5 overflow-x-auto overflow-y-hidden px-2 pb-1 [&>*]:shrink-0"><ChosenFilling /><WallSays /></div>
+          <div className="flex h-9 items-center gap-1.5 pb-1 pr-2">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overflow-y-hidden pl-2 [&>*]:shrink-0"><ChosenFilling /><WallSays /></div>
+            <div className="flex shrink-0 items-center"><AimWallsLastSave builtAt={builtAt} /></div>
+          </div>
         </div>
       ) : null}
       {!open && (says || (here && progress)) ? (
