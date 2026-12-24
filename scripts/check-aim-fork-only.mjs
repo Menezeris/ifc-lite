@@ -43,7 +43,7 @@ import { isMainEntry } from './lib/is-main-entry.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const VIEWER_SRC = 'apps/viewer/src';
 
-export const AIM_LAYER = /^(apps\/viewer\/src\/aim\/|apps\/viewer\/src\/i18n\/catalogues\/aim-fork\.|docs\/architecture\/evidence\/aim-|\.claude\/skills\/(aim-feature|steward|release-train)\/|docs\/FORK_MAINTENANCE\.md$)/;
+export const AIM_LAYER = /^(apps\/viewer\/src\/aim\/|apps\/viewer\/src\/i18n\/catalogues\/aim-fork(-[a-z]+)?\.|docs\/architecture\/evidence\/aim-|\.claude\/skills\/(aim-feature|steward|release-train)\/|docs\/FORK_MAINTENANCE\.md$)/;
 /** Only viewer files may take the fork-blocks path: a block in a package, a
  *  script or a workflow reaches code the fast lane does not test. */
 export const BLOCK_ELIGIBLE = /^apps\/viewer\//;

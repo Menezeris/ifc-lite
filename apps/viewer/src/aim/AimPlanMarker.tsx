@@ -8,7 +8,7 @@
  * v dlaždici. Kamera sa sleduje len pri zapnutom vypínači a len na strane, ktorú výkres kalibruje.
  */
 
-import { useEffect, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo } from 'react';
 import { useViewerStore } from '@/store';
 import { totalYupOffset } from '@/lib/geo/coordinate-frame';
 import { useCameraTickSubscription } from './useCameraTickSubscription';
@@ -16,16 +16,22 @@ import { useAimPlanPosition, reportPlanMarker } from './aimPlanPosition.js';
 import { planMarker } from './planPosition.js';
 import { AimPlanSiteNotePins } from './AimSiteNotePins.js';
 import { AimDigitizeLayer } from './AimDigitizeLayer.js';
+import { useRoomsEdit } from './roomsEdit.js';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
+const AimSheetWalls = lazy(() => import('./AimSheetWalls.js').then((m) => ({ default: m.AimSheetWalls })));
+
 /** Everything AIM draws over a plan page: the camera marker, the site note pins (AIM D-272, AimSiteNotePins.tsx) and
- * the drawing digitization (D-292, AimDigitizeLayer.tsx; it needs the page size from pdf.js). */
+ * the drawing digitization (D-292, AimDigitizeLayer.tsx; it needs the page size from pdf.js), and over it the walls being corrected (D-321,
+ * AimSheetWalls.tsx). */
 export function AimPlanMarker({ docId, page, pdf }: { docId: string; page: number; pdf?: PDFDocumentProxy | null }) {
+  const walls = useRoomsEdit((s) => s.edit?.view === 'sheet' && s.edit.documentId === docId && s.edit.page?.page === page);
   return (
     <>
       <CameraPlanMarker docId={docId} page={page} />
       <AimPlanSiteNotePins docId={docId} page={page} />
       <AimDigitizeLayer docId={docId} page={page} pdf={pdf} />
+      {walls && pdf ? <Suspense fallback={null}><AimSheetWalls pdf={pdf} page={page} /></Suspense> : null}
     </>
   );
 }

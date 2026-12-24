@@ -25,6 +25,10 @@ describe('readProposals (feedback 23: proposals in the model)', () => {
       { globalId: 3, candidateId: 'c3', documentId: 'd2', confidence: null },
     ]);
   });
+  it('carries the comment of a proposal sent back to the AI', () => {
+    const back = parseProposals({ proposals: [{ ifc_guid: 'g1', candidate_id: 'c1', document_id: 'd1', confidence: 0.9, rework: 'Dvere nie sú stena' }] });
+    assert.equal(back.get('g1')?.rework, 'Dvere nie sú stena');
+  });
   it('leaves out the ones decided in this session and stands an unexpected answer', () => {
     assert.deepEqual(readProposals(open, elements, new Set(['c1'])).map((p) => p.candidateId), ['c3']);
     assert.equal(parseProposals(undefined).size, 0);

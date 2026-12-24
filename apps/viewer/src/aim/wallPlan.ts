@@ -9,6 +9,8 @@
  * ends of the walls that meet in it.
  */
 
+import { openingChanges, type DraftOpening, type OpeningChange } from './wallOpenings.js';
+
 export type P2 = readonly [number, number];
 
 /** One wall as AIM sends it (`GET .../sheets/{id}/walls`). */
@@ -41,13 +43,23 @@ export interface WallDraft {
   next: number;
   /** Samuel 23 Dec: rooms joined here, a point in each of the two (m); AIM keeps them with the walls. */
   joins?: readonly { a: P2; b: P2 }[];
+  /** The joins AIM already keeps (j = its place there), shown dashed; `unjoined` are the ones taken back here. */
+  saved?: readonly SavedJoin[];
+  unjoined?: readonly number[];
+  /** The openings in the walls (AIM D-321); where they stand now says `shownOpenings`. */
+  openings?: readonly DraftOpening[];
 }
+
+/** A join AIM keeps: `j` is its place in AIM's list, the points in metres of the plan. */
+export interface SavedJoin { j: number; a: P2; b: P2 }
 
 export type WallChange =
   | { op: 'add'; a: P2; b: P2; t?: number; line?: true; joint?: true }
   | { op: 'move'; i: number; a: P2; b: P2; t: number }
   | { op: 'remove'; i: number }
-  | { op: 'join'; a: P2; b: P2 };
+  | { op: 'join'; a: P2; b: P2 }
+  | { op: 'unjoin'; j: number }
+  | OpeningChange;
 
 export type WallEnd = 'a' | 'b';
 
@@ -77,18 +89,64 @@ export function parseWalls(raw: unknown): PlanWall[] {
       : []);
 }
 
-export function draftOf(walls: readonly PlanWall[]): WallDraft {
+export function draftOf(walls: readonly PlanWall[], saved: readonly SavedJoin[] = [], openings: readonly DraftOpening[] = []): WallDraft {
   const from = walls.map((w) => ({ key: `w${w.i}`, i: w.i, a: w.a, b: w.b, t: w.t, line: w.line === true }));
-  return { from, walls: from, next: 1 };
+  return { from, walls: from, next: 1, ...(saved.length > 0 ? { saved } : {}), ...(openings.length > 0 ? { openings } : {}) };
 }
 
-/** Moves one end of a wall, and with it the ends of the walls that meet there. */
+/** The joins of AIM's answer (`joins` of the walls request); what is not well formed is left out. */
+export function parseJoins(raw: unknown): SavedJoin[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((x: Partial<SavedJoin> | null) =>
+    x && Number.isInteger(x.j) && isPoint(x.a) && isPoint(x.b) ? [{ j: x.j as number, a: x.a, b: x.b }] : []);
+}
+
+/** The saved joins that still hold in the draft. */
+export function keptJoins(draft: WallDraft): SavedJoin[] {
+  const gone = new Set(draft.unjoined ?? []);
+  return (draft.saved ?? []).filter((x) => !gone.has(x.j));
+}
+
+/** Takes back every saved join (Samuel 23 Dec: a wrong join must be undone); the rooms are computed again on save. */
+export function unjoinAll(draft: WallDraft): WallDraft {
+  const all = (draft.saved ?? []).map((x) => x.j);
+  return all.length === 0 ? draft : { ...draft, unjoined: all };
+}
+
+/**
+ * The ends that go with a dragged end, like a polyline (Samuel 23 Dec: "spojené a naťahuje sa ako guma"): the ends in
+ * the same point, and the ends of walls in another direction that end within their bodies of it (a corner read from the
+ * drawing, whose axes stop half a wall short of each other). A wall in the same direction is another wall beside it.
+ */
+export function cornerEnds(draft: WallDraft, key: string, end: WallEnd): { key: string; end: WallEnd; same: boolean }[] {
+  const wall = draft.walls.find((w) => w.key === key);
+  if (!wall) return [];
+  const at = wall[end];
+  const n = normalOf(wall);
+  type End = { key: string; end: WallEnd; same: boolean };
+  return draft.walls.flatMap((w) => (['a', 'b'] as const).flatMap((e): End[] => {
+    if (w.key === key && e === end) return [];
+    const gap = distance(w[e], at);
+    if (gap <= CORNER_M) return [{ key: w.key, end: e, same: true }];
+    if (w.key === key || parallelTo(w, n) || gap > (w.t + wall.t) / 2 + CORNER_M) return [];
+    return [{ key: w.key, end: e, same: false }];
+  }));
+}
+
+/** Moves one end of a wall, and with it the ends that meet there (`cornerEnds`): the same point, or kept beside it. */
 export function moveCorner(draft: WallDraft, key: string, end: WallEnd, to: P2): WallDraft {
   const wall = draft.walls.find((w) => w.key === key);
   if (!wall) return draft;
   const at = wall[end];
-  const moved = (p: P2) => (distance(p, at) <= CORNER_M ? to : p);
-  return { ...draft, walls: draft.walls.map((w) => withEnds(w, w.key === key && end === 'a' ? to : moved(w.a), w.key === key && end === 'b' ? to : moved(w.b))) };
+  const by: P2 = [to[0] - at[0], to[1] - at[1]];
+  const goes = new Map<string, boolean>(cornerEnds(draft, key, end).map((c) => [`${c.key}:${c.end}`, c.same]));
+  goes.set(`${key}:${end}`, true);
+  const moved = (w: DraftWall, e: WallEnd): P2 => {
+    const same = goes.get(`${w.key}:${e}`);
+    if (same === undefined) return w[e];
+    return same ? to : [w[e][0] + by[0], w[e][1] + by[1]];
+  };
+  return { ...draft, walls: draft.walls.map((w) => withEnds(w, moved(w, 'a'), moved(w, 'b'))) };
 }
 
 /**
@@ -231,7 +289,9 @@ export function changesOf(draft: WallDraft): WallChange[] {
     if (w.i !== null) continue;
     out.push({ op: 'add', a: rounded(w.a), b: rounded(w.b), ...(w.line ? { line: true as const } : { t: w.t }), ...(w.joint ? { joint: true as const } : {}) });
   }
+  for (const j of draft.unjoined ?? []) out.push({ op: 'unjoin', j });
   for (const j of draft.joins ?? []) out.push({ op: 'join', a: rounded(j.a), b: rounded(j.b) });
+  out.push(...openingChanges(draft));
   // a boundary line has no thickness AIM would take
   return out.map((c) => (c.op === 'move' && !(c.t > 0) ? ({ op: 'move', i: c.i, a: c.a, b: c.b } as WallChange) : c));
 }

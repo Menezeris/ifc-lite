@@ -27,6 +27,9 @@ describe('canStartPan (AIM #213)', () => {
     assert.equal(canStartPan(mouse(within('[role="button"]'))), false);
     assert.equal(canStartPan(mouse(within('button'))), false);
   });
+  it('leaves what is dragged over the drawing alone: walls, openings, corners (D-321)', () => {
+    assert.equal(canStartPan(mouse(within('[data-aim-drag]'))), false);
+  });
   it('ignores other buttons, touch and missing targets', () => {
     assert.equal(canStartPan(mouse(within(), { button: 1 })), false);
     assert.equal(canStartPan(mouse(within(), { button: 2 })), false);

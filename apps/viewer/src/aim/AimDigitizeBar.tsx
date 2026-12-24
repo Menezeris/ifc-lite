@@ -18,7 +18,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { Check, ChevronRight, MousePointer2, PenLine, Plug, ScanLine, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useAimPanelStore } from './aimPanelStore';
-import { activateIfSheet, decide, probeSheet, setActive, step, toggleDigitize, useAimDigitize } from './aimDigitize.js';
+import { activateIfSheet, decide, probeSheet, setActive, setAnswerFields, step, toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { candidateOfNode, ELEMENT_PALETTE, isProposedNode, nodeOfGuid, reviewOrder } from './digitizePlan.js';
 import { finishRoom, setElementKey, setSceneSelect, setTool, undoPoint } from './aimDigitizeEdit.js';
 import { selectedGuid, selectGuidIn3d } from './digitizeScene.js';
@@ -28,6 +28,11 @@ import { AimDigitizeSheetMeta } from './AimDigitizeSheetMeta.js';
 import { AimDigitizeValues } from './AimDigitizeValues.js';
 import { AimDigitizeCalibrate } from './AimDigitizeCalibrate.js';
 import { AimDigitizeReviewList } from './AimDigitizeReviewList.js';
+import { AimDigitizeSheetPicker } from './AimDigitizeSheetPicker.js';
+import { AimRoomOutlineBar } from './AimRoomOutlineBar.js';
+import { outlineForAnswer, outlineKey } from './roomOutlineEdit.js';
+import { AimSheetWallsBar } from './AimSheetWallsBar.js';
+import { useRoomsEdit } from './roomsEdit.js';
 import { drawsOn } from './sheetMeta.js';
 import { useAimUnderlays3d } from './aimUnderlays3d.js';
 
@@ -42,13 +47,21 @@ const WIP_KEY = {
 const drawable = (st: { meta: { confirmed: boolean; storeyId: string | null; sheetType: string } | null; calibrated: number[]; page: number }) =>
   !!st.meta?.confirmed && !!st.meta.storeyId && drawsOn(st.meta.sheetType) && st.calibrated.includes(st.page);
 
+setAnswerFields(outlineForAnswer);
+
 const typing = (el: Element | null) =>
   !!el && ((el as HTMLElement).isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
 
 export function AimDigitizeBar({ docId }: { docId: string }) {
   const isMobile = useViewerStore((s) => s.isMobile);
   useDigitizeDoc(docId);
-  return isMobile ? <AimDigitizeControls docId={docId} /> : null;
+  return (
+    <>
+      {isMobile ? <AimDigitizeControls docId={docId} /> : null}
+      <AimSheetWallsBar docId={docId} />
+      <AimRoomOutlineBar docId={docId} />
+    </>
+  );
 }
 
 /** Správanie výkresu Digitalizácie, kým je jeho záložka otvorená (bez ovládania). */
@@ -105,8 +118,18 @@ function useDigitizeDoc(docId: string) {
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
-      if (typing(document.activeElement) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (typing(document.activeElement)) return;
+      // the keys belong to the walls while they are corrected over this drawing (D-321)
+      if (useRoomsEdit.getState().edit?.view === 'sheet') return;
+      if (outlineKey(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       const st = useAimDigitize.getState();
+      // a proposal whose outline was changed is accepted with Ctrl+Enter (roomOutlineEdit.ts outlineKey)
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === 'Enter' && st.selected) return void decide('confirm');
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (st.draft && e.key === 'Enter') void finishRoom();
       else if (st.draft && e.key === 'Backspace') undoPoint();
       else if (e.key === 'Tab') step(e.shiftKey ? -1 : 1);
@@ -161,20 +184,21 @@ export function AimDigitizeControls({ docId, ribbon = false }: { docId: string; 
   // that never wraps (Samuel 22 Dec: the wrapped group grew to four rows and the ribbon cut off the top and bottom).
   const review = active ? (
     <>
+      <AimDigitizeSheetPicker />
       <AimDigitizeValues anchor={anchor} />
       <span className="mx-1 shrink-0 self-center text-2xs text-muted-foreground" data-aim-digitize-left>
         {left === null ? t('aimFork.digitize.loading') : t('aimFork.digitize.left', { count: left })}
       </span>
       <AimDigitizeReviewList />
-      <button type="button" disabled={!selected || busy} onClick={() => void decide('confirm')} title={t('aimFork.digitize.confirmHint')} className={docButtonClass('idle')} data-aim-digitize-confirm>
+      <button type="button" disabled={!selected || busy} onClick={() => void decide('confirm')} title={t(left === 0 ? 'aimFork.digitize.nothingOnPage' : 'aimFork.digitize.confirmHint')} className={docButtonClass('idle')} data-aim-digitize-confirm>
         <Check className={DOC_ICON} aria-hidden />
         {t('aimFork.digitize.confirm')}
       </button>
-      <button type="button" disabled={!selected || busy} onClick={() => void decide('reject')} title={t('aimFork.digitize.rejectHint')} className={docButtonClass('idle')} data-aim-digitize-reject>
+      <button type="button" disabled={!selected || busy} onClick={() => void decide('reject')} title={t(left === 0 ? 'aimFork.digitize.nothingOnPage' : 'aimFork.digitize.rejectHint')} className={docButtonClass('idle')} data-aim-digitize-reject>
         <X className={DOC_ICON} aria-hidden />
         {t('aimFork.digitize.reject')}
       </button>
-      <button type="button" disabled={!left} onClick={() => step(1)} title={t('aimFork.digitize.nextHint')} className={docButtonClass('idle')} data-aim-digitize-next>
+      <button type="button" disabled={!left} onClick={() => step(1)} title={t(left === 0 ? 'aimFork.digitize.nothingOnPage' : 'aimFork.digitize.nextHint')} className={docButtonClass('idle')} data-aim-digitize-next>
         <ChevronRight className={DOC_ICON} aria-hidden />
         {t('aimFork.digitize.next')}
       </button>

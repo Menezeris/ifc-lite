@@ -14,6 +14,7 @@ import { serializePlacement } from '@ifc-lite/drawing-underlay';
 import { docFirst } from './docFirst.js';
 import { ensureUnderlayDocument, showUnderlayOf, withOpenUnderlayDocs } from './underlayDocument.js';
 import { metaFromWire, useUnderlayMeta } from './underlayMeta.js';
+import { openSheetPlace, parseSheetPlace } from './sheetPlace.js';
 import { openSheetFromHost, setActive as setDigitizeDoc, useAimDigitize } from './aimDigitize.js';
 import { useViewerStore } from '../store/index.js';
 import { toGlobalIdFromModels } from '../store/globalId.js';
@@ -110,7 +111,8 @@ export function handleDocumentMessage(msg: InboundMessage): boolean {
       requestDrawn(msg.documentId); // models wait for its first page (AIM D-305)
       useViewerStore.getState().openDocument(msg.documentId, msg.page !== undefined ? { page: msg.page } : undefined);
       // Výkres Digitalizácie sa otvorí rovno v režime kontroly návrhov (Samuel 20. 12.: návrhy neboli vidieť).
-      void openSheetFromHost(msg.documentId);
+      const place = parseSheetPlace(msg.digitize);
+      void openSheetFromHost(msg.documentId).then(() => (place ? openSheetPlace(msg.documentId, place, msg.page) : undefined));
       const layout = documentLayout(msg);
       const p = withTabs((m) => m.showDoc(msg.documentId, layout, noteIssue));
       if (p) track(p);

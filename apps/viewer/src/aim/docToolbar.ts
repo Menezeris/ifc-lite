@@ -11,7 +11,7 @@
 
 export type DocButtonState = 'idle' | 'on' | 'busy';
 
-const BASE = 'my-0.5 flex h-6 shrink-0 items-center gap-1 self-center whitespace-nowrap rounded border px-2 text-2xs transition-colors';
+const BASE = 'my-0.5 flex h-6 shrink-0 items-center gap-1 self-center whitespace-nowrap rounded border px-2 text-2xs transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-background disabled:hover:text-muted-foreground';
 
 const STATE: Record<DocButtonState, string> = {
   idle: 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground',

@@ -107,3 +107,22 @@ export function applySectionCap(msg: SectionCapMessage, getState: () => CapStore
   if (plan.style) state.setSectionCapStyle(plan.style);
   if (state.sectionPlane.showCap !== plan.showCap) state.setSectionShowCap(plan.showCap);
 }
+
+/**
+ * Samuel 23 Dec ("Plocha rezu ... sa nič nestane"): the fills and hatches of the cut are drawn by ifc-lite's drawing
+ * over the 3D cut (`show3DOverlay`), which a cut from the AIM host switches off (12 Dec, its plan lines read as an
+ * underlay over a whole floor). A person changing the look of the cut surface wants to see it: the overlay comes on.
+ * Returns the unsubscribe.
+ */
+export function followCapChanges(store: {
+  getState: () => { sectionPlane: { showCap: boolean; capStyle: SectionCapStyle }; drawing2DDisplayOptions: { show3DOverlay: boolean };
+    updateDrawing2DDisplayOptions: (o: { show3DOverlay: boolean }) => void };
+  subscribe: (fn: (s: { sectionPlane: { showCap: boolean; capStyle: SectionCapStyle } }, prev: { sectionPlane: { showCap: boolean; capStyle: SectionCapStyle } }) => void) => () => void;
+}): () => void {
+  return store.subscribe((s, prev) => {
+    const changed = s.sectionPlane.capStyle !== prev.sectionPlane.capStyle || s.sectionPlane.showCap !== prev.sectionPlane.showCap;
+    if (!changed || !s.sectionPlane.showCap) return;
+    const state = store.getState();
+    if (!state.drawing2DDisplayOptions.show3DOverlay) state.updateDrawing2DDisplayOptions({ show3DOverlay: true });
+  });
+}

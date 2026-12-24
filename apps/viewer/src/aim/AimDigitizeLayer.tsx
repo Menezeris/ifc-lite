@@ -5,21 +5,24 @@
 /**
  * Vrstva Digitalizácie na strane výkresu (AIM D-292 F1, F2), kreslená z AimPlanMarker (jeden blok AIM-FORK v
  * `PdfPage`): návrhy z OCR a AI prerušovane (farba podľa istoty), potvrdené miestnosti a prvky modro, vybraný
- * návrh žlto, vybraný uzol s rúčkami na rohoch (ťahom sa posunie). Pri nástroji Miestnosť alebo Prvok vrstva
+ * návrh žlto. Obrys vybranej miestnosti s úchytmi kreslí AimRoomOutline.tsx (D-321). Pri nástroji Miestnosť alebo Prvok vrstva
  * berie kliky na stranu. Body sú v bodoch PDF; veľkosť strany dá pdf.js (`view`), takže vrstva sedí pri každom zoome.
  */
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { select, setPage, useAimDigitize } from './aimDigitize.js';
-import { moveNode, pagePoint, selectNode } from './aimDigitizeEdit.js';
-import { candidatePin, confidenceBand, fromPercent, pageBoxOf, isProposedNode, moveCorner, ringPoints, toPercent, type DigitizeNode, type PageBox, type Pt } from './digitizePlan.js';
+import { setPage, useAimDigitize } from './aimDigitize.js';
+import { AimRoomOutline } from './AimRoomOutline.js';
+import { chosenRoom, showOutline, useRoomOutline } from './roomOutlineEdit.js';
+import { useRoomsEdit } from './roomsEdit.js';
+import { moveNode, pagePoint, selectCandidate, selectNode } from './aimDigitizeEdit.js';
+import { candidatePin, confidenceBand, fromPercent, pageBoxOf, isProposedNode, placedCandidate, ringPoints, toPercent, type DigitizeNode, type PageBox, type Pt } from './digitizePlan.js';
 
 const BAND_COLOR = { low: 'rgb(220 38 38)', medium: 'rgb(217 119 6)', high: 'rgb(22 163 74)' } as const;
 const NODE_COLOR = 'rgb(37 99 235)';
 const DRAFT_COLOR = 'rgb(147 51 234)';
 
-function usePageBox(pdf: PDFDocumentProxy | null | undefined, page: number, active: boolean): PageBox | null {
+export function usePageBox(pdf: PDFDocumentProxy | null | undefined, page: number, active: boolean): PageBox | null {
   const [box, setBox] = useState<PageBox | null>(null);
   useEffect(() => {
     if (!active || !pdf) return;
@@ -35,7 +38,7 @@ function usePageBox(pdf: PDFDocumentProxy | null | undefined, page: number, acti
 }
 
 /** Bod PDF pod ukazovateľom (percentá vrstvy späť na body). */
-function eventPt(e: { clientX: number; clientY: number }, el: HTMLElement | null, box: PageBox): Pt | null {
+export function eventPt(e: { clientX: number; clientY: number }, el: HTMLElement | null, box: PageBox): Pt | null {
   const r = el?.getBoundingClientRect();
   if (!r || r.width <= 0 || r.height <= 0) return null;
   return fromPercent(box, ((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100);
@@ -50,8 +53,14 @@ export function AimDigitizeLayer({ docId, page, pdf }: { docId: string; page: nu
   const draft = useAimDigitize((s) => (s.draft?.page === page ? s.draft.points : null));
   const box = usePageBox(pdf, page, active);
   const rootRef = useRef<HTMLDivElement>(null);
-  /** Ťahaný uzol: jeho dočasný obrys alebo bod, kým sa nepustí myš. */
-  const [drag, setDrag] = useState<{ id: string; ring?: Pt[]; at?: Pt; corner?: number } | null>(null);
+  /** Ťahaný prvok: jeho dočasný bod, kým sa nepustí myš. */
+  const [drag, setDrag] = useState<{ id: string; at?: Pt } | null>(null);
+  /** The chosen room has its handles in a layer of its own (D-321), not while the walls are corrected. */
+  const outlined = useRoomOutline((s) => (s.room?.documentId === docId && s.room.page === page ? s.room : null));
+  const wallsOpen = useRoomsEdit((s) => s.edit?.view === 'sheet');
+  useEffect(() => {
+    if (active) showOutline(chosenRoom(docId, layers, selected, selectedNode));
+  }, [active, docId, layers, selected, selectedNode]);
 
   // Veľkosť strany pre AIM (kalibrácia výkresu, ktorý AIM ešte neindexoval).
   useEffect(() => {
@@ -66,7 +75,7 @@ export function AimDigitizeLayer({ docId, page, pdf }: { docId: string; page: nu
   const shapes = useMemo(() => {
     if (!active || !box || !layers) return null;
     return {
-      proposed: layers.candidates.filter((c) => c.page === page && c.state === 'proposed'),
+      proposed: layers.candidates.filter((c) => c.page === page && c.state === 'proposed').map((c) => placedCandidate(c, layers.nodes)),
       // a proposal in the model is drawn once, as its candidate (Samuel 20 Dec, feedback 23)
       nodes: layers.nodes.filter((n) => n.plan.page === page && !isProposedNode(n)),
     };
@@ -77,7 +86,7 @@ export function AimDigitizeLayer({ docId, page, pdf }: { docId: string; page: nu
   const pick = (id: string) => {
     if (drawing) return;
     setPage(page);
-    select(id);
+    selectCandidate(id);
   };
   const pickNode = (id: string) => {
     if (drawing) return;
@@ -85,27 +94,26 @@ export function AimDigitizeLayer({ docId, page, pdf }: { docId: string; page: nu
     selectNode(id);
   };
   const isRing = (v: Pt[] | Pt): v is Pt[] => Array.isArray(v[0]);
-  const ringOf = (n: DigitizeNode) => (drag?.id === n.id && drag.ring ? drag.ring : n.plan.outline_pt);
+  const shaping = !!outlined && !drawing && !wallsOpen;
+  /** Its own layer draws the room that is being shaped. */
+  const ringOf = (n: DigitizeNode) => (shaping && outlined.nodeId === n.id ? undefined : n.plan.outline_pt);
   const atOf = (n: DigitizeNode) => (drag?.id === n.id && drag.at ? drag.at : n.plan.at_pt);
 
   const onMove = (e: ReactPointerEvent) => {
     if (!drag) return;
     const pt = eventPt(e, rootRef.current, box);
     if (!pt) return;
-    const node = shapes.nodes.find((n) => n.id === drag.id);
-    if (drag.corner !== undefined && node?.plan.outline_pt) setDrag({ ...drag, ring: moveCorner(drag.ring ?? node.plan.outline_pt, drag.corner, pt) });
-    else if (drag.corner === undefined) setDrag({ ...drag, at: pt });
+    setDrag({ ...drag, at: pt });
   };
   const onUp = () => {
     if (!drag) return;
-    if (drag.ring) void moveNode(drag.id, { outline_pt: drag.ring });
-    else if (drag.at) void moveNode(drag.id, { at_pt: drag.at });
+    if (drag.at) void moveNode(drag.id, { at_pt: drag.at });
     setDrag(null);
   };
-  const startDrag = (e: ReactPointerEvent, id: string, corner?: number) => {
+  const startDrag = (e: ReactPointerEvent, id: string) => {
     e.stopPropagation();
     (e.target as Element).setPointerCapture?.(e.pointerId);
-    setDrag({ id, corner });
+    setDrag({ id });
   };
 
   return (
@@ -140,7 +148,7 @@ export function AimDigitizeLayer({ docId, page, pdf }: { docId: string; page: nu
             />
           );
         })}
-        {shapes.proposed.map((c) => isRing(c.outline_pt) && c.outline_pt.length >= 3 && (
+        {shapes.proposed.map((c) => isRing(c.outline_pt) && c.outline_pt.length >= 3 && !(shaping && outlined.candidateId === c.id) && (
           <polygon
             key={c.id}
             points={ringPoints(box, c.outline_pt)}
@@ -184,16 +192,7 @@ export function AimDigitizeLayer({ docId, page, pdf }: { docId: string; page: nu
           id={c.id}
         />
       ))}
-      {!drawing && shapes.nodes.filter((n) => n.id === selectedNode).flatMap((n) =>
-        (ringOf(n) ?? []).map((p, i) => (
-          <span
-            key={`${n.id}-${i}`}
-            className="pointer-events-auto absolute size-2.5 cursor-move rounded-sm border-2 bg-white"
-            style={{ ...pos(toPercent(box, p)), borderColor: NODE_COLOR }}
-            onPointerDown={(e) => startDrag(e, n.id, i)}
-            data-aim-digitize-corner={i}
-          />
-        )))}
+      {pdf && !drawing && !wallsOpen ? <AimRoomOutline pdf={pdf} box={box} eventPt={(e) => eventPt(e, rootRef.current, box)} /> : null}
       {draft?.map((p, i) => (
         <span key={i} className="pointer-events-none absolute size-2 rounded-full" style={{ ...pos(toPercent(box, p)), background: DRAFT_COLOR }} />
       ))}
@@ -217,6 +216,7 @@ function Dot({ at, color, solid, selected, onClick, onPointerDown, id, node }: {
         onClick();
       }}
       onPointerDown={onPointerDown}
+      {...(onPointerDown ? { 'data-aim-drag': '' } : {})}
       className={onClick || onPointerDown ? 'pointer-events-auto absolute cursor-pointer rounded-full' : 'absolute rounded-full'}
       style={{
         ...pos(at), width: size, height: size,

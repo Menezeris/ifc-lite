@@ -25,6 +25,7 @@ import { applyStartLocale, handleSetLocale } from './aimLocale.js';
 import { isCommandMessage, type AppliedMessage, type CommandInboundMessage } from './command-protocol.js';
 import { ACK_TOTAL_MS, createAckBudget, withinBudget } from './ackBudget.js';
 import { createCommandGate, noteIssue, resetCommandState, settled, takeIssues, track } from './command-gate.js';
+import { isShownByHost } from './host-select-scene.js';
 import { useAimPanelStore } from './aimPanelStore.js';
 import { useCapturePinsStore } from './capturePinsStore.js';
 import { handleCaptureEdit, setCaptureEditPost } from './capturePinEdit.js';
@@ -34,7 +35,7 @@ import { useAimDecorationsStore } from './aimDecorationsStore.js';
 import { useAimDerivationsStore } from './aimDerivationsStore.js';
 import { isViewMessage } from './view-protocol.js';
 import { withTabs } from './viewTabsStore.js';
-import { applySectionCap, isSectionCapMessage } from './sectionCap.js';
+import { applySectionCap, followCapChanges, isSectionCapMessage } from './sectionCap.js';
 import { isDerivationsMessage } from './derivations-protocol.js';
 import { handleAimProperties } from './aimProperties.js';
 import { isBcfLoadMessage, loadBcfTopics } from './bcf-protocol.js';
@@ -80,8 +81,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
   const visDeps = { resolveGuids, resolveSelector, selectPickedGlobalId, noteIssue, track, FOCUS_COLOR, FILTER_COLOR };
   const parentOriginRef = useRef<string | null>(null);
   const embeddedRef = useRef(false);
-  // Brána príkazov (AIM D-101): do načítania modelov a dotečenia geometrie sa
-  // príkazy radia a vykonajú potom v poradí, predtým sa zahodili.
+  // Brána príkazov (AIM D-101): do načítania modelov a dotečenia geometrie sa príkazy radia a vykonajú potom v poradí.
   const modelsAnnouncedRef = useRef(false);
   // Odklad sa ráta od ohlásenia modelov alebo od začiatku ďalšieho prúdu geometrie (neskorší model), čo je neskôr.
   const graceFromRef = useRef(0);
@@ -94,6 +94,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
   // Pohľad (AIM D-083): rez, kamera, režim 3D|2D|Split - vlastný protokol.
   const viewCommands = useAimViewCommands(bim);
 
+  useEffect(() => followCapChanges(useViewerStore as never), []); // a changed look of the cut surface shows (D-083)
   useEffect(() => {
     // No parent frame (e.g. a standalone viewer tab) — nothing to bridge.
     embeddedRef.current = window.parent !== window;
@@ -376,6 +377,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
   useEffect(() => {
     if (!embeddedRef.current) return;
     const targetOrigin = parentOriginRef.current ?? '*';
+    const shownByHost = isShownByHost(selectedEntity);
     if (!selectedEntity) {
       // Úvodný render má selectedEntity === null — DESELECTED posielaj až
       // po skutočnej selekcii, inak host dostane šum hneď po READY.
@@ -391,10 +393,10 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
     // Mobil v embede (D-077 dodatok): tap síce prvok vyberie, ale Properties
     // bottom sheet sa sám neotvorí a plávajúce tlačidlo je ľahké prehliadnuť —
     // po selekcii sheet otvoríme; default tab je AIM inspector. Standalone sa nemení (guard
-    // embeddedRef na začiatku effectu).
+    // embeddedRef na začiatku effectu). SELECT hosta ukazuje prvok v 3D, panel ho nezakryje (D-323).
     {
       const store = useViewerStore.getState();
-      if (store.isMobile && store.rightPanelCollapsed) store.setRightPanelCollapsed(false);
+      if (!shownByHost && store.isMobile && store.rightPanelCollapsed) store.setRightPanelCollapsed(false);
     }
     const guid = guidForEntity(useViewerStore.getState().models, selectedEntity);
     verifySelected(guid ?? null); // fajočky výmer len pre tento prvok (D-185 UI)

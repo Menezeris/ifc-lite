@@ -4,7 +4,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { addWall, changesOf, draftOf, joinRooms, mainAxis, moveCorner, parseWalls, removeWall, setThickness, slideWall, snap, tooShort, type P2, type PlanWall } from './wallPlan.js';
+import { addWall, changesOf, cornerEnds, draftOf, joinRooms, keptJoins, parseJoins, unjoinAll, mainAxis, moveCorner, parseWalls, removeWall, setThickness, slideWall, snap, tooShort, type P2, type PlanWall } from './wallPlan.js';
 
 /** A room 4 x 3 m, corners shared. */
 const ROOM: PlanWall[] = [
@@ -28,6 +28,21 @@ describe('walls corrected over the model (AIM D-303)', () => {
       { op: 'move', i: 0, a: [0, 0], b: [5, 0], t: 0.2 },
       { op: 'move', i: 1, a: [5, 0], b: [4, 3], t: 0.2 },
     ]);
+  });
+
+  it('drags a corner read from the drawing like a polyline: the other wall keeps its end beside it', () => {
+    // Samuel 23 Dec: axes of a drawn corner stop half a wall short of each other; both ends go with the drag
+    const read: PlanWall[] = [
+      { i: 0, a: [0, 0], b: [3.9, 0], t: 0.2 },
+      { i: 1, a: [4, 0.1], b: [4, 3], t: 0.2 },
+      { i: 2, a: [3.9, 0.15], b: [2, 0.15], t: 0.1 }, // a partition beside wall 0, same direction: not a corner
+    ];
+    assert.deepEqual(cornerEnds(draftOf(read), 'w0', 'b').map((c) => `${c.key}:${c.end}`), ['w1:a']);
+    const d = moveCorner(draftOf(read), 'w0', 'b', [4.9, 0]);
+    near(d.walls[0].b, [4.9, 0]);
+    near(d.walls[1].a, [5, 0.1]);
+    near(d.walls[1].b, [4, 3]);
+    assert.equal(d.walls[2], d.from[2]);
   });
 
   it('slides a wall square to its axis with the ends of its neighbours', () => {
@@ -157,5 +172,17 @@ describe('joining rooms (Samuel 23 Dec)', () => {
     assert.ok(joined);
     assert.deepEqual(changesOf(joined), [{ op: 'join', a: [1, 1], b: [3.123, 1] }]);
     assert.equal(joinRooms(d, [1, 1], [1, 1.01]), null);
+  });
+});
+
+describe('saved joins taken back (Samuel 23 Dec)', () => {
+  it('parses the joins of AIM, takes them all back and sends unjoin', () => {
+    const saved = parseJoins([{ j: 0, a: [1, 2], b: [3, 4] }, { j: 'x', a: [1, 2], b: [3, 4] }]);
+    assert.deepEqual(saved, [{ j: 0, a: [1, 2], b: [3, 4] }]);
+    const draft = draftOf([], saved);
+    assert.equal(keptJoins(draft).length, 1);
+    const back = unjoinAll(draft);
+    assert.equal(keptJoins(back).length, 0);
+    assert.deepEqual(changesOf(back), [{ op: 'unjoin', j: 0 }]);
   });
 });

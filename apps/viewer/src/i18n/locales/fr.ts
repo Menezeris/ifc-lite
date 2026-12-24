@@ -4,6 +4,7 @@
 
 import type { Catalogue } from '../registry';
 import { aimForkFr } from './fr/aim-fork'; // AIM-FORK: this line, fork-only strings (catalogues/aim-fork.en.ts)
+import { aimForkWallsFr } from './fr/aim-fork-walls'; // AIM-FORK: this line, wall editor strings (catalogues/aim-fork-walls.en.ts)
 import { registryFr } from './fr/registry';
 import { agentBridgeFr } from './fr/agent-bridge';
 import { a2uiFr } from './fr/a2ui';
@@ -343,4 +344,5 @@ export default {
   ...a2uiFr,
   ...storeyManagerFr,
   ...aimForkFr, // AIM-FORK: this line
+  ...aimForkWallsFr, // AIM-FORK: this line
 } satisfies Catalogue;

@@ -1138,7 +1138,7 @@ export function PropertiesPanel() {
     // Handles both federated models (models.size >= 1) and legacy single-model path (models.size === 0).
     if (models.size === 1) {
       const singleModel = models.values().next().value as FederatedModel;
-      return <ModelMetadataPanel model={singleModel} />;
+      return <>{/* >>> AIM-FORK: 24 Dec, a proposal picked on the drawing <<< AIM-FORK */}<AimProposalCard /><ModelMetadataPanel model={singleModel} /></>;
     }
     if (ifcDataStore && models.size === 0 && geometryResult) {
       const legacyModel: FederatedModel = {
@@ -1162,6 +1162,7 @@ export function PropertiesPanel() {
         <div className="p-3 border-b-2 border-border bg-card">
           <h2 className="font-bold uppercase tracking-wider text-xs text-foreground">{t('properties.panel.title')}</h2>
         </div>
+        {/* >>> AIM-FORK: 24 Dec, a proposal picked on the drawing (not in the model yet) <<< AIM-FORK */}<AimProposalCard />
         <EmptyState
           className="flex-1 bg-card"
           icon={<MousePointer2 className="size-8" />}
@@ -1217,9 +1218,8 @@ export function PropertiesPanel() {
         )}
       </EntityHeader>
 
-      {/* >>> AIM-FORK: AIM | IFC inspector (D-077) — tab lišta + AIM karta;
-          natívny obsah nižšie je pod AIM tabom skrytý (display:contents wrapper,
-          layout pri IFC tabe ostáva upstream-identický) */}
+      {/* >>> AIM-FORK: AIM | IFC inspector (D-077) — tab lišta + AIM karta; natívny obsah nižšie je pod AIM tabom
+          skrytý (display:contents wrapper, layout pri IFC tabe ostáva upstream-identický) */}
       <AimInspectorTabs /><AimProposalCard />{/* feedback 23: AI proposal in the model, Accept / Reject */}
       <div className={aimNativeHidden ? 'hidden' : 'contents'}>
       {/* <<< AIM-FORK */}

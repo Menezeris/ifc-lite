@@ -8,7 +8,7 @@ import { setIdsHostPost } from './idsHost.js';
 import { SOURCE } from './bridge-core.js';
 import { handlePassportResult } from './aimDigitize.js';
 import { handleRoomsView, parseRoomsView, useRoomsView } from './roomsView.js';
-import { applyDraft, editWalls, previewDraft, saveWalls, undoWalls, useRoomsEdit } from './roomsEdit.js';
+import { applyDraft, discardWalls, editWalls, previewDraft, saveWalls, undoWalls, useRoomsEdit } from './roomsEdit.js';
 import { moveCorner, removeWall } from './wallPlan.js';
 
 const message = (documentId: string | null = 'plan-1') => ({
@@ -64,12 +64,14 @@ describe('rooms of a storey in the scene (AIM D-303)', () => {
     await answer({ ok: true, data: {} });
     await done;
     assert.equal(useRoomsEdit.getState().edit, null);
-    assert.equal(useRoomsEdit.getState().note, 'saved');
+    // the real steps follow: the rooms are being computed until a newer model comes
+    assert.equal(useRoomsEdit.getState().progress?.step, 'computing');
     handleRoomsView(message());
-    assert.equal(useRoomsEdit.getState().note, 'saved');
+    assert.equal(useRoomsEdit.getState().progress?.step, 'computing');
     const next = message();
     handleRoomsView({ ...next, view: { ...next.view, built_at: '2026-12-22T14:00:00Z' } });
-    assert.equal(useRoomsEdit.getState().note, null);
+    assert.equal(useRoomsEdit.getState().progress?.step, 'done');
+    discardWalls();
   });
 
   it('keeps the draft when AIM refuses it', async () => {

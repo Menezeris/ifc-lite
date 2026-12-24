@@ -10,7 +10,7 @@
 
 import { create } from 'zustand';
 import { SOURCE } from './bridge-core.js';
-import { discardWalls, roomsComputed } from './roomsEdit.js';
+import { discardWalls, roomsComputed, useRoomsEdit } from './roomsEdit.js';
 
 export interface NumberedRoom {
   guid: string;
@@ -55,7 +55,12 @@ export function handleRoomsView(raw: unknown): void {
   if (view === undefined) return;
   const was = useRoomsView.getState().view;
   // another floor plan (or none): what is drawn over this one goes with it
-  if (was?.documentId !== view?.documentId) discardWalls();
+  // what is drawn over the PDF of a drawing has its own tab and stays
+  if (was?.documentId !== view?.documentId) {
+    // nothing open, nothing to drop: changes kept in the tab wait for their drawing (wallDraftKeep.ts)
+    const { edit, target } = useRoomsEdit.getState();
+    if ((edit || target) && target?.view !== 'sheet') discardWalls();
+  }
   else if (was?.builtAt !== view?.builtAt) roomsComputed();
   useRoomsView.setState({ view });
 }

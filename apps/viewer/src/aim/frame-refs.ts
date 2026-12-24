@@ -13,7 +13,6 @@
 import type { BimContext, EntityRef } from '@ifc-lite/sdk';
 import { useViewerStore } from '../store/index.js';
 import { toGlobalIdFromModels } from '../store/globalId.js';
-import { resolvePresentationIds } from '@/lib/presentation/resolvePresentationIds';
 import { gatesToReveal } from './frame-gates.js';
 
 /** Čaká na geometriu cieľa po zapnutí triedy (scéna sa prekreslí až v ďalších snímkach). */
@@ -22,11 +21,12 @@ const POLL_MS = 50;
 /** Animácia priblíženia (`frameBounds` 300 ms) + snímka: `APPLIED` tak nesie konečnú polohu kamery. */
 const FLY_MS = 350;
 
+/** Only what the scene can draw now: `resolvePresentationIds` would keep the ids of a hidden class, so nobody waited (D-323). */
 function renderableIds(refs: readonly EntityRef[]): number[] {
   const state = useViewerStore.getState();
   const picked = refs.map((r) => toGlobalIdFromModels(state.models, r.modelId, r.expressId));
   const resolve = state.cameraCallbacks?.resolveHighlightIds;
-  return resolve ? resolvePresentationIds(resolve, picked) : picked;
+  return resolve ? resolve(picked) : picked;
 }
 
 /** Zapne skryté triedy (miestnosti, zóny) prvkov, aby boli v scéne (D-102; z Lens a SHOW D-119). */
