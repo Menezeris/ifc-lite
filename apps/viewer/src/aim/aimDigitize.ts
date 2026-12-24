@@ -252,15 +252,24 @@ export function step(dir: 1 | -1): void {
   useAimDigitize.setState({ selected: nextCandidate(reviewOrder(layers.candidates, page), selected, dir) });
 }
 
+/** What goes with the acceptance of a proposal (its outline changed by hand, roomOutlineEdit.ts); null = not now. */
+type AnswerFields = (candidateId: string) => Promise<Record<string, unknown> | null>;
+let answerFields: AnswerFields = async () => ({});
+export function setAnswerFields(fn: AnswerFields): void {
+  answerFields = fn;
+}
+
 /** Enter (potvrdiť) alebo Delete (zamietnuť) vybraný návrh; potom ďalší a nové vrstvy. */
 export async function decide(action: 'confirm' | 'reject'): Promise<void> {
   const { activeDoc, layers, page, selected, busy } = useAimDigitize.getState();
   if (!activeDoc || !layers || !selected || busy) return;
+  const fields = action === 'confirm' ? await answerFields(selected) : {};
+  if (!fields) return;
   const order = reviewOrder(layers.candidates, page);
   const next = order.length > 1 ? nextCandidate(order, selected) : null;
   useAimDigitize.setState({ busy: true, error: null });
   try {
-    await request(action, { document_id: activeDoc, candidate_id: selected });
+    await request(action, { document_id: activeDoc, candidate_id: selected, ...(Object.keys(fields).length > 0 ? { fields } : {}) });
     useAimDigitize.setState({ selected: next === selected ? null : next });
     await reload();
     if (action === 'confirm') void tickWip();

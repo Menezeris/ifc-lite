@@ -18,7 +18,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { Check, ChevronRight, MousePointer2, PenLine, Plug, ScanLine, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useAimPanelStore } from './aimPanelStore';
-import { activateIfSheet, decide, probeSheet, setActive, step, toggleDigitize, useAimDigitize } from './aimDigitize.js';
+import { activateIfSheet, decide, probeSheet, setActive, setAnswerFields, step, toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { candidateOfNode, ELEMENT_PALETTE, isProposedNode, nodeOfGuid, reviewOrder } from './digitizePlan.js';
 import { finishRoom, setElementKey, setSceneSelect, setTool, undoPoint } from './aimDigitizeEdit.js';
 import { selectedGuid, selectGuidIn3d } from './digitizeScene.js';
@@ -29,6 +29,8 @@ import { AimDigitizeValues } from './AimDigitizeValues.js';
 import { AimDigitizeCalibrate } from './AimDigitizeCalibrate.js';
 import { AimDigitizeReviewList } from './AimDigitizeReviewList.js';
 import { AimDigitizeSheetPicker } from './AimDigitizeSheetPicker.js';
+import { AimRoomOutlineBar } from './AimRoomOutlineBar.js';
+import { outlineForAnswer, outlineKey } from './roomOutlineEdit.js';
 import { AimSheetWallsBar } from './AimSheetWallsBar.js';
 import { useRoomsEdit } from './roomsEdit.js';
 import { drawsOn } from './sheetMeta.js';
@@ -45,6 +47,8 @@ const WIP_KEY = {
 const drawable = (st: { meta: { confirmed: boolean; storeyId: string | null; sheetType: string } | null; calibrated: number[]; page: number }) =>
   !!st.meta?.confirmed && !!st.meta.storeyId && drawsOn(st.meta.sheetType) && st.calibrated.includes(st.page);
 
+setAnswerFields(outlineForAnswer);
+
 const typing = (el: Element | null) =>
   !!el && ((el as HTMLElement).isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
 
@@ -55,6 +59,7 @@ export function AimDigitizeBar({ docId }: { docId: string }) {
     <>
       {isMobile ? <AimDigitizeControls docId={docId} /> : null}
       <AimSheetWallsBar docId={docId} />
+      <AimRoomOutlineBar docId={docId} />
     </>
   );
 }
@@ -113,9 +118,15 @@ function useDigitizeDoc(docId: string) {
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
-      if (typing(document.activeElement) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (typing(document.activeElement)) return;
       // the keys belong to the walls while they are corrected over this drawing (D-321)
       if (useRoomsEdit.getState().edit?.view === 'sheet') return;
+      if (outlineKey(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const st = useAimDigitize.getState();
       if (st.draft && e.key === 'Enter') void finishRoom();
       else if (st.draft && e.key === 'Backspace') undoPoint();

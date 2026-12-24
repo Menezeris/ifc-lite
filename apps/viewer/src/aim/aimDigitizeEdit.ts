@@ -9,7 +9,7 @@
  * `update_node`. Výber potvrdeného uzla vyberie ten istý prvok v 3D (lišta nastaví `setSceneSelect`).
  */
 
-import { reload, request, tickWip, useAimDigitize, type DigitizeTool } from './aimDigitize.js';
+import { reload, request, select, tickWip, useAimDigitize, type DigitizeTool } from './aimDigitize.js';
 import { ELEMENT_PALETTE, type Pt } from './digitizePlan.js';
 
 /** Výber v 3D podľa GlobalId; nastaví ho lišta (digitizeScene.ts), aby tento modul nepotreboval store vieweru. */
@@ -98,6 +98,15 @@ export async function createElement(page: number, pt: Pt): Promise<void> {
   await write(() => addAndConfirm(activeDoc, item, type.object_type ? { object_type: type.object_type } : {}));
 }
 
+/** A proposal chosen on the drawing; one that is in the model already is chosen there too, and so on the page beside it. */
+export function selectCandidate(id: string): void {
+  select(id);
+  const { layers } = useAimDigitize.getState();
+  const nodeId = layers?.candidates.find((c) => c.id === id)?.node_id;
+  const guid = nodeId && layers?.nodes.find((n) => n.id === nodeId)?.ifc_guid;
+  if (guid) selectInScene?.(guid);
+}
+
 /** Vyberie potvrdený uzol na výkrese a ten istý prvok v 3D (ak ho rozpracovaný model už má). */
 export function selectNode(id: string | null): void {
   useAimDigitize.setState({ selectedNode: id, selected: null });
@@ -105,8 +114,8 @@ export function selectNode(id: string | null): void {
   if (node?.ifc_guid) selectInScene?.(node.ifc_guid);
 }
 
-/** Posun rohov miestnosti alebo bodu prvku (po pustení myši). */
-export async function moveNode(id: string, change: { outline_pt?: Pt[]; at_pt?: Pt }): Promise<void> {
+/** Posun bodu prvku (po pustení myši); obrys miestnosti mení roomOutlineEdit.ts. */
+export async function moveNode(id: string, change: { at_pt: Pt }): Promise<void> {
   const doc = useAimDigitize.getState().activeDoc;
   if (!doc) return;
   await write(async () => {

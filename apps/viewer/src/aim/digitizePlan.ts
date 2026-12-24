@@ -26,6 +26,9 @@ export interface DigitizeCandidate {
   ai_check?: DigitizeCheck | null;
   /** Sent back to the AI with a comment (Samuel 23 Dec): waits for the next reading of the drawing. */
   rework_note_id?: string | null;
+  /** `manual` = a person drew it. */
+  source?: string;
+  printed_area_m2?: number | null;
 }
 
 export interface DigitizeCheck {
@@ -41,7 +44,7 @@ export interface DigitizeNode {
   ifc_guid?: string | null;
   /** `_passport` uzla; `state: verified` po kontrole na mieste (R15). */
   passport?: { state?: string } | null;
-  plan: { page: number; outline_pt?: Pt[]; at_pt?: Pt; rotation_deg?: number };
+  plan: { page: number; outline_pt?: Pt[]; at_pt?: Pt; rotation_deg?: number; area_m2?: number; printed_area_m2?: number | null };
 }
 
 export interface DigitizeLayers {
@@ -81,10 +84,6 @@ export function fromPercent(box: PageBox, x: number, y: number): Pt {
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
-/** Obrys s jedným posunutým rohom; ostatné rohy ostanú. */
-export function moveCorner(ring: Pt[], index: number, to: Pt): Pt[] {
-  return ring.map((p, i) => (i === index ? ([round2(to[0]), round2(to[1])] as Pt) : p));
-}
 
 /** Prvky z palety ako v shelli (klávesy 1 až 8); USERDEFINED nesie aj object_type. */
 export const ELEMENT_PALETTE: ReadonlyArray<{ ifc_type: string; predefined_type?: string; object_type?: string; key: string }> = [
@@ -112,6 +111,13 @@ export function candidateOfNode(candidates: readonly DigitizeCandidate[], nodeId
 export function nodeOfGuid(nodes: DigitizeNode[], guid: string | null): DigitizeNode | null {
   if (!guid) return null;
   return nodes.find((n) => n.ifc_guid === guid) ?? null;
+}
+
+/** Where a proposal lies now: its room or element of the model when a person already moved it there (D-321). */
+export function placedCandidate(c: DigitizeCandidate, nodes: readonly DigitizeNode[]): DigitizeCandidate {
+  const plan = c.node_id ? nodes.find((n) => n.id === c.node_id)?.plan : undefined;
+  const at = c.kind === 'room' ? plan?.outline_pt : plan?.at_pt;
+  return at ? { ...c, outline_pt: at } : c;
 }
 
 /** Obrys v percentách pre SVG `points` vo viewBox 0..100. */

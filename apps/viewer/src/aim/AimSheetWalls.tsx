@@ -13,35 +13,19 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { eventPt, usePageBox } from './AimDigitizeLayer.js';
 import { SNAP_PX, WallCanvas, type WallProjection } from './AimWallCanvas.js';
 import { toPercent } from './digitizePlan.js';
-import type { InkRaster } from './drawingFit.js';
 import { useRoomsEdit } from './roomsEdit.js';
-import { dropSheetInk, sheetInk } from './sheetInk.js';
 import { fitOn } from './sheetFit.js';
 import { metresPerPoint, toPage, toPlan } from './sheetPlan.js';
+import { useSheetInk } from './useSheetInk.js';
 
 /** What lies further from a line of the drawing than this was not meant to be on it. */
 const FIT_M = 0.15;
-
-function useInk(pdf: PDFDocumentProxy, page: number): InkRaster | null {
-  const [ink, setInk] = useState<InkRaster | null>(null);
-  useEffect(() => {
-    let stale = false;
-    sheetInk(pdf, page).then((r) => {
-      if (!stale) setInk(r);
-    }).catch((err) => console.warn('AIM walls: no snapping to the lines of the drawing', err));
-    return () => {
-      stale = true;
-      dropSheetInk();
-    };
-  }, [pdf, page]);
-  return ink;
-}
 
 export function AimSheetWalls({ pdf, page }: { pdf: PDFDocumentProxy; page: number }) {
   const affine = useRoomsEdit((s) => s.edit?.page?.affine ?? null);
   const tool = useRoomsEdit((s) => s.tool);
   const box = usePageBox(pdf, page, true);
-  const ink = useInk(pdf, page);
+  const ink = useSheetInk(pdf, page);
   const rootRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
 
