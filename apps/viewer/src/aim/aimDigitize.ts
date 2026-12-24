@@ -14,12 +14,13 @@ import { idsHostPost } from './idsHost.js';
 import { buildPassportRequest, isPassportResult, type PassportAction } from './digitize-protocol.js';
 import { nextCandidate, parseLayers, reviewOrder, type DigitizeLayers, type Pt } from './digitizePlan.js';
 import type { SheetMeta } from './sheetMeta.js';
+import { parsePackageSheets, type PackageSheet } from './packageSheets.js';
 
 const TIMEOUT_MS = 60_000;
 const WIP_POLL_MS = 30_000;
 
 /** Čo vieme o dokumente: ešte nevieme, nie je to výkres na digitalizáciu, alebo je (a jeho názov). */
-export type SheetKnown = { kind: 'unknown' } | { kind: 'none' } | { kind: 'sheet'; name: string; calibrated: number[] };
+export type SheetKnown = { kind: 'unknown' } | { kind: 'none' } | { kind: 'sheet'; name: string; calibrated: number[]; siblings?: PackageSheet[] };
 
 export type WipPhase = 'none' | 'building' | 'review' | 'failed' | 'ready';
 
@@ -132,8 +133,13 @@ export async function probeSheet(docId: string): Promise<void> {
   useAimDigitize.setState((s) => ({ sheets: { ...s.sheets, [docId]: { kind: 'unknown' } } }));
   let known: SheetKnown = { kind: 'none' };
   try {
-    const data = (await request('sheet', { document_id: docId })) as { sheet?: { name?: unknown; calibrated_pages?: unknown } | null } | null;
-    if (data?.sheet) known = { kind: 'sheet', name: typeof data.sheet.name === 'string' ? data.sheet.name : '', calibrated: pageList(data.sheet.calibrated_pages) };
+    const data = (await request('sheet', { document_id: docId })) as { sheet?: { name?: unknown; calibrated_pages?: unknown } | null; package_sheets?: unknown } | null;
+    if (data?.sheet) known = {
+      kind: 'sheet',
+      name: typeof data.sheet.name === 'string' ? data.sheet.name : '',
+      calibrated: pageList(data.sheet.calibrated_pages),
+      siblings: parsePackageSheets(data.package_sheets),
+    };
   } catch (err) {
     console.warn('[aim digitize] sheet probe failed', err);
     known = { kind: 'none' };

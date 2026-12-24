@@ -46,7 +46,7 @@ describe('lišta Digitalizácia (AIM D-292 F1)', () => {
     await probeSheet(DOC);
     await probeSheet('other');
     assert.equal(sent.filter((s) => s.action === 'sheet').length, 2);
-    assert.deepEqual(useAimDigitize.getState().sheets, { [DOC]: { kind: 'sheet', name: '1NP', calibrated: [1] }, other: { kind: 'none' } });
+    assert.deepEqual(useAimDigitize.getState().sheets, { [DOC]: { kind: 'sheet', name: '1NP', calibrated: [1], siblings: [] }, other: { kind: 'none' } });
     // D-292: a drawing of the digitization opens in the digitization mode; switched off, it stays off.
     assert.equal(useAimDigitize.getState().activeDoc, DOC);
     assert.equal(useAimDigitize.getState().lastSheet, DOC);

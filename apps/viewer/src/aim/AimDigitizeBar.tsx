@@ -28,6 +28,7 @@ import { AimDigitizeSheetMeta } from './AimDigitizeSheetMeta.js';
 import { AimDigitizeValues } from './AimDigitizeValues.js';
 import { AimDigitizeCalibrate } from './AimDigitizeCalibrate.js';
 import { AimDigitizeReviewList } from './AimDigitizeReviewList.js';
+import { AimDigitizeSheetPicker } from './AimDigitizeSheetPicker.js';
 import { drawsOn } from './sheetMeta.js';
 import { useAimUnderlays3d } from './aimUnderlays3d.js';
 
@@ -161,20 +162,21 @@ export function AimDigitizeControls({ docId, ribbon = false }: { docId: string; 
   // that never wraps (Samuel 22 Dec: the wrapped group grew to four rows and the ribbon cut off the top and bottom).
   const review = active ? (
     <>
+      <AimDigitizeSheetPicker />
       <AimDigitizeValues anchor={anchor} />
       <span className="mx-1 shrink-0 self-center text-2xs text-muted-foreground" data-aim-digitize-left>
         {left === null ? t('aimFork.digitize.loading') : t('aimFork.digitize.left', { count: left })}
       </span>
       <AimDigitizeReviewList />
-      <button type="button" disabled={!selected || busy} onClick={() => void decide('confirm')} title={t('aimFork.digitize.confirmHint')} className={docButtonClass('idle')} data-aim-digitize-confirm>
+      <button type="button" disabled={!selected || busy} onClick={() => void decide('confirm')} title={t(left === 0 ? 'aimFork.digitize.nothingOnPage' : 'aimFork.digitize.confirmHint')} className={docButtonClass('idle')} data-aim-digitize-confirm>
         <Check className={DOC_ICON} aria-hidden />
         {t('aimFork.digitize.confirm')}
       </button>
-      <button type="button" disabled={!selected || busy} onClick={() => void decide('reject')} title={t('aimFork.digitize.rejectHint')} className={docButtonClass('idle')} data-aim-digitize-reject>
+      <button type="button" disabled={!selected || busy} onClick={() => void decide('reject')} title={t(left === 0 ? 'aimFork.digitize.nothingOnPage' : 'aimFork.digitize.rejectHint')} className={docButtonClass('idle')} data-aim-digitize-reject>
         <X className={DOC_ICON} aria-hidden />
         {t('aimFork.digitize.reject')}
       </button>
-      <button type="button" disabled={!left} onClick={() => step(1)} title={t('aimFork.digitize.nextHint')} className={docButtonClass('idle')} data-aim-digitize-next>
+      <button type="button" disabled={!left} onClick={() => step(1)} title={t(left === 0 ? 'aimFork.digitize.nothingOnPage' : 'aimFork.digitize.nextHint')} className={docButtonClass('idle')} data-aim-digitize-next>
         <ChevronRight className={DOC_ICON} aria-hidden />
         {t('aimFork.digitize.next')}
       </button>
