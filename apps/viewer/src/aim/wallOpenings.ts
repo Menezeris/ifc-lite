@@ -13,20 +13,45 @@ import { onAxis, type DraftWall, type P2, type WallDraft } from './wallPlan.js';
 export const OPENING_KINDS = ['door', 'window', 'opening'] as const;
 export type OpeningKind = (typeof OPENING_KINDS)[number];
 
+export const LEAF_WAYS = ['swing', 'double', 'sliding'] as const;
+export type LeafWay = (typeof LEAF_WAYS)[number];
+
+/** How a door opens: the end of its wall the hinge is at (a sliding leaf goes that way), and the side from a to b it opens to. */
+export interface Leaf {
+  way: LeafWay;
+  hinge: 'a' | 'b';
+  side: 'left' | 'right';
+}
+
+/** The door or window in an opening (step 3 of D-321): height and sill in metres, the code of its type (DD02), its leaf. */
+export interface Filling {
+  h?: number;
+  z?: number;
+  tag?: string;
+  leaf?: Leaf;
+}
+type Said = { [K in keyof Filling]?: Filling[K] | null };
+export const FILLING_KEYS = ['h', 'z', 'tag', 'leaf'] as const;
+
 interface Place { at: P2; w: number; kind: OpeningKind }
 
 export interface DraftOpening extends Place {
   id: string;
+  /** What AIM knows of its door or window, and which of it a person said there. */
+  fill?: Filling;
+  own?: readonly (keyof Filling)[];
+  /** What was said here; null = back to the drawing. */
+  said?: Said;
   /** Key of its wall; null = AIM found it in none. */
   wall: string | null;
   /** As it came from AIM; missing = drawn here. */
-  from?: Place;
+  from?: Place & { wall: string | null };
   gone?: true;
 }
 
 export type OpeningChange =
-  | { op: 'opening_add'; at: P2; w: number; kind: OpeningKind }
-  | { op: 'opening_move'; id: string; at: P2; w?: number; kind?: OpeningKind }
+  | ({ op: 'opening_add'; at: P2; w: number; kind: OpeningKind } & Said)
+  | ({ op: 'opening_move'; id: string; at: P2; w?: number; kind?: OpeningKind } & Said)
   | { op: 'opening_remove'; id: string };
 
 /** AIM takes widths between these (m). */
@@ -42,6 +67,33 @@ const mm = (v: number) => Math.round(v * 1000) / 1000;
 export const wallLength = (w: { a: P2; b: P2 }) => distance(w.a, w.b);
 const isPoint = (v: unknown): v is P2 => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
 
+const parseLeaf = (raw: unknown): Leaf | undefined => {
+  const { way, hinge, side } = (raw ?? {}) as Record<string, unknown>;
+  const known = LEAF_WAYS.find((w) => w === way);
+  return known && (hinge === 'a' || hinge === 'b') && (side === 'left' || side === 'right') ? { way: known, hinge, side } : undefined;
+};
+
+function parseFilling(o: Record<string, unknown>): Pick<DraftOpening, 'fill' | 'own'> {
+  const leaf = parseLeaf(o.leaf);
+  const fill: Filling = {
+    ...(typeof o.h === 'number' ? { h: o.h } : {}), ...(typeof o.z === 'number' ? { z: o.z } : {}),
+    ...(typeof o.tag === 'string' && o.tag ? { tag: o.tag } : {}), ...(leaf ? { leaf } : {}),
+  };
+  const own = Array.isArray(o.own) ? FILLING_KEYS.filter((k) => (o.own as unknown[]).includes(k)) : [];
+  return { ...(Object.keys(fill).length > 0 ? { fill } : {}), ...(own.length > 0 ? { own } : {}) };
+}
+
+/** What is known of the door or window now: what was said here, else what AIM has. */
+export function fillingOf(o: DraftOpening): Filling {
+  const out: Filling = { ...o.fill };
+  for (const key of FILLING_KEYS) {
+    const said = o.said?.[key];
+    if (said === null) delete out[key];
+    else if (said !== undefined) Object.assign(out, { [key]: said });
+  }
+  return out;
+}
+
 /** The openings of AIM's answer; a malformed one is left out. */
 export function parseOpenings(raw: unknown): DraftOpening[] {
   if (!Array.isArray(raw)) return [];
@@ -49,7 +101,8 @@ export function parseOpenings(raw: unknown): DraftOpening[] {
     const kind = OPENING_KINDS.find((k) => k === o?.kind);
     if (!o || typeof o.id !== 'string' || !isPoint(o.at) || typeof o.w !== 'number' || !(o.w > 0) || !kind) return [];
     const from: Place = { at: o.at, w: o.w, kind };
-    return [{ id: o.id, wall: Number.isInteger(o.wall) ? `w${o.wall as number}` : null, ...from, from }];
+    const wall = Number.isInteger(o.wall) ? `w${o.wall as number}` : null;
+    return [{ id: o.id, wall, ...from, from: { ...from, wall }, ...parseFilling(o) }];
   });
 }
 
@@ -88,7 +141,7 @@ export function hostWall(walls: readonly DraftWall[], at: P2, reach = REACH_M): 
   return best;
 }
 
-const touched = (o: DraftOpening) => !o.from || distance(o.at, o.from.at) > SAME_M || o.w !== o.from.w || o.kind !== o.from.kind;
+const touched = (o: DraftOpening) => !o.from || distance(o.at, o.from.at) > SAME_M || o.w !== o.from.w || o.kind !== o.from.kind || o.said !== undefined;
 
 export interface ShownOpening extends DraftOpening {
   host: DraftWall | null;
@@ -164,6 +217,24 @@ export function setOpeningKind(draft: WallDraft, id: string, kind: OpeningKind):
   return o ? replaced(draft, { ...bare(o), kind }) : draft;
 }
 
+/** Says what the door or window is; null = as the drawing has it. What says the same as AIM is no change. */
+export function setFilling(draft: WallDraft, id: string, change: Said): WallDraft {
+  const o = shown(draft, id);
+  if (!o) return draft;
+  const said: Said = { ...o.said, ...change };
+  for (const key of FILLING_KEYS) {
+    const same = said[key] === null ? !o.own?.includes(key) : JSON.stringify(said[key]) === JSON.stringify(o.fill?.[key]);
+    if (same) delete said[key];
+  }
+  const { said: _was, ...rest } = bare(o);
+  return replaced(draft, Object.keys(said).length > 0 ? { ...rest, said } : rest);
+}
+
+/** The codes used in the drawing, to choose from. */
+export function tagsOf(draft: WallDraft, kind: OpeningKind): string[] {
+  return [...new Set(shownOpenings(draft).flatMap((o) => (o.kind === kind ? (fillingOf(o).tag ?? []) : [])))].sort();
+}
+
 export function removeOpening(draft: WallDraft, id: string): WallDraft {
   const o = (draft.openings ?? []).find((x) => x.id === id);
   if (!o) return draft;
@@ -176,12 +247,14 @@ export function openingChanges(draft: WallDraft): OpeningChange[] {
   const now = new Map(shownOpenings(draft).map((o) => [o.id, o]));
   return (draft.openings ?? []).flatMap((o): OpeningChange[] => {
     const at = now.get(o.id);
-    if (!o.from) return at ? [{ op: 'opening_add', at: [mm(at.at[0]), mm(at.at[1])], w: mm(at.w), kind: at.kind }] : [];
+    if (!o.from) return at ? [{ op: 'opening_add', at: [mm(at.at[0]), mm(at.at[1])], w: mm(at.w), kind: at.kind, ...at.said }] : [];
     if (o.gone || (!at && touched(o))) return [{ op: 'opening_remove', id: o.id }];
     if (!at || !touched(o)) return [];
+    // the leaf is kept by the ends of its wall: in another wall it is said again
+    const leaf = at.own?.includes('leaf') && at.wall !== o.from.wall ? { leaf: fillingOf(at).leaf } : {};
     return [{
       op: 'opening_move', id: o.id, at: [mm(at.at[0]), mm(at.at[1])],
-      ...(at.w === o.from.w ? {} : { w: mm(at.w) }), ...(at.kind === o.from.kind ? {} : { kind: at.kind }),
+      ...(at.w === o.from.w ? {} : { w: mm(at.w) }), ...(at.kind === o.from.kind ? {} : { kind: at.kind }), ...leaf, ...at.said,
     }];
   });
 }

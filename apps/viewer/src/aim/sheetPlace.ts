@@ -100,5 +100,5 @@ export async function openSheetPlace(documentId: string, { at, edit }: SheetPlac
     if (edit !== 'walls') useAimDigitize.setState({ tool: 'select', draft: null, selected: null, selectedNode: null, ...room?.pick });
     useAimDocRegionStore.getState().requestRegion(documentId, regionAround(room?.ring ?? [at], st.pageSizes[page]), page);
   }
-  if (edit === 'walls') openSheetWalls(documentId);
+  if (edit === 'walls') openSheetWalls(documentId, at ?? undefined);
 }
