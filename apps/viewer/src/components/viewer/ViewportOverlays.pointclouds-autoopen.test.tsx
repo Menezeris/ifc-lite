@@ -90,7 +90,7 @@ describe('ViewportOverlays — auto-open the Point Clouds panel (#5507)', () => 
     assert.equal(useViewerStore.getState().sidebarActivePanel, 'pointclouds');
   });
 
-  // AIM-FORK: in AIM a scan is a layer over the model, its panel would cover the narrow view (AIM D-343)
+  // AIM-FORK: in AIM a scan is a layer over the model, its panel would cover the narrow view (AIM D-344)
   it('leaves the panel closed in the AIM profile', () => {
     setAimUiProfileForTest(true);
     try {

@@ -37,7 +37,7 @@ function AimCapturePinEditSlot() {
   const editing = useCapturePinEdit((s) => s.id !== null);
   return editing ? <Suspense fallback={null}><AimCapturePinEdit /></Suspense> : null;
 }
-/** Two-point alignment of a LiDAR scan (AIM D-339) - module only while it runs. */
+/** Two-point alignment of a LiDAR scan (AIM D-344) - module only while it runs. */
 const AimScanAlign = lazy(() => import('./AimScanAlign.js').then((m) => ({ default: m.AimScanAlign })));
 function AimScanAlignSlot() {
   const running = useAimScans((s) => s.align !== null);

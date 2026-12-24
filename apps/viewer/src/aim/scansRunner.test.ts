@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** Scans on the scene (AIM D-343): shown by the host, brought to the model, loaded again after the 3D view changes. */
+/** Scans on the scene (AIM D-344): shown by the host, brought to the model, loaded again after the 3D view changes. */
 
 import '@/test/setup-dom.js';
 import assert from 'node:assert/strict';
@@ -28,7 +28,7 @@ const realFetch = globalThis.fetch;
 const newRenderer = () => ({
   isReady: () => true,
   requestRender: () => {},
-  setPointCloudTransform: (h: { id: number }, m: ArrayLike<number>) => { drawn.set(h.id, m); },
+  setPointCloudTransform: (h: { id: number }, m: Float32Array | Float64Array | null) => { if (m) drawn.set(h.id, m); },
 });
 const useRenderer = (renderer: ReturnType<typeof newRenderer>) => setGlobalRendererRef({ current: renderer } as unknown as Parameters<typeof setGlobalRendererRef>[0]);
 
@@ -36,7 +36,7 @@ const channel = {
   post: () => {},
   models: {
     addModel: async (file: File) => {
-      const handle = { id: 34_300 + ++handles };
+      const handle = { id: 34_400 + ++handles };
       registerPointCloudAlignment(handle, undefined);
       retargetPointCloudDecodeOrigin(newRenderer(), handle, origin);
       const id = `scan-${handles}`;
@@ -59,7 +59,7 @@ const channel = {
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
 const status = () => useAimScans.getState().states.doc?.status;
 /** Metres between the scan's own origin and the middle of the scene. */
-const distance = () => { const m = drawn.get(34_300 + handles); assert.ok(m, 'the scan was placed'); return Math.hypot(m[12], m[13], m[14]); };
+const distance = () => { const m = drawn.get(34_400 + handles); assert.ok(m, 'the scan was placed'); return Math.hypot(m[12], m[13], m[14]); };
 
 beforeEach(() => {
   origin = [0, 0, 0];
@@ -69,7 +69,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   stopScans();
-  for (let i = 1; i <= handles; i++) unregisterPointCloudAlignment(34_300 + i);
+  for (let i = 1; i <= handles; i++) unregisterPointCloudAlignment(34_400 + i);
   useViewerStore.setState({ models: new Map() });
   setGlobalRendererRef({ current: null });
   globalThis.fetch = realFetch;

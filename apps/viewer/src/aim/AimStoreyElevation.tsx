@@ -12,7 +12,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { useViewerStore } from '@/store';
 import { guidForEntity } from './bridge-core.js';
 import { isAimEmbedded } from './aimEmbedded.js';
-import { modelLabel } from './storeyTreeFlat.js';
+import { modelKey } from './storeyTreeFlat.js';
 
 const Editor = lazy(() => import('./AimStoreyElevationEditor'));
 
@@ -29,7 +29,7 @@ export function AimStoreyElevation({ node, label, children }: { node: StoreyNode
   const modelId = node.modelIds.length === 1 ? node.modelIds[0] : null;
   const guid = useViewerStore((s) => {
     const model = modelId ? s.models.get(modelId) : undefined;
-    if (!modelId || !model || !isAimEmbedded() || !isPassportLabel(modelLabel(model.name))) return null;
+    if (!modelId || !model || !isAimEmbedded() || !isPassportLabel(modelKey(model.name))) return null;
     return guidForEntity(s.models, { modelId, expressId: node.expressIds[0] }) ?? null;
   });
   if (!guid) return children;
