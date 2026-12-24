@@ -8,7 +8,7 @@
  *   there and runs every change through one runner. While a change runs, MODELS_LOADED comes from its end
  *   (`onSettled`, also for an empty or unchanged list), not from the bridge's model-count latch, which
  *   the bridge holds like during the autoload.
- * - `SCANS_LOAD`, `SCAN_SAVED`: LiDAR scans beside the models (AIM D-339, `scansRunner.ts`, lazy).
+ * - `SCANS_LOAD`, `SCAN_SHOW`, `SCAN_SAVED`: LiDAR scans beside the models (AIM D-339, `scansRunner.ts`, lazy).
  * - `HOST_ACTIONS`: the actions the host handles, for the AIM ribbon group "Models" (`aimHostActions.ts`).
  */
 
@@ -75,7 +75,7 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
       useSiteNotePlace.getState().setAvailable(Array.isArray(raw) && raw.includes(SITE_NOTE_ACTION));
       return true;
     }
-    if (typed(data, 'SCANS_LOAD') || typed(data, 'SCAN_SAVED')) {
+    if (typed(data, 'SCANS_LOAD') || typed(data, 'SCAN_SHOW') || typed(data, 'SCAN_SAVED')) {
       (scans ??= import('./scansRunner.js'))
         .then((m) => m.handleScansMessage(data as { type?: unknown }, { models, post: bridge.post }))
         .catch((err: unknown) => console.warn('[aim-bridge] scans failed', err));

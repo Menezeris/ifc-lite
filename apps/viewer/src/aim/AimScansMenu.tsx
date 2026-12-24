@@ -8,6 +8,7 @@
  */
 
 import { useTranslation } from '@/i18n';
+import { useViewerStore } from '@/store';
 import type { UnderlaysMenuUi } from './AimUnderlaysMenu';
 import { useAimScans, type ScanEntry } from './aimScans.js';
 import { parseScanPlacement } from './scanPlacement.js';
@@ -19,6 +20,8 @@ export function AimScansMenu({ ui }: { ui: UnderlaysMenuUi }) {
   const { Button, menu, icon } = ui;
   const { t } = useTranslation();
   const { scans, states, canEdit, align } = useAimScans();
+  /** The alignment needs a model to click in, so without one it is greyed out. */
+  const modelShown = useViewerStore((s) => [...s.models.values()].some((m) => m.visible && m.pointCloudHandleId === undefined));
   const anyOn = Object.values(states).some((s) => s.status === 'on');
 
   const note = (scan: ScanEntry): string => {
@@ -66,7 +69,7 @@ export function AimScansMenu({ ui }: { ui: UnderlaysMenuUi }) {
             <menu.Separator />
             <menu.Label className="text-xs text-muted-foreground">{t('aimFork.scans.alignTitle')}</menu.Label>
             {scans.map((scan) => (
-              <menu.Item key={scan.documentId} onSelect={() => { if (!align) void startAlignment(scan.documentId); }} className="pl-8">
+              <menu.Item key={scan.documentId} disabled={!modelShown} onSelect={() => { if (!align) void startAlignment(scan.documentId); }} className="pl-8">
                 <span className="min-w-0 flex-1 truncate" data-aim-scan-align={scan.documentId}>{scan.name}</span>
               </menu.Item>
             ))}

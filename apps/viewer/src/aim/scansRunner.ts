@@ -11,22 +11,22 @@
  */
 
 import { getGlobalRenderer } from '@/hooks/useBCF';
-import { hostPlacedCloud, setHostScanPlacement } from '@/hooks/ingest/pointCloudAlignmentRegistry';
+import { hostPlacedCloud, setHostScanPlacement, type PointCloudTransformTarget } from '@/hooks/ingest/pointCloudAlignmentRegistry';
 import { resolveEntityRef, useViewerStore } from '@/store';
 import type { BridgeModelsDeps } from './AimBridgeMount.js';
 import { downloadAimModel } from './autoloadModels.js';
 import { parseScansLoad, useAimScans, type ScanAlignment, type ScanEntry } from './aimScans.js';
 import { SOURCE } from './bridge-core.js';
 import { fetchModelFile } from './hostFileCache.js';
-import { modelPointAt, modelPointOnScene, parseScanPlacement, scanPointAt, scanPointOnScene, type ScanPlacement, type ScanUpAxis } from './scanPlacement.js';
+import { modelPointAt, modelPointOnScene, parseScanPlacement, scanPointAt, scanPointOnScene, upright, type ScanPlacement, type ScanUpAxis } from './scanPlacement.js';
 import { solveScanPlacement } from './scanSolve.js';
 
 interface Channel { models: BridgeModelsDeps; post: (msg: object) => void }
 
 let channel: Channel | null = null;
 let stopWatching: (() => void) | null = null;
-/** What each scan is drawn with; the renderer handle it was applied to (a new handle after a lost graphics device). */
-const placed = new Map<string, { placement: ScanPlacement | null; handle: number | null }>();
+/** What each scan is drawn with (`aligned`: from picked points, now or stored); the renderer and the handle it was applied to. */
+const placed = new Map<string, { placement: ScanPlacement | null; aligned: boolean; handle: number | null; renderer: unknown }>();
 /** Visibility before the alignment. */
 let before: Map<string, boolean> | null = null;
 
@@ -44,6 +44,19 @@ export function scanFileName(scan: Pick<ScanEntry, 'name' | 'format'>): string {
   return scan.name.toLowerCase().endsWith(`.${scan.format}`) ? scan.name : `${scan.name}.${scan.format}`;
 }
 
+/** Metres; a scan that starts further from the model has coordinates of its own (a map, a survey), not a place in it. */
+const FAR = 1000;
+
+/** Nobody can pick a point of a scan drawn a continent away: until it is aligned, such a scan starts at the model. */
+function bringNear(renderer: PointCloudTransformTarget, handle: number, placement: ScanPlacement | null): void {
+  const { matrix, origin, offset } = hostPlacedCloud(handle);
+  if (Math.hypot(matrix[12], matrix[13], matrix[14]) <= FAR) return;
+  const up = placement?.up ?? 'z';
+  const at = modelPointAt({ x: 0, y: 0, z: 0 }, offset);
+  const from = upright(up, origin);
+  setHostScanPlacement(renderer, handle, { v: 1, up, rotation: 0, translation: [at[0] - from[0], at[1] - from[1], at[2] - from[2]] });
+}
+
 function draw(documentId: string): void {
   const modelId = modelIdOf(documentId);
   const handle = modelId ? store().models.get(modelId)?.pointCloudHandleId : undefined;
@@ -51,18 +64,42 @@ function draw(documentId: string): void {
   const entry = placed.get(documentId);
   if (handle === undefined || !renderer || !entry) return;
   setHostScanPlacement(renderer, handle, entry.placement);
+  if (!entry.aligned) bringNear(renderer, handle, entry.placement);
   entry.handle = handle;
+  entry.renderer = renderer;
   renderer.requestRender();
 }
 
-function place(documentId: string, placement: ScanPlacement | null): void {
-  placed.set(documentId, { placement, handle: null });
+function place(documentId: string, placement: ScanPlacement | null, aligned = placement !== null): void {
+  placed.set(documentId, { placement, aligned, handle: null, renderer: null });
   draw(documentId);
+}
+
+/**
+ * A streamed cloud lives only in the renderer: the viewer draws the models again after a new 3D view (the narrow pane
+ * turned into the full page) or a lost graphics device, a scan it does not. So it is loaded again,
+ * from the file the model came from and not from the network.
+ */
+function reloadLost(): void {
+  const renderer = getGlobalRenderer();
+  if (!renderer?.isReady()) return;
+  for (const [documentId, entry] of [...placed]) {
+    const modelId = modelIdOf(documentId);
+    const model = modelId ? store().models.get(modelId) : undefined;
+    if (!modelId || !model || entry.renderer === null) continue;
+    if (entry.renderer === renderer && model.pointCloudHandleId !== undefined) continue;
+    if (scans().align?.documentId === documentId) endAlignment();
+    const { visible, sourceFile } = store().models.get(modelId) ?? model;
+    channel?.models.removeModel(modelId); // the watcher below forgets the scan
+    if (visible) void toggleScan(documentId, sourceFile instanceof File ? sourceFile : undefined);
+  }
 }
 
 /** Follows the federation: a removed scan is off, a scan streamed again (new handle) gets its placement back. */
 function watchModels(): void {
   stopWatching ??= useViewerStore.subscribe((state, previous) => {
+    // A new renderer reports its (empty) list of clouds once it is ready.
+    if (state.models !== previous.models || state.pointCloudAssetCount !== previous.pointCloudAssetCount) queueMicrotask(reloadLost);
     if (state.models === previous.models) return;
     for (const [documentId, entry] of placed) {
       const modelId = modelIdOf(documentId);
@@ -74,25 +111,30 @@ function watchModels(): void {
         if (scans().align?.documentId === documentId) endAlignment();
         continue;
       }
-      if (model.pointCloudHandleId !== undefined && model.pointCloudHandleId !== entry.handle) draw(documentId);
+      // Not aligned yet: a model that came or went may have moved the frame it was brought to.
+      const again = !entry.aligned && !scans().align && state.models.size !== previous.models.size;
+      if (model.pointCloudHandleId !== undefined && (again || model.pointCloudHandleId !== entry.handle)) draw(documentId);
       const status = model.visible ? 'on' : 'off';
       if (!before && scans().states[documentId]?.status !== status) scans().setState(documentId, { status, modelId });
     }
   });
 }
 
-async function load(scan: ScanEntry): Promise<void> {
+async function download(scan: ScanEntry, models: BridgeModelsDeps): Promise<File> {
+  const [address] = models.allowUrls([scan.url]);
+  if (!address) throw new Error('address not allowed');
+  const file = await downloadAimModel((url) => fetchModelFile(url), new URL(address), (_phase, percent) =>
+    scans().setState(scan.documentId, { status: 'loading', percent }));
+  return new File([file], scanFileName(scan), { lastModified: file.lastModified });
+}
+
+async function load(scan: ScanEntry, kept?: File): Promise<void> {
   if (!channel) return;
   const { models } = channel;
   const { documentId } = scan;
   scans().setState(documentId, { status: 'loading', percent: 0 });
   try {
-    const [address] = models.allowUrls([scan.url]);
-    if (!address) throw new Error('address not allowed');
-    const file = await downloadAimModel((url) => fetchModelFile(url), new URL(address), (_phase, percent) =>
-      scans().setState(documentId, { status: 'loading', percent }));
-    const named = new File([file], scanFileName(scan), { lastModified: file.lastModified });
-    const modelId = await models.addModel(named, { federatedCache: { minSize: Number.MAX_SAFE_INTEGER } });
+    const modelId = await models.addModel(kept ?? await download(scan, models), { federatedCache: { minSize: Number.MAX_SAFE_INTEGER } });
     if (!modelId) throw new Error(store().error ?? 'not loaded');
     scans().setState(documentId, { status: 'on', modelId });
     place(documentId, parseScanPlacement(entryOf(documentId)?.placement ?? scan.placement));
@@ -104,7 +146,8 @@ async function load(scan: ScanEntry): Promise<void> {
 /** One download and parse at a time: the parser is not reentrant and a scan can be large. */
 let queue: Promise<unknown> = Promise.resolve();
 
-export function toggleScan(documentId: string): Promise<unknown> {
+/** `kept` = the file is here already (the scan is loaded again). */
+export function toggleScan(documentId: string, kept?: File): Promise<unknown> {
   const state = scans().states[documentId];
   if (state?.status === 'loading' || scans().align) return queue;
   if (state && 'modelId' in state) {
@@ -114,8 +157,19 @@ export function toggleScan(documentId: string): Promise<unknown> {
   const scan = entryOf(documentId);
   if (!scan) return queue;
   scans().setState(documentId, { status: 'loading', percent: 0 });
-  queue = queue.then(() => load(scan));
+  queue = queue.then(() => load(scan, kept));
   return queue;
+}
+
+/** Switched on by the host; it waits for the list when it comes before it. */
+let wanted: string | null = null;
+
+function showWanted(): void {
+  if (!wanted || !entryOf(wanted)) return;
+  const documentId = wanted;
+  wanted = null;
+  const state = scans().states[documentId];
+  if (state?.status !== 'on' && state?.status !== 'loading') void toggleScan(documentId);
 }
 
 // ── alignment ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -160,7 +214,7 @@ export function flipUpAxis(): void {
   const align = scans().align;
   if (!align || align.saving) return;
   const up: ScanUpAxis = align.up === 'z' ? 'y' : 'z';
-  place(align.documentId, { v: 1, up, rotation: 0, translation: [0, 0, 0] });
+  place(align.documentId, { v: 1, up, rotation: 0, translation: [0, 0, 0] }, false);
   scans().setAlign({ ...align, up });
   restartAlignment();
 }
@@ -261,11 +315,15 @@ function onSaved(data: { documentId?: unknown; ok?: unknown; error?: unknown }):
   endAlignment();
 }
 
-/** `SCANS_LOAD` and `SCAN_SAVED` of the host. */
+/** `SCANS_LOAD`, `SCAN_SHOW` and `SCAN_SAVED` of the host. */
 export function handleScansMessage(data: { type?: unknown; documentId?: unknown; ok?: unknown; error?: unknown }, next: Channel): void {
   channel = next;
   watchModels();
   if (data.type === 'SCAN_SAVED') return onSaved(data);
+  if (data.type === 'SCAN_SHOW') {
+    wanted = typeof data.documentId === 'string' ? data.documentId : null;
+    return showWanted();
+  }
   const parsed = parseScansLoad(data);
   if (!parsed) {
     console.warn('[aim-bridge] SCANS_LOAD: invalid message');
@@ -279,6 +337,7 @@ export function handleScansMessage(data: { type?: unknown; documentId?: unknown;
     const placement = parseScanPlacement(scan.placement);
     if (JSON.stringify(placement) !== JSON.stringify(parseScanPlacement(now.placement))) place(scan.documentId, placement);
   }
+  showWanted();
 }
 
 /** The bridge went away: no list, no alignment. Scans on the scene stay ordinary models. */
@@ -288,5 +347,6 @@ export function stopScans(): void {
   stopWatching = null;
   channel = null;
   placed.clear();
+  wanted = null;
   useAimScans.setState({ scans: [], canEdit: false, states: {}, align: null });
 }

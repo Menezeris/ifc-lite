@@ -6,6 +6,7 @@
  * LiDAR scans of the project (AIM D-339): the list from the host, what is switched on, and the running alignment.
  *
  *   host -> viewer  `SCANS_LOAD {scans, canEdit}` after MODELS_LOADED and after a change, `SCAN_SAVED {documentId, ok, error?}`
+ *                   `SCAN_SHOW {documentId}` switches one on (a click on it in the register)
  *   viewer -> host  `SCAN_SAVE {documentId, placement}` when the person saves the alignment
  *
  * Only the state and the shape checks are here, because the ribbon reads them at boot; the work (download, 3D, picking)
