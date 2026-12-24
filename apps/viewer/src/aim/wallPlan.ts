@@ -9,6 +9,8 @@
  * ends of the walls that meet in it.
  */
 
+import { openingChanges, type DraftOpening, type OpeningChange } from './wallOpenings.js';
+
 export type P2 = readonly [number, number];
 
 /** One wall as AIM sends it (`GET .../sheets/{id}/walls`). */
@@ -44,6 +46,8 @@ export interface WallDraft {
   /** The joins AIM already keeps (j = its place there), shown dashed; `unjoined` are the ones taken back here. */
   saved?: readonly SavedJoin[];
   unjoined?: readonly number[];
+  /** The openings in the walls (AIM D-320); where they stand now says `shownOpenings`. */
+  openings?: readonly DraftOpening[];
 }
 
 /** A join AIM keeps: `j` is its place in AIM's list, the points in metres of the plan. */
@@ -54,7 +58,8 @@ export type WallChange =
   | { op: 'move'; i: number; a: P2; b: P2; t: number }
   | { op: 'remove'; i: number }
   | { op: 'join'; a: P2; b: P2 }
-  | { op: 'unjoin'; j: number };
+  | { op: 'unjoin'; j: number }
+  | OpeningChange;
 
 export type WallEnd = 'a' | 'b';
 
@@ -84,9 +89,9 @@ export function parseWalls(raw: unknown): PlanWall[] {
       : []);
 }
 
-export function draftOf(walls: readonly PlanWall[], saved: readonly SavedJoin[] = []): WallDraft {
+export function draftOf(walls: readonly PlanWall[], saved: readonly SavedJoin[] = [], openings: readonly DraftOpening[] = []): WallDraft {
   const from = walls.map((w) => ({ key: `w${w.i}`, i: w.i, a: w.a, b: w.b, t: w.t, line: w.line === true }));
-  return { from, walls: from, next: 1, ...(saved.length > 0 ? { saved } : {}) };
+  return { from, walls: from, next: 1, ...(saved.length > 0 ? { saved } : {}), ...(openings.length > 0 ? { openings } : {}) };
 }
 
 /** The joins of AIM's answer (`joins` of the walls request); what is not well formed is left out. */
@@ -286,6 +291,7 @@ export function changesOf(draft: WallDraft): WallChange[] {
   }
   for (const j of draft.unjoined ?? []) out.push({ op: 'unjoin', j });
   for (const j of draft.joins ?? []) out.push({ op: 'join', a: rounded(j.a), b: rounded(j.b) });
+  out.push(...openingChanges(draft));
   // a boundary line has no thickness AIM would take
   return out.map((c) => (c.op === 'move' && !(c.t > 0) ? ({ op: 'move', i: c.i, a: c.a, b: c.b } as WallChange) : c));
 }

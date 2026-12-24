@@ -1,0 +1,233 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/** The bar of the wall editor (AIM D-303, D-320): tools, values of the chosen wall or opening, saving and its steps. */
+
+import { useEffect, useMemo, useState } from 'react';
+import { Check, Combine, DoorOpen, Loader2, MousePointer2, Minus, Ruler, SeparatorVertical, Trash2, Undo2 } from 'lucide-react';
+import { useTranslation } from '@/i18n';
+import { applyDraft, discardWalls, dropOpening, dropWall, saveWalls, undoWalls, useRoomsEdit, type SaveProgress, type SaveStep, type WallNote, type WallTool } from './roomsEdit.js';
+import { MIN_OPENING_M, OPENING_KINDS, setOpeningKind, setOpeningWidth, shownOpenings, type OpeningKind } from './wallOpenings.js';
+import { changesOf, keptJoins, MAX_WALL_M, setThickness, unjoinAll } from './wallPlan.js';
+
+const NOTE_KEYS = {
+  reading: 'aimFork.rooms.reading',
+  unread: 'aimFork.rooms.unread',
+  short: 'aimFork.rooms.short',
+  wide: 'aimFork.rooms.wide',
+  noWall: 'aimFork.rooms.noWall',
+  many: 'aimFork.rooms.many',
+} as const satisfies Record<NonNullable<WallNote>, string>;
+
+export const TOOLS = [
+  { tool: 'select', icon: MousePointer2, label: 'aimFork.rooms.move', hint: 'aimFork.rooms.moveHint' },
+  { tool: 'wall', icon: Minus, label: 'aimFork.rooms.wall', hint: 'aimFork.rooms.wallHint' },
+  { tool: 'line', icon: SeparatorVertical, label: 'aimFork.rooms.line', hint: 'aimFork.rooms.lineHint' },
+  { tool: 'join', icon: Combine, label: 'aimFork.rooms.join', hint: 'aimFork.rooms.joinHint' },
+  { tool: 'opening', icon: DoorOpen, label: 'aimFork.rooms.opening', hint: 'aimFork.rooms.openingHint' },
+] as const satisfies readonly { tool: WallTool; icon: unknown; label: string; hint: string }[];
+
+export const BUTTON = 'inline-flex h-7 items-center gap-1 rounded border border-zinc-300 bg-white px-2 text-xs text-zinc-900 hover:bg-zinc-100 disabled:opacity-40 aria-pressed:border-blue-600 aria-pressed:bg-blue-50 aria-pressed:text-blue-700';
+
+const CM = 100;
+const MM = 1000;
+const KIND_KEYS = { door: 'aimFork.rooms.kindDoor', window: 'aimFork.rooms.kindWindow', opening: 'aimFork.rooms.kindOpening' } as const satisfies Record<OpeningKind, string>;
+
+/** A number taken over on Enter or on leaving the field, so that half of it typed changes nothing. */
+function NumberField({ value, min, onValue }: { value: number; min: number; onValue: (v: number) => void }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const take = () => {
+    const v = Number(typed);
+    if (typed !== null && v >= min && v !== value) onValue(v);
+    setTyped(null);
+  };
+  return (
+    <input
+      type="number"
+      min={min}
+      step={10}
+      className="h-7 w-20 rounded border border-zinc-300 bg-white px-1 text-right"
+      value={typed ?? value}
+      onChange={(e) => setTyped(e.target.value)}
+      onBlur={take}
+      onKeyDown={(e) => e.key === 'Enter' && take()}
+      data-aim-opening-width
+    />
+  );
+}
+
+/** What to do now, or what went wrong. */
+export function WallSays({ idle }: { idle?: string }) {
+  const { t } = useTranslation();
+  const { edit, tool, note, error } = useRoomsEdit();
+  let said = idle ?? '';
+  if (edit) said = t(TOOLS.find((item) => item.tool === tool)!.hint);
+  if (note) said = t(NOTE_KEYS[note]);
+  return <output className={error ? 'text-red-700' : ''} title={error ?? said}>{error ?? said}</output>;
+}
+
+const STEPS = [
+  { step: 'computing', label: 'aimFork.rooms.stepComputing' },
+  { step: 'building', label: 'aimFork.rooms.stepBuilding' },
+  { step: 'done', label: 'aimFork.rooms.stepDone' },
+] as const satisfies readonly { step: SaveStep; label: string }[];
+
+/** Seconds since `since`, counted again every second while shown. */
+function useSeconds(since: number, running: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [running]);
+  return Math.max(0, Math.round((now - since) / 1000));
+}
+
+/**
+ * Samuel 23 Dec: after a save the real steps of the server (rooms computed, model built, model here) with the seconds
+ * so far, and what may be done meanwhile: the job runs on the server, so looking around, another storey or another page
+ * are fine; only the walls of this plan wait (AIM answers job_busy until the rooms are computed).
+ */
+export function SaveSteps({ progress }: { progress: SaveProgress }) {
+  const { t } = useTranslation();
+  const running = progress.step === 'computing' || progress.step === 'building';
+  const seconds = useSeconds(progress.since, running);
+  const at = progress.step === 'slow' ? -1 : STEPS.findIndex((item) => item.step === progress.step);
+  return (
+    <div
+      className="flex flex-col items-center gap-1 text-xs text-zinc-700"
+      data-aim-rooms-progress={progress.step}
+      role="status"
+    >
+      <ol className="flex flex-wrap items-center justify-center gap-1.5">
+        {STEPS.map((item, i) => {
+          const state = progress.step === 'done' || i < at ? 'done' : i === at ? 'now' : 'next';
+          return (
+            <li
+              key={item.step}
+              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${state === 'done' ? 'bg-green-50 text-green-800' : state === 'now' ? 'bg-blue-50 font-semibold text-blue-800' : 'text-zinc-400'}`}
+              data-aim-rooms-step={state}
+            >
+              {state === 'done' ? <Check className="size-3.5" aria-hidden /> : state === 'now' ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <span aria-hidden>{i + 1}</span>}
+              {t(item.label)}
+              {state === 'now' ? ` ${t('aimFork.rooms.seconds', { count: seconds })}` : null}
+            </li>
+          );
+        })}
+      </ol>
+      <span className="text-center">
+        {t(progress.step === 'done' ? 'aimFork.rooms.stepsDone' : progress.step === 'slow' ? 'aimFork.rooms.stepsSlow' : 'aimFork.rooms.stepsMeanwhile')}
+      </span>
+    </div>
+  );
+}
+
+/** The tools, the chosen wall or opening, Undo and Save: the same over the PDF and in 3D. */
+export function WallTools({ builtAt = null }: { builtAt?: string | null }) {
+  const { t } = useTranslation();
+  const { edit, tool, selected, opening, openingKind, thickness, busy, dims } = useRoomsEdit();
+  const wall = edit?.draft.walls.find((w) => w.key === selected) ?? null;
+  const hole = edit && opening ? (shownOpenings(edit.draft).find((o) => o.id === opening) ?? null) : null;
+  const changed = useMemo(() => (edit ? changesOf(edit.draft).length : 0), [edit]);
+  if (!edit) return null;
+  // the field belongs to the chosen wall, else to the next one drawn; a boundary has no thickness
+  const thick = wall ? !wall.line : tool === 'wall';
+  const setThick = (cm: number) => {
+    const m = cm / CM;
+    if (!(m > 0) || m > MAX_WALL_M) return;
+    if (wall) applyDraft(setThickness(edit.draft, wall.key, m));
+    else useRoomsEdit.setState({ thickness: m });
+  };
+  return (
+    <>
+      {TOOLS.map(({ tool: item, icon: Icon, label, hint }) => (
+        <button
+          key={item}
+          type="button"
+          className={BUTTON}
+          aria-pressed={tool === item}
+          title={t(hint)}
+          onClick={() => useRoomsEdit.setState({ tool: item, selected: null, opening: null, note: null })}
+          data-aim-wall-tool={item}
+        >
+          <Icon className="size-3.5" aria-hidden />
+          {t(label)}
+        </button>
+      ))}
+      {thick ? (
+        <label className="inline-flex items-center gap-1">
+          {t('aimFork.rooms.thickness')}
+          <input
+            type="number"
+            min={1}
+            max={MAX_WALL_M * CM}
+            className="h-7 w-16 rounded border border-zinc-300 bg-white px-1 text-right"
+            value={Math.round((wall?.t ?? thickness) * CM)}
+            onChange={(e) => setThick(e.target.valueAsNumber)}
+            data-aim-wall-thickness
+          />
+          cm
+        </label>
+      ) : null}
+      {hole || tool === 'opening' ? (
+        <select
+          className="h-7 rounded border border-zinc-300 bg-white px-1"
+          aria-label={t('aimFork.rooms.openingKind')}
+          value={hole?.kind ?? openingKind}
+          onChange={(e) => {
+            const kind = e.target.value as OpeningKind;
+            useRoomsEdit.setState({ openingKind: kind });
+            if (hole) applyDraft(setOpeningKind(edit.draft, hole.id, kind));
+          }}
+          data-aim-opening-kind
+        >
+          {OPENING_KINDS.map((kind) => <option key={kind} value={kind}>{t(KIND_KEYS[kind])}</option>)}
+        </select>
+      ) : null}
+      {hole?.host ? (
+        <label className="inline-flex items-center gap-1">
+          {t('aimFork.rooms.openingWidth')}
+          <NumberField value={Math.round(hole.w * MM)} min={MIN_OPENING_M * MM} onValue={(mm) => applyDraft(setOpeningWidth(edit.draft, hole.id, mm / MM))} />
+          mm
+        </label>
+      ) : null}
+      {tool === 'join' && keptJoins(edit.draft).length > 0 ? (
+        // Samuel 23 Dec: a saved join that went wrong is taken back here; the rooms are computed again on save
+        <button type="button" className={BUTTON} disabled={busy} onClick={() => applyDraft(unjoinAll(edit.draft))} data-aim-walls-unjoin>
+          {t('aimFork.rooms.unjoin', { count: keptJoins(edit.draft).length })}
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className={`${BUTTON} ${dims ? 'border-blue-600 text-blue-700' : ''}`}
+        aria-pressed={dims}
+        onClick={() => useRoomsEdit.setState({ dims: !dims })}
+        data-aim-walls-dims
+      >
+        <Ruler className="size-3.5" aria-hidden />
+        {t('aimFork.rooms.dims')}
+      </button>
+      <button type="button" className={BUTTON} disabled={!wall && !hole} onClick={() => (hole ? dropOpening(hole.id) : wall && dropWall(wall.key))} data-aim-wall-remove>
+        <Trash2 className="size-3.5" aria-hidden />
+        {t('aimFork.rooms.remove')}
+      </button>
+      <button type="button" className={BUTTON} disabled={edit.past.length === 0 || busy} onClick={undoWalls} data-aim-walls-undo>
+        <Undo2 className="size-3.5" aria-hidden />
+        {t('aimFork.rooms.undo')}
+      </button>
+      <button
+        type="button"
+        className={`${BUTTON} border-blue-600 bg-blue-600 text-white hover:bg-blue-700`}
+        disabled={changed === 0 || busy}
+        onClick={() => void saveWalls(builtAt)}
+        data-aim-walls-save
+      >
+        {t('aimFork.rooms.save', { count: changed })}
+      </button>
+      <button type="button" className={BUTTON} disabled={busy} onClick={discardWalls} data-aim-walls-cancel>
+        {t('aimFork.rooms.cancel')}
+      </button>
+    </>
+  );
+}

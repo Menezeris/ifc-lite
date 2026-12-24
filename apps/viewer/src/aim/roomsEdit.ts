@@ -10,12 +10,17 @@
 
 import { create } from 'zustand';
 import { request } from './aimDigitize.js';
+import { parseSheetPage, type SheetPage } from './sheetPlan.js';
+import { parseOpenings, removeOpening, tooWide, type OpeningKind } from './wallOpenings.js';
 import { changesOf, DEFAULT_WALL_M, draftOf, MAX_CHANGES, parseJoins, parseWalls, removeWall, tooShort, type WallDraft } from './wallPlan.js';
 
-export type WallTool = 'select' | 'wall' | 'line' | 'join';
+export type WallTool = 'select' | 'wall' | 'line' | 'join' | 'opening';
+
+/** Where the walls are edited: over the PDF of the drawing (AIM D-320), or over the lowered storey in 3D. */
+export type WallView = 'sheet' | 'scene';
 
 /** What to say under the tools; `error` carries the words of AIM. */
-export type WallNote = 'reading' | 'short' | 'many' | null;
+export type WallNote = 'reading' | 'unread' | 'short' | 'wide' | 'many' | 'noWall' | null;
 
 /**
  * Samuel 23 Dec ("realny loading bar ... či možeme dalej medzičasom robit"): after a save, the steps the server really
@@ -35,13 +40,22 @@ interface WallEdit {
   draft: WallDraft;
   /** Earlier drafts, the last one is where Undo goes. */
   past: readonly WallDraft[];
+  view: WallView;
+  /** The page of the PDF the walls lie on. */
+  page: SheetPage | null;
 }
 
 interface RoomsEditState {
   edit: WallEdit | null;
+  /** The drawing being opened, edited or followed after a save, and where. */
+  target: { documentId: string; view: WallView } | null;
   tool: WallTool;
   /** The chosen wall. */
   selected: string | null;
+  /** The chosen opening; a wall and an opening are never chosen together. */
+  opening: string | null;
+  /** Kind of the next drawn opening. */
+  openingKind: OpeningKind;
   /** Thickness of the next drawn wall (m). */
   thickness: number;
   /** Samuel 23 Dec: the lengths of the walls written on them, to compare with the dimensions of the drawing. */
@@ -52,8 +66,8 @@ interface RoomsEditState {
   error: string | null;
 }
 
-const NOTHING = { edit: null, tool: 'select' as const, selected: null, busy: false };
-export const useRoomsEdit = create<RoomsEditState>()(() => ({ ...NOTHING, thickness: DEFAULT_WALL_M, note: null, progress: null, error: null }));
+const NOTHING = { edit: null, tool: 'select' as const, selected: null, opening: null, busy: false };
+export const useRoomsEdit = create<RoomsEditState>()(() => ({ ...NOTHING, target: null, openingKind: 'door', thickness: DEFAULT_WALL_M, note: null, progress: null, error: null }));
 
 /** How long "done" stays before the usual words come back. */
 const DONE_SHOWN_MS = 8000;
@@ -79,7 +93,7 @@ let asked = 0;
 
 export function discardWalls(): void {
   asked += 1;
-  useRoomsEdit.setState({ ...NOTHING, note: null, progress: null, error: null });
+  useRoomsEdit.setState({ ...NOTHING, target: null, note: null, progress: null, error: null });
 }
 
 const text = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -88,13 +102,14 @@ const text = (err: unknown) => (err instanceof Error ? err.message : String(err)
 const WAIT_MS = 4000;
 const WAIT_TRIES = 45;
 
-export async function editWalls(documentId: string): Promise<void> {
+export async function editWalls(documentId: string, view: WallView = 'scene'): Promise<void> {
   const mine = ++asked;
-  useRoomsEdit.setState({ ...NOTHING, busy: true, note: null, progress: null, error: null });
+  useRoomsEdit.setState({ ...NOTHING, target: { documentId, view }, busy: true, note: null, progress: null, error: null });
   try {
     for (let tries = 0; ; tries += 1) {
-      const got = (await request('walls', { document_id: documentId })) as { rev?: unknown; busy?: unknown; walls?: unknown; joins?: unknown };
+      const got = (await request('walls', { document_id: documentId })) as { rev?: unknown; busy?: unknown; walls?: unknown; joins?: unknown; openings?: unknown; page?: unknown };
       if (mine !== asked) return;
+      if (got.busy !== true && typeof got.rev !== 'string') return useRoomsEdit.setState({ busy: false, note: 'unread' });
       if (got.busy === true || typeof got.rev !== 'string') {
         // Samuel 23 Dec: the rooms are being computed (after a save); the editor waits and opens by itself
         useRoomsEdit.setState({ busy: true, note: 'reading' });
@@ -106,7 +121,10 @@ export async function editWalls(documentId: string): Promise<void> {
         if (mine !== asked) return;
         continue;
       }
-      useRoomsEdit.setState({ busy: false, note: null, edit: { documentId, rev: got.rev, draft: draftOf(parseWalls(got.walls), parseJoins(got.joins)), past: [] } });
+      const page = parseSheetPage(got.page);
+      if (view === 'sheet' && !page) return useRoomsEdit.setState({ busy: false, note: 'unread' });
+      const draft = draftOf(parseWalls(got.walls), parseJoins(got.joins), parseOpenings(got.openings));
+      useRoomsEdit.setState({ busy: false, note: null, edit: { documentId, rev: got.rev, draft, past: [], view, page } });
       return;
     }
   } catch (err) {
@@ -133,7 +151,7 @@ export function undoWalls(): void {
   const { edit } = useRoomsEdit.getState();
   const last = edit?.past.at(-1);
   if (!edit || !last) return;
-  useRoomsEdit.setState({ edit: { ...edit, draft: last, past: edit.past.slice(0, -1) }, selected: null, note: null, error: null });
+  useRoomsEdit.setState({ edit: { ...edit, draft: last, past: edit.past.slice(0, -1) }, selected: null, opening: null, note: null, error: null });
 }
 
 /** A follow of a save gives up after this long and says so (the job and the build go on on the server). */
@@ -180,6 +198,7 @@ export async function saveWalls(builtBefore: string | null = null): Promise<void
   const changes = changesOf(edit.draft);
   if (changes.length === 0) return discardWalls();
   if (tooShort(edit.draft)) return useRoomsEdit.setState({ note: 'short' });
+  if (tooWide(edit.draft)) return useRoomsEdit.setState({ note: 'wide' });
   if (changes.length > MAX_CHANGES) return useRoomsEdit.setState({ note: 'many' });
   const mine = asked;
   useRoomsEdit.setState({ busy: true, note: null, error: null });
@@ -201,4 +220,12 @@ export function dropWall(key: string): void {
   if (!draft) return;
   applyDraft(removeWall(draft, key));
   useRoomsEdit.setState({ selected: null });
+}
+
+/** The chosen opening goes away; its wall closes there. */
+export function dropOpening(id: string): void {
+  const draft = useRoomsEdit.getState().edit?.draft;
+  if (!draft) return;
+  applyDraft(removeOpening(draft, id));
+  useRoomsEdit.setState({ opening: null });
 }

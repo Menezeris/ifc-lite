@@ -7,7 +7,7 @@
  * posúva len kolieskom (natívny scroll) a stredným tlačidlom (autoscroll
  * prehliadača). Ťahanie začne len na prázdnej ploche strany: výber textu
  * (text pdf.js) a klikateľné prvky (odkazy z popiskov D-130, tlačidlá, vstupy)
- * ostávajú nedotknuté. Dotyk sa nemení, ten posúva natívne.
+ * ostávajú nedotknuté; čo sa nad výkresom ťahá samo (steny, otvory, rohy), nesie `data-aim-drag`. Dotyk sa nemení, ten posúva natívne.
  */
 
 import { capturePointer, releasePointer } from '@/lib/pointer-capture';
@@ -17,7 +17,7 @@ export const PAN_THRESHOLD_PX = 4;
 
 const TEXT_SELECTOR = '.pdf-doc-text-layer span';
 const INTERACTIVE_SELECTOR =
-  'button, a, input, select, textarea, label, summary, [role="button"], [contenteditable="true"]';
+  'button, a, input, select, textarea, label, summary, [role="button"], [contenteditable="true"], [data-aim-drag]';
 
 /** Najmenšie, čo z cieľa udalosti treba (testovateľné bez DOM). */
 export interface PanTarget {

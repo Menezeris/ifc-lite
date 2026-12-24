@@ -19,7 +19,7 @@ const BAND_COLOR = { low: 'rgb(220 38 38)', medium: 'rgb(217 119 6)', high: 'rgb
 const NODE_COLOR = 'rgb(37 99 235)';
 const DRAFT_COLOR = 'rgb(147 51 234)';
 
-function usePageBox(pdf: PDFDocumentProxy | null | undefined, page: number, active: boolean): PageBox | null {
+export function usePageBox(pdf: PDFDocumentProxy | null | undefined, page: number, active: boolean): PageBox | null {
   const [box, setBox] = useState<PageBox | null>(null);
   useEffect(() => {
     if (!active || !pdf) return;
@@ -35,7 +35,7 @@ function usePageBox(pdf: PDFDocumentProxy | null | undefined, page: number, acti
 }
 
 /** Bod PDF pod ukazovateľom (percentá vrstvy späť na body). */
-function eventPt(e: { clientX: number; clientY: number }, el: HTMLElement | null, box: PageBox): Pt | null {
+export function eventPt(e: { clientX: number; clientY: number }, el: HTMLElement | null, box: PageBox): Pt | null {
   const r = el?.getBoundingClientRect();
   if (!r || r.width <= 0 || r.height <= 0) return null;
   return fromPercent(box, ((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100);
@@ -192,6 +192,7 @@ export function AimDigitizeLayer({ docId, page, pdf }: { docId: string; page: nu
             style={{ ...pos(toPercent(box, p)), borderColor: NODE_COLOR }}
             onPointerDown={(e) => startDrag(e, n.id, i)}
             data-aim-digitize-corner={i}
+            data-aim-drag
           />
         )))}
       {draft?.map((p, i) => (
@@ -217,6 +218,7 @@ function Dot({ at, color, solid, selected, onClick, onPointerDown, id, node }: {
         onClick();
       }}
       onPointerDown={onPointerDown}
+      {...(onPointerDown ? { 'data-aim-drag': '' } : {})}
       className={onClick || onPointerDown ? 'pointer-events-auto absolute cursor-pointer rounded-full' : 'absolute rounded-full'}
       style={{
         ...pos(at), width: size, height: size,

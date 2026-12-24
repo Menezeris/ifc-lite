@@ -1,0 +1,62 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/**
+ * "Upraviť steny" in the bar of a digitized floor plan and, while the walls are edited over it, a row of its own with the
+ * tools (AIM D-320). The row stays while a save is followed, so the person sees when the rooms are computed.
+ */
+
+import { useEffect } from 'react';
+import { PencilRuler } from 'lucide-react';
+import { useTranslation } from '@/i18n';
+import { SaveSteps, WallSays, WallTools } from './AimWallTools.js';
+import { reload, useAimDigitize } from './aimDigitize.js';
+import { DOC_ICON, docButtonClass } from './docToolbar.js';
+import { useRoomsEdit } from './roomsEdit.js';
+import { useRoomsView } from './roomsView.js';
+import { drawsOn } from './sheetMeta.js';
+import { openSheetWalls } from './sheetWalls.js';
+
+export function AimSheetWallsBar({ docId }: { docId: string }) {
+  const { t } = useTranslation();
+  const traced = useAimDigitize((s) => {
+    const known = s.sheets[docId];
+    if (known?.kind !== 'sheet' || known.calibrated.length === 0) return false;
+    return s.activeDoc !== docId || !s.meta || drawsOn(s.meta.sheetType);
+  });
+  const here = useRoomsEdit((s) => s.target?.view === 'sheet' && s.target.documentId === docId);
+  const { edit, busy, note, error, progress } = useRoomsEdit();
+  const builtAt = useRoomsView((s) => (s.view?.documentId === docId ? s.view.builtAt : null));
+  const step = here ? progress?.step : undefined;
+  useEffect(() => {
+    // the rooms are computed from the new walls: their outlines on the drawing too
+    if (step === 'building' || step === 'done') void reload();
+  }, [step]);
+
+  if (!traced && !here) return null;
+  const open = here && edit !== null;
+  const says = here && (note !== null || error !== null || busy);
+  return (
+    <>
+      {open ? null : (
+        <button type="button" disabled={here && busy} onClick={() => openSheetWalls(docId)} title={t('aimFork.rooms.editHint')} className={docButtonClass('idle')} data-aim-sheet-walls>
+          <PencilRuler className={DOC_ICON} aria-hidden />
+          {t('aimFork.rooms.edit')}
+        </button>
+      )}
+      {open ? (
+        // two lines of a fixed height: a row that grew when something was chosen would move the drawing under the pointer
+        <div className="basis-full border-t bg-white text-xs text-zinc-700" data-aim-sheet-walls-bar="edit">
+          <div className="flex h-9 items-center gap-1.5 overflow-x-auto overflow-y-hidden px-2 [&>*]:shrink-0"><WallTools builtAt={builtAt} /></div>
+          <div className="h-5 truncate px-2"><WallSays /></div>
+        </div>
+      ) : null}
+      {!open && (says || (here && progress)) ? (
+        <div className="flex basis-full flex-wrap items-center gap-1.5 border-t bg-white px-2 py-1 text-xs text-zinc-700" data-aim-sheet-walls-bar="view">
+          {says ? <WallSays /> : progress ? <SaveSteps progress={progress} /> : null}
+        </div>
+      ) : null}
+    </>
+  );
+}

@@ -29,6 +29,8 @@ import { AimDigitizeValues } from './AimDigitizeValues.js';
 import { AimDigitizeCalibrate } from './AimDigitizeCalibrate.js';
 import { AimDigitizeReviewList } from './AimDigitizeReviewList.js';
 import { AimDigitizeSheetPicker } from './AimDigitizeSheetPicker.js';
+import { AimSheetWallsBar } from './AimSheetWallsBar.js';
+import { useRoomsEdit } from './roomsEdit.js';
 import { drawsOn } from './sheetMeta.js';
 import { useAimUnderlays3d } from './aimUnderlays3d.js';
 
@@ -49,7 +51,12 @@ const typing = (el: Element | null) =>
 export function AimDigitizeBar({ docId }: { docId: string }) {
   const isMobile = useViewerStore((s) => s.isMobile);
   useDigitizeDoc(docId);
-  return isMobile ? <AimDigitizeControls docId={docId} /> : null;
+  return (
+    <>
+      {isMobile ? <AimDigitizeControls docId={docId} /> : null}
+      <AimSheetWallsBar docId={docId} />
+    </>
+  );
 }
 
 /** Správanie výkresu Digitalizácie, kým je jeho záložka otvorená (bez ovládania). */
@@ -107,6 +114,8 @@ function useDigitizeDoc(docId: string) {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       if (typing(document.activeElement) || e.ctrlKey || e.metaKey || e.altKey) return;
+      // the keys belong to the walls while they are corrected over this drawing (D-320)
+      if (useRoomsEdit.getState().edit?.view === 'sheet') return;
       const st = useAimDigitize.getState();
       if (st.draft && e.key === 'Enter') void finishRoom();
       else if (st.draft && e.key === 'Backspace') undoPoint();
