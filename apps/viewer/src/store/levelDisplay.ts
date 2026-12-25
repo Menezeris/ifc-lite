@@ -72,13 +72,22 @@ function storeyExists(ref: EntityRef): boolean {
   return !!store && !!view && effectiveStoreyIds(store, view).includes(ref.expressId);
 }
 
+// >>> AIM-FORK: Solo without a named storey follows the storey selected in the tree (laptop 25 Dec: 1NP was selected, 5NP was isolated)
+/** The selected storeys (all contributions of a unified one), when nothing but storeys is selected; else none. */
+function selectedStoreyRefs(): EntityRef[] {
+  const { selectedEntities, selectedEntity } = useViewerStore.getState();
+  const refs = selectedEntities.length > 0 ? selectedEntities : selectedEntity ? [selectedEntity] : [];
+  return refs.length > 0 && refs.every(storeyExists) ? [...refs] : [];
+}
+// <<< AIM-FORK
+
 /**
  * Apply a level-display mode through the single unified storey-isolation
  * channel.
  *
  * - `solo`  : focus + isolate the passed storeys (one logical unified level
- *             can contain contributions from several models), else the active
- *             storey, else the top storey. Sets `activeStorey` +
+ *             can contain contributions from several models), else the storey
+ *             selected in the tree, else the active storey, else the top one. Sets `activeStorey` +
  *             `selectedStoreys` so the renderer isolates every contribution
  *             via the existing `computedIsolatedIds` path.
  * - others  : clear the storey isolation so Stacked / Exploded show every
@@ -90,7 +99,10 @@ export function applyLevelDisplayMode(mode: LevelDisplayMode, soloRefs?: readonl
     // A unified storey has one ref per model. Keep every loaded contribution;
     // stale refs after a model removal are ignored. With no valid explicit
     // target, fall back to the active or highest storey as before.
-    const requested = soloRefs?.length ? soloRefs : s.activeStorey ? [s.activeStorey] : [];
+    // >>> AIM-FORK: the selected storey goes before the one shown last
+    const picked = soloRefs?.length ? soloRefs : selectedStoreyRefs();
+    const requested = picked.length ? picked : s.activeStorey ? [s.activeStorey] : [];
+    // <<< AIM-FORK
     const refs = requested.filter(storeyExists);
     if (refs.length === 0) {
       const fallback = pickTopStorey();

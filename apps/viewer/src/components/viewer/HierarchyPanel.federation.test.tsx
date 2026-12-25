@@ -284,6 +284,31 @@ describe('HierarchyPanel — federated unified-storey selection', () => {
       'the effective renderer isolation retains elements from both models');
   });
 
+  // >>> AIM-FORK: Solo above the storeys follows the selected storey (laptop 25 Dec)
+  it('Solo without a named storey isolates the storey selected in the tree, not the top or the last one', () => {
+    useViewerStore.setState({
+      models: new Map([
+        ['m1', federatedModel('m1', makeStore(5, 0, 'Level 1'))],
+        ['m2', federatedModel('m2', makeStore(6, 10, 'Level 2'))],
+      ]),
+    });
+    const container = renderPanel();
+    const mode = (name: string) => {
+      const button = [...container.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')]
+        .find((entry) => entry.textContent === name);
+      assert.ok(button, `the ${name} mode is there`);
+      act(() => button.click());
+    };
+    act(() => { storeyRow(container, 'Level 1').click(); });
+    mode('Solo');
+    assert.deepEqual(useViewerStore.getState().selectedStoreys, new Set([5]));
+    mode('Stacked');
+    act(() => { storeyRow(container, 'Level 2').click(); });
+    mode('Solo');
+    assert.deepEqual(useViewerStore.getState().selectedStoreys, new Set([1006]), 'the selection goes before the storey shown last');
+  });
+  // <<< AIM-FORK
+
   it('Ctrl/Cmd toggles and Shift extends storey entity selection across models (#5885)', () => {
     useViewerStore.setState({
       models: new Map([
