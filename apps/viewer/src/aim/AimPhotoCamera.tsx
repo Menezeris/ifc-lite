@@ -18,6 +18,7 @@ import { SOURCE } from './bridge-core.js';
 import { anchorBoundsLookup, type ModelsLike } from './capturePinPlace.js';
 import { isClickGesture, type PointerPoint } from './focus-dismiss.js';
 import { dragPose, limitPose, postPhotoCamera, targetOf, usePhotoCamera, type PhotoPose, type Vec3 } from './photoCamera.js';
+import { standInRoom } from './photoLandmarks.js';
 import { pinPointInBounds } from './siteNotePlace.js';
 
 const WHEEL_STEP = 0.001;
@@ -31,7 +32,7 @@ const apart = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 function placeOf(world: Vec3 | null, guid: string | null): Vec3 | null {
   if (world || !guid) return world;
   const bounds = anchorBoundsLookup(useViewerStore.getState().models as unknown as ModelsLike)(guid);
-  return bounds ? pinPointInBounds(bounds) : null;
+  return bounds ? standInRoom(guid, pinPointInBounds(bounds)) : null;
 }
 
 export function AimPhotoCamera() {

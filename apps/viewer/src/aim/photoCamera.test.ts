@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import type { MeshData } from '@ifc-lite/geometry';
 
 import { PHOTO_FOV_MAX, PHOTO_PITCH_LIMIT, dragPose, handlePhotoCamera, limitPose, parsePhotoCamera, setPhotoCameraPost, targetOf, usePhotoCamera } from './photoCamera.js';
-import { cornersOnly, insideOutline, landmarksInScene, openingOf, openingsOf, roomOf } from './photoLandmarks.js';
+import { cornersOnly, insideOutline, landmarksInScene, openingOf, openingsOf, roomOf, standInside } from './photoLandmarks.js';
 import { viewerDirection } from './siteNoteGeometry.js';
 import { cameraYaw } from './siteNotePlace.js';
 
@@ -101,6 +101,16 @@ describe('what can be recognised in the photo', () => {
     const at = (x: number, z: number, bottom = 0) => ({ kind: 'door' as const, ends: [[x, z], [x + 0.9, z]] as [[number, number], [number, number]], bottom, top: bottom + 2 });
     assert.deepEqual(openingsOf([at(1, -0.1), at(4, 4), at(1, 0, 3.2)], room, null), [at(1, -0.1)]);
     assert.deepEqual(openingsOf([at(1, 0), at(50, 0)], null, { x: 1, y: 1, z: 1 }), [at(1, 0)]);
+  });
+
+  it('stands in the middle of a room, and in its widest part when the middle is in a wall', () => {
+    const box: [number, number][] = [[0, 0], [4, 0], [4, 4], [0, 4]];
+    assert.deepEqual(standInside({ x: 2, y: 1.5, z: 2 }, box), { x: 2, y: 1.5, z: 2 });
+    const bend: [number, number][] = [[0, 0], [10, 0], [10, 3], [2, 3], [2, 10], [0, 10]];
+    const stand = standInside({ x: 5, y: 1.5, z: 5 }, bend);
+    assert.ok(insideOutline([stand.x, stand.z], bend));
+    assert.equal(stand.y, 1.5);
+    assert.ok(Math.abs(stand.z - 1.5) < 0.25, `in the 3 m wide part, not the 2 m one: ${JSON.stringify(stand)}`);
   });
 
   it('answers with nothing when there is no room and no place', () => {

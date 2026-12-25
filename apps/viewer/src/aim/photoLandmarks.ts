@@ -191,6 +191,36 @@ function distanceToOutline([x, z]: Plan, outline: readonly Plan[]): number {
   }));
 }
 
+/** Tried places over the wider side of a room's box. */
+const STAND_STEPS = 24;
+
+/** `centre` when it is inside the room, else the place farthest from the walls: the middle of an L-shaped room's box is in a wall. */
+export function standInside(centre: Vec3, outline: readonly Plan[]): Vec3 {
+  if (insideOutline([centre.x, centre.z], outline)) return centre;
+  const [xs, zs] = [outline.map(([x]) => x), outline.map(([, z]) => z)];
+  const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  const step = Math.max(x1 - x0, z1 - z0) / STAND_STEPS;
+  let best = centre;
+  let room = 0;
+  for (let x = x0 + step / 2; step > 0 && x < x1; x += step) {
+    for (let z = z0 + step / 2; z < z1; z += step) {
+      const free = insideOutline([x, z], outline) ? distanceToOutline([x, z], outline) : 0;
+      if (free > room) [room, best] = [free, { x, y: centre.y, z }];
+    }
+  }
+  return best;
+}
+
+/** Where to stand in the room with this GlobalId when the photo's place is not known. */
+export function standInRoom(guid: string, centre: Vec3): Vec3 {
+  const models = useViewerStore.getState().models as unknown as ModelsLike;
+  const ref = resolveGuids(models, [guid])[0];
+  if (!ref) return centre;
+  const id = toGlobalIdFromModels(models, ref.modelId, ref.expressId);
+  const room = roomOf([...models.values()].flatMap((m) => (m.geometryResult?.meshes ?? []).filter((mesh) => mesh.expressId === id)));
+  return room ? standInside(centre, room.outline) : centre;
+}
+
 /** The openings in the room's walls (or near the photo when the room has no outline). */
 export function openingsOf(openings: readonly PhotoOpening[], room: PhotoRoom | null, world: Vec3 | null): PhotoOpening[] {
   const middle = (o: PhotoOpening): Plan => [(o.ends[0][0] + o.ends[1][0]) / 2, (o.ends[0][1] + o.ends[1][1]) / 2];

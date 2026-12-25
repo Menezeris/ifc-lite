@@ -287,8 +287,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
 
     // 3D -> host: a capture pin click opens its gallery/panorama host-side (D-073).
     useCapturePinsStore.getState().setEmitClick((captureId) => post({ source: SOURCE, type: 'CAPTURE_PIN_CLICK', captureId }));
-    setPhotoCameraPost((m) => window.parent.postMessage(m, origin())); // a 360 photo beside the model (AIM D-371)
-    setCaptureEditPost((m) => window.parent.postMessage(m, origin())); // moving and turning a photo pin (Samuel 15 Dec)
+    for (const wire of [setPhotoCameraPost, setCaptureEditPost]) wire((m) => window.parent.postMessage(m, origin())); // a 360 photo beside the model (AIM D-371), moving and turning a photo pin (Samuel 15 Dec)
 
     window.addEventListener('message', onMessage);
     applyStartLocale(window.location.search); // the platform language at the start (AIM D-269)
@@ -305,8 +304,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
       useViewerStore.getState().setDocumentEventHandler(null);
       useCapturePinsStore.getState().setEmitClick(null); setCaptureEditPost(null); setPhotoCameraPost(null);
       useCapturePinsStore.getState().setPins([]);
-      useAimDecorationsStore.getState().clear();
-      useAimDerivationsStore.getState().clear();
+      for (const store of [useAimDecorationsStore, useAimDerivationsStore]) store.getState().clear();
       useAimDocRegionStore.setState({ request: null, highlights: null }); // D-117/D-123: výrez ani rámiky nepatria ďalšej relácii
       resetLensFromChat(); // D-096: izolácia a AIM chat lens neprežijú odpojenie mostu
       removeFocusDismiss?.();
