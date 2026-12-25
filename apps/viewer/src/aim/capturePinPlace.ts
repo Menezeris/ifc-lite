@@ -7,6 +7,7 @@
  * - a pin with its own `world` point sits there;
  * - a note saved with a room only (the shell's note page, a phone without a pick) sits in the middle of its anchor
  *   (`anchorGuid`, the room), at eye height, so every note shows in 3D and on the plan;
+ * - several such pins of one room stand in a small ring, else the last one would cover the others (AIM D-362);
  * - `yaw` (radians, 0 = IFC +Y, counter-clockwise, D-073) turns a photo's view cone; a 360 panorama shows a ring.
  * Pure geometry plus one hook over the viewer store; CapturePinLayer and AimPlanSiteNotePins share it.
  */
@@ -50,17 +51,34 @@ export function anchorBoundsLookup(models: ModelsLike, expected = 1) {
   };
 }
 
+const RING_PINS = 8;
+const RING_STEP_M = 0.6;
+
+/** The first pin of a room keeps its middle, the next ones go round it, a wider ring after every eight; never past the walls. */
+export function besideOthers(middle: Vec3, bounds: { min: Vec3; max: Vec3 }, before: number): Vec3 {
+  if (before === 0) return middle;
+  const angle = ((before - 1) % RING_PINS) * ((2 * Math.PI) / RING_PINS);
+  const ring = RING_STEP_M * (1 + Math.floor((before - 1) / RING_PINS));
+  const reachX = Math.min(ring, (bounds.max.x - bounds.min.x) * 0.4);
+  const reachZ = Math.min(ring, (bounds.max.z - bounds.min.z) * 0.4);
+  return { x: middle.x + reachX * Math.cos(angle), y: middle.y, z: middle.z + reachZ * Math.sin(angle) };
+}
+
 /** Pins with a point: their own, or the middle of their anchor at eye height; pins whose anchor is not loaded drop. */
 export function placePins(pins: readonly CapturePinWire[], models: ModelsLike): PlacedPin[] {
   const boundsOf = anchorBoundsLookup(models, pins.length);
   const out: PlacedPin[] = [];
+  const inRoom = new Map<string, number>();
   for (const pin of pins) {
     if (pin.world) {
       out.push(pin as PlacedPin);
       continue;
     }
     const bounds = pin.anchorGuid ? boundsOf(pin.anchorGuid) : null;
-    if (bounds) out.push({ ...pin, world: pinPointInBounds(bounds) });
+    if (!bounds || !pin.anchorGuid) continue;
+    const before = inRoom.get(pin.anchorGuid) ?? 0;
+    inRoom.set(pin.anchorGuid, before + 1);
+    out.push({ ...pin, world: besideOthers(pinPointInBounds(bounds), bounds, before) });
   }
   return out;
 }

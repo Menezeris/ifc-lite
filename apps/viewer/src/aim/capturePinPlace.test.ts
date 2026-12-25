@@ -5,7 +5,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 
-import { pinsInScene, type PlacedPin } from './capturePinPlace.js';
+import { pinTone } from './capturePinLook.js';
+import { besideOthers, pinsInScene, type PlacedPin } from './capturePinPlace.js';
 
 const model = (guids: Record<string, number>, visible = true) => ({
   visible,
@@ -37,5 +38,31 @@ describe('pinsInScene (AIM D-276)', () => {
   it('pri izolácii ostanú len body ukotvené k izolovaným prvkom', () => {
     const models = new Map([['a', model({ R1: 1, R2: 2 })]]);
     assert.deepStrictEqual(pinsInScene(pins, models as never, new Set([1])).map((p) => p.id), ['room']);
+  });
+});
+
+describe('pins of one room (AIM D-362)', () => {
+  const bounds = { min: { x: 0, y: 0, z: 0 }, max: { x: 1, y: 3, z: 10 } };
+  const middle = { x: 0.5, y: 1.5, z: 5 };
+
+  it('the first pin stays in the middle, the others stand apart from it and from each other', () => {
+    const spots = Array.from({ length: 9 }, (_, i) => besideOthers(middle, bounds, i));
+    assert.deepStrictEqual(spots[0], middle);
+    const places = new Set(spots.map((p) => `${p.x.toFixed(3)}:${p.z.toFixed(3)}`));
+    assert.equal(places.size, 9);
+  });
+
+  it('a pin never leaves the room, however many there are', () => {
+    for (let i = 0; i < 200; i += 1) {
+      const p = besideOthers(middle, bounds, i);
+      assert.ok(p.x > 0 && p.x < 1 && p.z > 0 && p.z < 10, `pin ${i}`);
+    }
+  });
+
+  it('a private record and a note without a photo have colours of their own', () => {
+    assert.equal(pinTone({ kind: 'photo' }, false), 'photo');
+    assert.equal(pinTone({ kind: 'photo', note: true }, false), 'note');
+    assert.equal(pinTone({ kind: 'photo', note: true, personal: true }, false), 'personal');
+    assert.equal(pinTone({ kind: 'photo', personal: true }, true), 'selected');
   });
 });

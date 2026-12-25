@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useMemo } from 'react';
-import { Camera, Orbit, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
 import { totalYupOffset } from '@/lib/geo/coordinate-frame';
@@ -19,6 +19,7 @@ import { useCapturePinsStore } from './capturePinsStore.js';
 import { placeSiteNote, useSiteNotePlace } from './siteNotePlace.js';
 import { pageHeading, pinOnPage, planPick } from './siteNoteGeometry.js';
 import { usePlacedPins } from './capturePinPlace.js';
+import { PIN_TONES, pinIcon, pinTone } from './capturePinLook.js';
 
 function useModelOffset() {
   const models = useViewerStore((s) => s.models);
@@ -50,7 +51,7 @@ export function AimPlanSiteNotePins({ docId, page }: { docId: string; page: numb
   return (
     <>
       {shown.map(({ pin, at, heading }) => {
-        const Icon = pin.kind === 'pano360' ? Orbit : Camera;
+        const Icon = pinIcon(pin);
         return (
           <div key={pin.id}>
           {(heading !== null || pin.kind === 'pano360') && (
@@ -69,7 +70,7 @@ export function AimPlanSiteNotePins({ docId, page }: { docId: string; page: numb
             type="button"
             title={pin.name}
             data-aim-plan-site-note={pin.id}
-            className="absolute z-20 flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-background bg-sky-600 text-white shadow hover:bg-sky-700"
+            className={`absolute z-20 flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-background text-white shadow hover:brightness-90 ${PIN_TONES[pinTone(pin, false)].badge}`}
             style={{ left: `${at.left}%`, top: `${at.top}%` }}
             onClick={(e) => {
               e.stopPropagation();

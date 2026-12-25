@@ -14,7 +14,6 @@
  */
 
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Camera, Orbit } from 'lucide-react';
 
 import { useViewerStore } from '../store/index.js';
 import { useCapturePinsStore } from './capturePinsStore.js';
@@ -26,6 +25,7 @@ import { useAimLegendStore } from './aimLegendStore.js';
 import { AimSiteNotePlacingBanner } from './AimSiteNotePins.js';
 import { usePlacedPins, viewOutline } from './capturePinPlace.js';
 import { pinAge } from './siteNoteGeometry.js';
+import { PIN_TONES, pinIcon, pinTone } from './capturePinLook.js';
 import { useCapturePinEdit } from './capturePinEdit.js';
 
 /** Malá legenda AIM chat lens (D-125) - modul až keď ju chat zapne. */
@@ -48,6 +48,8 @@ interface ProjectedPin {
   thumbUrl?: string;
   count?: number;
   takenAt?: string;
+  note?: true;
+  personal?: true;
   screen: { x: number; y: number } | null;
   /** The view cone (photo with a heading) or ring (360) on screen, D-272. */
   outline: string | null;
@@ -126,7 +128,7 @@ export function CapturePinLayer() {
         const outline = points.length > 2 && points.every(Boolean)
           ? points.map((q) => `${Math.round(q!.x)},${Math.round(q!.y)}`).join(' ')
           : null;
-        return { id: p.id, kind: p.kind, name: p.name, thumbUrl: p.thumbUrl, count: p.count, takenAt: p.takenAt, screen: project(p.world), outline };
+        return { id: p.id, kind: p.kind, name: p.name, thumbUrl: p.thumbUrl, count: p.count, takenAt: p.takenAt, note: p.note, personal: p.personal, screen: project(p.world), outline };
       });
       const serialized = next
         .map((p) => `${p.id}:${p.screen?.x ?? 'x'}:${p.screen?.y ?? 'y'}:${p.outline ?? ''}:${p.count ?? 1}:${p.takenAt ?? ''}`)
@@ -170,13 +172,7 @@ export function CapturePinLayer() {
             <polygon
               key={pin.id}
               points={pin.outline}
-              className={
-                selectedId === pin.id
-                  ? 'fill-orange-500/25 stroke-orange-500'
-                  : pin.kind === 'pano360'
-                    ? 'fill-violet-500/15 stroke-violet-500'
-                    : 'fill-sky-500/20 stroke-sky-500'
-              }
+              className={PIN_TONES[pinTone(pin, selectedId === pin.id)].cone}
               strokeWidth={1.5}
             />
           ) : null,
@@ -184,26 +180,18 @@ export function CapturePinLayer() {
       </svg>
       {projected.map((pin) => {
         if (!pin.screen) return null;
-        const isSelected = selectedId === pin.id;
         const isPano = pin.kind === 'pano360';
-        const Icon = isPano ? Orbit : Camera;
+        const Icon = pinIcon(pin);
         // AIM D-284: a pin is a place; the badge counts its shots, the dot tells the age of the newest one.
         const count = typeof pin.count === 'number' && pin.count > 1 ? Math.floor(pin.count) : null;
         const age = pinAge(pin.takenAt, now);
-        const label = [pin.name ?? (isPano ? '360° panoráma' : 'Fotka'), count ? `${count} ×` : null, pin.takenAt ? pin.takenAt.slice(0, 10) : null]
+        const label = [pin.name ?? (isPano ? '360° panoráma' : pin.note ? 'Poznámka' : 'Fotka'), pin.personal ? 'len ja' : null, count ? `${count} ×` : null, pin.takenAt ? pin.takenAt.slice(0, 10) : null]
           .filter(Boolean)
           .join(' · ');
         const thumb = pin.thumbUrl && !brokenThumbs.has(pin.thumbUrl) ? pin.thumbUrl : null;
         // A map marker (15 Dec): a rounded head with the photo or a pictogram, a tip on the exact place, a badge
-        // with the kind. Photo = sky, 360 = violet, the selected pin orange; the name shows on hover.
-        const tone = isSelected ? 'orange' : isPano ? 'violet' : 'sky';
-        const head = {
-          sky: 'border-sky-600 bg-sky-500',
-          violet: 'border-violet-600 bg-violet-500',
-          orange: 'border-orange-600 bg-orange-500 ring-4 ring-orange-300/60',
-        }[tone];
-        const tip = { sky: 'border-t-sky-600', violet: 'border-t-violet-600', orange: 'border-t-orange-600' }[tone];
-        const badge = { sky: 'bg-sky-600', violet: 'bg-violet-600', orange: 'bg-orange-600' }[tone];
+        // with the kind (colours: capturePinLook); the name shows on hover.
+        const { head, tip, badge } = PIN_TONES[pinTone(pin, selectedId === pin.id)];
         return (
           <div
             key={pin.id}

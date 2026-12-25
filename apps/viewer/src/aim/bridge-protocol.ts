@@ -131,7 +131,7 @@ export interface CapturePinWire {
   anchorGuid?: string;
   yaw?: number; // radians, 0 = IFC +Y, counter-clockwise (D-073): the photo's view cone
   pitch?: number; // radians, up positive (Samuel 15 Dec): tilts the view cone
-  name?: string;
+  name?: string; note?: true; personal?: true; // AIM D-362: a note without a photo; a private record, sent to its author only
   thumbUrl?: string;
   count?: number; // AIM D-284: the pin is a place; shots of the host's filter it holds (absent = 1)
   takenAt?: string; // AIM D-284: ISO time of the newest shot at the place (age colour)
