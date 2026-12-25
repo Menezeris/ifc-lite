@@ -56,7 +56,8 @@ Rules and reasons: `docs/FORK_MAINTENANCE.md` ("Fast CI for AIM pull requests", 
 ## 2. Fast local checks
 
 ```bash
-cd apps/viewer && npx tsc --noEmit
+cd apps/viewer && pnpm run typecheck; echo "exit $?"   # 2 to 5 min: background. Only "exit 0" is a pass, a run cut by a
+                                                       # timeout prints nothing too (25 Dec: a missing icon import blanked 3D)
 npx tsx --import ./src/test/vite-module-hooks.mjs --test src/aim/<changed>.test.ts
 cd ../.. && node scripts/check-rtc-frame-copies.mjs && node scripts/check-module-size.mjs
 node scripts/check-i18n-literals.mjs && node scripts/check-test-glob-coverage.mjs

@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useMemo } from 'react';
-import { X } from 'lucide-react';
+import { Camera, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
 import { totalYupOffset } from '@/lib/geo/coordinate-frame';
