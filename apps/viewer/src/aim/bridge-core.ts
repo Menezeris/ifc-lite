@@ -18,7 +18,7 @@ export const SOURCE = 'aim-bridge' as const;
  * viewer; `host_actions` = the AIM ribbon group "Models" sends HOST_ACTION; `aim_properties` = AIM_PROPERTIES_LOAD
  * is read (D-249). Additive, older hosts ignore it.
  */
-export const VIEWER_CAPABILITIES = ['models_set', 'host_actions', 'aim_properties'] as const;
+export const VIEWER_CAPABILITIES = ['models_set', 'host_actions', 'aim_properties', 'photo_camera'] as const;
 
 export type ViewerCapability = (typeof VIEWER_CAPABILITIES)[number];
 

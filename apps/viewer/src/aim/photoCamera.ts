@@ -1,0 +1,135 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/**
+ * The 3D view looking from the place of a 360 photo (AIM D-371): the host shows the photo beside the model and both turn
+ * together. This file is the small part the bridge needs at start: the messages, their check and the state.
+ * AimPhotoCamera.tsx (loaded while a photo is linked) moves the camera; photoLandmarks.ts reads the room for alignment.
+ *
+ * Host -> viewer `PHOTO_CAMERA {camera, pick?}`: `camera` = where the photo stands and looks (viewer Y-up world, radians;
+ * yaw 0 = IFC +Y, counter-clockwise; vertical field of view), sent for every turn of the photo; null ends it and gives
+ * the user the view from before. Without `world` the photo stands in the middle of its room (`guid`). While `pick` is on,
+ * a click gives the point under it instead of selecting the element.
+ * Viewer -> host `PHOTO_CAMERA_MOVED {world, yaw, pitch, fov}`: the user turned the model (and once at the start, with
+ * the place used; `world` null = no place is known). `PHOTO_POINT {world}`: the picked point.
+ * Host -> viewer `PHOTO_LANDMARKS {request, guid, world}` -> `PHOTO_LANDMARKS_FOUND {request, room, openings}`.
+ */
+
+import { create } from 'zustand';
+
+import { SOURCE } from './bridge-core.js';
+import type { PhotoLandmarks } from './photoLandmarks.js';
+
+export type Vec3 = { x: number; y: number; z: number };
+
+export interface PhotoPose {
+  yaw: number;
+  pitch: number;
+  /** Vertical field of view, radians. */
+  fov: number;
+}
+
+export interface PhotoCameraRequest extends PhotoPose {
+  world: Vec3 | null;
+  guid: string | null;
+}
+
+/** Straight up or down has no heading, so the view stops just before. */
+export const PHOTO_PITCH_LIMIT = (89 * Math.PI) / 180;
+export const PHOTO_FOV_MIN = (20 * Math.PI) / 180;
+export const PHOTO_FOV_MAX = (100 * Math.PI) / 180;
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function pointOf(v: unknown): Vec3 | null {
+  if (!v || typeof v !== 'object') return null;
+  const { x, y, z } = v as Record<string, unknown>;
+  return finite(x) && finite(y) && finite(z) ? { x, y, z } : null;
+}
+
+const guidOf = (v: unknown) => (typeof v === 'string' && /^[0-9A-Za-z_$]{22}$/.test(v) ? v : null);
+
+export function limitPose(pose: PhotoPose): PhotoPose {
+  const turn = Math.PI * 2;
+  return {
+    yaw: Math.abs(pose.yaw) <= Math.PI ? pose.yaw : pose.yaw - turn * Math.round(pose.yaw / turn),
+    pitch: clamp(pose.pitch, -PHOTO_PITCH_LIMIT, PHOTO_PITCH_LIMIT),
+    fov: clamp(pose.fov, PHOTO_FOV_MIN, PHOTO_FOV_MAX),
+  };
+}
+
+/** Where the camera looks: a point one metre in front of it (close, so near walls are not cut away). */
+export function targetOf(world: Vec3, pose: PhotoPose): Vec3 {
+  const flat = Math.cos(pose.pitch);
+  return {
+    x: world.x - Math.sin(pose.yaw) * flat,
+    y: world.y + Math.sin(pose.pitch),
+    z: world.z - Math.cos(pose.yaw) * flat,
+  };
+}
+
+/** The pose after a drag of `dx`, `dy` pixels over a view `height` pixels high: the picture follows the pointer. */
+export function dragPose(pose: PhotoPose, dx: number, dy: number, height: number): PhotoPose {
+  const perPixel = pose.fov / Math.max(1, height);
+  return limitPose({ ...pose, yaw: pose.yaw + dx * perPixel, pitch: pose.pitch + dy * perPixel });
+}
+
+/** `PHOTO_CAMERA` of the host, null when the data is something else. */
+export function parsePhotoCamera(data: unknown): { camera: PhotoCameraRequest | null; pick: boolean } | null {
+  const m = data as { source?: unknown; type?: unknown; camera?: unknown; pick?: unknown } | null;
+  if (!m || typeof m !== 'object' || m.source !== SOURCE || m.type !== 'PHOTO_CAMERA') return null;
+  if (m.camera === null) return { camera: null, pick: false };
+  const c = m.camera as Record<string, unknown> | undefined;
+  if (!c || !finite(c.yaw) || !finite(c.pitch) || !finite(c.fov)) return null;
+  return {
+    camera: { world: pointOf(c.world), guid: guidOf(c.guid), ...limitPose({ yaw: c.yaw, pitch: c.pitch, fov: c.fov }) },
+    pick: m.pick === true,
+  };
+}
+
+export type PhotoCameraMessage =
+  | ({ source: typeof SOURCE; type: 'PHOTO_CAMERA_MOVED'; world: Vec3 | null } & PhotoPose)
+  | { source: typeof SOURCE; type: 'PHOTO_POINT'; world: Vec3 }
+  | ({ source: typeof SOURCE; type: 'PHOTO_LANDMARKS_FOUND'; request: string } & PhotoLandmarks);
+
+interface PhotoCameraState {
+  /** The linked photo's view, null when none is linked. */
+  camera: PhotoCameraRequest | null;
+  pick: boolean;
+}
+
+export const usePhotoCamera = create<PhotoCameraState>(() => ({ camera: null, pick: false }));
+
+let post: ((message: PhotoCameraMessage) => void) | null = null;
+
+/** AimBridge wires the channel to the host (null on unmount). */
+export function setPhotoCameraPost(next: typeof post): void {
+  post = next;
+  if (!next) usePhotoCamera.setState({ camera: null, pick: false });
+}
+
+export function postPhotoCamera(message: PhotoCameraMessage): void {
+  post?.(message);
+}
+
+/** Handles the host's messages of the linked photo; true when the message was one. */
+export function handlePhotoCamera(data: unknown): boolean {
+  const message = parsePhotoCamera(data);
+  if (message) {
+    usePhotoCamera.setState(message);
+    return true;
+  }
+  const ask = data as { source?: unknown; type?: unknown; request?: unknown; guid?: unknown; world?: unknown } | null;
+  if (!ask || typeof ask !== 'object' || ask.source !== SOURCE || ask.type !== 'PHOTO_LANDMARKS') return false;
+  const { request } = ask;
+  if (typeof request !== 'string' || request.length === 0 || request.length > 64) return true;
+  void import('./photoLandmarks.js')
+    .then((m) => postPhotoCamera({ source: SOURCE, type: 'PHOTO_LANDMARKS_FOUND', request, ...m.landmarksInScene(guidOf(ask.guid), pointOf(ask.world)) }))
+    .catch((err: unknown) => {
+      console.warn('[aim-bridge] PHOTO_LANDMARKS failed', err);
+      postPhotoCamera({ source: SOURCE, type: 'PHOTO_LANDMARKS_FOUND', request, room: null, openings: [] });
+    });
+  return true;
+}

@@ -27,6 +27,7 @@ import { usePinPlacement, viewOutline } from './capturePinPlace.js';
 import { pinAge } from './siteNoteGeometry.js';
 import { PIN_TONES, pinIcon, pinTone } from './capturePinLook.js';
 import { useCapturePinEdit } from './capturePinEdit.js';
+import { usePhotoCamera } from './photoCamera.js';
 
 /** Malá legenda AIM chat lens (D-125) - modul až keď ju chat zapne. */
 const AimLensLegendCard = lazy(() => import('./AimLensLegendCard.js').then((m) => ({ default: m.AimLensLegendCard })));
@@ -35,6 +36,12 @@ const AimCapturePinEdit = lazy(() => import('./AimCapturePinEdit.js').then((m) =
 function AimCapturePinEditSlot() {
   const editing = useCapturePinEdit((s) => s.id !== null);
   return editing ? <Suspense fallback={null}><AimCapturePinEdit /></Suspense> : null;
+}
+/** The camera of a linked 360 photo (D-371) - module only while a photo is linked. */
+const AimPhotoCamera = lazy(() => import('./AimPhotoCamera.js').then((m) => ({ default: m.AimPhotoCamera })));
+function AimPhotoCameraSlot() {
+  const linked = usePhotoCamera((s) => s.camera !== null);
+  return linked ? <Suspense fallback={null}><AimPhotoCamera /></Suspense> : null;
 }
 function AimLegendSlot() {
   const visible = useAimLegendStore((s) => s.visible);
@@ -58,6 +65,7 @@ interface ProjectedPin {
 const AGE_DOT = { fresh: 'bg-emerald-500', older: 'bg-amber-500', old: 'bg-slate-400' } as const;
 
 export function CapturePinLayer() {
+  const linkedPhoto = usePhotoCamera((s) => s.camera !== null);
   const { pins: placed, lost } = usePinPlacement();
   const placedRef = useRef(placed);
   placedRef.current = placed;
@@ -161,6 +169,7 @@ export function CapturePinLayer() {
     <AimLegendSlot />
     <AimSiteNotePlacingBanner />
     <AimLostPinsNotice lost={lost} />
+    <AimPhotoCameraSlot />
     <div
       ref={containerRef}
       className="absolute inset-0 pointer-events-none overflow-hidden"
@@ -169,7 +178,7 @@ export function CapturePinLayer() {
     >
       <svg className="absolute inset-0 size-full" aria-hidden>
         {projected.map((pin) =>
-          pin.outline ? (
+          pin.outline && !linkedPhoto ? (
             <polygon
               key={pin.id}
               points={pin.outline}
@@ -180,7 +189,7 @@ export function CapturePinLayer() {
         )}
       </svg>
       {projected.map((pin) => {
-        if (!pin.screen) return null;
+        if (!pin.screen || linkedPhoto) return null; // seen from inside a photo, pins would only cover the view
         const isPano = pin.kind === 'pano360';
         const Icon = pinIcon(pin);
         // AIM D-284: a pin is a place; the badge counts its shots, the dot tells the age of the newest one.
