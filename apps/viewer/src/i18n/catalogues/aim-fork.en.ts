@@ -294,6 +294,8 @@ export const aimForkEn = {
   'aimFork.records.moved': "Documents ({count}) are in the Records tab",
   'aimFork.records.pinsLabel': "Pins",
   'aimFork.records.pinsHint': "Show the pins of all photos and site notes in 3D and on plans (off by default)",
+  'aimFork.records.pinsLost': "No pin: {count}. The place of these records is in none of the loaded models. Find them in the information register.",
+  'aimFork.records.pinsLostClose': "Close",
   /** Device-health toasts of the 3D view (upstream device-loss-report.ts and device-loss-recovery-report.ts), so a Slovak or Czech viewer does not show them in English (AIM D-269, Samuel 16 Dec). */
   'aimFork.deviceHealth.lostRecovering': 'The graphics device was lost, so the 3D view has stopped drawing. Automatic recovery is starting; reload the page if it does not return.',
   'aimFork.deviceHealth.lostReload': 'The graphics device was lost, so the 3D view has stopped drawing. Reload the page to restore rendering.',

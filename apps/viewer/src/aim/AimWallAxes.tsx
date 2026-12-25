@@ -4,25 +4,16 @@
 
 /** The walls over the lowered storey in 3D (AIM D-303 step 3); D-321 moves the editing over the PDF and this goes away. */
 
-import { useMemo, type WheelEvent as ReactWheelEvent } from 'react';
+import { type WheelEvent as ReactWheelEvent } from 'react';
 import { ifcToWorld, worldToIfcMetres } from '@ifc-lite/drawing-underlay';
 import { useViewerStore } from '@/store';
 import { useProjectorTick } from '@/components/viewport-ui/scene';
-import { totalYupOffset } from '@/lib/geo/coordinate-frame';
-import type { Vec3 } from './aimRoomFill.js';
+import { useModelOffset } from './capturePinPlace.js';
 import { SNAP_PX, WallCanvas, type WallProjection } from './AimWallCanvas.js';
 import { isSceneTarget } from './focus-dismiss.js';
 
 /** The host cuts the walls this high above the floor (AIM lib/viewer-rooms.ts); the axes lie on the cut. */
 const CUT_M = 1.1;
-
-function useModelOffset(): Vec3 {
-  const models = useViewerStore((s) => s.models);
-  return useMemo(() => {
-    const first = [...models.values()].find((m) => m.geometryResult?.coordinateInfo);
-    return totalYupOffset(first?.geometryResult?.coordinateInfo);
-  }, [models]);
-}
 
 /** The axes lie over the scene: the wheel over one still zooms it. */
 function zoom(e: ReactWheelEvent<SVGSVGElement>): void {

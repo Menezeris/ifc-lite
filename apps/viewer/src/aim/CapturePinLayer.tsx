@@ -22,8 +22,8 @@ import { AimRoomsLayer } from './AimRoomsLayer.js';
 import { AimRouteLayer } from './AimRouteLayer.js';
 import { AimProposalGhostLayer } from './AimProposalGhostLayer.js';
 import { useAimLegendStore } from './aimLegendStore.js';
-import { AimSiteNotePlacingBanner } from './AimSiteNotePins.js';
-import { usePlacedPins, viewOutline } from './capturePinPlace.js';
+import { AimLostPinsNotice, AimSiteNotePlacingBanner } from './AimSiteNotePins.js';
+import { usePinPlacement, viewOutline } from './capturePinPlace.js';
 import { pinAge } from './siteNoteGeometry.js';
 import { PIN_TONES, pinIcon, pinTone } from './capturePinLook.js';
 import { useCapturePinEdit } from './capturePinEdit.js';
@@ -58,7 +58,7 @@ interface ProjectedPin {
 const AGE_DOT = { fresh: 'bg-emerald-500', older: 'bg-amber-500', old: 'bg-slate-400' } as const;
 
 export function CapturePinLayer() {
-  const placed = usePlacedPins();
+  const { pins: placed, lost } = usePinPlacement();
   const placedRef = useRef(placed);
   placedRef.current = placed;
   const selectedId = useCapturePinsStore((s) => s.selectedId);
@@ -149,7 +149,7 @@ export function CapturePinLayer() {
 
   // Výplň miestností (D-119, D-125), čiara trasy (D-137) a malá legenda idú v tom istom lenivom module: ViewportContainer je na strope veľkosti.
   if (!bounds) {
-    return <><AimRoomFillLayer /><AimRouteLayer /><AimProposalGhostLayer /><AimRoomsLayer /><AimLegendSlot /><AimSiteNotePlacingBanner /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
+    return <><AimRoomFillLayer /><AimRouteLayer /><AimProposalGhostLayer /><AimRoomsLayer /><AimLegendSlot /><AimSiteNotePlacingBanner /><AimLostPinsNotice lost={lost} /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
   }
 
   return (
@@ -160,6 +160,7 @@ export function CapturePinLayer() {
     <AimRoomsLayer />
     <AimLegendSlot />
     <AimSiteNotePlacingBanner />
+    <AimLostPinsNotice lost={lost} />
     <div
       ref={containerRef}
       className="absolute inset-0 pointer-events-none overflow-hidden"

@@ -7,6 +7,10 @@
  * next selected element is the note's place: its GlobalId, a pin point in its bounds and the camera heading go to the
  * host as SITE_NOTE_PLACE. Wired once per bridge connection from `wireDocumentEvents` (docBridge.ts), so AimBridge
  * stays at its size budget.
+ *
+ * The viewport reads the selection for `selectionBounds` from its last render, so inside the store's own update it still
+ * answers for the element selected before: the note got a point of another element, or none (D-362). The place is
+ * therefore sent after that render.
  */
 
 import { useViewerStore } from '@/store';
@@ -21,6 +25,7 @@ import {
 } from './siteNotePlace.js';
 
 let stopWatching: (() => void) | null = null;
+let rendered: ReturnType<typeof setTimeout> | undefined;
 
 export function wireSiteNotes(post: (msg: SiteNotePlaceMessage) => void): void {
   setSiteNotePost(post);
@@ -31,13 +36,11 @@ export function wireSiteNotes(post: (msg: SiteNotePlaceMessage) => void): void {
     const guid = guidForEntity(state.models, state.selectedEntity);
     if (!guid) return;
     const callbacks = state.cameraCallbacks;
-    const bounds = callbacks.selectionBounds?.() ?? null;
-    placeSiteNote({
-      guid,
-      storeyGuid: null,
-      world: bounds ? pinPointInBounds(bounds) : null,
-      yaw: cameraYaw(callbacks.getViewpoint?.() ?? null),
-      plan: null,
-    });
+    const yaw = cameraYaw(callbacks.getViewpoint?.() ?? null);
+    clearTimeout(rendered);
+    rendered = setTimeout(() => {
+      const bounds = callbacks.selectionBounds?.() ?? null;
+      placeSiteNote({ guid, storeyGuid: null, world: bounds ? pinPointInBounds(bounds) : null, yaw, plan: null });
+    }, 0);
   });
 }

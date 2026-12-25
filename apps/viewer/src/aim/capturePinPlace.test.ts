@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 
 import { pinTone } from './capturePinLook.js';
-import { besideOthers, pinsInScene, type PlacedPin } from './capturePinPlace.js';
+import { besideOthers, pinsInScene, placePins, type PlacedPin } from './capturePinPlace.js';
 
 const model = (guids: Record<string, number>, visible = true) => ({
   visible,
@@ -64,5 +64,25 @@ describe('pins of one room (AIM D-362)', () => {
     assert.equal(pinTone({ kind: 'photo', note: true }, false), 'note');
     assert.equal(pinTone({ kind: 'photo', note: true, personal: true }, false), 'personal');
     assert.equal(pinTone({ kind: 'photo', personal: true }, true), 'selected');
+  });
+});
+
+describe('a room no loaded model draws (AIM D-362)', () => {
+  const note = (id: string, extra: object) => ({ id, kind: 'photo', anchorGuid: 'SCAN', ...extra }) as never;
+  const models = new Map([['a', model({ R1: 1 })]]) as never;
+
+  it('stands at eye height over the middle of its outline, in the frame of the scene', () => {
+    const [placed] = placePins([note('n', { ifc: { x: 10, y: 20, z: 3 } })], models, { x: 1, y: 2, z: 3 });
+    assert.deepStrictEqual(placed.world, { x: 9, y: 2.5, z: -23 });
+  });
+
+  it('keeps two notes of the room apart', () => {
+    const ifc = { x: 0, y: 0, z: 0 };
+    const [a, b] = placePins([note('a', { ifc }), note('b', { ifc })], models);
+    assert.notDeepStrictEqual(a.world, b.world);
+  });
+
+  it('drops a note without an outline or with a broken one', () => {
+    assert.deepStrictEqual(placePins([note('n', {}), note('m', { ifc: { x: 1, y: Number.NaN, z: 0 } })], models), []);
   });
 });

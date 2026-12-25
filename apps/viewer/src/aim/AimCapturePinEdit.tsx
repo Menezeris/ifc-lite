@@ -89,6 +89,8 @@ export function AimCapturePinEdit() {
   }, [id]);
 
   if (!id || !draft) return null;
+  // A text note looks nowhere, so there is nothing to turn.
+  const turns = placed.find((p) => p.id === id)?.note !== true;
 
   const onDown = (what: 'pin' | 'tip') => (e: ReactPointerEvent<HTMLElement>) => {
     e.preventDefault();
@@ -133,7 +135,7 @@ export function AimCapturePinEdit() {
           style={{ left: screen.pin.x, top: screen.pin.y }}
         />
       )}
-      {screen.tip && (
+      {turns && screen.tip && (
         <span
           {...handle}
           onPointerDown={onDown('tip')}
@@ -145,11 +147,11 @@ export function AimCapturePinEdit() {
       )}
       <div
         role="toolbar"
-        aria-label="Poloha a smer fotky"
+        aria-label={turns ? 'Poloha a smer fotky' : 'Poloha poznámky'}
         className="pointer-events-auto absolute bottom-10 left-1/2 flex -translate-x-1/2 flex-wrap items-center gap-3 rounded-lg border bg-background/95 px-3 py-2 text-xs shadow-lg"
       >
         <span className="flex items-center gap-1 font-medium">
-          <Move className="size-3.5" /> Poloha fotky
+          <Move className="size-3.5" /> {turns ? 'Poloha fotky' : 'Poloha poznámky'}
         </span>
         {height !== null && maxHeight !== null && floor !== null && (
           <label className="flex items-center gap-1">
@@ -166,32 +168,36 @@ export function AimCapturePinEdit() {
             <span className="w-12 tabular-nums">{height.toFixed(2)} m</span>
           </label>
         )}
-        <label className="flex items-center gap-1">
-          Smer
-          <input
-            type="range"
-            min={0}
-            max={359}
-            step={1}
-            value={yawDegrees(draft.yaw)}
-            onChange={(e) => update({ yaw: fromDegrees(Number(e.target.value)) })}
-            className="w-24"
-          />
-          <span className="w-9 tabular-nums">{yawDegrees(draft.yaw)}°</span>
-        </label>
-        <label className="flex items-center gap-1">
-          Sklon
-          <input
-            type="range"
-            min={-80}
-            max={80}
-            step={1}
-            value={pitchDegrees(draft.pitch)}
-            onChange={(e) => update({ pitch: fromDegrees(Number(e.target.value)) })}
-            className="w-20"
-          />
-          <span className="w-9 tabular-nums">{pitchDegrees(draft.pitch)}°</span>
-        </label>
+        {turns && (
+          <>
+            <label className="flex items-center gap-1">
+              Smer
+              <input
+                type="range"
+                min={0}
+                max={359}
+                step={1}
+                value={yawDegrees(draft.yaw)}
+                onChange={(e) => update({ yaw: fromDegrees(Number(e.target.value)) })}
+                className="w-24"
+              />
+              <span className="w-9 tabular-nums">{yawDegrees(draft.yaw)}°</span>
+            </label>
+            <label className="flex items-center gap-1">
+              Sklon
+              <input
+                type="range"
+                min={-80}
+                max={80}
+                step={1}
+                value={pitchDegrees(draft.pitch)}
+                onChange={(e) => update({ pitch: fromDegrees(Number(e.target.value)) })}
+                className="w-20"
+              />
+              <span className="w-9 tabular-nums">{pitchDegrees(draft.pitch)}°</span>
+            </label>
+          </>
+        )}
         <button
           type="button"
           onClick={() => useCapturePinEdit.getState().stop()}

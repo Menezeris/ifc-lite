@@ -7,6 +7,8 @@
  * - a pin with its own `world` point sits there;
  * - a note saved with a room only (the shell's note page, a phone without a pick) sits in the middle of its anchor
  *   (`anchorGuid`, the room), at eye height, so every note shows in 3D and on the plan;
+ * - a room no loaded model draws (a building captured from drawings, a scan) comes with the middle of its outline
+ *   (`ifc`); without one the pin has no place, and the layer says how many there are (AIM D-362);
  * - several such pins of one room stand in a small ring, else the last one would cover the others (AIM D-362);
  * - `yaw` (radians, 0 = IFC +Y, counter-clockwise, D-073) turns a photo's view cone; a 360 panorama shows a ring.
  * Pure geometry plus one hook over the viewer store; CapturePinLayer and AimPlanSiteNotePins share it.
@@ -14,14 +16,16 @@
 
 import { useMemo } from 'react';
 import type { MeshData } from '@ifc-lite/geometry';
+import { ifcToWorld } from '@ifc-lite/drawing-underlay';
 import { useViewerStore } from '@/store';
+import { totalYupOffset } from '@/lib/geo/coordinate-frame';
 import { toGlobalIdFromModels } from '../store/globalId.js';
 import { createEntityBoundsLookup } from '../utils/viewportUtils.js';
 import { resolveGuids } from './bridge-protocol.js';
 import type { CapturePinWire, GuidResolvableModel } from './bridge-protocol.js';
 import { useCapturePinsStore } from './capturePinsStore.js';
 import { useCapturePinEdit } from './capturePinEdit.js';
-import { pinPointInBounds } from './siteNotePlace.js';
+import { PIN_EYE_HEIGHT, pinPointInBounds } from './siteNotePlace.js';
 import { shownPins } from './aimRecords.js';
 
 export { viewOutline } from './siteNoteGeometry.js';
@@ -64,8 +68,23 @@ export function besideOthers(middle: Vec3, bounds: { min: Vec3; max: Vec3 }, bef
   return { x: middle.x + reachX * Math.cos(angle), y: middle.y, z: middle.z + reachZ * Math.sin(angle) };
 }
 
-/** Pins with a point: their own, or the middle of their anchor at eye height; pins whose anchor is not loaded drop. */
-export function placePins(pins: readonly CapturePinWire[], models: ModelsLike): PlacedPin[] {
+/** Half of the square round an outline's middle in which the pins of one room stand (m); its walls are not known here. */
+const OUTLINE_REACH_M = 0.75;
+
+/** The box of an anchor known only by the middle of its outline: the pins stand at eye height above its floor. */
+function outlineBounds(ifc: Vec3, offset: Vec3): { min: Vec3; max: Vec3 } | null {
+  if (![ifc.x, ifc.y, ifc.z].every(Number.isFinite)) return null;
+  const floor = ifcToWorld(ifc, ifc.z, offset);
+  return {
+    min: { x: floor.x - OUTLINE_REACH_M, y: floor.y, z: floor.z - OUTLINE_REACH_M },
+    max: { x: floor.x + OUTLINE_REACH_M, y: floor.y + 2 * PIN_EYE_HEIGHT, z: floor.z + OUTLINE_REACH_M },
+  };
+}
+
+const NO_OFFSET: Vec3 = { x: 0, y: 0, z: 0 };
+
+/** Pins with a point: their own, the middle of their anchor at eye height, else of its outline; pins without any drop. */
+export function placePins(pins: readonly CapturePinWire[], models: ModelsLike, offset: Vec3 = NO_OFFSET): PlacedPin[] {
   const boundsOf = anchorBoundsLookup(models, pins.length);
   const out: PlacedPin[] = [];
   const inRoom = new Map<string, number>();
@@ -74,7 +93,7 @@ export function placePins(pins: readonly CapturePinWire[], models: ModelsLike): 
       out.push(pin as PlacedPin);
       continue;
     }
-    const bounds = pin.anchorGuid ? boundsOf(pin.anchorGuid) : null;
+    const bounds = (pin.anchorGuid ? boundsOf(pin.anchorGuid) : null) ?? (pin.ifc ? outlineBounds(pin.ifc, offset) : null);
     if (!bounds || !pin.anchorGuid) continue;
     const before = inRoom.get(pin.anchorGuid) ?? 0;
     inRoom.set(pin.anchorGuid, before + 1);
@@ -103,27 +122,50 @@ export function pinsInScene(
   });
 }
 
+/** The shift between IFC coordinates and the scene, taken from the first model with geometry. */
+export function useModelOffset(): Vec3 {
+  const models = useViewerStore((s) => s.models);
+  return useMemo(() => {
+    const first = [...models.values()].find((m) => m.geometryResult?.coordinateInfo);
+    return totalYupOffset(first?.geometryResult?.coordinateInfo);
+  }, [models]);
+}
+
+export interface PinPlacement {
+  pins: PlacedPin[];
+  /** How many of the pins to show have no place: their room is in no loaded model and has no outline. */
+  lost: number;
+}
+
 /** The pins of the store, placed against the loaded models and kept to what the scene shows. */
 export function usePlacedPins(): PlacedPin[] {
+  return usePinPlacement().pins;
+}
+
+export function usePinPlacement(): PinPlacement {
   const all = useCapturePinsStore((s) => s.pins);
   const visible = useCapturePinsStore((s) => s.visible);
   const selectedId = useCapturePinsStore((s) => s.selectedId);
-  // AIM D-278: pins are off by default; the selected one (a photo picked in the records tab) still shows.
-  const pins = useMemo(() => shownPins(all, visible, selectedId), [all, visible, selectedId]);
   const models = useViewerStore((s) => s.models);
   const geometryResult = useViewerStore((s) => s.geometryResult);
   const isolated = useViewerStore((s) => s.isolatedEntities);
   const editId = useCapturePinEdit((s) => s.id);
+  // AIM D-278: pins are off by default; the selected one (a photo picked in the records tab) still shows, and so does
+  // the one being moved, else its edit from the shell never began (D-362).
+  const pins = useMemo(() => shownPins(all, visible, selectedId, editId), [all, visible, selectedId, editId]);
   const draft = useCapturePinEdit((s) => s.draft);
+  const offset = useModelOffset();
   return useMemo(
     () => {
-      const placed = pinsInScene(placePins(pins, models as unknown as ModelsLike), models as unknown as ModelsLike, isolated);
+      const all = placePins(pins, models as unknown as ModelsLike, offset);
+      const placed = pinsInScene(all, models as unknown as ModelsLike, isolated);
       // The pin being moved shows where it goes now (Samuel 15 Dec).
-      return editId && draft ? placed.map((p) => (p.id === editId ? { ...p, ...draft } : p)) : placed;
+      const shown = editId && draft ? placed.map((p) => (p.id === editId ? { ...p, ...draft } : p)) : placed;
+      return { pins: shown, lost: pins.length - all.length };
     },
     // geometryResult: the anchors' meshes arrive after the pins.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pins, models, geometryResult, isolated, editId, draft],
+    [pins, models, geometryResult, isolated, editId, draft, offset],
   );
 }
 

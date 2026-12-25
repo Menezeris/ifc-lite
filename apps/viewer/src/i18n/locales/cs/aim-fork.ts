@@ -277,6 +277,8 @@ export const aimForkCs = {
   "aimFork.records.moved": "Dokumenty ({count}) jsou v záložce Záznamy",
   "aimFork.records.pinsLabel": "Piny",
   "aimFork.records.pinsHint": "Zobrazit piny všech fotek a poznámek z místa ve 3D a na půdorysech (výchozí vypnuto)",
+  "aimFork.records.pinsLost": "Bez pinu: {count}. Místo těchto záznamů není v žádném z načtených modelů. Najdeš je v registru informací.",
+  "aimFork.records.pinsLostClose": "Zavřít",
   "aimFork.deviceHealth.lostRecovering": "Grafické zařízení se ztratilo, 3D pohled přestal kreslit. Spouští se automatická obnova; pokud se pohled nevrátí, načtěte stránku znovu.",
   "aimFork.deviceHealth.lostReload": "Grafické zařízení se ztratilo, 3D pohled přestal kreslit. Pro obnovení zobrazení načtěte stránku znovu.",
   "aimFork.deviceHealth.restored": "Grafické zařízení je obnoveno, 3D pohled se znovu spouští.",

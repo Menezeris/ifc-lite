@@ -7,27 +7,20 @@
  * - the pins of the notes (CAPTURES_LOAD) on this page: a pin's own plan anchor, else its 3D point projected through
  *   the page's calibration when it lies on the page's storey; a click opens the note in the host (CAPTURE_PIN_CLICK);
  * - in place mode a transparent layer takes the click and sends the plan pin with its 3D point to the host.
- * Also the place mode banner over the 3D view (`AimSiteNotePlacingBanner`).
+ * Also the place mode banner over the 3D view (`AimSiteNotePlacingBanner`) and the line about pins without a place
+ * (`AimLostPinsNotice`).
  */
 
-import { useEffect, useMemo } from 'react';
-import { Camera, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Camera, MapPinOff, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
-import { totalYupOffset } from '@/lib/geo/coordinate-frame';
+import { useCapturePinEdit } from './capturePinEdit.js';
 import { useCapturePinsStore } from './capturePinsStore.js';
 import { placeSiteNote, useSiteNotePlace } from './siteNotePlace.js';
 import { pageHeading, pinOnPage, planPick } from './siteNoteGeometry.js';
-import { usePlacedPins } from './capturePinPlace.js';
+import { useModelOffset, usePlacedPins } from './capturePinPlace.js';
 import { PIN_TONES, pinIcon, pinTone } from './capturePinLook.js';
-
-function useModelOffset() {
-  const models = useViewerStore((s) => s.models);
-  return useMemo(() => {
-    const first = [...models.values()].find((m) => m.geometryResult?.coordinateInfo);
-    return totalYupOffset(first?.geometryResult?.coordinateInfo);
-  }, [models]);
-}
 
 export function AimPlanSiteNotePins({ docId, page }: { docId: string; page: number }) {
   const placement = useViewerStore((s) => s.underlayDrawings.get(docId)?.placement ?? null);
@@ -122,6 +115,34 @@ export function AimSiteNotePlacingBanner() {
       <Camera className="size-3.5 shrink-0" aria-hidden />
       <span>{t('aimFork.siteNote.placing')}</span>
       <button type="button" onClick={cancel} aria-label={t('aimFork.siteNote.cancel')} className="rounded-full p-0.5 hover:bg-white/20">
+        <X className="size-3.5" aria-hidden />
+      </button>
+    </div>
+  );
+}
+
+/** The "Pins" toggle is on and some records have no place in the scene: say how many and where to find them (D-362). */
+export function AimLostPinsNotice({ lost }: { lost: number }) {
+  const { t } = useTranslation();
+  const visible = useCapturePinsStore((s) => s.visible);
+  // The host asked to move a pin that has no place: the edit cannot begin, so say why.
+  const editing = useCapturePinEdit((s) => s.id !== null && s.draft === null);
+  // The card of a running edit stands at the same spot.
+  const moving = useCapturePinEdit((s) => s.draft !== null);
+  const loading = useViewerStore((s) => s.loading);
+  const hasModel = useViewerStore((s) => s.models.size > 0);
+  const [closedAt, setClosedAt] = useState(0);
+  // Closed for this many records; a further one says it again.
+  if (!(visible || editing) || moving || loading || !hasModel || lost <= closedAt) return null;
+  return (
+    <div
+      className="pointer-events-auto absolute bottom-3 left-1/2 z-20 flex max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-md border bg-background/95 px-3 py-1.5 text-xs shadow"
+      role="status"
+      data-aim-lost-pins={lost}
+    >
+      <MapPinOff className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      <span>{t('aimFork.records.pinsLost', { count: lost })}</span>
+      <button type="button" onClick={() => setClosedAt(lost)} aria-label={t('aimFork.records.pinsLostClose')} className="rounded p-0.5 hover:bg-muted">
         <X className="size-3.5" aria-hidden />
       </button>
     </div>
