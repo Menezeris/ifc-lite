@@ -32,6 +32,7 @@ import { AUTO_ROTATE_SPEED } from './autoRotatePlan.js';
 import { applyUnderlaySet } from './underlaysApply.js';
 import { useAimPlanPosition } from './aimPlanPosition.js';
 import { applyFacePreset } from './presetFresh.js';
+import { followStoreyCut, onStoreChangeForCut, stopStoreyCutFollow, type StoreyCutPlace } from './storeyCutFollow.js';
 
 type FocusSummary = () => { count: number; guids: string[] };
 /** Zvýraznenie z FOCUS (#94) - poskytne ho AimBridge po lenivom načítaní príkazov viditeľnosti. */
@@ -114,6 +115,19 @@ interface CutStorey { elevation: number; info: { modelId: string } }
  * false = rozsah modelu pre rez ešte nie je známy.
  */
 function cutAtStorey(storey: CutStorey, offsetM: number, flipped: boolean, showGizmo: boolean | undefined): boolean {
+  const place = () => storeyCutPlace(storey, offsetM);
+  const first = place();
+  if (!first) return false;
+  const apply = (position: number) => showSectionCut(useViewerStore.getState, { axis: 'down', position, flipped });
+  apply(first.position);
+  applyGizmo(showGizmo);
+  // laptop 24 Dec (L): the range of a model leaving or still streaming in put the cut at 0.09 m instead of 1.10 m
+  followStoreyCut(first, place, apply);
+  return true;
+}
+
+/** Where the cut `offsetM` above the storey lies in the scene's range now; null = range not known yet. */
+function storeyCutPlace(storey: CutStorey, offsetM: number): StoreyCutPlace | null {
   const state = useViewerStore.getState();
   // Rozsah, voči ktorému renderer reže, a rámec modelu, z ktorého je
   // elevácia podlažia (#63: holá federovaná obálka posunula rez).
@@ -123,10 +137,8 @@ function cutAtStorey(storey: CutStorey, offsetM: number, flipped: boolean, showG
     ?? [...state.models.values()].find((m) => m.geometryResult?.coordinateInfo)?.geometryResult?.coordinateInfo;
   const offY = totalYupOffset(frame).y;
   const position = storeyCutPercent(storey.elevation, offsetM, offY, range);
-  if (position === null) return false;
-  showSectionCut(useViewerStore.getState, { axis: 'down', position, flipped });
-  applyGizmo(showGizmo);
-  return true;
+  if (position === null || !range) return null;
+  return { key: `${range.min}|${range.max}|${offY}`, position };
 }
 
 /**
@@ -178,7 +190,10 @@ export function useAimViewCommands(bim: BimContext) {
     // Záložky a rezný box (D-132) tiež: ich príkazy idú synchrónne v poradí s ďalšími.
     void preloadTabs();
     void loadBox();
+    const stopCutFollow = useViewerStore.subscribe(onStoreChangeForCut);
     return () => {
+      stopCutFollow();
+      stopStoreyCutFollow();
       lastGizmo = undefined;
       autoRotating = false;
       void autoRotate?.then((m) => m.stopAutoRotate());

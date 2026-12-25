@@ -81,13 +81,13 @@ export function AimDigitizeReviewList() {
       >
         <div className="flex items-center gap-1.5">
           <span className={`size-2 shrink-0 rounded-full ${BAND_DOT[confidenceBand(c.confidence)]}`} aria-hidden />
-          <button type="button" className="min-w-0 flex-1 truncate text-left" onClick={() => select(c.id)} title={why ? `${candidateText(c)}\n${why}` : candidateText(c)}>
-            {candidateText(c)}
+          <button type="button" className="min-w-0 flex-1 truncate text-left" onClick={() => select(c.id)} title={why ? `${candidateText(c, t)}\n${why}` : candidateText(c, t)}>
+            {candidateText(c, t)}
           </button>
-          <button type="button" disabled={busy} onClick={() => void decideMany([c.id], 'confirm')} title={t('aimFork.digitize.confirm')} aria-label={`${t('aimFork.digitize.confirm')} ${candidateText(c)}`} className="rounded p-0.5 text-green-700 hover:bg-green-600/15 disabled:opacity-40">
+          <button type="button" disabled={busy} onClick={() => void decideMany([c.id], 'confirm')} title={t('aimFork.digitize.confirm')} aria-label={`${t('aimFork.digitize.confirm')} ${candidateText(c, t)}`} className="rounded p-0.5 text-green-700 hover:bg-green-600/15 disabled:opacity-40">
             <Check className="size-3.5" aria-hidden />
           </button>
-          <button type="button" disabled={busy} onClick={() => void decideMany([c.id], 'reject')} title={t('aimFork.digitize.reject')} aria-label={`${t('aimFork.digitize.reject')} ${candidateText(c)}`} className="rounded p-0.5 text-destructive hover:bg-destructive/15 disabled:opacity-40">
+          <button type="button" disabled={busy} onClick={() => void decideMany([c.id], 'reject')} title={t('aimFork.digitize.reject')} aria-label={`${t('aimFork.digitize.reject')} ${candidateText(c, t)}`} className="rounded p-0.5 text-destructive hover:bg-destructive/15 disabled:opacity-40">
             <X className="size-3.5" aria-hidden />
           </button>
         </div>

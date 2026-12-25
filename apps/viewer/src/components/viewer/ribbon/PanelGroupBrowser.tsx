@@ -14,6 +14,10 @@ import {
   DropdownMenuGroup, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { RibbonGroup, RibbonContentLargeButton } from './primitives';
+// >>> AIM-FORK: less used panels wait in a "More" submenu in the AIM profile (aim/aimUiProfile.ts)
+import { DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '@/components/ui/dropdown-menu';
+import { isAimMorePanel } from '@/aim/aimUiProfile';
+// <<< AIM-FORK
 
 export function PanelGroupBrowser() {
   const { t } = useTranslation();
@@ -30,6 +34,35 @@ export function PanelGroupBrowser() {
     toggle(id, 'ribbon');
   };
 
+  // >>> AIM-FORK: the list by task groups, once for the panels shown at once and once for More; an open panel is in sight
+  type PanelId = (typeof WORKSPACE_PANELS)[number]['id'];
+  const waits = (id: PanelId) => isAimMorePanel(id) && !isOpen(id);
+  const groups = (listed: (id: PanelId) => boolean) =>
+    PANEL_GROUPS
+      .map((group) => ({ group, panels: WORKSPACE_PANELS.filter((panel) => panel.group === group.id && isPanelOffered(panel.id) && listed(panel.id)) }))
+      // A separator only between groups that render: a host may switch a whole group off.
+      .filter(({ panels }) => panels.length > 0)
+      .map(({ group, panels }, index) => (
+        <DropdownMenuGroup key={group.id}>
+          {index > 0 && <DropdownMenuSeparator />}
+          <DropdownMenuLabel data-panel-group={group.id} title={t(group.descriptionKey)}>
+            {t(group.labelKey)}
+          </DropdownMenuLabel>
+          {panels.map((panel) => (
+            <DropdownMenuCheckboxItem
+              key={panel.id}
+              data-panel-id={panel.id}
+              checked={isOpen(panel.id)}
+              onCheckedChange={() => activate(panel.id, panel.region)}
+            >
+              <panel.Icon className="mr-2 h-4 w-4" />
+              {t(panel.titleKey)}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuGroup>
+      ));
+  // <<< AIM-FORK
+
   return (
     <RibbonGroup label={t('shellChrome.panelGroups.browse')}>
       <DropdownMenu>
@@ -45,29 +78,18 @@ export function PanelGroupBrowser() {
           />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="max-h-[70vh] w-72 overflow-y-auto">
-          {PANEL_GROUPS
-            .map((group) => ({ group, panels: WORKSPACE_PANELS.filter((panel) => panel.group === group.id && isPanelOffered(panel.id)) }))
-            // A separator only between groups that render: a host may switch a whole group off.
-            .filter(({ panels }) => panels.length > 0)
-            .map(({ group, panels }, index) => (
-              <DropdownMenuGroup key={group.id}>
-                {index > 0 && <DropdownMenuSeparator />}
-                <DropdownMenuLabel data-panel-group={group.id} title={t(group.descriptionKey)}>
-                  {t(group.labelKey)}
-                </DropdownMenuLabel>
-                {panels.map((panel) => (
-                  <DropdownMenuCheckboxItem
-                    key={panel.id}
-                    data-panel-id={panel.id}
-                    checked={isOpen(panel.id)}
-                    onCheckedChange={() => activate(panel.id, panel.region)}
-                  >
-                    <panel.Icon className="mr-2 h-4 w-4" />
-                    {t(panel.titleKey)}
-                  </DropdownMenuCheckboxItem>
-                ))}
-              </DropdownMenuGroup>
-            ))}
+          {/* >>> AIM-FORK: outside the AIM profile nothing waits in More */}
+          {groups((id) => !waits(id))}
+          {WORKSPACE_PANELS.some((panel) => isPanelOffered(panel.id) && waits(panel.id)) && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger data-panel-more="">{t('shellChrome.activityBar.moreCaption')}</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="max-h-[70vh] w-72 overflow-y-auto">{groups(waits)}</DropdownMenuSubContent>
+              </DropdownMenuSub>
+            </>
+          )}
+          {/* <<< AIM-FORK */}
         </DropdownMenuContent>
       </DropdownMenu>
     </RibbonGroup>

@@ -26,6 +26,10 @@ import { useTranslation } from '@/i18n';
 import type { PanelLocation } from '@/hooks/usePanelControls';
 import { getPanelDef, panelGroupDefinition, type WorkspacePanelId } from '@/lib/panels/registry';
 
+// >>> AIM-FORK: in the AIM profile More holds the less used panels (aim/aimUiProfile.ts)
+import { isAimUiProfile } from '@/aim/aimUiProfile';
+// <<< AIM-FORK
+
 type T = ReturnType<typeof useTranslation>['t'];
 
 /** Where an open panel is, in words: the menu's stand-in for the rail's
@@ -90,7 +94,9 @@ export function ActivityBarOverflow({ ids, locationOf, onSelect, waiting = [] }:
         <TooltipContent side="left">
           {label}
           <span className="block text-muted-foreground">
-            {t(waiting.length > 0 ? 'shellChrome.activityBar.morePanelsWaitingHint' : 'shellChrome.activityBar.morePanelsHint')}
+            {/* >>> AIM-FORK: More holds the less used panels, whatever the height */}
+            {isAimUiProfile() ? t('aimFork.panel.moreHint') : t(waiting.length > 0 ? 'shellChrome.activityBar.morePanelsWaitingHint' : 'shellChrome.activityBar.morePanelsHint')}
+            {/* <<< AIM-FORK */}
           </span>
         </TooltipContent>
       </Tooltip>

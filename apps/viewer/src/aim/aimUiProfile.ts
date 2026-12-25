@@ -88,6 +88,12 @@ export const AIM_HIDDEN_COMMANDS: ReadonlySet<string> = new Set([
 export const AIM_RAIL_HIDDEN_PANELS: ReadonlySet<string> = new Set(['documents', 'aim-layers', 'drawing-underlay']);
 
 /**
+ * Panels the right rail and "Panels" in the ribbon show at once in AIM; every other one waits under "More" (UI audit 24 Dec:
+ * the list of all of them, Schedule and Cost included, covered more than half of the viewer). An open panel is always shown.
+ */
+export const AIM_MAIN_PANELS: ReadonlySet<string> = new Set(['hierarchy', 'properties', 'bcf', 'validation', 'compare', 'lists']);
+
+/**
  * Drawing panel drawers AIM leaves out: Underlays is upstream's DXF and Appearance
  * reference list (both session-only, in the browser); AIM underlays live on the AIM tab.
  */
@@ -157,6 +163,11 @@ export function isAimHiddenCommand(id: string, features: readonly string[] = [])
 /** Whether the right rail leaves out this panel (only in the AIM profile). */
 export function isAimRailHidden(id: string): boolean {
   return isAimUiProfile() && (AIM_RAIL_HIDDEN_PANELS.has(id) || (!editAllowed && AIM_EDIT_PANELS.has(id)));
+}
+
+/** Whether this panel waits under "More" (only in the AIM profile). */
+export function isAimMorePanel(id: string): boolean {
+  return isAimUiProfile() && !AIM_MAIN_PANELS.has(id);
 }
 
 /** Whether the Drawing panel shows this drawer (all of them outside the profile). */

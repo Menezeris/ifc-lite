@@ -24,6 +24,8 @@ describe('review list', () => {
   it('says what each proposal is', () => {
     assert.equal(candidateText(c('a', 'room', { label: '1.01', long_name: 'Kuchyňa' })), '1.01 Kuchyňa');
     assert.equal(candidateText(c('b', 'element', { ifc_type: 'IfcDoor', label: 'D1' })), 'Door D1');
+    assert.equal(candidateText(c('b', 'element', { ifc_type: 'IfcSanitaryTerminal', label: null })), 'Sanitary Terminal');
+    assert.equal(candidateText(c('b', 'element', { ifc_type: 'IfcAirTerminal', label: 'V1' }), (k) => (k === 'aimFork.class.IfcAirTerminal' ? 'Vyústka' : k)), 'Vyústka V1');
     assert.equal(candidateText(c('c', 'element')), '?');
   });
 
