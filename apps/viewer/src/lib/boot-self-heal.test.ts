@@ -8,13 +8,17 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import vm from 'node:vm';
 
-type Listener = (event?: { target?: unknown }) => void;
+type Listener = (event?: { target?: unknown; data?: unknown; source?: unknown }) => void;
 
 interface BootHarness {
   root: { childElementCount: number };
   fireLoad(): void;
   runTimers(): void;
   reloads(): number;
+  posted: unknown[];
+  shown: string[];
+  fireMessage(data: unknown, source: unknown): void;
+  parent: object;
 }
 
 function bootScript(): string {
@@ -25,30 +29,49 @@ function bootScript(): string {
   return script;
 }
 
-function harness(initialChildren: number): BootHarness {
+function harness(initialChildren: number, initialAttempts = 0): BootHarness {
   const root = { childElementCount: initialChildren };
   const listeners = new Map<string, Listener[]>();
   const timers: Array<() => void> = [];
   let reloadCount = 0;
   let cookie = '';
   const storage = new Map<string, string>();
+  if (initialAttempts) storage.set('ifc-lite:boot-reload', String(initialAttempts));
+  const posted: unknown[] = [];
+  const shown: string[] = [];
+  const parent = { postMessage: (message: unknown) => { posted.push(message); } };
+  const element = () => {
+    const node = {
+      style: { cssText: '' },
+      textContent: '',
+      type: '',
+      setAttribute: () => undefined,
+      addEventListener: () => undefined,
+      appendChild: (child: { textContent: string }) => { shown.push(child.textContent); },
+    };
+    return node;
+  };
   const document = {
     readyState: 'complete',
     get cookie() { return cookie; },
     set cookie(value: string) { cookie = value; },
     getElementById: (id: string) => id === 'root' ? root : null,
     querySelector: () => null,
+    createElement: element,
+    body: { appendChild: () => undefined },
     addEventListener: (type: string, listener: Listener) => {
       listeners.set(type, [...(listeners.get(type) ?? []), listener]);
     },
   };
-  const window = {
+  const window: Record<string, unknown> = {
+    parent,
     addEventListener: (type: string, listener: Listener) => {
       listeners.set(type, [...(listeners.get(type) ?? []), listener]);
     },
   };
   vm.runInNewContext(bootScript(), {
     console: { warn: () => undefined },
+    navigator: { language: 'sk-SK' },
     document,
     location: { hostname: 'localhost', reload: () => { reloadCount += 1; } },
     MutationObserver: class { observe() {} disconnect() {} },
@@ -64,6 +87,10 @@ function harness(initialChildren: number): BootHarness {
     fireLoad: () => { for (const listener of listeners.get('load') ?? []) listener(); },
     runTimers: () => { for (const timer of timers.splice(0)) timer(); },
     reloads: () => reloadCount,
+    posted,
+    shown,
+    parent,
+    fireMessage: (data, source) => { for (const listener of listeners.get('message') ?? []) listener({ data, source }); },
   };
 }
 
@@ -80,6 +107,20 @@ describe('inline boot self-heal', () => {
     const page = harness(0);
     page.fireLoad();
     page.runTimers();
+    assert.equal(page.reloads(), 1);
+  });
+
+  it('after the last automatic reload says so, tells the AIM host and retries on its word', () => {
+    const page = harness(0, 2);
+    page.fireLoad();
+    page.runTimers();
+    assert.equal(page.reloads(), 0);
+    assert.deepEqual(JSON.parse(JSON.stringify(page.posted)), [{ source: 'aim-bridge', type: 'BOOT_FAILED', reason: 'mount-timeout' }]);
+    assert.ok(page.shown.includes('Skúsiť znova'));
+
+    page.fireMessage({ source: 'aim-bridge', type: 'BOOT_RETRY' }, {});
+    assert.equal(page.reloads(), 0, 'only the embedding host may ask for the retry');
+    page.fireMessage({ source: 'aim-bridge', type: 'BOOT_RETRY' }, page.parent);
     assert.equal(page.reloads(), 1);
   });
 });

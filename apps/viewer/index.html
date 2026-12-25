@@ -150,7 +150,7 @@
         // destructive boot-recovery reload (#5124).
         if (mountedOnce || observeMount()) return;
         var n = attempts();
-        if (n >= MAX) return;                       // avoid reload loops on a real outage
+        if (n >= MAX) { giveUp(reason); return; }   // avoid reload loops on a real outage
         // A stale __vdpl pin is the most likely cause of an entry/asset 404, so
         // drop it BEFORE every reload (not just the second) — the reload then
         // falls back to the current live deployment and its matching assets.
@@ -162,6 +162,48 @@
         warn('app failed to boot (' + reason + '); reloading to recover');
         location.reload();
       }
+
+      // AIM fork (Samuel 25 Dec, phone): after the last automatic reload the page stayed on the host's loading screen
+      // with no word. Say it failed and offer a retry: here in the page, and to an AIM host that embeds it (the host
+      // covers this page with its loader, so it shows its own message and asks for the retry with BOOT_RETRY).
+      var gaveUp = false;
+      function retry() {
+        recordAttempts(0);
+        location.reload();
+      }
+      function giveUp(reason) {
+        if (gaveUp) return;
+        gaveUp = true;
+        warn('app failed to boot (' + reason + '); automatic reloads used up');
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ source: 'aim-bridge', type: 'BOOT_FAILED', reason: String(reason) }, '*');
+          }
+        } catch (e) { warn('could not tell the host: ' + e); }
+        // Into <body>, not #root: the mount watch must not take the message for a mounted app.
+        var body = document.body;
+        if (!body || !document.createElement) return;
+        var sk = /^(sk|cs)/i.test((navigator && navigator.language) || '');
+        var box = document.createElement('div');
+        box.setAttribute('role', 'alert');
+        box.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font:14px system-ui,sans-serif;text-align:center;padding:24px';
+        var text = document.createElement('p');
+        text.textContent = sk ? '3D prehliadač sa nenačítal (slabé spojenie alebo server).' : 'The 3D viewer did not load (weak connection or server).';
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = sk ? 'Skúsiť znova' : 'Try again';
+        button.style.cssText = 'padding:6px 14px;border:1px solid #999;border-radius:6px;background:transparent;font:inherit;cursor:pointer';
+        button.addEventListener('click', retry);
+        box.appendChild(text);
+        box.appendChild(button);
+        body.appendChild(box);
+      }
+      window.addEventListener('message', function (e) {
+        var d = e && e.data;
+        if (!gaveUp || !d || d.source !== 'aim-bridge' || d.type !== 'BOOT_RETRY') return;
+        if (e.source !== window.parent) return;
+        retry();
+      });
 
       // (a) Fast path: a content-hashed entry/preload module failed to load.
       // Capture phase — resource load errors on script/link elements don't bubble.
