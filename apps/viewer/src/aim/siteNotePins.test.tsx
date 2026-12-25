@@ -99,6 +99,29 @@ describe('site note pins (D-362)', () => {
     act(() => useCapturePinEdit.getState().stop());
   });
 
+  it('puts the pin being moved where the scene is clicked, and a drag of the camera leaves it', async () => {
+    const world = { x: 1, y: 1.5, z: 2 };
+    useViewerStore.setState({ cameraCallbacks: { ...useViewerStore.getState().cameraCallbacks, unprojectToFloor: (x: number, y: number, floor: number) => ({ x, y: floor, z: y }) } });
+    useCapturePinEdit.setState({ id: 'note', draft: null, box: null });
+    const container = render(<><canvas /><CapturePinLayer /></>);
+    await frames();
+    const canvas = container.querySelector('canvas') as HTMLCanvasElement;
+    const selects: string[] = [];
+    canvas.addEventListener('click', () => selects.push('element'));
+    const press = (from: number, to: number) => act(async () => {
+      canvas.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: from, clientY: from }));
+      canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: to, clientY: to }));
+    });
+    await press(10, 90);
+    assert.deepEqual(useCapturePinEdit.getState().draft?.world, world);
+    await press(40, 41);
+    assert.deepEqual(useCapturePinEdit.getState().draft?.world, { x: 41, y: 1.5, z: 41 });
+    assert.deepEqual(selects, ['element'], 'the click that moved the pin selected nothing');
+    act(() => useCapturePinEdit.getState().stop());
+    await press(50, 50);
+    assert.equal(selects.length, 2);
+  });
+
   it('draws every kind of pin on a plan page', () => {
     useCapturePinsStore.setState({ pins: PINS.map((pin) => ({ ...pin, plan: { documentId: 'a', page: 1, u: 0.5, v: 0.5 } }) as never) });
     useViewerStore.getState().setUnderlayDrawings([{ id: 'a', name: 'Plan', pdfUrl: 'a.pdf', placement: { storeyGuid: 'S1', page: 1, storeyZ: 0, pageSize: [100, 100], affine: [1, 0, 0, 0, 1, 0] } as never }]);

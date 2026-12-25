@@ -279,6 +279,8 @@ export const aimForkSk = {
   "aimFork.records.pinsHint": "Ukázať piny všetkých fotiek a poznámok z miesta v 3D a na pôdorysoch (predvolene vypnuté)",
   "aimFork.records.pinsLost": "Bez pinu: {count}. Miesto týchto záznamov nie je v žiadnom z načítaných modelov. Nájdeš ich v registri informácií.",
   "aimFork.records.pinsLostClose": "Zavrieť",
+  'aimFork.records.moveHint': "Klikni na nové miesto alebo pin potiahni.",
+  'aimFork.records.moveHintInside': "Klikni na nové miesto alebo pin potiahni. Ostane vo svojej miestnosti alebo prvku.",
   "aimFork.deviceHealth.lostRecovering": "Grafické zariadenie sa stratilo, 3D pohľad prestal kresliť. Spúšťa sa automatická obnova; ak sa pohľad nevráti, načítajte stránku znova.",
   "aimFork.deviceHealth.lostReload": "Grafické zariadenie sa stratilo, 3D pohľad prestal kresliť. Na obnovenie zobrazenia načítajte stránku znova.",
   "aimFork.deviceHealth.restored": "Grafické zariadenie je obnovené, 3D pohľad sa znova spúšťa.",

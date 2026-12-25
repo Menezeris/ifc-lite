@@ -76,6 +76,17 @@ describe('a room no loaded model draws (AIM D-362)', () => {
     assert.deepStrictEqual(placed.world, { x: 9, y: 2.5, z: -23 });
   });
 
+  // 25 Dec: the sheet had its origin at another axis than the loaded model, the pin stood 32 m beside the building.
+  it('has no place when its sheet stands beside the loaded model', () => {
+    const drawn = { geometryResult: { meshes: [], coordinateInfo: { shiftedBounds: { min: { x: 0, y: 0, z: -21 }, max: { x: 33, y: 9, z: 0 } } } } };
+    const scene = new Map([['a', { ...(model({ R1: 1 }) as object), ...drawn }]]) as never;
+    const at = (box: number[]) => placePins([note('n', { ifc: { x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2, z: 0, box } })], scene).length;
+    assert.equal(at([-32.9, -20.7, 0.4, 0.4]), 0, 'sheet beside the model');
+    assert.equal(at([-0.4, -0.4, 32.9, 20.9]), 1, 'sheet over the model');
+    assert.equal(at([5, 5, 10, 10]), 1, 'sheet of one part of the building');
+    assert.equal(at([-20, -20, 60, 60]), 1, 'model of one part of the building');
+  });
+
   it('keeps two notes of the room apart', () => {
     const ifc = { x: 0, y: 0, z: 0 };
     const [a, b] = placePins([note('a', { ifc }), note('b', { ifc })], models);

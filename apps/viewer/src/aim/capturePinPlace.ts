@@ -8,7 +8,8 @@
  * - a note saved with a room only (the shell's note page, a phone without a pick) sits in the middle of its anchor
  *   (`anchorGuid`, the room), at eye height, so every note shows in 3D and on the plan;
  * - a room no loaded model draws (a building captured from drawings, a scan) comes with the middle of its outline
- *   (`ifc`); without one the pin has no place, and the layer says how many there are (AIM D-362);
+ *   (`ifc`), used only where its sheet lies over a loaded model; without one the pin has no place, and the layer says
+ *   how many there are (AIM D-362);
  * - several such pins of one room stand in a small ring, else the last one would cover the others (AIM D-362);
  * - `yaw` (radians, 0 = IFC +Y, counter-clockwise, D-073) turns a photo's view cone; a 360 panorama shows a ring.
  * Pure geometry plus one hook over the viewer store; CapturePinLayer and AimPlanSiteNotePins share it.
@@ -31,13 +32,14 @@ import { shownPins } from './aimRecords.js';
 export { viewOutline } from './siteNoteGeometry.js';
 
 type Vec3 = { x: number; y: number; z: number };
+type Bounds = { min: Vec3; max: Vec3 };
 
 export type PlacedPin = CapturePinWire & { world: Vec3; yaw?: number; pitch?: number };
 export type { ModelsLike };
 
 type ModelsLike = ReadonlyMap<
   string,
-  GuidResolvableModel & { idOffset?: number; geometryResult?: { meshes?: MeshData[] } | null }
+  GuidResolvableModel & { idOffset?: number; geometryResult?: { meshes?: MeshData[]; coordinateInfo?: { shiftedBounds?: Bounds } } | null }
 >;
 
 /** World bounds of anchors (rooms) by GlobalId, one bounds lookup per model. */
@@ -81,11 +83,35 @@ function outlineBounds(ifc: Vec3, offset: Vec3): { min: Vec3; max: Vec3 } | null
   };
 }
 
+/** Outer walls and cladding a sheet's rooms or a model's own extent may differ by (m). */
+const FRAME_SLACK_M = 2;
+
+const within = (a: Bounds, b: Bounds) => (['x', 'z'] as const).every((k) => a.min[k] >= b.min[k] - FRAME_SLACK_M && a.max[k] <= b.max[k] + FRAME_SLACK_M);
+
+/**
+ * True when the sheet of an outline and a loaded model share a frame: one lies over the other in plan. A drawing may be
+ * calibrated to an origin of its own; its rooms then stand beside the model, and a pin there would be wrong.
+ */
+function sheetOverModel(box: readonly number[], models: ModelsLike, offset: Vec3): boolean {
+  const a = ifcToWorld({ x: box[0], y: box[1] }, 0, offset);
+  const b = ifcToWorld({ x: box[2], y: box[3] }, 0, offset);
+  const sheet: Bounds = {
+    min: { x: Math.min(a.x, b.x), y: 0, z: Math.min(a.z, b.z) },
+    max: { x: Math.max(a.x, b.x), y: 0, z: Math.max(a.z, b.z) },
+  };
+  return [...models.values()].some((model) => {
+    const bounds = model.geometryResult?.coordinateInfo?.shiftedBounds;
+    if (!bounds || !(bounds.max.x > bounds.min.x)) return false; // no geometry yet
+    return within(sheet, bounds) || within(bounds, sheet);
+  });
+}
+
 const NO_OFFSET: Vec3 = { x: 0, y: 0, z: 0 };
 
 /** Pins with a point: their own, the middle of their anchor at eye height, else of its outline; pins without any drop. */
 export function placePins(pins: readonly CapturePinWire[], models: ModelsLike, offset: Vec3 = NO_OFFSET): PlacedPin[] {
   const boundsOf = anchorBoundsLookup(models, pins.length);
+  const usable = (ifc: CapturePinWire['ifc']) => ifc && (!ifc.box || sheetOverModel(ifc.box, models, offset)) ? outlineBounds(ifc, offset) : null;
   const out: PlacedPin[] = [];
   const inRoom = new Map<string, number>();
   for (const pin of pins) {
@@ -93,7 +119,7 @@ export function placePins(pins: readonly CapturePinWire[], models: ModelsLike, o
       out.push(pin as PlacedPin);
       continue;
     }
-    const bounds = (pin.anchorGuid ? boundsOf(pin.anchorGuid) : null) ?? (pin.ifc ? outlineBounds(pin.ifc, offset) : null);
+    const bounds = (pin.anchorGuid ? boundsOf(pin.anchorGuid) : null) ?? usable(pin.ifc);
     if (!bounds || !pin.anchorGuid) continue;
     const before = inRoom.get(pin.anchorGuid) ?? 0;
     inRoom.set(pin.anchorGuid, before + 1);

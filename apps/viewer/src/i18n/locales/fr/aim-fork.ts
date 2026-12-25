@@ -279,6 +279,8 @@ export const aimForkFr = {
   "aimFork.records.pinsHint": "Afficher les repères de toutes les photos et notes en 3D et sur les plans (désactivé par défaut)",
   "aimFork.records.pinsLost": "Sans repère : {count}. Le lieu de ces notes n'est dans aucun des modèles chargés. Elles sont dans le registre d'informations.",
   "aimFork.records.pinsLostClose": "Fermer",
+  'aimFork.records.moveHint': "Cliquez sur le nouvel emplacement ou faites glisser le repère.",
+  'aimFork.records.moveHintInside': "Cliquez sur le nouvel emplacement ou faites glisser le repère. Il reste dans sa pièce ou son élément.",
   "aimFork.deviceHealth.lostRecovering": "Le périphérique graphique a été perdu, la vue 3D ne dessine plus. La récupération automatique démarre ; rechargez la page si la vue ne revient pas.",
   "aimFork.deviceHealth.lostReload": "Le périphérique graphique a été perdu, la vue 3D ne dessine plus. Rechargez la page pour rétablir l’affichage.",
   "aimFork.deviceHealth.restored": "Périphérique graphique rétabli ; la vue 3D redémarre.",

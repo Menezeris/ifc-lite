@@ -3,14 +3,15 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * The UI of moving and turning a photo pin (capturePinEdit.ts, Samuel 15 Dec): drag the pin over the room at its
- * height, drag the round handle at the end of its view cone to turn it, and fine-tune height, direction and tilt in
+ * The UI of moving and turning a photo pin (capturePinEdit.ts, Samuel 15 Dec): click its new place or drag the pin
+ * over the room at its height, drag the round handle at the end of its view cone to turn it, and fine-tune height, direction and tilt in
  * the bar at the bottom. The point stays inside the room's box. Esc cancels, Enter saves.
  */
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Check, Move, X } from 'lucide-react';
 
+import { useTranslation } from '@/i18n';
 import { useViewerStore } from '../store/index.js';
 import { anchorBoundsLookup, usePlacedPins, type ModelsLike } from './capturePinPlace.js';
 import {
@@ -22,6 +23,7 @@ import {
   yawToward,
   type PinDraft,
 } from './capturePinEdit.js';
+import { isClickGesture, isSceneTarget, type PointerPoint } from './focus-dismiss.js';
 import { cameraYaw } from './siteNotePlace.js';
 import { CONE_LENGTH, viewerDirection } from './siteNoteGeometry.js';
 
@@ -35,6 +37,7 @@ function tipOf(draft: PinDraft) {
 }
 
 export function AimCapturePinEdit() {
+  const { t } = useTranslation();
   const id = useCapturePinEdit((s) => s.id);
   const draft = useCapturePinEdit((s) => s.draft);
   const box = useCapturePinEdit((s) => s.box);
@@ -87,6 +90,30 @@ export function AimCapturePinEdit() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [id]);
+
+  // A click into the scene puts the pin there (D-362). It is taken before the viewer selects the element under it; a
+  // drag still turns the camera.
+  const editing = id !== null && draft !== null;
+  useEffect(() => {
+    if (!editing) return;
+    let down: PointerPoint | null = null;
+    const onPointerDown = (e: PointerEvent) => {
+      down = { x: e.clientX, y: e.clientY };
+    };
+    const onClick = (e: MouseEvent) => {
+      if (!isSceneTarget((e.target as Element | null)?.tagName) || !down || !isClickGesture(down, { x: e.clientX, y: e.clientY })) return;
+      const current = useCapturePinEdit.getState().draft;
+      const hit = current && cameraCallbacks.unprojectToFloor?.(e.clientX, e.clientY, current.world.y);
+      e.stopPropagation();
+      if (hit) useCapturePinEdit.getState().update({ world: { x: hit.x, y: current.world.y, z: hit.z } });
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('click', onClick, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('click', onClick, true);
+    };
+  }, [editing, cameraCallbacks]);
 
   if (!id || !draft) return null;
   // A text note looks nowhere, so there is nothing to turn.
@@ -153,6 +180,7 @@ export function AimCapturePinEdit() {
         <span className="flex items-center gap-1 font-medium">
           <Move className="size-3.5" /> {turns ? 'Poloha fotky' : 'Poloha poznámky'}
         </span>
+        <span className="basis-full text-muted-foreground">{box ? t('aimFork.records.moveHintInside') : t('aimFork.records.moveHint')}</span>
         {height !== null && maxHeight !== null && floor !== null && (
           <label className="flex items-center gap-1">
             Výška

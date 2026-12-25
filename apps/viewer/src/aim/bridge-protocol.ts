@@ -128,7 +128,7 @@ export interface CapturePinWire {
   id: string;
   kind: 'photo' | 'pano360';
   world?: { x: number; y: number; z: number }; // D-272: without it the pin sits in the middle of `anchorGuid`
-  anchorGuid?: string; ifc?: { x: number; y: number; z: number }; // ifc (D-362): the anchor's middle on its floor, IFC metres, for a room no loaded model draws
+  anchorGuid?: string; ifc?: { x: number; y: number; z: number; box?: number[] }; // ifc (D-362): the anchor's middle on its floor, IFC metres, for a room no loaded model draws; box = all rooms of its sheet [minX, minY, maxX, maxY]
   yaw?: number; // radians, 0 = IFC +Y, counter-clockwise (D-073): the photo's view cone
   pitch?: number; // radians, up positive (Samuel 15 Dec): tilts the view cone
   name?: string; note?: true; personal?: true; // AIM D-362: a note without a photo; a private record, sent to its author only
