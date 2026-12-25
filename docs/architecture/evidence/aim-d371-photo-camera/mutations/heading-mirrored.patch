@@ -1,0 +1,12 @@
+diff --git a/apps/viewer/src/aim/photoCamera.ts b/apps/viewer/src/aim/photoCamera.ts
+--- a/apps/viewer/src/aim/photoCamera.ts
++++ b/apps/viewer/src/aim/photoCamera.ts
+@@ -64,7 +64,7 @@ export function limitPose(pose: PhotoPose): PhotoPose {
+ export function targetOf(world: Vec3, pose: PhotoPose): Vec3 {
+   const flat = Math.cos(pose.pitch);
+   return {
+-    x: world.x + Math.sin(pose.yaw) * flat,
++    x: world.x - Math.sin(pose.yaw) * flat,
+     y: world.y + Math.sin(pose.pitch),
+     z: world.z - Math.cos(pose.yaw) * flat,
+   };

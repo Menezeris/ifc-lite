@@ -1,0 +1,12 @@
+diff --git a/apps/viewer/src/aim/photoLandmarks.ts b/apps/viewer/src/aim/photoLandmarks.ts
+--- a/apps/viewer/src/aim/photoLandmarks.ts
++++ b/apps/viewer/src/aim/photoLandmarks.ts
+@@ -70,7 +70,7 @@ export function cornersOnly(loop: readonly Plan[]): Plan[] {
+     const [px, pz] = loop[(i + loop.length - 1) % loop.length];
+     const [nx, nz] = loop[(i + 1) % loop.length];
+     const turn = Math.atan2((x - px) * (nz - z) - (z - pz) * (nx - x), (x - px) * (nx - x) + (z - pz) * (nz - z));
+-    return Math.abs(turn) >= 0;
++    return Math.abs(turn) > STRAIGHT;
+   });
+ }
+ 

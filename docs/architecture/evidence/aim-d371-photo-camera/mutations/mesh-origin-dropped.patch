@@ -1,0 +1,12 @@
+diff --git a/apps/viewer/src/aim/photoLandmarks.ts b/apps/viewer/src/aim/photoLandmarks.ts
+--- a/apps/viewer/src/aim/photoLandmarks.ts
++++ b/apps/viewer/src/aim/photoLandmarks.ts
+@@ -49,7 +49,7 @@ const MAX_OPENINGS = 60;
+ const MAX_CORNERS = 200;
+ 
+ function points(mesh: MeshData): Vec3[] {
+-  const [ox, oy, oz] = [0, 0, 0];
++  const [ox, oy, oz] = mesh.origin ?? [0, 0, 0];
+   const out: Vec3[] = [];
+   for (let i = 0; i + 2 < mesh.positions.length; i += 3) {
+     out.push({ x: ox + mesh.positions[i], y: oy + mesh.positions[i + 1], z: oz + mesh.positions[i + 2] });

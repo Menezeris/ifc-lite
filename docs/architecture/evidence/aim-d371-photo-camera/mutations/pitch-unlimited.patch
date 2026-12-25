@@ -1,0 +1,12 @@
+diff --git a/apps/viewer/src/aim/photoCamera.ts b/apps/viewer/src/aim/photoCamera.ts
+--- a/apps/viewer/src/aim/photoCamera.ts
++++ b/apps/viewer/src/aim/photoCamera.ts
+@@ -55,7 +55,7 @@ export function limitPose(pose: PhotoPose): PhotoPose {
+   const turn = Math.PI * 2;
+   return {
+     yaw: Math.abs(pose.yaw) <= Math.PI ? pose.yaw : pose.yaw - turn * Math.round(pose.yaw / turn),
+-    pitch: pose.pitch,
++    pitch: clamp(pose.pitch, -PHOTO_PITCH_LIMIT, PHOTO_PITCH_LIMIT),
+     fov: clamp(pose.fov, PHOTO_FOV_MIN, PHOTO_FOV_MAX),
+   };
+ }
