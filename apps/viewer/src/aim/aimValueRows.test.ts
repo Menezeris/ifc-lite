@@ -12,7 +12,7 @@ const owner: AimValueWire = {
   source: 'zadal(a) FM, platí od 2026-12-01', ref: 'r1', note: 'Z faktúry',
 };
 const live: AimValueWire = {
-  pset: 'Assetin_WarrantyStatus', property: 'DaysLeft', value: 87, origin: 'live',
+  pset: 'Tect_WarrantyStatus', property: 'DaysLeft', value: 87, origin: 'live',
   source: 'živá funkcia záruka, 2026-12-04', ref: 'warranty',
 };
 
@@ -20,7 +20,7 @@ describe('aimValueGroups (AIM D-247)', () => {
   it('groups rows by pset in host order and keeps the origin and the source', () => {
     const endLive: AimValueWire = { ...live, pset: 'Pset_Warranty', property: 'WarrantyEndDate', value: '2027-03-01' };
     const groups = aimValueGroups([owner, endLive, live]);
-    assert.deepEqual(groups.map((g) => g.pset), ['Pset_Warranty', 'Assetin_WarrantyStatus']);
+    assert.deepEqual(groups.map((g) => g.pset), ['Pset_Warranty', 'Tect_WarrantyStatus']);
     assert.deepEqual(groups[0].rows.map((r) => r.origin), ['owner', 'live']);
     assert.equal(groups[0].rows[0].title, 'zadal(a) FM, platí od 2026-12-01 (Z faktúry)');
     assert.equal(groups[1].rows[0].value, '87');

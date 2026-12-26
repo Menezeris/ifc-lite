@@ -5,9 +5,8 @@
 /**
  * AIM layer rows in the PropertiesPanel (D-077; AIM D-127 and D-129, #169).
  * The panel is IFC only: no AIM | IFC tab bar and no AIM card. What exists only
- * in AIM shows as rows inside one tinted frame with an AIM badge, the pattern of
- * the derived relations in Relationship records (D-089): the element's last
- * change by a recipe (model revision and BCF topic) and its GUID history.
+ * in AIM shows inside one tinted frame. Since D-381 that is a link to the history of the element
+ * in the platform and an earlier GlobalId when it had one: the present one is in the header and the revision belongs to the model (tree).
  * Documents inherited through zone, storey or group are in the Documents panel
  * ("Len pre výber", AimDocumentsControls). `useAimNativeHidden` stays for the
  * existing AIM-FORK wiring in PropertiesPanel and is always false. AIM D-247: pset values that are not in the
@@ -15,7 +14,11 @@
  * (non-embedded) mode renders nothing: zero upstream impact.
  */
 
+import { History } from 'lucide-react';
+import { useTranslation } from '@/i18n';
+import { sendElementHistory, useAimHostActions } from './aimHostActions';
 import { useAimPanelStore } from './aimPanelStore';
+import { earlierGuids } from './aimProperties';
 
 /** Lišta overenia výmer (D-185 UI) pre kartu Quantities; tu, aby `PropertiesPanel.tsx` mal jeden import AIM. */
 export { AimVerifyBar } from './AimVerifyBar';
@@ -25,6 +28,7 @@ export { AimProposalCard } from './AimProposalCard';
 export { isReadOnlyFocus } from './aimInspectorStore';
 // AIM D-247: AIM psets as cards in the Properties tab (AimPsetCards.tsx).
 export { AimPsetCards } from './AimPsetCards';
+export { withoutPlatformSet } from './aimProperties';
 // AIM D-278: Records tab (photos, notes, documents) beside Properties.
 export { AimRecordsContent, AimRecordsLink, AimRecordsTrigger, useAimRecordsTab } from './AimRecordsTab';
 
@@ -33,47 +37,37 @@ export function useAimNativeHidden(): boolean {
   return false;
 }
 
-function Row({ label, value, title }: { label: string; value: string; title?: string }) {
-  return (
-    <div className="flex items-baseline gap-2 py-0.5 text-xs" title={title}>
-      <span className="w-28 shrink-0 text-zinc-500">{label}</span>
-      <span className="min-w-0 flex-1 truncate font-mono text-2xs">{value}</span>
-    </div>
-  );
-}
-
+/** The link to the element's history in the platform, and its earlier GlobalIds when it has any (AIM D-381). */
 export function AimInspectorTabs() {
+  const { t } = useTranslation();
   const embedded = useAimPanelStore((s) => s.embedded);
   const panel = useAimPanelStore((s) => s.panel);
+  const announced = useAimHostActions((s) => s.elementHistory);
   if (!embedded || panel.status === 'idle') return null;
-  const data = panel.status === 'ready' ? panel.data : null;
-  const change = data?.lastChange;
-  const history = data?.history ?? [];
+  // Only an element the platform knows has a history there.
+  const hasHistory = announced && panel.status === 'ready';
+  const earlier = earlierGuids(panel.status === 'ready' ? panel.data.history : undefined);
   // `data-aim-inspector` marks the panel body for the chat property focus (aimPanelView.ts).
-  if (!change && history.length === 0) {
-    return <div data-aim-inspector hidden />;
-  }
   return (
-    <div data-aim-inspector className="mx-3 my-2 shrink-0 border border-primary/30 bg-primary/5 px-2 py-1.5">
-      <div className="mb-1 flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-zinc-500">
-        <span className="shrink-0 border border-primary/50 bg-primary/10 px-1 py-0.5 font-mono text-2xs font-bold leading-none text-primary">AIM</span>
-        <span>Revízia a identita</span>
-      </div>
-      {change && (
-        <Row
-          label="Posledná zmena"
-          value={`${change.revision} ${change.model}, ${change.date}`}
-          title={`Recept podľa BCF témy: ${change.title}`}
-        />
+    <div data-aim-inspector hidden={!hasHistory && earlier.length === 0} className="mx-3 my-1 shrink-0">
+      {hasHistory && (
+        <button type="button" onClick={() => sendElementHistory()} title={t('aimFork.elementHistory.hint')}
+          className="flex min-h-8 items-center gap-1.5 text-xs font-medium text-primary hover:underline" data-aim-element-history>
+          <History className="size-3.5" aria-hidden />
+          {t('aimFork.elementHistory.label')}
+        </button>
       )}
-      {history.map((h) => (
-        <Row
-          key={`${h.guid}:${h.validFrom}`}
-          label={h.active ? 'GUID od' : 'Predtým GUID'}
-          value={h.active ? `${h.validFrom} ${h.guid}` : `${h.validFrom} - ${h.validUntil ?? ''} ${h.guid}`}
-          title={h.guid}
-        />
-      ))}
+      {earlier.length > 0 && (
+        <div className="border border-primary/30 bg-primary/5 px-2 py-1.5" title={t('aimFork.platformValues.earlierGuidHint')}>
+          <div className="mb-1 text-xs font-bold text-primary">{t('aimFork.platformValues.earlierGuid')}</div>
+          {earlier.map((h) => (
+            <div key={`${h.guid}:${h.validFrom}`} className="flex items-baseline gap-2 py-0.5 text-xs" title={h.guid}>
+              <span className="shrink-0 text-zinc-500">{h.validFrom} - {h.validUntil ?? ''}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-2xs">{h.guid}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

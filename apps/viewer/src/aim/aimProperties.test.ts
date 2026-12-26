@@ -7,17 +7,18 @@ import assert from 'node:assert';
 
 import { setSupplementalPropertySource, withSupplementalPropertySets } from '@ifc-lite/parser';
 import { SOURCE } from './bridge-core.js';
-import { aimPropertyIndex, handleAimProperties, isAimPropertiesWire, type AimPropertiesWire } from './aimProperties.js';
+import { aimPropertyIndex, earlierGuids, handleAimProperties, isAimPropertiesWire, platformValuesOf, useAimProperties, withoutPlatformSet, type AimPropertiesWire } from './aimProperties.js';
 
 const WIRE: AimPropertiesWire = {
   version: 1,
-  pset: 'AIM',
-  properties: ['Miestnosť', 'Vrstva', 'Stav'],
+  pset: 'Tect_Platform',
+  properties: ['Room', 'Model', 'Status'],
   elements: {
     G1: ['3.02', 'VZT v012', 'WIP'],
     G2: [null, 'ASR v080', 'Published'],
     G3: [null, null, null],
   },
+  shown: { G1: ['Room'] },
 };
 
 const store = (guid: string) => ({ entities: { getGlobalId: () => guid } });
@@ -37,16 +38,36 @@ describe('AIM_PROPERTIES_LOAD (D-249)', () => {
     const index = aimPropertyIndex(WIRE);
     assert.deepStrictEqual([...index.keys()], ['G1', 'G2']);
     assert.deepStrictEqual(index.get('G2')?.[0].properties.map((p) => [p.name, p.value]), [
-      ['Vrstva', 'ASR v080'],
-      ['Stav', 'Published'],
+      ['Model', 'ASR v080'],
+      ['Status', 'Published'],
     ]);
   });
 
   it('a bridge push installs the values as a read-only set after the file sets', () => {
     assert.strictEqual(handleAimProperties({ source: SOURCE, type: 'AIM_PROPERTIES_LOAD', data: WIRE }), true);
     const sets = withSupplementalPropertySets(store('G1'), 1, [{ name: 'Pset_WallCommon', properties: [] }]);
-    assert.deepStrictEqual(sets.map((set) => set.name), ['Pset_WallCommon', 'AIM']);
+    assert.deepStrictEqual(sets.map((set) => set.name), ['Pset_WallCommon', 'Tect_Platform']);
     assert.strictEqual(withSupplementalPropertySets(store('G9'), 1, []).length, 0);
+  });
+
+  it('the panel leaves the set out and shows only what the host names for the element (D-381)', () => {
+    handleAimProperties({ source: SOURCE, type: 'AIM_PROPERTIES_LOAD', data: WIRE });
+    const sets = withSupplementalPropertySets(store('G1'), 1, [{ name: 'Pset_WallCommon', properties: [] }]);
+    assert.deepStrictEqual(withoutPlatformSet(sets).map((set) => set.name), ['Pset_WallCommon']);
+    const { wire } = useAimProperties.getState();
+    assert.deepStrictEqual(platformValuesOf(wire, 'G1'), [{ name: 'Room', value: '3.02' }]);
+    assert.deepStrictEqual(platformValuesOf(wire, 'G2'), []);
+    // a host from before D-381 names nothing
+    assert.ok(isAimPropertiesWire({ ...WIRE, shown: undefined }));
+    assert.deepStrictEqual(platformValuesOf({ ...WIRE, shown: undefined }, 'G1'), []);
+  });
+
+  it('names an earlier GlobalId only when the element has changed it (D-381)', () => {
+    const now = { guid: 'G1', validFrom: '2026-12-01', active: true };
+    const before = { guid: 'G0', validFrom: '2026-07-01', validUntil: '2026-12-01', active: false };
+    assert.deepStrictEqual(earlierGuids([now]), []);
+    assert.deepStrictEqual(earlierGuids([now, before]), [before]);
+    assert.deepStrictEqual(earlierGuids(undefined), []);
   });
 
   it('ignores other messages', () => {

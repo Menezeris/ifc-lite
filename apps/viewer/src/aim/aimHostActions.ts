@@ -19,7 +19,7 @@ export type HostAction = (typeof HOST_ACTIONS)[number];
 export interface HostActionMessage {
   source: typeof SOURCE;
   type: 'HOST_ACTION';
-  action: HostAction | typeof RECORDS_GALLERY_ACTION | typeof DIGITIZATION_ACTION | typeof QR_LABEL_ACTION | RegisterAction;
+  action: HostAction | typeof RECORDS_GALLERY_ACTION | typeof DIGITIZATION_ACTION | typeof QR_LABEL_ACTION | typeof ELEMENT_HISTORY_ACTION | RegisterAction;
   /** Only with `register_list`: the shown list for the register's Database part. */
   list?: RegisterList;
 }
@@ -41,6 +41,12 @@ export const DIGITIZATION_ACTION = 'digitization';
  * code is scanned and assigned; without a selection it opens the scanner. Announced only inside the shell.
  */
 export const QR_LABEL_ACTION = 'qr_label';
+
+/**
+ * AIM D-381 (Samuel 26 Dec): what happened to the selected element, who wrote it and in which module. The viewer has only the
+ * link; the host opens the history beside the model. Announced only inside the shell.
+ */
+export const ELEMENT_HISTORY_ACTION = 'element_history';
 
 /**
  * AIM D-291 point 15 (viewer plan, 16 Dec): the shell's information register beside the model. `register_database`
@@ -93,9 +99,11 @@ interface HostActionsState {
   digitization: boolean;
   /** The host announced `qr_label` (AIM D-323). */
   qrLabel: boolean;
+  /** The host announced `element_history` (AIM D-381). */
+  elementHistory: boolean;
 }
 
-export const useAimHostActions = create<HostActionsState>(() => ({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false }));
+export const useAimHostActions = create<HostActionsState>(() => ({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false, elementHistory: false }));
 
 type Post = (msg: HostActionMessage) => void;
 
@@ -104,11 +112,11 @@ let post: Post | null = null;
 /** Set by AimBridge on connect, cleared on disconnect (the announced actions go with it). */
 export function setHostActionPost(next: Post | null): void {
   post = next;
-  if (!next) useAimHostActions.setState({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false });
+  if (!next) useAimHostActions.setState({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false, elementHistory: false });
 }
 
-export function setHostActions(actions: HostAction[], recordsGallery = false, register: RegisterAction[] = [], digitization = false, qrLabel = false): void {
-  useAimHostActions.setState({ actions, recordsGallery, register, digitization, qrLabel });
+export function setHostActions(actions: HostAction[], recordsGallery = false, register: RegisterAction[] = [], digitization = false, qrLabel = false, elementHistory = false): void {
+  useAimHostActions.setState({ actions, recordsGallery, register, digitization, qrLabel, elementHistory });
 }
 
 /** True when a HOST_ACTIONS announcement lists `qr_label`. */
@@ -121,6 +129,19 @@ export function announcesQrLabel(data: unknown): boolean {
 export function sendQrLabel(): boolean {
   if (!post || !useAimHostActions.getState().qrLabel) return false;
   post({ source: SOURCE, type: 'HOST_ACTION', action: QR_LABEL_ACTION });
+  return true;
+}
+
+/** True when a HOST_ACTIONS announcement lists `element_history`. */
+export function announcesElementHistory(data: unknown): boolean {
+  const raw = (data as { actions?: unknown } | null)?.actions;
+  return Array.isArray(raw) && raw.includes(ELEMENT_HISTORY_ACTION);
+}
+
+/** Opens the history of the selection in the host; false when the host did not announce it. */
+export function sendElementHistory(): boolean {
+  if (!post || !useAimHostActions.getState().elementHistory) return false;
+  post({ source: SOURCE, type: 'HOST_ACTION', action: ELEMENT_HISTORY_ACTION });
   return true;
 }
 

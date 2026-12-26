@@ -92,7 +92,7 @@ import { CopyValueButton } from './properties/CopyValueButton';
 import { SelectionSummaryPanel } from './properties/SelectionSummaryPanel';
 import { AssistantAction } from './assistant/AssistantAction';
 // >>> AIM-FORK: AIM asset card, rendered only inside the AIM host (see docs/FORK_MAINTENANCE.md)
-import { AimProposalCard, AimInspectorTabs, AimPsetCards, AimVerifyBar, useAimNativeHidden, useAimPanelPinned, AimRecordsContent, AimRecordsLink, AimRecordsTrigger, useAimRecordsTab } from '@/aim/AimInspectorTabs';
+import { AimProposalCard, AimInspectorTabs, AimPsetCards, withoutPlatformSet, AimVerifyBar, useAimNativeHidden, useAimPanelPinned, AimRecordsContent, AimRecordsLink, AimRecordsTrigger, useAimRecordsTab } from '@/aim/AimInspectorTabs';
 // <<< AIM-FORK
 
 // >>> AIM-FORK: mobile scroll host (bottom sheet owns the single scroll surface)
@@ -1024,7 +1024,7 @@ export function PropertiesPanel() {
   const renderedEntityName = overlayAttr(2) ?? entityNode?.name ?? undefined;
   const renderedEntityGlobalId = overlayAttr(0) ?? entityNode?.globalId;
   const renderedSpatialInfo = spatialInfo;
-  const renderedOccurrenceProperties = occurrenceProperties;
+  const renderedOccurrenceProperties = withoutPlatformSet(occurrenceProperties); // >>> AIM-FORK: D-381 values for filters only <<< AIM-FORK
   const renderedInheritedTypeProperties = inheritedTypeProperties;
   const renderedMergedProperties = mergedProperties;
   const renderedQuantities = quantities;
@@ -1450,7 +1450,7 @@ export function PropertiesPanel() {
                   </>
                 )}
 
-                {!findQuery && <AimPsetCards />}{/* >>> AIM-FORK: AIM D-247 psets <<< AIM-FORK */}{/* Classifications */}
+                {!findQuery && <AimPsetCards guid={renderedEntityGlobalId} />}{/* >>> AIM-FORK: AIM D-247 psets <<< AIM-FORK */}{/* Classifications */}
                 {visibleClassificationCount > 0 && (
                   <>
                     {findQuery ? foundAssociations.classifications.map((card, i) => <AssociationAttributeSearchCard key={`class-${i}`} card={card} query={findQuery} />)

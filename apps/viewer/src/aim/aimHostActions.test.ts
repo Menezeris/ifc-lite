@@ -5,8 +5,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HOST_ACTIONS, announcedRegister, announcesDigitization, announcesQrLabel, announcesRecordsGallery, hostActionMessage, isHostAction, parseHostActions, sendHostAction,
-  sendDigitization, sendQrLabel, sendRecordsGallery, sendRegisterAction, sendRegisterList, setHostActionPost, setHostActions, useAimHostActions,
+  HOST_ACTIONS, announcedRegister, announcesDigitization, announcesElementHistory, announcesQrLabel, announcesRecordsGallery, hostActionMessage, isHostAction, parseHostActions, sendHostAction,
+  sendDigitization, sendElementHistory, sendQrLabel, sendRecordsGallery, sendRegisterAction, sendRegisterList, setHostActionPost, setHostActions, useAimHostActions,
   type HostActionMessage,
 } from './aimHostActions.js';
 import { SOURCE } from './bridge-core.js';
@@ -118,5 +118,23 @@ describe('register beside the model (AIM D-291 point 15)', () => {
     ]);
     setHostActionPost(null);
     assert.deepStrictEqual(useAimHostActions.getState().register, []);
+  });
+});
+
+describe('history of the selected element (AIM D-381)', () => {
+  it('is announced separately and sent only when announced', () => {
+    const data = { source: SOURCE, type: 'HOST_ACTIONS', actions: ['models', 'element_history'] };
+    assert.deepStrictEqual(parseHostActions(data), ['models']);
+    assert.strictEqual(announcesElementHistory(data), true);
+    assert.strictEqual(announcesElementHistory({ actions: ['qr_label'] }), false);
+    const sent: unknown[] = [];
+    setHostActionPost((m) => sent.push(m));
+    setHostActions([], false, [], false, true);
+    assert.strictEqual(sendElementHistory(), false);
+    setHostActions([], false, [], false, false, true);
+    assert.strictEqual(sendElementHistory(), true);
+    assert.deepStrictEqual(sent, [{ source: SOURCE, type: 'HOST_ACTION', action: 'element_history' }]);
+    setHostActionPost(null);
+    assert.strictEqual(useAimHostActions.getState().elementHistory, false);
   });
 });
