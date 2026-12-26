@@ -60,6 +60,9 @@ describe('AIM_PROPERTIES_LOAD (D-249)', () => {
     // a host from before D-381 names nothing
     assert.ok(isAimPropertiesWire({ ...WIRE, shown: undefined }));
     assert.deepStrictEqual(platformValuesOf({ ...WIRE, shown: undefined }, 'G1'), []);
+    // named without a value: nothing to show; names that are no list: the message is not taken
+    assert.deepStrictEqual(platformValuesOf({ ...WIRE, shown: { G2: ['Room', 'Model'] } }, 'G2'), [{ name: 'Model', value: 'ASR v080' }]);
+    assert.ok(!isAimPropertiesWire({ ...WIRE, shown: { G1: 'Room' } }));
   });
 
   it('names an earlier GlobalId only when the element has changed it (D-381)', () => {
