@@ -14,6 +14,9 @@ import { moveNoticeFocus } from './dialog-notice-interactions';
 import { useDialogNoticeLayout } from './dialog-notice-layout';
 import { ToastMessages, useToastItems } from './toast';
 import { refreshToastDialogs, registerToastDialog } from './toast-store';
+// >>> AIM-FORK: the host hides its floating button under a dialog (AIM D-379)
+import { AimPanelOpen } from '@/aim/aimPanelOpen';
+// <<< AIM-FORK
 
 const DialogTrigger = DialogPrimitive.Trigger;
 const DialogPortal = DialogPrimitive.Portal;
@@ -117,6 +120,9 @@ const DialogContent = React.forwardRef<
       )}
     >
       {asChild ? <Slottable>{children}</Slottable> : children}
+      {/* >>> AIM-FORK: the host hides its floating button under a dialog (AIM D-379) */}
+      <AimPanelOpen />
+      {/* <<< AIM-FORK */}
       {!hideCloseButton && (
         <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
           <X className="h-4 w-4" />

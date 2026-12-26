@@ -5,7 +5,8 @@
 /**
  * AIM D-379: on a phone the platform shell has a floating camera button over the model, and it covered the copy and
  * edit buttons of an open Properties panel. The viewer tells the host when a panel of the mobile layout opens and when
- * the last one closes, so the shell takes the button away meanwhile. Several panels can overlap for one render while
+ * the last one closes, so the shell takes the button away meanwhile. The toolbar's "More actions" menu and every dialog
+ * count too, they lie over the same corner. Several panels can overlap for one render while
  * one replaces another, therefore they are counted.
  */
 import { useEffect } from 'react';
@@ -30,4 +31,10 @@ export function useAimPanelOpen(covers: boolean) {
       if (openPanels === 0) tellHost(false);
     };
   }, [covers]);
+}
+
+/** For a popup whose content is only mounted while it is open (the toolbar's "More actions" menu, a dialog). */
+export function AimPanelOpen() {
+  useAimPanelOpen(true);
+  return null;
 }

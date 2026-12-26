@@ -34,5 +34,6 @@ export const panelNamesCs = {
   "workspacePanels.bottom.document": "Dokument",
   "sources.sourcesPanel.title": "Cloudové úložiště",
   "validationPanel.title": "Validace dat",
+  "commandPalette.pref.settings.label": "Nastavení...",
   "zonesPanel.header.title": "Zóny umístění"
 } satisfies Catalogue;
