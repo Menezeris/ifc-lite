@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimVersionSave.ts a/apps/viewer/src/aim/aimVersionSave.ts
+index ec49782d..b87fa8ab 100644
+--- b/apps/viewer/src/aim/aimVersionSave.ts
++++ a/apps/viewer/src/aim/aimVersionSave.ts
+@@ -51,7 +51,7 @@ export function savableModels(
+ ): SavableModel[] {
+   return changed.models.flatMap((model) => {
+     const url = loaded.find((l) => l.modelId === model.id)?.url;
+-    return url
++    return url && versions.has(fileOf(url))
+       ? [{ modelId: model.id, url, name: model.name, changes: model.changeCount }]
+       : [];
+   });

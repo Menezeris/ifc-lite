@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimVersionExport.ts a/apps/viewer/src/aim/aimVersionExport.ts
+index 5a39c96f..6ddf739d 100644
+--- b/apps/viewer/src/aim/aimVersionExport.ts
++++ a/apps/viewer/src/aim/aimVersionExport.ts
+@@ -25,7 +25,7 @@ export async function modelVersionMessage(
+   deps: BuildArtifactsDeps = defaultBuildArtifactsDeps,
+ ): Promise<ModelVersionMessage> {
+   const one = state.models.get(model.modelId);
+-  const { files, skipped } = await buildChangedArtifacts({ ...state, models: state.models }, deps);
++  const { files, skipped } = await buildChangedArtifacts({ ...state, models: new Map(one ? [[model.modelId, one]] : []) }, deps);
+   const file = files[0];
+   if (!file) throw new Error(skipped[0]?.reason ?? 'no changes');
+   // A zip carries added pictures beside the model; an import takes one IFC file.
