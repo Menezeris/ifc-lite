@@ -23,6 +23,9 @@ import { useViewerStore } from '@/store';
 import { mobilePanelHost } from '@/lib/layout/form-factor';
 import { MobileBottomSheet } from './MobileBottomSheet';
 import { moveMobilePanel } from './move-mobile-panel';
+// >>> AIM-FORK: the host hides its floating button under an open panel (AIM D-379)
+import { useAimPanelOpen } from '@/aim/aimPanelOpen';
+// <<< AIM-FORK
 
 /**
  * The docked pane's slot, provided by the mobile shell. `undefined` outside a
@@ -40,6 +43,9 @@ export function MobilePanelHost({ title, onClose, children }: {
 }) {
   const host = useViewerStore((s) => mobilePanelHost(s.formFactor));
   const slot = useContext(MobilePaneSlot);
+  // >>> AIM-FORK: the host hides its floating button under an open panel (AIM D-379)
+  useAimPanelOpen(onClose !== undefined);
+  // <<< AIM-FORK
   const anchor = useRef<HTMLDivElement>(null);
   // React always portals into this same node. Only its DOM placement changes,
   // preserving child-local state and the frame's scroll container (#9718).
