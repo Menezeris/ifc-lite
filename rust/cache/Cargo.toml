@@ -34,6 +34,11 @@ thiserror.workspace = true
 # `ifc-build-cache` maps its input rather than copying it onto the heap; the
 # version already in the lock (through another member's dependency graph).
 memmap2 = "0.9"
+# >>> AIM-FORK: the allocator of `ifc-build-cache` (AIM D-387). The static musl
+# binary, the one that runs on any Linux, otherwise takes musl's malloc, whose
+# single lock serializes the worker threads.
+mimalloc.workspace = true
+# <<< AIM-FORK
 
 [dev-dependencies]
 ifc-lite-testkit = { path = "../testkit" }

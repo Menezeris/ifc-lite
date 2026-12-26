@@ -29,6 +29,7 @@ import {
   roomSymbolicSource,
   type RoomSymbolicSource,
 } from '@/lib/collab/room-symbolic-source';
+import { overlaySource } from '../aim/overlaySubset.js'; // >>> AIM-FORK (AIM D-387) <<< AIM-FORK
 import { overlayRtcContextFor, type OverlayRtcContext } from '../lib/overlay-parse/rtc-context.js';
 import type { RtcFrame } from '@ifc-lite/geometry';
 import { resetSpatialBucketSnapshotsForTests, sourceFlatKey, spatialBucketSnapshotFor, type SpatialBucketSnapshot } from './symbolic-parse-cache-keys.js';
@@ -61,7 +62,8 @@ async function parseFlatAnnotations(
     if (debugEnabled()) console.log('[annotations] skip: missing/empty source');
     return markFlatParse(createEmptyFlatSymbolic(), { kind: 'skip', reason: 'empty-source' });
   }
-  const parsed = await parseSymbolicFlatWithOutcome(getWholeSourceForWorker({ source }), debugEnabled(), 'overlay', frame);
+  const needed = await overlaySource(store, source, frame !== undefined); // >>> AIM-FORK (AIM D-387, a large file is not copied for a few grids) <<< AIM-FORK
+  const parsed = await parseSymbolicFlatWithOutcome(getWholeSourceForWorker({ source: needed }), debugEnabled(), 'overlay', frame);
   return markFlatParse(parsed.flat, { kind: parsed.kind });
 }
 

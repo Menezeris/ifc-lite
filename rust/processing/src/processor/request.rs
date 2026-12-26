@@ -116,6 +116,22 @@ impl Default for Features {
     }
 }
 
+/// Which frame a pass meshes into.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum FrameChoice {
+    /// The native three-tier selection: the `IfcSite` placement first, then
+    /// the detected anchor (`MeshFrame::select`).
+    #[default]
+    SiteFirst,
+    /// World axes, only the detected anchor: the frame the browser pre-pass
+    /// picks for the same file (`stream_meta::resolve_stream_meta`).
+    World,
+    /// World axes relative to this point (IFC metres, Z-up): the shared origin
+    /// of a federation, which the browser hands to every model after the first
+    /// (`sharedRtcOffset`).
+    Anchor([f64; 3]),
+}
+
 /// One pass over one file: the input of [`process`](super::process).
 ///
 /// `ProcessingRequest::default()` is the streaming shape (50-job chunks);
@@ -131,6 +147,11 @@ pub struct ProcessingRequest {
     pub skip_voids: bool,
     /// Tessellation detail (#976). `Medium` is the historical output.
     pub quality: TessellationQuality,
+    /// Skip boolean cuts too small to see (`GeometryRouter::set_skip_small_cuts`),
+    /// as the browser does in its `fast` geometry mode. Default false.
+    pub skip_small_cuts: bool,
+    /// The frame the vertices land in. Default [`FrameChoice::SiteFirst`].
+    pub frame: FrameChoice,
     /// Slice material-layer walls into per-layer submeshes. Default false.
     pub layer_slicing: bool,
     pub batching: Batching,
@@ -177,6 +198,16 @@ impl ProcessingRequest {
 
     pub fn quality(mut self, quality: TessellationQuality) -> Self {
         self.quality = quality;
+        self
+    }
+
+    pub fn skip_small_cuts(mut self, on: bool) -> Self {
+        self.skip_small_cuts = on;
+        self
+    }
+
+    pub fn frame(mut self, frame: FrameChoice) -> Self {
+        self.frame = frame;
         self
     }
 
@@ -230,6 +261,8 @@ impl ProcessingRequest {
             opening_filter,
             skip_voids: false,
             quality: options.tessellation_quality,
+            skip_small_cuts: false,
+            frame: FrameChoice::SiteFirst,
             layer_slicing: false,
             batching: Batching {
                 initial: options.initial_batch_size,

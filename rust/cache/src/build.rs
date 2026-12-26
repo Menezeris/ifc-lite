@@ -86,6 +86,7 @@ impl Scalars {
 pub(crate) struct Geometry {
     pub(crate) head: GeometryHead,
     pub(crate) schema: &'static str,
+    pub(crate) rtc_offset: Option<[f64; 3]>,
 }
 
 /// Every byte before the first chunk record, and the stats of the whole
@@ -109,7 +110,7 @@ pub(crate) fn prefix(
     let mut lengths: Vec<(SectionType, u64)> =
         sections.iter().map(|(section_type, bytes)| (*section_type, bytes.len() as u64)).collect();
     let schema = match &geometry {
-        Some(Geometry { head, schema }) => {
+        Some(Geometry { head, schema, rtc_offset }) => {
             stats.mesh_count = head.mesh_count;
             stats.skipped_meshes = head.skipped_meshes;
             stats.chunk_count = head.chunk_count;
@@ -117,6 +118,7 @@ pub(crate) fn prefix(
             stats.total_triangles = u64::from(head.total_triangles);
             stats.chunk_cells = head.chunk_cells;
             stats.peak_open_chunk_bytes = head.peak_open_chunk_bytes;
+            stats.rtc_offset = *rtc_offset;
             flags |= header_flags::HAS_GEOMETRY;
             lengths.push((SectionType::Geometry, head.section_length()));
             *schema
@@ -173,9 +175,10 @@ pub(crate) fn build(source: &[u8], options: &CacheOptions, limits: Limits) -> Re
     let mut body = Vec::new();
     let geometry = if options.include_geometry {
         let mut writer = SectionWriter::new(options.compress_geometry_chunks, scalars.geometry_start(), limits);
-        let pass = pipeline::run_retained(source, |mesh| writer.push(&mesh, &mut body))?;
+        let pass = pipeline::run_retained(source, options, |mesh| writer.push(&mesh, &mut body))?;
+        let rtc_offset = pass.coordinate_info.wasm_rtc_offset;
         let head = writer.finish(pass.coordinate_info, &mut body)?;
-        Some(Geometry { head, schema: pass.schema })
+        Some(Geometry { head, schema: pass.schema, rtc_offset })
     } else {
         None
     };

@@ -13,7 +13,14 @@ use std::fs::File;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use ifc_lite_cache::{build_cache_to_path, CacheOptions, CacheStats, FORMAT_VERSION};
+use ifc_lite_cache::{
+    build_cache_to_path, source_fingerprint, CacheOptions, CacheStats, FrameChoice, TessellationQuality, FORMAT_VERSION,
+};
+
+// >>> AIM-FORK: see the `mimalloc` dependency in Cargo.toml (AIM D-387)
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+// <<< AIM-FORK
 
 const USAGE: &str = "\
 usage: ifc-build-cache [options] <input.ifc> <output.ifclite>
@@ -28,6 +35,13 @@ options:
                       (omitSourceHash: true)
   --no-compress       store every geometry chunk raw
                       (compressGeometryChunks: false)
+  --quality <tier>    curve density: lowest, low, medium (default), high,
+                      highest
+  --skip-small-cuts   leave out boolean cuts too small to see
+  --frame <frame>     site (default): relative to the IfcSite placement;
+                      world: world axes, as the browser meshes;
+                      x,y,z: world axes relative to this point in metres,
+                      the shared origin of a federation
   -V, --version       print the crate and cache format versions
   -h, --help          print this help";
 
@@ -43,16 +57,22 @@ struct Args {
     options: CacheOptions,
 }
 
-fn parse(args: impl Iterator<Item = String>) -> Result<Command, String> {
+fn parse(mut args: impl Iterator<Item = String>) -> Result<Command, String> {
     let mut options = CacheOptions::default();
     let mut paths = Vec::new();
-    for arg in args {
+    while let Some(arg) = args.next() {
         match arg.as_str() {
             "-h" | "--help" => return Ok(Command::Help),
             "-V" | "--version" => return Ok(Command::Version),
             "--no-geometry" => options.include_geometry = false,
             "--omit-source-hash" => options.omit_source_hash = true,
             "--no-compress" => options.compress_geometry_chunks = false,
+            "--skip-small-cuts" => options.skip_small_cuts = true,
+            "--quality" => {
+                let tier = args.next().ok_or("--quality needs a value")?;
+                options.quality = TessellationQuality::parse_label(&tier).ok_or(format!("unknown quality {tier}"))?;
+            }
+            "--frame" => options.frame = frame(&args.next().ok_or("--frame needs a value")?)?,
             flag if flag.starts_with('-') && flag != "-" => return Err(format!("unknown option {flag}")),
             path => paths.push(PathBuf::from(path)),
         }
@@ -63,12 +83,29 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Command, String> {
     }
 }
 
-fn json(stats: &CacheStats) -> String {
+fn frame(value: &str) -> Result<FrameChoice, String> {
+    match value {
+        "site" => return Ok(FrameChoice::SiteFirst),
+        "world" => return Ok(FrameChoice::World),
+        _ => {}
+    }
+    let axes: Vec<f64> = value.split(',').filter_map(|axis| axis.trim().parse().ok()).filter(|v: &f64| v.is_finite()).collect();
+    match (<[f64; 3]>::try_from(axes), value.split(',').count()) {
+        (Ok(anchor), 3) => Ok(FrameChoice::Anchor(anchor)),
+        _ => Err(format!("unknown frame {value}")),
+    }
+}
+
+/// `fingerprint` and `rtcOffset` are what a prebuilt entry is filed under in
+/// the viewer's cache.
+fn json(stats: &CacheStats, fingerprint: &str) -> String {
+    let rtc = stats.rtc_offset.map_or_else(|| "null".to_owned(), |[x, y, z]| format!("[{x:?},{y:?},{z:?}]"));
     format!(
         concat!(
             r#"{{"formatVersion":{},"entityCount":{},"entityRows":{},"meshCount":{},"skippedMeshes":{},"#,
             r#""chunkCount":{},"totalVertices":{},"totalTriangles":{},"cacheBytes":{},"#,
-            r#""chunkCells":{},"peakOpenChunkBytes":{}}}"#
+            r#""chunkCells":{},"peakOpenChunkBytes":{},"#,
+            r#""rtcOffset":{},"fingerprint":"{}"}}"#
         ),
         FORMAT_VERSION,
         stats.entity_count,
@@ -81,10 +118,12 @@ fn json(stats: &CacheStats) -> String {
         stats.cache_bytes,
         stats.chunk_cells,
         stats.peak_open_chunk_bytes,
+        rtc,
+        fingerprint,
     )
 }
 
-fn run(args: Args) -> Result<CacheStats, String> {
+fn run(args: Args) -> Result<(CacheStats, String), String> {
     let input = args.input.display();
     let file = File::open(&args.input).map_err(|error| format!("open {input}: {error}"))?;
     let length = file.metadata().map_err(|error| format!("stat {input}: {error}"))?.len();
@@ -101,7 +140,8 @@ fn run(args: Args) -> Result<CacheStats, String> {
         Some(unsafe { memmap2::Mmap::map(&file) }.map_err(|error| format!("map {input}: {error}"))?)
     };
     let source: &[u8] = map.as_deref().unwrap_or(&[]);
-    build_cache_to_path(source, &args.output, args.options).map_err(|error| error.to_string())
+    let stats = build_cache_to_path(source, &args.output, args.options).map_err(|error| error.to_string())?;
+    Ok((stats, source_fingerprint(source)))
 }
 
 fn main() -> ExitCode {
@@ -120,8 +160,8 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
         Ok(Command::Build(args)) => match run(args) {
-            Ok(stats) => {
-                println!("{}", json(&stats));
+            Ok((stats, fingerprint)) => {
+                println!("{}", json(&stats, &fingerprint));
                 ExitCode::SUCCESS
             }
             Err(message) => {

@@ -215,9 +215,10 @@ pub(crate) fn build_to_path(
     let scalars = Scalars::extract(source, options)?;
     let geometry = if options.include_geometry {
         let mut writer = SectionWriter::new(options.compress_geometry_chunks, scalars.geometry_start(), limits);
-        let pass = pipeline::run_streaming(source, batch_jobs, |mesh| writer.push(&mesh, &mut spool))?;
+        let pass = pipeline::run_streaming(source, options, batch_jobs, |mesh| writer.push(&mesh, &mut spool))?;
+        let rtc_offset = pass.coordinate_info.wasm_rtc_offset;
         let head = writer.finish(pass.coordinate_info, &mut spool)?;
-        Some(Geometry { head, schema: pass.schema })
+        Some(Geometry { head, schema: pass.schema, rtc_offset })
     } else {
         None
     };
