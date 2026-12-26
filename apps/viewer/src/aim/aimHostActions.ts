@@ -105,7 +105,7 @@ interface HostActionsState {
 
 export const useAimHostActions = create<HostActionsState>(() => ({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false, elementHistory: false }));
 
-type Post = (msg: HostActionMessage) => void;
+type Post = (msg: object) => void;
 
 let post: Post | null = null;
 
@@ -113,6 +113,11 @@ let post: Post | null = null;
 export function setHostActionPost(next: Post | null): void {
   post = next;
   if (!next) useAimHostActions.setState({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false, elementHistory: false });
+}
+
+/** Any message to the connected host (AIM D-394: the changed file of a model); nothing happens without one. */
+export function postToHost(msg: object): void {
+  post?.(msg);
 }
 
 export function setHostActions(actions: HostAction[], recordsGallery = false, register: RegisterAction[] = [], digitization = false, qrLabel = false, elementHistory = false): void {

@@ -114,6 +114,7 @@ git grep -n ">>> AIM-FORK" -- apps/ packages/
 | `apps/viewer/src/components/viewer/useMouseControls.ts` | 2 | drag pans instead of orbiting only while an underlay calibration runs (D-072, D-161: a stale lock never blocks orbit); Ctrl/Cmd+wheel moves the cut while it is active |
 | `apps/viewer/src/hooks/useFloorplanView.ts` | 2 | `StoreyInfo` alias + projection/camera selectors for the calibration drawing view (D-072). The split / plan-full entry points (`enterSplitView`, `enterPlanView`) stay as upstream-shaped code, no AIM surface calls them since D-161 |
 | `apps/viewer/src/components/viewer/ribbon/ribbon-tabs.ts`, `RibbonToolbar.tsx` | 1, 2 | fork-only **AIM** ribbon tab (id `documents`): the strip entry in `RIBBON_TABS` (upstream moved it to `ribbon-tabs.ts`) and the band mount (D-072/D-075, Derivations group D-089) |
+| `apps/viewer/src/components/viewer/ribbon/RibbonToolbar.tsx` | 1 import, 1 | "Save as a new version" beside Export modified IFC (AIM D-394, `src/aim/AimSaveVersionButton.tsx`); shows only while a model the host named in `EDIT_ALLOWED {versions}` has edits |
 | `apps/viewer/src/store/constants.ts` | 1 | `'documents'` added to `RibbonTabId` |
 | `apps/viewer/src/store/index.ts` | 1 | fork-only store slices (underlays D-072, documents D-075, identifier links D-076) |
 | `apps/viewer/src/store/teardown-registry.ts` | 2 | the fork slices' session-reset teardowns (`slices/*Slice.teardown.ts`) |

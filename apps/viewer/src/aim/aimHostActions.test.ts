@@ -29,7 +29,7 @@ describe('HOST_ACTION (AIM D-236)', () => {
 
   it('sends only announced actions while the bridge is connected', () => {
     const sent: HostActionMessage[] = [];
-    setHostActionPost((m) => sent.push(m));
+    setHostActionPost((m) => sent.push(m as HostActionMessage));
     setHostActions(['models', 'import']);
     sendHostAction('import');
     sendHostAction('versions');

@@ -247,6 +247,11 @@ export const aimForkEn = {
   'aimFork.models.versionsHint': 'Revision history of the project models',
   'aimFork.models.loadLast': 'Load last set',
   'aimFork.models.loadLastHint': 'Load the models that were open last time',
+  /** Saving edits of a delivered model as its next version (AIM D-394). */
+  'aimFork.version.save': 'Save as a new version',
+  'aimFork.version.saveModel': 'Save {model} as a new version',
+  'aimFork.version.saveHint': 'Save {count} changes of {model} as a new version of the model. You check and confirm it before it counts.',
+  'aimFork.version.failed': 'The new version could not be prepared: {reason}',
   'aimFork.library.group': 'Library',
   'aimFork.library.requirements': 'Requirements library',
   'aimFork.library.requirementsHint': 'Requirements library: IDS from the library, assigned to the project, into IDS Studio and Data validation',

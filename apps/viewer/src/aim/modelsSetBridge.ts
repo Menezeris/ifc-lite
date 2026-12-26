@@ -15,6 +15,7 @@ import type { AutoloadLatch } from './autoloadLatch.js';
 import type { BridgeModelsDeps } from './AimBridgeMount.js';
 import type { ModelsSetRunner } from './modelsSet.js';
 import { handleEditAllowed } from './aimEditGate.js';
+import { setSavableVersions } from './aimVersionSave.js';
 import { setAimEditAllowed } from './aimUiProfile';
 import { announcedRegister, announcesDigitization, announcesElementHistory, announcesQrLabel, announcesRecordsGallery, parseHostActions, setHostActionPost, setHostActions } from './aimHostActions.js';
 import { SITE_NOTE_ACTION, useSiteNotePlace } from './siteNotePlace.js';
@@ -84,6 +85,7 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
     dispose: () => {
       setHostActionPost(null);
       setAimEditAllowed(false);
+      setSavableVersions([]);
     },
   };
 }

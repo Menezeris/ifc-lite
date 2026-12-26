@@ -10,6 +10,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { SOURCE } from './bridge-core.js';
+import { setSavableVersions } from './aimVersionSave.js';
 import { isAimEditAllowed, setAimEditAllowed, subscribeAimEditAllowed } from './aimUiProfile';
 
 /** The `allowed` of an EDIT_ALLOWED message from the host; null for any other message. */
@@ -25,6 +26,7 @@ export function handleEditAllowed(data: unknown): boolean {
   const allowed = parseEditAllowed(data);
   if (allowed === null) return false;
   setAimEditAllowed(allowed);
+  setSavableVersions(allowed ? (data as { versions?: unknown }).versions : []); // AIM D-394
   return true;
 }
 
