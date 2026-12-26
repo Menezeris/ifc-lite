@@ -1,0 +1,12 @@
+diff --git a/apps/viewer/src/aim/aimProperties.ts b/apps/viewer/src/aim/aimProperties.ts
+--- a/apps/viewer/src/aim/aimProperties.ts
++++ b/apps/viewer/src/aim/aimProperties.ts
+@@ -87,7 +87,7 @@
+   if (!wire || !names || !row) return [];
+   return wire.properties.flatMap((name, i) => {
+     const value = row[i];
+-    return value !== null ? [{ name, value }] : [];
++    return names.includes(name) && value !== null ? [{ name, value }] : [];
+   });
+ }
+ 

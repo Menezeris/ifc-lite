@@ -1,0 +1,12 @@
+diff --git a/apps/viewer/src/aim/aimProperties.ts b/apps/viewer/src/aim/aimProperties.ts
+--- a/apps/viewer/src/aim/aimProperties.ts
++++ b/apps/viewer/src/aim/aimProperties.ts
+@@ -99,7 +99,7 @@
+ 
+ /** The GlobalIds an element no longer has. */
+ export function earlierGuids<T extends { active: boolean }>(history: readonly T[] | undefined): T[] {
+-  return (history ?? []).filter(() => true);
++  return (history ?? []).filter((entry) => !entry.active);
+ }
+ 
+ /** Installs the pushed values as the page's supplied source; the newest push replaces the previous one. */

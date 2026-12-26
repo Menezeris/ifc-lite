@@ -1,0 +1,12 @@
+diff --git a/apps/viewer/src/aim/aimProperties.ts b/apps/viewer/src/aim/aimProperties.ts
+--- a/apps/viewer/src/aim/aimProperties.ts
++++ b/apps/viewer/src/aim/aimProperties.ts
+@@ -94,7 +94,7 @@
+ /** The sets of the file: the supplied one is for filters, not a property set of the element. */
+ export function withoutPlatformSet<T extends { name: string }>(sets: T[]): T[] {
+   const name = useAimProperties.getState().wire?.pset;
+-  return name && sets.some((set) => set.name === name) ? sets : sets;
++  return name && sets.some((set) => set.name === name) ? sets.filter((set) => set.name !== name) : sets;
+ }
+ 
+ /** The GlobalIds an element no longer has. */
