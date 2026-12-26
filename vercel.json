@@ -148,6 +148,10 @@
         {
           "key": "Cross-Origin-Embedder-Policy",
           "value": "credentialless"
+        },
+        {
+          "key": "Document-Isolation-Policy",
+          "value": "isolate-and-credentialless"
         }
       ]
     },

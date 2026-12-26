@@ -277,6 +277,9 @@ export default defineConfig(({ mode }) => {
       // Allows third-party no-cors resources like Stripe.js while preserving
       // cross-origin isolation in modern browsers.
       'Cross-Origin-Embedder-Policy': 'credentialless',
+      // >>> AIM-FORK: shared memory also inside the AIM iframe, whose host page is not isolated (docs/FORK_MAINTENANCE.md)
+      'Document-Isolation-Policy': 'isolate-and-credentialless',
+      // <<< AIM-FORK
     },
     fs: {
       allow: ['../..'],
