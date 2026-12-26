@@ -10,7 +10,7 @@ import { GeometryProcessor } from '@ifc-lite/geometry';
 import { IfcParser, contiguousSourceBytes, type IfcDataStore } from '@ifc-lite/parser';
 
 import { collectFlatSymbolic } from '../lib/overlay-parse/symbolic-flat.js';
-import { forwardRefs, overlaySource, overlaySubset } from './overlaySubset.js';
+import { forwardRefs, OVERLAY_SUBSET_MIN_BYTES, overlaySource, overlaySubset } from './overlaySubset.js';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -103,6 +103,17 @@ describe('overlaySubset', () => {
   it('leaves a small source as it is', async () => {
     const store = await parse(model());
     assert.strictEqual(await overlaySource(store, store.source, true), store.source);
+  });
+
+  it('cuts a large source only when the frame of the meshes is known', async () => {
+    const small = model();
+    const large = new Uint8Array(OVERLAY_SUBSET_MIN_BYTES);
+    large.set(small); // the index of the small file fits: its records lie at the same places
+    const source = contiguousSourceBytes(large);
+    const parsed = await parse(small);
+    const store = { source, entityIndex: parsed.entityIndex, deferredEntityIndex: parsed.deferredEntityIndex } as IfcDataStore;
+    assert.ok((await overlaySource(store, source, true)).byteLength < small.byteLength);
+    assert.strictEqual(await overlaySource(store, source, false), source);
   });
 });
 
