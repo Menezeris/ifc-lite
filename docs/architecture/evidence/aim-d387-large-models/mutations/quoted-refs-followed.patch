@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/overlaySubset.ts a/apps/viewer/src/aim/overlaySubset.ts
+index 0945fc1ae..eb8b79372 100644
+--- b/apps/viewer/src/aim/overlaySubset.ts
++++ a/apps/viewer/src/aim/overlaySubset.ts
+@@ -35,7 +35,7 @@ export function forwardRefs(record: Uint8Array, limit = Infinity): number[] {
+   for (let i = Math.max(0, record.indexOf(0x3d)); i < record.length && found.length < limit; i++) {
+     const c = record[i];
+     if (c === QUOTE) quoted = !quoted; // a doubled quote inside a text switches twice
+-    if (c !== HASH) continue;
++    if (quoted || c !== HASH) continue;
+     let id = 0;
+     while (i + 1 < record.length && record[i + 1] >= ZERO && record[i + 1] <= NINE) id = id * 10 + record[++i] - ZERO;
+     if (id > 0) found.push(id);

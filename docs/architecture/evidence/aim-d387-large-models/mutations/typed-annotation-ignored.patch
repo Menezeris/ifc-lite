@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/overlaySubset.ts a/apps/viewer/src/aim/overlaySubset.ts
+index faf104a0a..eb8b79372 100644
+--- b/apps/viewer/src/aim/overlaySubset.ts
++++ a/apps/viewer/src/aim/overlaySubset.ts
+@@ -100,7 +100,7 @@ export async function overlaySubset(store: SubsetStore, source: IfcSourceBytes):
+     for (const id of byType('IFCRELDEFINESBYTYPE')) {
+       const ref = refOf(id);
+       if (!ref) return null;
+-      if (forwardRefs(source.slice(ref.byteOffset, ref.byteOffset + ref.byteLength)).some((r) => typed.has(r) && r < 0)) return null;
++      if (forwardRefs(source.slice(ref.byteOffset, ref.byteOffset + ref.byteLength)).some((r) => typed.has(r))) return null;
+       await breathe();
+     }
+   }

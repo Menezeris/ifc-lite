@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/remoteModelCache.ts a/apps/viewer/src/aim/remoteModelCache.ts
+index 90f5b61f2..4ea8e93c6 100644
+--- b/apps/viewer/src/aim/remoteModelCache.ts
++++ a/apps/viewer/src/aim/remoteModelCache.ts
+@@ -136,7 +136,7 @@ export async function fetchRemoteModelCache(
+   const buffer = await unpack(await entryRes.blob());
+   if (!buffer || buffer.size === 0) return null;
+   log(`[aim] prepared cache: ${file.name} ${(buffer.size / 1048576).toFixed(1)} MB in ${Math.round(performance.now() - started)} ms`);
+-  if (deps.store) {
++  if (deps.store && buffer.size <= STORE_MAX_BYTES) {
+     const store = deps.store;
+     void buffer.arrayBuffer()
+       .then((data) => store(cacheKey, data, file.name, file.size, file.lastModified))
