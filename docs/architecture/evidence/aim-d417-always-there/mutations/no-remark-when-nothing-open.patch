@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/AimModelCheckPanel.tsx a/apps/viewer/src/aim/AimModelCheckPanel.tsx
+--- b/apps/viewer/src/aim/AimModelCheckPanel.tsx
++++ a/apps/viewer/src/aim/AimModelCheckPanel.tsx
+@@ -240,7 +240,7 @@
+   const points = openPoints(run);
+   const left = points.all + (more.trim() ? 1 : 0);
+   const lost = run.questions.filter((q) => isLoss(q) && q.answer?.verdict !== 'ok').length;
+-  if (approved && (run.intake?.error || !takesWords(run) || left === 0)) {
++  if (approved && (run.intake?.error || !takesWords(run))) {
+     return run.intake?.error ? <p role="alert" className="border-t border-border p-3 text-xs text-destructive">{run.intake.error}</p> : null;
+   }
+   if (!edit && !build) return <p className="border-t border-border p-3 text-xs text-muted-foreground">{t('aimFork.check.readOnly')}</p>;

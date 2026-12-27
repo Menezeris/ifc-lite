@@ -10,7 +10,7 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { ArrowLeft, ClipboardCheck } from 'lucide-react';
 import { useTranslation } from '@/i18n';
-import { checkCount, checkShown, checkWorks, numbered, useModelCheck, withModelCheck } from './aimModelCheckStore.js';
+import { checkCount, checkRests, checkShown, checkWorks, numbered, useModelCheck, withModelCheck } from './aimModelCheckStore.js';
 
 const AimModelCheckPanel = lazy(() => import('./AimModelCheckPanel.js').then((m) => ({ default: m.AimModelCheckPanel })));
 const AimCheckRemark = lazy(() => import('./AimCheckRemark.js').then((m) => ({ default: m.AimCheckRemark })));
@@ -46,7 +46,7 @@ function questionNumber({ question, packageId, packages }: ReturnType<typeof use
   return (run && numbered(run).find((q) => q.id === question)?.n) || 0;
 }
 
-/** "Pripomienka pre agenta" under the name of the element, or over a selection of several, only while something waits for a check. */
+/** "Pripomienka pre agenta" under the name of the element, or over a selection of several, only where the agent has a model. */
 export function AimCheckRemarkSlot({ many = false }: { many?: boolean }) {
   const waits = useModelCheck((s) => s.waits.length > 0);
   return waits ? <Suspense fallback={null}>{many ? <AimCheckRemarkMany /> : <AimCheckRemark />}</Suspense> : null;
@@ -80,11 +80,13 @@ export function checkLabel(t: ReturnType<typeof useTranslation>['t'], { open, wo
   return open > 0 ? `${t('aimFork.check.button')} (${open})` : t('aimFork.check.button');
 }
 
-/** What the ribbon button says; null = nothing waits and there is no button. */
-export function useCheckButton(): { open: number; works: boolean; active: boolean } | null {
+/** What the ribbon button says; null = the host has nothing behind it. `runs` = the agent has a run in the project, without one it leads to the page (AIM D-417). */
+export function useCheckButton(): { open: number; works: boolean; active: boolean; runs: boolean } | null {
   const waits = useModelCheck((s) => s.waits);
   const active = useModelCheck((s) => s.open);
+  const page = useModelCheck((s) => s.page);
   const shown = checkShown(waits);
-  if (shown.length === 0 && !active) return null;
-  return { open: shown.filter((w) => !checkWorks(w)).reduce((sum, w) => sum + checkCount(w), 0), works: shown.length > 0 && shown.every(checkWorks), active };
+  if (shown.length === 0 && !active && !page) return null;
+  const busy = shown.filter((w) => !checkRests(w));
+  return { open: shown.filter((w) => !checkWorks(w)).reduce((sum, w) => sum + checkCount(w), 0), works: busy.length > 0 && busy.every(checkWorks), active, runs: waits.length > 0 };
 }
