@@ -54,8 +54,7 @@ import type { IcddRibbonUi } from './AimIcddRibbonGroup';
 import type { VerifyRibbonUi } from './AimVerifyRibbonGroup';
 import type { ModelsRibbonUi } from './AimModelsRibbonGroup';
 import type { UnderlaysMenuUi } from './AimUnderlaysMenu';
-import { sendDigitization, sendHostAction, sendQrLabel, sendRegisterAction, useAimHostActions } from './aimHostActions';
-import { useSiteNotePlace } from './siteNotePlace';
+import { sendDigitization, sendHostAction, sendQrLabel, sendQuickRecord, sendRegisterAction, useAimHostActions } from './aimHostActions';
 import { toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { useTranslation } from '@/i18n';
 import { checkLabel, useCheckButton } from './AimModelCheckSlot';
@@ -157,8 +156,7 @@ export function DocumentsRibbonTab() {
       onClick={() => void withModelCheck((m) => m.toggleCheck())}
     />
   );
-  const siteNotes = useSiteNotePlace((st) => st.available);
-  const siteNotePlacing = useSiteNotePlace((st) => st.placing);
+  const quickRecord = useAimHostActions((st) => st.quickRecord);
   const digitizeOn = useAimDigitize((st) => st.activeDoc !== null);
   const digitizeSheet = useAimDigitize((st) => st.activeDoc ?? st.lastSheet);
   // AIM D-278: photo and note pins are off by default; the toggle shows them all in 3D and on plans.
@@ -225,23 +223,18 @@ export function DocumentsRibbonTab() {
         </>
       )}
 
-      {(siteNotes || hasPins) && (
+      {(quickRecord || hasPins) && (
         <>
-          {/* Site notes (AIM D-272): the next pick in 3D or on a plan page is the note's place. */}
-          <RibbonGroup label={t('aimFork.siteNote.group')}>
-            {siteNotes && <RibbonContentLargeButton
+          {/* AIM D-404: the platform's Quick record for the selection; the pins of what is recorded beside it. */}
+          <RibbonGroup label={t('aimFork.quickRecord.group')}>
+            {quickRecord && <RibbonContentLargeButton
               icon={Camera}
-              contentLabel={t('aimFork.siteNote.label')}
+              contentLabel={t('aimFork.quickRecord.label')}
               contentSource="extension"
-              contentId="aim-site-note"
-              data-ribbon-extension="aim-site-note"
-              tooltip={t('aimFork.siteNote.hint')}
-              active={siteNotePlacing}
-              onClick={() => {
-                const store = useSiteNotePlace.getState();
-                if (store.placing) store.cancel();
-                else store.start();
-              }}
+              contentId="aim-quick-record"
+              data-ribbon-extension="aim-quick-record"
+              tooltip={t('aimFork.quickRecord.hint')}
+              onClick={() => sendQuickRecord()}
             />}
             {hasPins && (
               <RibbonContentLargeButton

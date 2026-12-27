@@ -1,0 +1,11 @@
+diff --git a/apps/viewer/src/aim/siteNotePlace.ts b/apps/viewer/src/aim/siteNotePlace.ts
+--- a/apps/viewer/src/aim/siteNotePlace.ts
++++ b/apps/viewer/src/aim/siteNotePlace.ts
+@@ -94,6 +94,7 @@ export function placeSiteNote(place: Omit<SiteNotePlaceMessage, 'source' | 'type
+ 
+ /** The person gave up: the host's window comes back without a point. */
+ export function cancelSiteNote(): void {
++  if (!useSiteNotePlace.getState().placing) return;
+   useSiteNotePlace.setState({ placing: false });
+   post?.({ source: SOURCE, type: 'SITE_NOTE_PLACE_CANCEL' });
+ }

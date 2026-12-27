@@ -53,7 +53,7 @@ export function AimDocumentEntities({ docId }: { docId: string }) {
       className="fixed left-auto right-3 top-24 z-50 m-0 flex max-h-[60vh] w-80 flex-col gap-1 rounded border bg-background p-2 text-2xs text-foreground shadow-lg"
       data-aim-document-entities
     >
-      <div className="font-semibold">IFC prvky pripomienky</div>
+      <div className="font-semibold">IFC prvky témy</div>
       {proposal.status === 'ok' && (
         <p className="text-muted-foreground">
           {total === 0

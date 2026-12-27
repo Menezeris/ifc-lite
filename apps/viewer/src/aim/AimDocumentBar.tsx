@@ -5,7 +5,7 @@
 /**
  * The buttons of the PDF document bar in the AIM host, in one order and one look (Samuel 16 Dec, docToolbar.ts):
  * model group "Podlažie v 3D" / "Prvky strany v 3D", "Podklad v 3D" / "Umiestniť do modelu", "Moja poloha", then a
- * divider, "Pripomienka" and, on a digitized drawing, "Digitalizácia" (D-292). Returned as a fragment: the buttons stay direct children of the pane's strip row,
+ * divider, "Téma BCF" and, on a digitized drawing, "Digitalizácia" (D-292). Returned as a fragment: the buttons stay direct children of the pane's strip row,
  * which AimDocumentIssue relies on to find the open PDF's pages.
  */
 

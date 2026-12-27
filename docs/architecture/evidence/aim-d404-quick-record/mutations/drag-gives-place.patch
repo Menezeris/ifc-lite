@@ -1,0 +1,12 @@
+diff --git a/apps/viewer/src/aim/siteNoteBridge.ts b/apps/viewer/src/aim/siteNoteBridge.ts
+--- a/apps/viewer/src/aim/siteNoteBridge.ts
++++ b/apps/viewer/src/aim/siteNoteBridge.ts
+@@ -70,7 +70,7 @@ function watchPick(): () => void {
+     pointers.delete(e.pointerId);
+     const host = getAgentViewportHost();
+     const at = { x: e.clientX, y: e.clientY };
+-    if (e.type === 'pointerup' && host && down && placeAt(host, at)) {
++    if (e.type === 'pointerup' && host && down && isClickGesture(down, at) && placeAt(host, at)) {
+       swallowSelection(host.canvas);
+     }
+     down = null;

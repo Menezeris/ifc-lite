@@ -230,7 +230,7 @@ export const aimForkEn = {
   'aimFork.docBar.place': 'Place in model',
   'aimFork.docBar.placeHint': 'Place this drawing in the model: pick two points on the drawing and the same two in 3D',
   'aimFork.docBar.placeNoModel': 'Load a model first: the drawing is placed on one of its storeys',
-  'aimFork.docBar.issue': 'Comment',
+  'aimFork.docBar.issue': 'BCF topic',
   'aimFork.docBar.cut': 'Cut by drawing',
   'aimFork.docBar.cutHint': 'Horizontal section 1 m above storey {storey}, where the drawing is placed',
   /** Highlighted download button after an export request from the AIM chat (AIM D-149): the browser needs the user's click. */
@@ -256,11 +256,9 @@ export const aimForkEn = {
   'aimFork.library.requirements': 'Requirements library',
   'aimFork.library.requirementsHint': 'Requirements library: IDS from the library, assigned to the project, into IDS Studio and Data validation',
   /** Site notes pinned in 3D and on floor plans (AIM D-272). */
-  'aimFork.siteNote.label': 'Site note',
-  'aimFork.siteNote.hint': 'Pin a photo or 360 note: click an element in 3D or a place on a calibrated floor plan',
-  'aimFork.siteNote.placing': 'Click the element in 3D or the place on the floor plan for the note. Esc cancels.',
-  'aimFork.siteNote.cancel': 'Cancel',
-  'aimFork.siteNote.group': 'Site',
+  'aimFork.quickRecord.label': "Quick record",
+  'aimFork.quickRecord.hint': "A photo or a note for the selected room or element (without a selection the place is chosen in the window)",
+  'aimFork.quickRecord.group': "Records",
   'aimFork.qrLabel.label': "QR code",
   'aimFork.qrLabel.hint': "Assign a printed QR code to the selected room or element (without a selection open the scanner)",
   'aimFork.register.group': "Register",

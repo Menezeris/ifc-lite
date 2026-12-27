@@ -5,8 +5,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HOST_ACTIONS, announcedRegister, announcesDigitization, announcesElementHistory, announcesQrLabel, announcesRecordsGallery, hostActionMessage, isHostAction, parseHostActions, sendHostAction,
-  sendDigitization, sendElementHistory, sendQrLabel, sendRecordsGallery, sendRegisterAction, sendRegisterList, setHostActionPost, setHostActions, useAimHostActions,
+  HOST_ACTIONS, announcedRegister, announcesDigitization, announcesElementHistory, announcesQrLabel, announcesQuickRecord, announcesRecordsGallery, hostActionMessage, isHostAction, parseHostActions, sendHostAction,
+  sendDigitization, sendElementHistory, sendQrLabel, sendQuickRecord, sendRecordsGallery, sendRegisterAction, sendRegisterList, setHostActionPost, setHostActions, useAimHostActions,
   type HostActionMessage,
 } from './aimHostActions.js';
 import { SOURCE } from './bridge-core.js';
@@ -136,5 +136,23 @@ describe('history of the selected element (AIM D-381)', () => {
     assert.deepStrictEqual(sent, [{ source: SOURCE, type: 'HOST_ACTION', action: 'element_history' }]);
     setHostActionPost(null);
     assert.strictEqual(useAimHostActions.getState().elementHistory, false);
+  });
+});
+
+describe('Quick record of the selection (AIM D-404)', () => {
+  it('is announced separately and sent only when announced', () => {
+    const data = { source: SOURCE, type: 'HOST_ACTIONS', actions: ['models', 'quick_record'] };
+    assert.deepStrictEqual(parseHostActions(data), ['models']);
+    assert.strictEqual(announcesQuickRecord(data), true);
+    assert.strictEqual(announcesQuickRecord({ actions: ['site_note'] }), false);
+    const sent: unknown[] = [];
+    setHostActionPost((m) => sent.push(m));
+    setHostActions([], false, [], false, true, true);
+    assert.strictEqual(sendQuickRecord(), false);
+    setHostActions([], false, [], false, false, false, true);
+    assert.strictEqual(sendQuickRecord(), true);
+    assert.deepStrictEqual(sent, [{ source: SOURCE, type: 'HOST_ACTION', action: 'quick_record' }]);
+    setHostActionPost(null);
+    assert.strictEqual(useAimHostActions.getState().quickRecord, false);
   });
 });

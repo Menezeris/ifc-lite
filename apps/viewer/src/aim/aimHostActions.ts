@@ -19,7 +19,7 @@ export type HostAction = (typeof HOST_ACTIONS)[number];
 export interface HostActionMessage {
   source: typeof SOURCE;
   type: 'HOST_ACTION';
-  action: HostAction | typeof RECORDS_GALLERY_ACTION | typeof DIGITIZATION_ACTION | typeof QR_LABEL_ACTION | typeof ELEMENT_HISTORY_ACTION | RegisterAction;
+  action: HostAction | typeof RECORDS_GALLERY_ACTION | typeof DIGITIZATION_ACTION | typeof QR_LABEL_ACTION | typeof ELEMENT_HISTORY_ACTION | typeof QUICK_RECORD_ACTION | RegisterAction;
   /** Only with `register_list`: the shown list for the register's Database part. */
   list?: RegisterList;
 }
@@ -50,6 +50,13 @@ export const ELEMENT_HISTORY_ACTION = 'element_history';
 
 /** AIM D-405: the host has the check of the drawing agent's model (`aimModelCheck.ts`); it is asked through PASSPORT_REQUEST, no HOST_ACTION is sent. */
 export const MODEL_CHECK_ACTION = 'model_check';
+
+/**
+ * AIM D-404: the platform's Quick record with the selected element or room filled in, in place of the
+ * viewer's own note window. The host reads the selection itself; announced only inside the shell and only to a person who
+ * may keep records.
+ */
+export const QUICK_RECORD_ACTION = 'quick_record';
 
 /**
  * AIM D-291 point 15 (viewer plan, 16 Dec): the shell's information register beside the model. `register_database`
@@ -104,9 +111,11 @@ interface HostActionsState {
   qrLabel: boolean;
   /** The host announced `element_history` (AIM D-381). */
   elementHistory: boolean;
+  /** The host announced `quick_record` (AIM D-404). */
+  quickRecord: boolean;
 }
 
-export const useAimHostActions = create<HostActionsState>(() => ({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false, elementHistory: false }));
+export const useAimHostActions = create<HostActionsState>(() => ({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false, elementHistory: false, quickRecord: false }));
 
 type Post = (msg: object) => void;
 
@@ -115,7 +124,7 @@ let post: Post | null = null;
 /** Set by AimBridge on connect, cleared on disconnect (the announced actions go with it). */
 export function setHostActionPost(next: Post | null): void {
   post = next;
-  if (!next) useAimHostActions.setState({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false, elementHistory: false });
+  if (!next) useAimHostActions.setState({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false, elementHistory: false, quickRecord: false });
 }
 
 /** Any message to the connected host (AIM D-394: the changed file of a model); nothing happens without one. */
@@ -123,8 +132,8 @@ export function postToHost(msg: object): void {
   post?.(msg);
 }
 
-export function setHostActions(actions: HostAction[], recordsGallery = false, register: RegisterAction[] = [], digitization = false, qrLabel = false, elementHistory = false): void {
-  useAimHostActions.setState({ actions, recordsGallery, register, digitization, qrLabel, elementHistory });
+export function setHostActions(actions: HostAction[], recordsGallery = false, register: RegisterAction[] = [], digitization = false, qrLabel = false, elementHistory = false, quickRecord = false): void {
+  useAimHostActions.setState({ actions, recordsGallery, register, digitization, qrLabel, elementHistory, quickRecord });
 }
 
 /** True when a HOST_ACTIONS announcement lists `qr_label`. */
@@ -156,6 +165,19 @@ export function announcesModelCheck(data: unknown): boolean {
 export function sendElementHistory(): boolean {
   if (!post || !useAimHostActions.getState().elementHistory) return false;
   post({ source: SOURCE, type: 'HOST_ACTION', action: ELEMENT_HISTORY_ACTION });
+  return true;
+}
+
+/** True when a HOST_ACTIONS announcement lists `quick_record`. */
+export function announcesQuickRecord(data: unknown): boolean {
+  const raw = (data as { actions?: unknown } | null)?.actions;
+  return Array.isArray(raw) && raw.includes(QUICK_RECORD_ACTION);
+}
+
+/** Opens the Quick record for the selection in the host; false when the host did not announce it. */
+export function sendQuickRecord(): boolean {
+  if (!post || !useAimHostActions.getState().quickRecord) return false;
+  post({ source: SOURCE, type: 'HOST_ACTION', action: QUICK_RECORD_ACTION });
   return true;
 }
 

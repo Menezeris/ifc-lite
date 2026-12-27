@@ -7,12 +7,12 @@
  * - the pins of the notes (CAPTURES_LOAD) on this page: a pin's own plan anchor, else its 3D point projected through
  *   the page's calibration when it lies on the page's storey; a click opens the note in the host (CAPTURE_PIN_CLICK);
  * - in place mode a transparent layer takes the click and sends the plan pin with its 3D point to the host.
- * Also the place mode banner over the 3D view (`AimSiteNotePlacingBanner`) and the line about pins without a place
- * (`AimLostPinsNotice`).
+ * What to do in the place mode is said by the host over the viewer, so it shows over a drawing too (D-404). Also the
+ * line about pins without a place (`AimLostPinsNotice`).
  */
 
-import { useEffect, useMemo, useState } from 'react';
-import { Camera, MapPinOff, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { MapPinOff, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
 import { useCapturePinEdit } from './capturePinEdit.js';
@@ -90,34 +90,6 @@ export function AimPlanSiteNotePins({ docId, page }: { docId: string; page: numb
         />
       )}
     </>
-  );
-}
-
-export function AimSiteNotePlacingBanner() {
-  const { t } = useTranslation();
-  const placing = useSiteNotePlace((s) => s.placing);
-  const cancel = useSiteNotePlace((s) => s.cancel);
-  useEffect(() => {
-    if (!placing) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') cancel();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [placing, cancel]);
-  if (!placing) return null;
-  return (
-    <div
-      className="pointer-events-auto absolute left-1/2 top-3 z-30 flex max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-full bg-sky-600 px-3 py-1 text-xs text-white shadow"
-      role="status"
-      data-aim-site-note-placing
-    >
-      <Camera className="size-3.5 shrink-0" aria-hidden />
-      <span>{t('aimFork.siteNote.placing')}</span>
-      <button type="button" onClick={cancel} aria-label={t('aimFork.siteNote.cancel')} className="rounded-full p-0.5 hover:bg-white/20">
-        <X className="size-3.5" aria-hidden />
-      </button>
-    </div>
   );
 }
 

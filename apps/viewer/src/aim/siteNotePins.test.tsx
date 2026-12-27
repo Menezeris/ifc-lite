@@ -4,7 +4,7 @@
 
 /**
  * The pin layer is drawn over the 3D view, so an error in it blanks the whole viewer (25 Dec: an icon used and not
- * imported). These tests draw every kind of pin and the banner of the place mode, in 3D and on a plan page.
+ * imported). These tests draw every kind of pin, in 3D and on a plan page, and tap the plan for a place.
  */
 
 import '@/test/setup-dom.js';
@@ -13,11 +13,11 @@ import assert from 'node:assert/strict';
 import { act } from 'react';
 import { render, cleanup } from '@/test/render.js';
 import { useViewerStore } from '@/store';
-import { AimPlanSiteNotePins, AimSiteNotePlacingBanner } from './AimSiteNotePins.js';
+import { AimPlanSiteNotePins } from './AimSiteNotePins.js';
 import { CapturePinLayer } from './CapturePinLayer.js';
 import { useCapturePinEdit } from './capturePinEdit.js';
 import { useCapturePinsStore } from './capturePinsStore.js';
-import { useSiteNotePlace } from './siteNotePlace.js';
+import { setSiteNotePost, useSiteNotePlace } from './siteNotePlace.js';
 import type { CapturePinWire } from './bridge-protocol.js';
 
 const world = { x: 1, y: 1.5, z: 2 };
@@ -36,32 +36,21 @@ const frames = () => act(() => new Promise<void>((done) => { setTimeout(done, 80
 describe('site note pins (D-362)', () => {
   beforeEach(() => {
     useCapturePinsStore.setState({ pins: PINS, visible: true, selectedId: null });
-    useSiteNotePlace.setState({ available: true, placing: false });
     useViewerStore.setState({ cameraCallbacks: { ...initialCamera, projectToScreen: () => ({ x: 10, y: 10 }) } });
   });
   afterEach(() => {
     cleanup();
     useCapturePinsStore.setState({ pins: [], visible: false, selectedId: null });
-    useSiteNotePlace.setState({ available: false, placing: false });
+    setSiteNotePost(null);
     useViewerStore.setState({ cameraCallbacks: initialCamera, models: new Map() });
     useViewerStore.getState().setUnderlayDrawings([]);
   });
 
-  it('draws the banner of the place mode and Escape ends it', () => {
-    const container = render(<AimSiteNotePlacingBanner />);
-    act(() => useSiteNotePlace.getState().start());
-    assert.equal(container.querySelectorAll('[data-aim-site-note-placing] svg').length, 2);
-    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
-    assert.equal(container.querySelector('[data-aim-site-note-placing]'), null);
-  });
-
-  it('draws every kind of pin over the 3D view, with the banner', async () => {
+  it('draws every kind of pin over the 3D view', async () => {
     const container = render(<div><canvas /><CapturePinLayer /></div>);
-    act(() => useSiteNotePlace.getState().start());
     await frames();
     const ids = [...container.querySelectorAll('[data-capture-pin-id]')].map((pin) => pin.getAttribute('data-capture-pin-id'));
     assert.deepEqual(ids, ['photo', 'pano', 'note', 'private']);
-    assert.ok(container.querySelector('[data-aim-site-note-placing]'));
   });
 
   it('says how many records have no place while the pins are on, until it is closed', async () => {
@@ -127,5 +116,20 @@ describe('site note pins (D-362)', () => {
     useViewerStore.getState().setUnderlayDrawings([{ id: 'a', name: 'Plan', pdfUrl: 'a.pdf', placement: { storeyGuid: 'S1', page: 1, storeyZ: 0, pageSize: [100, 100], affine: [1, 0, 0, 0, 1, 0] } as never }]);
     const container = render(<AimPlanSiteNotePins docId="a" page={1} />);
     assert.equal(container.querySelectorAll('[data-aim-plan-site-note] svg').length, PINS.length);
+  });
+
+  it('takes the place from a tap on the plan', () => {
+    const sent: Array<Record<string, unknown>> = [];
+    setSiteNotePost((message) => sent.push(message as unknown as Record<string, unknown>));
+    useViewerStore.getState().setUnderlayDrawings([{ id: 'a', name: 'Plan', pdfUrl: 'a.pdf', placement: { storeyGuid: 'S1', page: 1, storeyZ: 0, pageSize: [100, 100], affine: [1, 0, 0, 0, 1, 0] } as never }]);
+    const container = render(<AimPlanSiteNotePins docId="a" page={1} />);
+    assert.equal(container.querySelector('[data-aim-site-note-plan-target]'), null);
+    act(() => useSiteNotePlace.setState({ placing: true }));
+    const target = container.querySelector('[data-aim-site-note-plan-target]') as HTMLElement;
+    target.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 200, height: 100 });
+    act(() => { target.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 50, clientY: 50 })); });
+    assert.deepEqual(sent.map(({ type, storeyGuid, plan }) => ({ type, storeyGuid, plan })), [
+      { type: 'SITE_NOTE_PLACE', storeyGuid: 'S1', plan: { documentId: 'a', page: 1, u: 0.25, v: 0.5 } },
+    ]);
   });
 });

@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * "Pripomienka" in the document tab strip (AIM D-158), next to "Ukázať v 3D"
+ * "Téma BCF" ("Pripomienka" until D-404) in the document tab strip (AIM D-158), next to "Ukázať v 3D"
  * in the same AIM-FORK block of components/documents/DocumentPane.tsx. A click
  * arms drawing: a rectangle dragged over a page (or a click = whole page)
  * opens the upstream BCF "New topic" form and the topic gets a document
@@ -34,7 +34,7 @@ const HINT: Record<'form' | 'entities' | DocIssueTool, string> = {
   arrow: 'Ťahaj šípku od chvosta k hrotu (Esc zruší)',
   text: 'Klikni, kam patrí text, napíš ho a Enter',
   pin: 'Klikni na miesto špendlíka',
-  entities: 'Vyber IFC prvky pripomienky',
+  entities: 'Vyber IFC prvky témy',
   form: 'Dokonči tému v paneli BCF',
 };
 
@@ -97,7 +97,7 @@ export function AimDocumentIssue({ docId }: { docId: string }) {
       type="button"
       onClick={toggle}
       aria-pressed={busy}
-      title={busy ? `${hint}. Klik zruší.` : (note ?? 'Pripomienka k miestu na strane: označ oblasť, téma vznikne v paneli BCF (uloží ju chat)')}
+      title={busy ? `${hint}. Klik zruší.` : (note ?? 'Téma BCF k miestu na strane: označ oblasť, téma vznikne v paneli BCF (uloží ju chat)')}
       className={docButtonClass(busy ? 'busy' : 'idle')}
       data-aim-document-issue
     >
@@ -106,7 +106,7 @@ export function AimDocumentIssue({ docId }: { docId: string }) {
     </button>
     {phase === 'entities' && <Suspense fallback={null}><AimDocumentEntities docId={docId} /></Suspense>}
     {phase === 'drawing' && (
-      <div role="toolbar" aria-label="Nástroj pripomienky" className="flex shrink-0 items-center gap-0.5" data-aim-document-issue-tools>
+      <div role="toolbar" aria-label="Nástroj témy BCF" className="flex shrink-0 items-center gap-0.5" data-aim-document-issue-tools>
         {TOOLS.map(({ tool: t, label, Icon }) => (
           <button
             key={t}

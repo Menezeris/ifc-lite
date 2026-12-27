@@ -5,7 +5,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 
-import { cameraYaw, pinPointInBounds, placeSiteNote, setSiteNotePost, useSiteNotePlace } from './siteNotePlace.js';
+import { cameraYaw, cancelSiteNote, handleSiteNotePick, pinPointInBounds, placeSiteNote, setSiteNotePost, useSiteNotePlace } from './siteNotePlace.js';
 import { pinOnPage, planPick, type PagePlacementLike } from './siteNoteGeometry.js';
 
 /** AIM D-272: where a site note pin goes in 3D and on a plan page, and the place mode. */
@@ -55,21 +55,42 @@ describe('site note geometry', () => {
   });
 });
 
-describe('site note place mode', () => {
-  it('starts only when the host handles notes and sends one place', () => {
-    const sent: Array<{ type: string; guid: string | null }> = [];
-    setSiteNotePost((msg) => sent.push(msg));
-    useSiteNotePlace.getState().start();
-    assert.strictEqual(useSiteNotePlace.getState().placing, false);
+describe('site note place mode (AIM D-404)', () => {
+  const pick = (active: boolean) => handleSiteNotePick({ source: 'aim-bridge', type: 'SITE_NOTE_PICK', active });
+  const place = { guid: 'g', storeyGuid: null, world: null, yaw: null, plan: null };
+  const placing = () => useSiteNotePlace.getState().placing;
 
-    useSiteNotePlace.getState().setAvailable(true);
-    useSiteNotePlace.getState().start();
-    assert.strictEqual(placeSiteNote({ guid: 'g', storeyGuid: null, world: null, yaw: null, plan: null }), true);
-    assert.strictEqual(sent.length, 1);
-    assert.strictEqual(sent[0].type, 'SITE_NOTE_PLACE');
-    assert.strictEqual(sent[0].guid, 'g');
-    assert.strictEqual(placeSiteNote({ guid: 'g', storeyGuid: null, world: null, yaw: null, plan: null }), false);
+  it('is begun by the host and sends one place', () => {
+    const sent: Array<{ type: string }> = [];
     setSiteNotePost(null);
-    assert.strictEqual(useSiteNotePlace.getState().available, false);
+    assert.strictEqual(pick(true), true);
+    assert.strictEqual(placing(), false, 'nobody would get the place');
+
+    setSiteNotePost((msg) => sent.push(msg));
+    pick(true);
+    assert.strictEqual(placing(), true);
+    assert.strictEqual(placeSiteNote(place), true);
+    assert.strictEqual(placeSiteNote(place), false);
+    assert.deepStrictEqual(sent, [{ source: 'aim-bridge', type: 'SITE_NOTE_PLACE', ...place }]);
+    setSiteNotePost(null);
+  });
+
+  it('tells the host when the person gives up, not when the host itself ends it', () => {
+    const sent: Array<{ type: string }> = [];
+    setSiteNotePost((msg) => sent.push(msg));
+    pick(true);
+    pick(false);
+    cancelSiteNote();
+    assert.deepStrictEqual(sent, []);
+    pick(true);
+    cancelSiteNote();
+    assert.strictEqual(placing(), false);
+    assert.deepStrictEqual(sent, [{ source: 'aim-bridge', type: 'SITE_NOTE_PLACE_CANCEL' }]);
+    setSiteNotePost(null);
+  });
+
+  it('reads only its own message', () => {
+    assert.strictEqual(handleSiteNotePick({ source: 'other', type: 'SITE_NOTE_PICK', active: true }), false);
+    assert.strictEqual(handleSiteNotePick(null), false);
   });
 });

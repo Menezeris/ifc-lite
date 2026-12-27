@@ -1,0 +1,11 @@
+diff --git a/apps/viewer/src/aim/siteNoteBridge.ts b/apps/viewer/src/aim/siteNoteBridge.ts
+--- a/apps/viewer/src/aim/siteNoteBridge.ts
++++ b/apps/viewer/src/aim/siteNoteBridge.ts
+@@ -102,6 +102,7 @@ function swallowSelection(canvas: HTMLCanvasElement): void {
+     if (e.type === 'touchend') {
+       e.preventDefault();
+       // The touch controls saw the finger come down; without its end they would wait for it.
++      canvas.dispatchEvent(new Event('touchcancel'));
+     }
+     stop();
+   };
