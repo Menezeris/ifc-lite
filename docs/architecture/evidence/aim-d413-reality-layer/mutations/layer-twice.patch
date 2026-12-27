@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/realityDraw.ts a/apps/viewer/src/aim/realityDraw.ts
+index cd9d2a8b..1c0759d5 100644
+--- b/apps/viewer/src/aim/realityDraw.ts
++++ a/apps/viewer/src/aim/realityDraw.ts
+@@ -27,7 +27,7 @@ const pageOf = (el: Element | null | undefined): HTMLElement | null => {
+ export function attachReality(root: HTMLElement, docId: string, locale: string): () => void {
+   let stroke: { pageEl: HTMLElement; pointer: number; path: Px[] } | null = null;
+   const sizes = new Intl.NumberFormat(locale);
+-  const pages = () => [...root.querySelectorAll<HTMLElement>('[data-page]')];
++  const pages = () => [...root.querySelectorAll<HTMLElement>('[data-page]')].filter((p) => pageOf(p) === p);
+   const pageNo = (pageEl: HTMLElement) => Number(pageEl.dataset.page) || 1;
+   const labelOf = (kind: string, text: string, mm: number | null | undefined) =>
+     [kind === 'cross' ? '' : text, mm ? sizes.format(mm) : ''].filter(Boolean).join(', ');

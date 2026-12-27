@@ -1,0 +1,16 @@
+diff --git b/apps/viewer/src/aim/realityLayer.ts a/apps/viewer/src/aim/realityLayer.ts
+index 5b400d42..f93ee28d 100644
+--- b/apps/viewer/src/aim/realityLayer.ts
++++ a/apps/viewer/src/aim/realityLayer.ts
+@@ -163,7 +163,10 @@ export async function saveDraft(): Promise<boolean> {
+   const { draft, layers } = get();
+   if (!draft) return true;
+   const need = missing(draft);
+-
++  if (need) {
++    set({ error: { key: need } });
++    return false;
++  }
+   const layer = layers[draft.document_id];
+   const text = draft.text.trim();
+   const { id, document_id, page, kind, points } = draft;

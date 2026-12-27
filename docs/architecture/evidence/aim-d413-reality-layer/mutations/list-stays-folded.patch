@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/realityLayer.ts a/apps/viewer/src/aim/realityLayer.ts
+index ff651916..f93ee28d 100644
+--- b/apps/viewer/src/aim/realityLayer.ts
++++ a/apps/viewer/src/aim/realityLayer.ts
+@@ -62,7 +62,7 @@ export function mountDrawing(docId: string): () => void {
+ /** Without a model the right column is folded; a drawing opens without one, so the list lifts the fold and gives it back when it closes. */
+ let lifted = false;
+ const openList = () => {
+-  
++  lifted = liftStartFold('right') || lifted;
+   useViewerStore.getState().openPanelInHome('properties', 'programmatic');
+ };
+ const foldBack = () => {
