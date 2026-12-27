@@ -21,7 +21,7 @@ import { SOURCE } from './bridge-core.js';
 import { rememberModelUrl, forgetModelUrl } from './modelUrls.js';
 import { AimModelCheckSlot, AimCheckRemarkSlot, useCheckButton } from './AimModelCheckSlot.js';
 import { AimModelCheckPanel } from './AimModelCheckPanel.js';
-import { AimCheckRemark } from './AimCheckRemark.js';
+import { AimCheckRemark, AimCheckRemarkMany } from './AimCheckRemark.js';
 import { modelName, rangeText } from './AimCheckCorrection.js';
 import { useModelCheck, type CheckRun, type CheckWaiting } from './aimModelCheckStore.js';
 import { checkChanged, closeCheck, openCheck, setAnnounced, showElements, toggleCheck } from './aimModelCheck.js';
@@ -223,6 +223,48 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
     await click(dialog.querySelector('[data-aim-check-start]'));
     assert.deepEqual(of('check_start'), [{ package_id: PKG, run_id: RUN, model: 'claude-sonnet-5-6' }]);
     assert.equal(document.querySelector('[data-aim-check-dialog]'), null);
+  });
+
+  it('writes one remark on all the selected elements, and shows it with them again (D-411)', async () => {
+    const both = new Set(['m1:1', 'm1:2']);
+    act(() => useViewerStore.setState({ selectedEntitiesSet: both }));
+    const ui = render(<AimCheckRemarkMany />);
+    await settle();
+    const add = ui.querySelector('[data-aim-check-add]');
+    assert.equal(add?.textContent, text('remarkMany', { count: 2 }));
+    await click(add);
+    type(ui.querySelector('textarea')!, 'Brick');
+    runs = [run({ remarks: [{ id: 'r1', text: 'Brick', guids: [WALL, DOOR] }, { id: 'r2', text: 'Only the wall', guid: WALL }] as CheckRun['remarks'] })];
+    await click(button(ui, text('save')));
+    const [act_] = of('check_act');
+    assert.deepEqual((act_!.act as { remarks: unknown }).remarks, [{ text: 'Brick', guids: [WALL, DOOR], name: 'Wall 5 (+1)' }]);
+    // a remark about the wall alone is not one about the two
+    assert.ok(ui.textContent?.includes('Brick') && !ui.textContent.includes('Only the wall'));
+    act(() => useViewerStore.setState({ selectedEntitiesSet: new Set(['other:1', 'other:2']) }));
+    assert.equal(ui.textContent, '', 'a selection outside the model that waits has no remark');
+    act(() => useViewerStore.setState({ selectedEntitiesSet: new Set() }));
+  });
+
+  it('says in the dialog which requests are worth a look, and takes the last words along (D-411)', async () => {
+    const [q1, q2] = run().questions;
+    runs = [run({
+      questions: [{ ...q1!, answer: { verdict: 'fix', note: 'there are none' } }, { ...q2!, answer: { verdict: 'ok', note: '300 mm' } }],
+      remarks: [{ id: 'r1', text: '180 mm', guids: [WALL, DOOR], name: 'Wall 5 (+1)' }, { id: 'r2', text: '200 mm', guid: WALL, name: 'Wall 5' }],
+      hints: [{ kind: 'same', ids: ['r1', 'r2'] }, { kind: 'kept', ids: ['r1', 'q2'] }, { kind: 'unclear', ids: ['q1'] }],
+    } as Partial<CheckRun>)];
+    const ui = render(<AimModelCheckPanel />);
+    await act(() => openCheck());
+    await settle();
+    type(ui.querySelector('[data-aim-check-more]')!, 'Black handles');
+    await click(ui.querySelector('[data-aim-check-correct]'));
+    assert.deepEqual((of('check_act')[0]!.act as { remarks: unknown }).remarks, [{ text: 'Black handles' }]);
+    const dialog = document.querySelector('[data-aim-check-dialog]')!;
+    assert.equal(dialog.querySelector('[data-aim-check-doubts]')?.textContent, text('hintTop', { numbers: '1, 2, 3' }));
+    const said = (n: number) => [...dialog.querySelectorAll(`[data-aim-check-row="${n}"] [data-aim-check-hint]`)].map((x) => x.textContent);
+    assert.deepEqual(said(1), [text('hintUnclear')]);
+    assert.deepEqual(said(2), [text('hintSame', { numbers: '3' }), text('hintKept', { text: 'How thick is the wall? 300 mm' })]);
+    assert.deepEqual(said(3), [text('hintSame', { numbers: '2' })]);
+    assert.equal(of('check_start').length, 0);
   });
 
   it('shows what a correction changed, by its points and outside them, and the way back', async () => {

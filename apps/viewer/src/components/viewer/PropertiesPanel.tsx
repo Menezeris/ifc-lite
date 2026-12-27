@@ -92,7 +92,7 @@ import { CopyValueButton } from './properties/CopyValueButton';
 import { SelectionSummaryPanel } from './properties/SelectionSummaryPanel';
 import { AssistantAction } from './assistant/AssistantAction';
 // >>> AIM-FORK: AIM asset card, rendered only inside the AIM host (see docs/FORK_MAINTENANCE.md)
-import { AimProposalCard, AimInspectorTabs, AimPsetCards, withoutPlatformSet, AimVerifyBar, useAimNativeHidden, useAimPanelPinned, AimRecordsContent, AimRecordsLink, AimRecordsTrigger, useAimRecordsTab } from '@/aim/AimInspectorTabs';
+import { AimCheckRemarkSlot, AimProposalCard, AimInspectorTabs, AimPsetCards, withoutPlatformSet, AimVerifyBar, useAimNativeHidden, useAimPanelPinned, AimRecordsContent, AimRecordsLink, AimRecordsTrigger, useAimRecordsTab } from '@/aim/AimInspectorTabs';
 // <<< AIM-FORK
 
 // >>> AIM-FORK: mobile scroll host (bottom sheet owns the single scroll surface)
@@ -1126,7 +1126,7 @@ export function PropertiesPanel() {
     );
   }
   // A multi-selection is summarised, never shown as its primary element alone (#5900).
-  if (multiSelectionCount > 1) return <>{/* >>> AIM-FORK: feedback 23, accept selected proposals <<< AIM-FORK */}<AimProposalCard /><SelectionSummaryPanel models={models} ifcDataStore={ifcDataStore} /></>;
+  if (multiSelectionCount > 1) return <>{/* >>> AIM-FORK: feedback 23, accept selected proposals; D-411, a remark for the agent on all of them <<< AIM-FORK */}<AimProposalCard /><AimCheckRemarkSlot many /><SelectionSummaryPanel models={models} ifcDataStore={ifcDataStore} /></>;
 
   // Newly-created/duplicated entities live only in the mutation overlay,
   // so the synthesized attributes + Raw STEP tab fall back to

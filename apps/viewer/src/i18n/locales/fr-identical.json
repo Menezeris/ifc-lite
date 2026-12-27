@@ -11,6 +11,10 @@
     "value": "type",
     "reason": "The same word is used in French; a translation would change nothing."
   },
+  "aimFork.check.isRight": {
+    "value": "Correct",
+    "reason": "The same word is used in French; a translation would change nothing."
+  },
   "aimFork.check.spent": {
     "value": "{minutes} minutes, {spent} USD",
     "reason": "Placeholders with a word and a currency code spelled the same in French."

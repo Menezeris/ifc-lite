@@ -11,7 +11,7 @@ import { useViewerStore } from '@/store';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { numbered, useModelCheck, type CheckChange, type CheckCompare, type CheckQuestion, type CheckRemark, type CheckRun, type CheckWaiting } from './aimModelCheckStore.js';
+import { numbered, remarkGuids, useModelCheck, type CheckChange, type CheckCompare, type CheckQuestion, type CheckRemark, type CheckRun, type CheckWaiting } from './aimModelCheckStore.js';
 import { answerQuestions, setDraft, showDrawing, showElements, writeRemark, type CheckAnswer } from './aimModelCheck.js';
 
 export const MAX_WORDS = 2000;
@@ -164,19 +164,12 @@ function ShowDrawing({ question }: { question: CheckQuestion }) {
 export function RemarksList({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
   const { t } = useTranslation();
   const canEdit = waiting.can.edit && run.status === 'review';
-  const [writing, setWriting] = useState(() => useModelCheck.getState().drafts.model !== undefined);
   return (
     <div className="grid gap-3">
       <p className="text-xs text-muted-foreground">{t(canEdit ? 'aimFork.check.remarksHint' : 'aimFork.check.remarksRead')}</p>
       {run.remarks.length > 0 && (
         <ul className="grid gap-2">{run.remarks.map((r) => <Card key={r.id} data-aim-check-remark={r.id}><Remark remark={r} run={run} waiting={waiting} named /></Card>)}</ul>
       )}
-      {canEdit && (writing ? (
-        <WordsForm draft="model" label={t('aimFork.check.remarkModel')} placeholder={t('aimFork.check.remarkPlaceholder')}
-          onSave={(text) => writeRemark(waiting.package_id, run.id, { text })} onCancel={() => setWriting(false)} />
-      ) : (
-        <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setWriting(true)} data-aim-check-remark-model>{t('aimFork.check.remarkModel')}</Button>
-      ))}
     </div>
   );
 }
@@ -187,16 +180,17 @@ export function Remark({ remark, run, waiting, named = false }: { remark: CheckR
   const busy = useModelCheck((s) => s.busy);
   const [writing, setWriting] = useState(false);
   const canEdit = waiting.can.edit && run.status === 'review';
+  const guids = remarkGuids(remark);
   const write = (text: string | null) => writeRemark(waiting.package_id, run.id, { id: remark.id, text });
   if (writing) {
     return <WordsForm draft={`remark:${remark.id}`} start={remark.text} label={t('aimFork.check.remark')} placeholder={t('aimFork.check.remarkPlaceholder')} onSave={write} onCancel={() => setWriting(false)} />;
   }
   return (
     <div className="grid gap-1 text-sm">
-      {named && <span className="text-xs text-muted-foreground">{remark.name ?? t(remark.guid ? 'aimFork.check.element' : 'aimFork.check.wholeModel')}</span>}
+      {named && <span className="text-xs text-muted-foreground">{remark.name ?? t(guids.length > 0 ? 'aimFork.check.element' : 'aimFork.check.wholeModel')}</span>}
       <span className="break-words whitespace-pre-wrap">{remark.text}</span>
       <span className="flex flex-wrap gap-x-4">
-        {named && remark.guid && <ShowElements guids={[remark.guid]} />}
+        {named && <ShowElements guids={guids} />}
         {canEdit && <button type="button" className={LINK} disabled={busy} onClick={() => setWriting(true)}>{t('aimFork.check.edit')}</button>}
         {canEdit && <button type="button" className={LINK} disabled={busy} onClick={() => void write(null)}>{t('aimFork.check.delete')}</button>}
       </span>

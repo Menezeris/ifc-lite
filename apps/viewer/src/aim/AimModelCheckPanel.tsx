@@ -4,7 +4,7 @@
 
 /**
  * The check of a model of the drawing agent, in the right column in place of Properties (AIM D-405, Samuel 27 Dec): what the drawings left open, the
- * remarks of the person, the drawings, and at the bottom one way on: the paid correction or the approval. Opened and closed by the ribbon button Kontrola;
+ * remarks of the person, the drawings, and at the bottom one way on: the paid correction or the approval. Opened and closed by the ribbon button Digitalizácia (AIM D-411);
  * once the model is approved nothing of it stays. The cards are in `AimModelCheckCards.tsx`, what they do in `aimModelCheck.ts`.
  */
 
@@ -15,11 +15,15 @@ import { Button } from '@/components/ui/button';
 import { useDialogs } from '@/components/ui/confirm-dialog';
 import { PanelHeader } from '@/components/ui/panel-header';
 import { PanelHostHeaderContext } from '@/lib/panels/DeferredPanel';
+import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { checkShown, checkWorks, useModelCheck, type CheckRun, type CheckTab, type CheckWaiting } from './aimModelCheckStore.js';
-import { closeCheck, decideRun, openCheck, pickAnother, undecided, wanted } from './aimModelCheck.js';
-import { AimCheckCorrection, rangeText } from './AimCheckCorrection.js';
-import { ChangesList, DrawingsList, QuestionsList, RemarksList } from './AimModelCheckCards.js';
+import { closeCheck, decideRun, doubtful, openCheck, pickAnother, setDraft, undecided, wanted, writeRemark } from './aimModelCheck.js';
+import { AiModelSelect, AimCheckCorrection, rangeText } from './AimCheckCorrection.js';
+import { ChangesList, DrawingsList, MAX_WORDS, QuestionsList, RemarksList } from './AimModelCheckCards.js';
+
+/** The draft of the remark on the whole model. */
+const MORE = 'model';
 
 export function AimModelCheckPanel() {
   const { t } = useTranslation();
@@ -155,24 +159,34 @@ function Body({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
 
 /** One main button at a time: correct while something is to be changed, approve when nothing is. */
 function Decision({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
-  const { t, locale } = useTranslation();
+  const { t } = useTranslation();
   const { confirmDialog } = useDialogs();
   const [asking, setAsking] = useState(false);
   const busy = useModelCheck((s) => s.busy);
+  const more = useModelCheck((s) => s.drafts[MORE] ?? '');
   const pack = useModelCheck((s) => s.packages[waiting.package_id]);
   const { edit, build } = waiting.can;
-  const changes = wanted(run).length;
+  const changes = wanted(run);
+  const doubts = changes.filter(doubtful);
   const open = undecided(run);
   const broken = (run.checks?.schema_errors?.length ?? 0) > 0;
-  const estimate = Object.values(pack?.choices.corrections ?? {})[0];
   const id = waiting.package_id;
   if (run.status === 'approved') {
     return run.intake?.error ? <p role="alert" className="border-t border-border p-3 text-xs text-destructive">{run.intake.error}</p> : null;
   }
   if (!edit && !build) return <p className="border-t border-border p-3 text-xs text-muted-foreground">{t('aimFork.check.readOnly')}</p>;
   const failed = run.status === 'failed';
+  const correcting = changes.length > 0 || more.trim() !== '';
   const revert = async () => {
     if (await confirmDialog({ title: t('aimFork.check.revert'), description: t('aimFork.check.revertAsk'), confirmLabel: t('aimFork.check.revert') })) await decideRun(id, run.id, 'revert');
+  };
+  // what was written for the agent is a remark on the whole model, saved before the person is asked about the price
+  const correct = async () => {
+    if (more.trim()) {
+      if (!(await writeRemark(id, run.id, { text: more.trim() }))) return;
+      setDraft(MORE, null);
+    }
+    setAsking(true);
   };
   return (
     <footer className="grid gap-2 border-t border-border p-3">
@@ -180,18 +194,25 @@ function Decision({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
       {failed && edit && build && (
         <Button disabled={busy || !pack?.available} onClick={() => void decideRun(id, run.id, 'resume')}>{t('aimFork.check.resume')}</Button>
       )}
-      {!failed && changes > 0 && (
+      {!failed && edit && (
+        <label className="grid gap-1 text-xs font-medium">
+          {t('aimFork.check.more')}
+          <Textarea rows={2} maxLength={MAX_WORDS} className="min-h-0 font-normal" placeholder={t('aimFork.check.morePlaceholder')} value={more}
+            onChange={(e) => setDraft(MORE, e.target.value || null)} data-aim-check-more />
+        </label>
+      )}
+      {!failed && correcting && (
         <>
-          <Button disabled={busy || !edit || !build || !pack?.available} onClick={() => setAsking(true)} data-aim-check-correct>
-            {t('aimFork.check.correct', { count: changes })}
-          </Button>
+          {pack?.available && edit && build && <AiModelSelect run={run} pack={pack} />}
+          <Button disabled={busy || !edit || !build || !pack?.available} onClick={() => void correct()} data-aim-check-correct>{t('aimFork.check.correct')}</Button>
           <p className="text-xs text-muted-foreground">
             {!pack?.available ? t('aimFork.check.noAgent') : !edit || !build ? t('aimFork.check.noBuild')
-              : [open > 0 ? t('aimFork.check.correctOpen', { count: open }) : '', estimate ? t('aimFork.check.correctCost', { usd: rangeText(estimate.usd, locale), from: estimate.minutes[0], to: estimate.minutes[1] }) : ''].filter(Boolean).join(' ')}
+              : [t('aimFork.check.requested', { count: changes.length + (more.trim() ? 1 : 0) }), open > 0 ? t('aimFork.check.dialogOpen', { count: open }) : ''].filter(Boolean).join(' ')}
           </p>
+          {doubts.length > 0 && <p className="text-xs font-medium text-warn">{t('aimFork.check.hintTop', { numbers: doubts.map((d) => d.n).join(', ') })}</p>}
         </>
       )}
-      {!failed && changes === 0 && (
+      {!failed && !correcting && (
         <>
           <Button disabled={busy || open > 0 || broken || !build} onClick={() => void decideRun(id, run.id, 'approve')} data-aim-check-approve>
             {t('aimFork.check.approve')}

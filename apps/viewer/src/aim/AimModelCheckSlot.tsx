@@ -14,6 +14,7 @@ import { checkShown, checkWorks, numbered, useModelCheck, withModelCheck } from 
 
 const AimModelCheckPanel = lazy(() => import('./AimModelCheckPanel.js').then((m) => ({ default: m.AimModelCheckPanel })));
 const AimCheckRemark = lazy(() => import('./AimCheckRemark.js').then((m) => ({ default: m.AimCheckRemark })));
+const AimCheckRemarkMany = lazy(() => import('./AimCheckRemark.js').then((m) => ({ default: m.AimCheckRemarkMany })));
 
 export function AimModelCheckSlot({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
@@ -45,10 +46,10 @@ function questionNumber({ question, packageId, packages }: ReturnType<typeof use
   return (run && numbered(run).find((q) => q.id === question)?.n) || 0;
 }
 
-/** "Pripomienka pre agenta" under the name of the element, only while something waits for a check. */
-export function AimCheckRemarkSlot() {
+/** "Pripomienka pre agenta" under the name of the element, or over a selection of several, only while something waits for a check. */
+export function AimCheckRemarkSlot({ many = false }: { many?: boolean }) {
   const waits = useModelCheck((s) => s.waits.length > 0);
-  return waits ? <Suspense fallback={null}><AimCheckRemark /></Suspense> : null;
+  return waits ? <Suspense fallback={null}>{many ? <AimCheckRemarkMany /> : <AimCheckRemark />}</Suspense> : null;
 }
 
 /** The title of the phone's sheet while it shows the list; null = the panel's own title. */
@@ -58,7 +59,7 @@ export function useCheckTitle(panelId: string | null): string | null {
   return list && panelId === 'properties' ? t('aimFork.check.title') : null;
 }
 
-/** Kontrola in the phone's list of panels. */
+/** The check in the phone's list of panels. */
 export function AimCheckMobileEntry({ onOpen }: { onOpen: () => void }) {
   const { t } = useTranslation();
   const check = useCheckButton();
@@ -79,7 +80,7 @@ export function checkLabel(t: ReturnType<typeof useTranslation>['t'], { open, wo
   return open > 0 ? `${t('aimFork.check.button')} (${open})` : t('aimFork.check.button');
 }
 
-/** What the ribbon button Kontrola says; null = nothing waits and there is no button. */
+/** What the ribbon button says; null = nothing waits and there is no button. */
 export function useCheckButton(): { open: number; works: boolean; active: boolean } | null {
   const waits = useModelCheck((s) => s.waits);
   const active = useModelCheck((s) => s.open);

@@ -17,7 +17,7 @@ import { loadedModelUrls } from './modelUrls.js';
 import { useAimViewTabs, withTabs } from './viewTabsStore.js';
 import {
   EMPTY_CHECK, checkShown, checkWorks, numbered, useModelCheck,
-  type CheckPackage, type CheckRun, type CheckSource, type CheckWaiting,
+  type CheckHint, type CheckPackage, type CheckRun, type CheckSource, type CheckWaiting,
 } from './aimModelCheckStore.js';
 
 const TICK_MS = 5000;
@@ -288,8 +288,8 @@ export interface CheckAnswer { id: string; verdict: 'ok' | 'fix' | null; note?: 
 
 export const answerQuestions = (packageId: string, runId: string, answers: CheckAnswer[]) => act(packageId, runId, { action: 'answer', answers });
 
-/** A new remark ({text, guid?, name?}), another wording ({id, text}), or one taken back ({id, text: null}). */
-export type RemarkWrite = { text: string; guid?: string; name?: string } | { id: string; text: string | null };
+/** A new remark ({text, guid?, guids?, name?}), another wording ({id, text}), or one taken back ({id, text: null}). */
+export type RemarkWrite = { text: string; guid?: string; guids?: string[]; name?: string } | { id: string; text: string | null };
 export const writeRemark = (packageId: string, runId: string, remark: RemarkWrite) => act(packageId, runId, { action: 'remark', remarks: [remark] });
 
 export const decideRun = (packageId: string, runId: string, action: 'approve' | 'cancel' | 'resume' | 'revert') =>
@@ -321,10 +321,41 @@ export function setDraft(key: string, text: string | null): void {
 
 export const undecided = (run: CheckRun): number => run.questions.filter((q) => !q.answer).length;
 
-/** What a correction would do: the answers to correct, and the remarks. */
-export function wanted(run: CheckRun): Array<{ key: string; about: string; text: string }> {
-  return [
-    ...numbered(run).filter((q) => q.answer?.verdict === 'fix').map((q) => ({ key: q.id, about: q.text, text: q.answer!.note })),
-    ...run.remarks.map((r) => ({ key: r.id, about: r.name ?? '', text: r.text })),
-  ];
+export interface Wanted {
+  n: number;
+  key: string;
+  /** The question, or the name of the element; empty = the whole model. */
+  about: string;
+  text: string;
+  /** The requests about the same elements, by their numbers here. */
+  same: number[];
+  /** What another answer keeps on the same elements. */
+  kept: string[];
+  unclear: boolean;
 }
+
+/** What a correction would do: the answers to correct and the remarks, with what is worth a look before it is paid for. */
+export function wanted(run: CheckRun): Wanted[] {
+  const rows = [
+    ...numbered(run).filter((q) => q.answer?.verdict === 'fix').map((q) => ({ key: q.id, about: q.text, text: q.answer?.note ?? '' })),
+    ...run.remarks.map((r) => ({ key: r.id, about: r.name ?? '', text: r.text })),
+  ].map((row, i) => ({ ...row, n: i + 1 }));
+  const hints = run.hints ?? [];
+  const numberOf = (id: string) => rows.find((r) => r.key === id)?.n;
+  const words = (id: string) => {
+    const q = run.questions.find((x) => x.id === id);
+    return q ? [q.text, q.answer?.note].filter(Boolean).join(' ') : '';
+  };
+  return rows.map((row) => {
+    const own = hints.filter((h) => h.ids.includes(row.key));
+    const others = (kind: CheckHint['kind']) => [...new Set(own.filter((h) => h.kind === kind).flatMap((h) => h.ids))].filter((id) => id !== row.key);
+    return {
+      ...row,
+      same: others('same').map(numberOf).filter((n) => n !== undefined).sort((a, b) => a - b),
+      kept: others('kept').map(words).filter(Boolean),
+      unclear: own.some((h) => h.kind === 'unclear'),
+    };
+  });
+}
+
+export const doubtful = (row: Wanted): boolean => row.unclear || row.same.length > 0 || row.kept.length > 0;

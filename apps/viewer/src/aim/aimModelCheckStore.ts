@@ -46,7 +46,16 @@ export interface CheckQuestion {
   answer?: { verdict: 'ok' | 'fix'; note: string } | null;
 }
 
-export interface CheckRemark { id: string; text: string; guid?: string; name?: string }
+/** `guid` = one element, `guids` = several at once (AIM D-411), neither = the whole model. */
+export interface CheckRemark { id: string; text: string; guid?: string; guids?: string[]; name?: string }
+export const remarkGuids = (r: Pick<CheckRemark, 'guid' | 'guids'>): string[] => r.guids ?? (r.guid ? [r.guid] : []);
+
+/**
+ * Requests somebody should look at before a paid correction (AIM D-411), found by the platform without AI. `same` = requests about the same
+ * elements, `kept` = a request about elements another answer keeps as they are, `unclear` = an answer that does not say what is to change.
+ * `ids` = the answers and remarks; the first one of `kept` is the request.
+ */
+export interface CheckHint { kind: 'same' | 'kept' | 'unclear'; ids: string[] }
 
 export interface CheckChange {
   change: 'added' | 'removed' | 'changed';
@@ -78,6 +87,7 @@ export interface CheckRun {
   checks: { schema_errors?: string[]; compare?: CheckCompare } | null;
   questions: CheckQuestion[];
   remarks: CheckRemark[];
+  hints?: CheckHint[];
   error: string | null;
   cancel_requested: boolean;
   documents: Array<{ id: string; name: string }>;
@@ -119,13 +129,15 @@ export interface ModelCheckState {
   question: string | null;
   /** Unsaved words, so that a click on another element does not lose them. */
   drafts: Record<string, string>;
+  /** The AI model picked for the next correction; null = the recommended one. */
+  aiModel: string | null;
   busy: boolean;
   error: string | null;
 }
 
 export const EMPTY_CHECK: ModelCheckState = {
   announced: false, waits: [], available: false, packages: {}, open: false, packageId: null, opened: null, view: 'list', tab: null, question: null,
-  drafts: {}, busy: false, error: null,
+  drafts: {}, aiModel: null, busy: false, error: null,
 };
 
 export const useModelCheck = create<ModelCheckState>()(() => EMPTY_CHECK);

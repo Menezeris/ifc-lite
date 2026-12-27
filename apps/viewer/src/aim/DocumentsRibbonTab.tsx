@@ -37,7 +37,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { Boxes, Camera, ClipboardCheck, Database, FolderOpen, ScanLine, FileUp, History, ListChecks, Map as MapIcon, MapPin, Network, Package, QrCode, RotateCcw, Ruler } from 'lucide-react';
+import { Boxes, Camera, ClipboardCheck, Database, FolderOpen, ScanLine, FileUp, History, ListChecks, Map as MapIcon, MapPin, Network, Package, QrCode, RotateCcw, Ruler, SquareDashed } from 'lucide-react';
 import { useViewerStore } from '@/store';
 import { useCapturePinsStore } from './capturePinsStore';
 import {
@@ -113,6 +113,7 @@ const DERIVATIONS_UI: DerivationsRibbonUi = {
     Separator: DropdownMenuSeparator,
   } as DerivationsRibbonUi['menu'],
   icon: Network,
+  provisionsIcon: SquareDashed,
 };
 
 const UNDERLAYS_UI: UnderlaysMenuUi = {
