@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** What the user aims at in the 3D view beside a 360 photo (AIM D-420): the lock joins it with the middle of the photo. */
+/** What the user aims at in the 3D view beside a 360 photo (AIM D-421): the lock joins it with the middle of the photo. */
 
 import { getGlobalRenderer } from '@/lib/renderer-ref';
 import { useViewerStore } from '@/store';

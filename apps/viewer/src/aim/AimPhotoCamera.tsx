@@ -6,7 +6,7 @@
  * The camera of a linked 360 photo (AIM D-371, photoCamera.ts): it stands where the photo was taken and turns with it.
  * A layer over the canvas takes the pointer meanwhile, because the viewer's own drag would move the camera round the
  * building: here a drag looks around, the wheel and two fingers change the field of view, a click selects the element.
- * Whoever walks away or opens another view is not pulled back (D-420). Mounted only while a photo is linked.
+ * Whoever walks away or opens another view is not pulled back (D-421). Mounted only while a photo is linked.
  */
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';

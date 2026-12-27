@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Ribbon, tab AIM, "360 photos" (AIM D-420; Samuel 27 Dec: "z ribbonu AIM by sa to spustalo"): the list of 360 photos by
+ * Ribbon, tab AIM, "360 photos" (AIM D-421; Samuel 27 Dec: "z ribbonu AIM by sa to spustalo"): the list of 360 photos by
  * storey, one opens in the host beside the model. While a photo is linked the button is pressed and ends it. The primitives
  * come from the entry chunk by `ui`, as for the Underlays menu.
  */

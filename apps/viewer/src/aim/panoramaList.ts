@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** The 360 photos of the ribbon's list by storey (AIM D-420). Without a store and React; AimPanoramasMenu.tsx shows it. */
+/** The 360 photos of the ribbon's list by storey (AIM D-421). Without a store and React; AimPanoramasMenu.tsx shows it. */
 
 import { storeyBelow } from './photoUnderlay.js';
 

@@ -96,7 +96,7 @@ const AimModelsRibbonGroup = lazy(() =>
 const AimUnderlaysMenu = lazy(() =>
   import('./AimUnderlaysMenu').then((m) => ({ default: m.AimUnderlaysMenu })),
 );
-// Lazy: the 360 photos of the project (AIM D-420), the same menu primitives.
+// Lazy: the 360 photos of the project (AIM D-421), the same menu primitives.
 const AimPanoramasMenu = lazy(() =>
   import('./AimPanoramasMenu').then((m) => ({ default: m.AimPanoramasMenu })),
 );

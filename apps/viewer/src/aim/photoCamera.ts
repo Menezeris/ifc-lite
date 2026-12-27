@@ -11,7 +11,7 @@
  * yaw 0 = IFC +Y, counter-clockwise; vertical field of view), sent for every turn of the photo; null ends it and gives
  * the user the view from before. `height` = the pixels the photo's field of view is spread over: the model is then drawn at
  * the same scale, whatever the size of its own canvas; every `fov` in the messages stays the photo's. Without `world` the photo stands in the middle of its room (`guid`). `cross` marks the
- * middle of the view while the photo is being aligned, `locked` tells whether both turn together (AIM D-420).
+ * middle of the view while the photo is being aligned, `locked` tells whether both turn together (AIM D-421).
  * Viewer -> host `PHOTO_CAMERA_MOVED {world, yaw, pitch, fov}`: the user turned the model (and once at the start, with
  * the place used; `world` null = no place is known).
  * `PHOTO_LOCK`: the lock in the bar was pressed, the host decides. `PHOTO_AWAY`: the user walked away or opened another view;

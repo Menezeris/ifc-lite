@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 
 import { panoramasByStorey, readPanoramas } from './panoramaList.js';
 
-describe('the list of 360 photos (AIM D-420)', () => {
+describe('the list of 360 photos (AIM D-421)', () => {
   it('takes only what is a photo from the host', () => {
     assert.deepEqual(readPanoramas(undefined), []);
     const [one, ...rest] = readPanoramas([{ id: 'a', room: '1.10', aligned: 'yes', world: { x: 1, y: 'b', z: 2 } }, { room: 'x' }, null]);

@@ -21,7 +21,7 @@ import { readPanoramas, type Panorama } from './panoramaList.js';
 interface CapturePinsState {
   /** Capture points to billboard (world coords in the viewer Y-up frame). */
   pins: CapturePinWire[];
-  /** Every 360 photo the host can open (AIM D-420); a pin is a place, so a newer flat photo there would hide one. */
+  /** Every 360 photo the host can open (AIM D-421); a pin is a place, so a newer flat photo there would hide one. */
   panoramas: Panorama[];
   setPanoramas: (raw: unknown) => void;
   /** Currently highlighted pin id (hover/selection), or null. */
