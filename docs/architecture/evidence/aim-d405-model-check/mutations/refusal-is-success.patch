@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimModelCheck.ts a/apps/viewer/src/aim/aimModelCheck.ts
+index b6e685e71..de2b938fa 100644
+--- b/apps/viewer/src/aim/aimModelCheck.ts
++++ a/apps/viewer/src/aim/aimModelCheck.ts
+@@ -278,7 +278,7 @@ async function write(packageId: string, work: () => Promise<unknown>): Promise<b
+   }
+   await Promise.all([loadPackage(packageId), refreshWaits()]);
+   set({ busy: false, ...(failed !== null ? { error: failed } : {}) });
+-  return true;
++  return failed === null;
+ }
+ 
+ const act = (packageId: string, runId: string, body: Record<string, unknown>) =>

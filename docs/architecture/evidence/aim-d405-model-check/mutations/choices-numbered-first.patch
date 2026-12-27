@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimModelCheckStore.ts a/apps/viewer/src/aim/aimModelCheckStore.ts
+index ef25d4942..f8a6cb857 100644
+--- b/apps/viewer/src/aim/aimModelCheckStore.ts
++++ a/apps/viewer/src/aim/aimModelCheckStore.ts
+@@ -138,7 +138,7 @@ export const checkShown = (waits: readonly CheckWaiting[]): CheckWaiting[] => wa
+ 
+ /** The questions as they are numbered on the list: what the drawings left open first, then what the agent chose by itself. */
+ export function numbered(run: CheckRun): Array<CheckQuestion & { n: number }> {
+-  return [...run.questions.filter((q) => q.kind === 'choice'), ...run.questions.filter((q) => q.kind !== 'choice')].map((q, i) => ({ ...q, n: i + 1 }));
++  return [...run.questions.filter((q) => q.kind !== 'choice'), ...run.questions.filter((q) => q.kind === 'choice')].map((q, i) => ({ ...q, n: i + 1 }));
+ }
+ 
+ let logic: Promise<typeof import('./aimModelCheck.js')> | null = null;
