@@ -266,7 +266,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
         case 'CAPTURES_LOAD':
           // Reality Capture pins (D-073): host pushes capture points with world
           // coords; the billboard layer (CapturePinLayer) renders them.
-          useCapturePinsStore.getState().setPins(e.data.captures);
+          useCapturePinsStore.getState().setPins(e.data.captures); useCapturePinsStore.getState().setPanoramas(e.data.panoramas);
           if (e.data.show) useCapturePinsStore.getState().setVisible(true); // AIM D-284: host time filter on
           break;
         case 'AIM_TREE_DECORATIONS':

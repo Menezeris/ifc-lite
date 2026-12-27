@@ -6,7 +6,7 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { MeshData } from '@ifc-lite/geometry';
 
-import { PHOTO_FOV_MAX, PHOTO_PITCH_LIMIT, dragPose, endPhotoCamera, handlePhotoCamera, limitPose, modelFov, parsePhotoCamera, setPhotoCameraPost, targetOf, usePhotoCamera } from './photoCamera.js';
+import { PHOTO_FOV_MAX, PHOTO_PITCH_LIMIT, dragPose, endPhotoCamera, handlePhotoCamera, leavePhotoPlace, limitPose, modelFov, parsePhotoCamera, setPhotoCameraPost, targetOf, usePhotoCamera } from './photoCamera.js';
 import { cornersOnly, insideOutline, landmarksInScene, openingOf, openingsOf, roomOf, standInside } from './photoLandmarks.js';
 import { viewerDirection } from './siteNoteGeometry.js';
 import { cameraYaw } from './siteNotePlace.js';
@@ -67,11 +67,11 @@ describe('the camera of a linked photo', () => {
 
   it('checks what the host sends', () => {
     const camera = { world: { x: 1, y: 2, z: 3 }, guid: GUID, ...pose };
-    assert.deepEqual(parsePhotoCamera({ ...envelope, camera, pick: true }), { camera, pick: true });
+    assert.deepEqual(parsePhotoCamera({ ...envelope, camera }), { camera });
     assert.equal(parsePhotoCamera({ ...envelope, camera: { ...camera, height: 440 } })?.camera?.height, 440);
-    assert.deepEqual(parsePhotoCamera({ ...envelope, camera: { ...camera, height: 0 }, pick: true })?.camera, camera);
+    assert.deepEqual(parsePhotoCamera({ ...envelope, camera: { ...camera, height: 0 } })?.camera, camera);
     assert.deepEqual(parsePhotoCamera({ ...envelope, camera: { ...camera, world: { x: 'a' }, guid: 'x' } })?.camera, { ...camera, world: null, guid: null });
-    assert.deepEqual(parsePhotoCamera({ ...envelope, camera: null }), { camera: null, pick: false });
+    assert.deepEqual(parsePhotoCamera({ ...envelope, camera: null }), { camera: null });
     assert.equal(parsePhotoCamera({ ...envelope, camera: { yaw: 1 } }), null);
     assert.equal(parsePhotoCamera({ ...envelope, source: 'x', camera }), null);
     assert.equal(handlePhotoCamera({ ...envelope, type: 'FOCUS' }), false);
@@ -98,6 +98,21 @@ describe('leaving the photo from the 3D view', () => {
     endPhotoCamera();
     assert.equal(usePhotoCamera.getState().camera, null);
     assert.deepEqual(sent, [{ source: 'aim-bridge', type: 'PHOTO_ENDED' }]);
+  });
+
+  it('leaves the camera to whoever walked away, until the host turns the photo again', () => {
+    const sent: unknown[] = [];
+    setPhotoCameraPost((m) => sent.push(m));
+    leavePhotoPlace();
+    assert.deepEqual(sent, []);
+    handlePhotoCamera(linked);
+    leavePhotoPlace();
+    leavePhotoPlace();
+    assert.deepEqual(sent, [{ source: 'aim-bridge', type: 'PHOTO_AWAY' }]);
+    assert.equal(usePhotoCamera.getState().away, true);
+    handlePhotoCamera({ ...linked, camera: { ...linked.camera, cross: true, locked: false } });
+    const { away, camera } = usePhotoCamera.getState();
+    assert.deepEqual([away, camera?.cross, camera?.locked], [false, true, false]);
   });
 
   it('shows no name the host did not send as text', () => {

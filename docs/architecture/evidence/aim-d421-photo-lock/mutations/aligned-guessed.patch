@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/panoramaList.ts a/apps/viewer/src/aim/panoramaList.ts
+index e76739409..ce6d2a747 100644
+--- b/apps/viewer/src/aim/panoramaList.ts
++++ a/apps/viewer/src/aim/panoramaList.ts
+@@ -27,7 +27,7 @@ export function readPanoramas(raw: unknown): Panorama[] {
+     if (!p || !id) return [];
+     const at = p.world as { x?: unknown; y?: unknown; z?: unknown } | undefined;
+     const world = at && [at.x, at.y, at.z].every(Number.isFinite) ? (at as Panorama['world']) : undefined;
+-    return [{ id, name: text(p.name), room: text(p.room), takenAt: text(p.takenAt), aligned: Boolean(p.aligned), world, anchorGuid: text(p.anchorGuid) }];
++    return [{ id, name: text(p.name), room: text(p.room), takenAt: text(p.takenAt), aligned: p.aligned === true, world, anchorGuid: text(p.anchorGuid) }];
+   });
+ }
+ 

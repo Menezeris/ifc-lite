@@ -167,7 +167,7 @@ export type InboundMessage =
   // host owns the iframe src, and changing it reloads the whole viewer).
   | { source: typeof SOURCE; type: 'DOCUMENT_OPEN'; documentId: string; page?: number; region?: unknown; highlights?: unknown; digitize?: unknown } // region: D-117, highlights: D-123, docRegion.ts; digitize: D-321, sheetPlace.ts
   // Capture pins (D-073) after MODELS_LOADED; D-284 `show: true` = the host filters photos by time, pins turn on.
-  | { source: typeof SOURCE; type: 'CAPTURES_LOAD'; captures: CapturePinWire[]; show?: boolean }
+  | { source: typeof SOURCE; type: 'CAPTURES_LOAD'; captures: CapturePinWire[]; show?: boolean; panoramas?: unknown /* readPanoramas, AIM D-421 */ }
   // AIM tree decorations (D-077): per-GUID badge counts for HierarchyPanel,
   // pushed by the host after MODELS_LOADED (same timing slot as the loads above).
   | { source: typeof SOURCE; type: 'AIM_TREE_DECORATIONS'; decorations: Record<string, AimTreeDecoration> };
