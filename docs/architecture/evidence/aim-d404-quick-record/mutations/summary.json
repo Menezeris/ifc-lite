@@ -1,0 +1,100 @@
+{
+  "cancel-always-told": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/siteNotePlace.test.ts; that file has a green, attributable baseline.",
+    "base": "e9712a37ddf9e7e9e79d7e9ef2e0b3cdc346a02d",
+    "head": "825a8ffc551c338cc02bc113a56ae3a2de31b71e",
+    "production": [
+      "apps/viewer/src/aim/siteNotePlace.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/siteNotePlace.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "click-selects-too": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/siteNoteBridge.test.ts; that file has a green, attributable baseline.",
+    "base": "e9712a37ddf9e7e9e79d7e9ef2e0b3cdc346a02d",
+    "head": "825a8ffc551c338cc02bc113a56ae3a2de31b71e",
+    "production": [
+      "apps/viewer/src/aim/siteNoteBridge.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/siteNoteBridge.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "drag-gives-place": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/siteNoteBridge.test.ts; that file has a green, attributable baseline.",
+    "base": "e9712a37ddf9e7e9e79d7e9ef2e0b3cdc346a02d",
+    "head": "825a8ffc551c338cc02bc113a56ae3a2de31b71e",
+    "production": [
+      "apps/viewer/src/aim/siteNoteBridge.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/siteNoteBridge.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "hidden-room-hit": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/siteNoteBridge.test.ts; that file has a green, attributable baseline.",
+    "base": "e9712a37ddf9e7e9e79d7e9ef2e0b3cdc346a02d",
+    "head": "825a8ffc551c338cc02bc113a56ae3a2de31b71e",
+    "production": [
+      "apps/viewer/src/aim/siteNoteBridge.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/siteNoteBridge.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "pick-without-host": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/siteNotePlace.test.ts; that file has a green, attributable baseline.",
+    "base": "e9712a37ddf9e7e9e79d7e9ef2e0b3cdc346a02d",
+    "head": "825a8ffc551c338cc02bc113a56ae3a2de31b71e",
+    "production": [
+      "apps/viewer/src/aim/siteNotePlace.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/siteNotePlace.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "record-without-announcement": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimHostActions.test.ts; that file has a green, attributable baseline.",
+    "base": "e9712a37ddf9e7e9e79d7e9ef2e0b3cdc346a02d",
+    "head": "825a8ffc551c338cc02bc113a56ae3a2de31b71e",
+    "production": [
+      "apps/viewer/src/aim/aimHostActions.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimHostActions.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "touch-left-open": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/siteNoteBridge.test.ts; that file has a green, attributable baseline.",
+    "base": "e9712a37ddf9e7e9e79d7e9ef2e0b3cdc346a02d",
+    "head": "825a8ffc551c338cc02bc113a56ae3a2de31b71e",
+    "production": [
+      "apps/viewer/src/aim/siteNoteBridge.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/siteNoteBridge.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}

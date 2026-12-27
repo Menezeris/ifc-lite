@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils';
 import { useViewerStore, type ViewerDocument } from '@/store';
 import { postAimNavigate, useAimPanelStore } from './aimPanelStore';
 import { useCapturePinsStore } from './capturePinsStore';
-import { sendRecordsGallery, sendRegisterAction, useAimHostActions } from './aimHostActions';
+import { sendQuickRecord, sendRecordsGallery, sendRegisterAction, useAimHostActions } from './aimHostActions';
 import { selectionDocuments, type CaptureMediaWire } from './documentsQuery';
 import { RECORDS_FILTER_FROM, recordsPhotos, type RecordsKind } from './aimRecords';
 import { recordDocuments, type RecordDocumentRow } from './aimRecordDocs';
@@ -111,8 +111,23 @@ function RecordsBody({ ifcDocs }: { ifcDocs: readonly DocumentInfo[] }) {
   // D-291 point 15: every file of the element lives in the register's Files part (one home); the link opens it.
   const registerFiles = useAimHostActions((s) => s.register.includes('register_files'));
 
+  // AIM D-404: a record of this element is written where its records are read.
+  const quickRecord = useAimHostActions((s) => s.quickRecord);
+
   return (
     <div className="flex flex-col gap-1 pb-3">
+      {quickRecord && (
+        <button
+          type="button"
+          onClick={() => sendQuickRecord()}
+          title={t('aimFork.quickRecord.hint')}
+          className="mx-3 mt-2 flex min-h-8 items-center justify-center gap-1.5 rounded border border-primary px-2 text-xs font-medium text-primary hover:bg-primary/10 pointer-coarse:min-h-11"
+          data-aim-quick-record
+        >
+          <Camera className="size-3.5" aria-hidden />
+          {t('aimFork.quickRecord.label')}
+        </button>
+      )}
       {panel.status === 'loading' && <Hint>{t('aimFork.records.loading')}</Hint>}
       {panel.status === 'empty' && rows.length === 0 && <Hint>{t('aimFork.records.notInAim')}</Hint>}
       {panel.status === 'ready' && empty && <Hint>{t('aimFork.records.empty')}</Hint>}

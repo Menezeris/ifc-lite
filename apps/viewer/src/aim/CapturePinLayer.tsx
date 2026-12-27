@@ -22,7 +22,7 @@ import { AimRoomsLayer } from './AimRoomsLayer.js';
 import { AimRouteLayer } from './AimRouteLayer.js';
 import { AimProposalGhostLayer } from './AimProposalGhostLayer.js';
 import { useAimLegendStore } from './aimLegendStore.js';
-import { AimLostPinsNotice, AimSiteNotePlacingBanner } from './AimSiteNotePins.js';
+import { AimLostPinsNotice } from './AimSiteNotePins.js';
 import { usePinPlacement, viewOutline } from './capturePinPlace.js';
 import { pinAge } from './siteNoteGeometry.js';
 import { PIN_TONES, pinIcon, pinTone } from './capturePinLook.js';
@@ -157,7 +157,7 @@ export function CapturePinLayer() {
 
   // Výplň miestností (D-119, D-125), čiara trasy (D-137) a malá legenda idú v tom istom lenivom module: ViewportContainer je na strope veľkosti.
   if (!bounds) {
-    return <><AimRoomFillLayer /><AimRouteLayer /><AimProposalGhostLayer /><AimRoomsLayer /><AimLegendSlot /><AimSiteNotePlacingBanner /><AimLostPinsNotice lost={lost} /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
+    return <><AimRoomFillLayer /><AimRouteLayer /><AimProposalGhostLayer /><AimRoomsLayer /><AimLegendSlot /><AimLostPinsNotice lost={lost} /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
   }
 
   return (
@@ -167,7 +167,6 @@ export function CapturePinLayer() {
     <AimProposalGhostLayer />
     <AimRoomsLayer />
     <AimLegendSlot />
-    <AimSiteNotePlacingBanner />
     <AimLostPinsNotice lost={lost} />
     <AimPhotoCameraSlot />
     <div

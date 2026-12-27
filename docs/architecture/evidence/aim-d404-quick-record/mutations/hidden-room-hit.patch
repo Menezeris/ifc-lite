@@ -1,0 +1,12 @@
+diff --git a/apps/viewer/src/aim/siteNoteBridge.ts b/apps/viewer/src/aim/siteNoteBridge.ts
+--- a/apps/viewer/src/aim/siteNoteBridge.ts
++++ b/apps/viewer/src/aim/siteNoteBridge.ts
+@@ -43,7 +43,7 @@ export function wireSiteNotes(post: (msg: SiteNotePlaceMessage | SiteNoteCancelM
+ /** The place under the pointer, with the visibility a click of the viewer has: no hidden room is hit. */
+ function placeAt(host: AgentViewportHost, at: PointerPoint): boolean {
+   const rect = host.canvas.getBoundingClientRect();
+-  const hit = host.renderer.raycastScene(at.x - rect.left, at.y - rect.top, undefined)?.intersection;
++  const hit = host.renderer.raycastScene(at.x - rect.left, at.y - rect.top, host.getPickOptions())?.intersection;
+   if (!hit) return false;
+   const { models, resolveGlobalIdFromModels } = useViewerStore.getState();
+   const ref = resolveGlobalIdFromModels(hit.expressId);

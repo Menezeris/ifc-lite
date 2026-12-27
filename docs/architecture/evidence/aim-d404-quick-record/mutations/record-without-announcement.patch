@@ -1,0 +1,12 @@
+diff --git a/apps/viewer/src/aim/aimHostActions.ts b/apps/viewer/src/aim/aimHostActions.ts
+--- a/apps/viewer/src/aim/aimHostActions.ts
++++ b/apps/viewer/src/aim/aimHostActions.ts
+@@ -167,7 +167,7 @@ export function announcesQuickRecord(data: unknown): boolean {
+ 
+ /** Opens the Quick record for the selection in the host; false when the host did not announce it. */
+ export function sendQuickRecord(): boolean {
+-  if (!post) return false;
++  if (!post || !useAimHostActions.getState().quickRecord) return false;
+   post({ source: SOURCE, type: 'HOST_ACTION', action: QUICK_RECORD_ACTION });
+   return true;
+ }
