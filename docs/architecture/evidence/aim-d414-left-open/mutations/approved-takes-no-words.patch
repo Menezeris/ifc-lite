@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimModelCheck.ts a/apps/viewer/src/aim/aimModelCheck.ts
+index 5f8e5d78d..cebc97402 100644
+--- b/apps/viewer/src/aim/aimModelCheck.ts
++++ a/apps/viewer/src/aim/aimModelCheck.ts
+@@ -344,7 +344,7 @@ export function openPoints(run: CheckRun): { unanswered: number; later: number;
+ export const isLoss = (q: { code?: string }): boolean => q.code === 'rooms_gone' || q.code === 'elements_gone';
+ 
+ /** Answers and remarks are taken by a model that waits and by an approved one. */
+-export const takesWords = (run: CheckRun): boolean => run.status === 'review' ;
++export const takesWords = (run: CheckRun): boolean => run.status === 'review' || (run.status === 'approved' && !writes(run));
+ 
+ export interface Wanted {
+   n: number;
