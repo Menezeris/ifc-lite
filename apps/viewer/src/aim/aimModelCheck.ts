@@ -150,7 +150,7 @@ export function waitingOf(modelId: string): { waiting: CheckWaiting; corrected: 
   const runId = runOfModel(modelId);
   const { waits } = get();
   if (!runId) {
-    // the approved model takes remarks for its next correction (AIM D-414, D-417)
+    // the approved model takes remarks for its next correction (AIM D-414, D-419)
     const name = useViewerStore.getState().models.get(modelId)?.name;
     const approved = name === undefined ? undefined : waits.find((w) => w.status === 'approved' && w.model === modelKey(name).replace(/\.ifc$/iu, ''));
     return approved ? { waiting: approved, corrected: false } : null;
@@ -201,7 +201,7 @@ export async function openCheck(packageId: string | null = null): Promise<void> 
   openColumn();
   pace();
   if (!waiting) return;
-  // an approved model does not push another one out of the scene, the panel offers it (AIM D-417)
+  // an approved model does not push another one out of the scene, the panel offers it (AIM D-419)
   if (waiting.status !== 'approved' && !looksAt(waiting)) void showModel(waiting);
   await loadPackage(waiting.package_id);
 }
@@ -209,7 +209,7 @@ export async function openCheck(packageId: string | null = null): Promise<void> 
 export const showModel = (waiting: CheckWaiting): Promise<void> =>
   request('check_show', target(lookedAt(waiting, waiting), waiting, [])).then(() => undefined, (err: unknown) => set({ error: messageOf(err) }));
 
-/** Drawing digitization of the platform: the package of this model, or the list where a new one begins (AIM D-417). Starts nothing. */
+/** Drawing digitization of the platform: the package of this model, or the list where a new one begins (AIM D-419). Starts nothing. */
 export async function openPage(model: string | null = null): Promise<void> {
   set({ error: null });
   try {

@@ -143,7 +143,7 @@ export function DocumentsRibbonTab() {
   const qrLabel = useAimHostActions((st) => st.qrLabel);
   const digitizationAnnounced = useAimHostActions((st) => st.digitization);
   const { t } = useTranslation();
-  // AIM D-405, D-417: the runs of the drawing agent, always there; with a model begun by steps and no run the button of the steps is the way
+  // AIM D-405, D-419: the runs of the drawing agent, always there; with a model begun by steps and no run the button of the steps is the way
   const found = useCheckButton();
   const check = found && (found.runs || found.active || !digitizationAnnounced) ? found : null;
   const checkButton = check && (

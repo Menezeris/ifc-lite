@@ -201,7 +201,7 @@ export function Remark({ remark, run, waiting, named = false }: { remark: CheckR
 
 // ---------- drawings ----------
 
-/** `layer` = the person can draw how the building really is, so each drawing opens with the layer Reality in one click (AIM D-417). */
+/** `layer` = the person can draw how the building really is, so each drawing opens with the layer Reality in one click (AIM D-419). */
 export function DrawingsList({ run, layer = false }: { run: CheckRun; layer?: boolean }) {
   const { t } = useTranslation();
   const documents = useViewerStore((s) => s.viewerDocuments);
