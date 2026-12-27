@@ -21,6 +21,9 @@ import { SOURCE } from './bridge-core.js';
 import { ConfirmDialogHost } from '@/components/ui/confirm-dialog';
 import { rememberModelUrl, forgetModelUrl } from './modelUrls.js';
 import { AimModelCheckSlot, AimCheckRemarkSlot, useCheckButton } from './AimModelCheckSlot.js';
+import { DocumentsRibbonTab } from './DocumentsRibbonTab.js';
+import { useAimHostActions } from './aimHostActions.js';
+import { useReality, EMPTY_REALITY } from './realityLayerStore.js';
 import { AimModelCheckPanel } from './AimModelCheckPanel.js';
 import { AimCheckRemark, AimCheckRemarkMany } from './AimCheckRemark.js';
 import { modelName, rangeText } from './AimCheckCorrection.js';
@@ -57,6 +60,7 @@ let list: CheckWaiting[];
 let runs: CheckRun[];
 let refuse: string | null;
 let reality: CheckPackage['reality'];
+let page: boolean | undefined;
 const CHOICES = {
   models: ['claude-opus-5-6', 'claude-sonnet-5-6'],
   corrections: { 'claude-opus-5-6': { usd: [1.5, 3], minutes: [15, 25], measured: false }, 'claude-sonnet-5-6': { usd: [0.8, 1.5], minutes: [15, 25], measured: false } },
@@ -92,10 +96,11 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
     runs = [run()];
     refuse = null;
     reality = undefined;
+    page = undefined;
     setIdsHostPost((msg: Record<string, unknown>) => {
       const r = msg as unknown as Request;
       sent.push(r);
-      const data = r.action === 'check_list' ? { available: true, runs: list } : r.action === 'check_state' ? { available: true, choices: CHOICES, runs, reality } : { ok: true };
+      const data = r.action === 'check_list' ? { available: true, runs: list, page } : r.action === 'check_state' ? { available: true, choices: CHOICES, runs, reality } : { ok: true };
       const failed = refuse !== null && ['check_act', 'check_start'].includes(r.action);
       queueMicrotask(() => handlePassportResult({ source: SOURCE, type: 'PASSPORT_RESULT', id: r.id, ...(failed ? { ok: false, error: refuse } : { ok: true, data }) }));
     });
@@ -111,6 +116,8 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
     forgetModelUrl(URL);
     useViewerStore.setState({ models: new Map(), selectedEntity: null });
   });
+
+  const day = (at: string) => new Date(at).toLocaleDateString('en');
 
   function Ribbon() {
     const b = useCheckButton();
@@ -346,12 +353,101 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
     await act(() => checkChanged());
     assert.equal(useModelCheck.getState().open, true, 'a check opened on the approved model does not close by itself');
     assert.deepEqual(of('check_show'), [], 'the model is in the scene');
-    assert.match(ui.textContent!, new RegExp(text('statusApprovedOpen', { count: 3 })));
+    assert.ok(ui.textContent!.includes(`${text('approvedOn', { date: day('2026-12-27T01:00:00Z') })} ${text('openLeft', { count: 3 })}`));
     assert.equal(ui.querySelector('[data-aim-check-approve]'), null);
     assert.equal(ui.querySelector('[data-aim-check-correct]')!.hasAttribute('disabled'), false);
     select(1);
     await settle();
     assert.ok(ui.querySelector('[data-aim-check-add]'));
+  });
+
+  const approvedRun = (over: Partial<CheckRun> = {}) => run({
+    status: 'approved', intake: { status: 'applied', error: null, applied_at: '2026-12-27T12:00:00Z' }, questions: run().questions.map((q) => ({ ...q, answer: { verdict: 'ok' as const, note: '' } })), ...over,
+  });
+
+  it('an approved model with nothing open keeps the button without a number, says when it was approved and takes a remark for free (AIM D-417)', async () => {
+    forgetModelUrl(URL);
+    useViewerStore.setState({ models: new Map([['m1', { ...model, name: 'PASSPORT_02.ifc' }]]) as never });
+    page = true;
+    list = [waiting({ status: 'approved', open: 0, left: 0, approved_at: '2026-12-27T12:00:00Z' })];
+    runs = [approvedRun()];
+    reality = {};
+    await act(() => checkChanged());
+    const ui = render(<><Ribbon /><AimModelCheckPanel /><AimCheckRemark /></>);
+    assert.equal(ui.querySelector('output')!.textContent, '0|false|false');
+    await act(() => openCheck());
+    await settle();
+    assert.ok(ui.textContent!.includes(text('approvedOn', { date: day('2026-12-27T12:00:00Z') })));
+    assert.equal(ui.querySelector('[data-aim-check-correct]') === null, true, 'nothing paid is offered');
+    type(ui.querySelector('[data-aim-check-more]')!, ' No chimney ');
+    await click(ui.querySelector('[data-aim-check-more-save]'));
+    assert.deepEqual(of('check_act'), [{ package_id: PKG, run_id: RUN, act: { action: 'remark', remarks: [{ text: 'No chimney' }] } }]);
+    assert.deepEqual(of('check_start'), []);
+    await click(ui.querySelector(`[data-aim-check-page="PASSPORT_02"]`));
+    assert.deepEqual(of('check_page'), [{ model: 'PASSPORT_02' }]);
+    select(1);
+    await settle();
+    assert.ok(ui.querySelector('[data-aim-check-add]'), 'a remark on an element goes to the next correction');
+  });
+
+  it('opens a drawing of the package with the layer Reality in one click (AIM D-417)', async () => {
+    useViewerStore.setState({ viewerDocuments: new Map([['doc', { documentId: 'doc', name: 'Section A.pdf' }]]) as never });
+    list = [waiting({ status: 'approved', open: 0, left: 0 })];
+    runs = [approvedRun()];
+    reality = {};
+    await act(() => checkChanged());
+    const ui = render(<AimModelCheckPanel />);
+    await act(() => openCheck());
+    await settle();
+    act(() => useModelCheck.setState({ tab: 'drawings' }));
+    await click(ui.querySelector('[data-aim-check-reality="doc"]'));
+    assert.deepEqual([useReality.getState().on, useViewerStore.getState().activeDocTabId], [true, 'doc']);
+    act(() => { useReality.setState(EMPTY_REALITY, true); useViewerStore.setState({ viewerDocuments: new Map(), activeDocTabId: null }); });
+  });
+
+  it('lists the runs of the project, the finished ones greyed, and leads each back to where it stands (AIM D-417)', async () => {
+    page = true;
+    const first = waiting({ id: '0198a000-0000-7000-8000-0000000000b4', package_id: '0198a000-0000-7000-8000-0000000000a4', package: 'Building D', model: 'PASSPORT_04', status: 'running', open: 0 });
+    const done = waiting({ id: '0198a000-0000-7000-8000-0000000000b5', package_id: PKG, status: 'approved', open: 0, left: 0, created_at: '2026-12-26T12:00:00Z' });
+    list = [done, first];
+    runs = [approvedRun({ id: done.id })];
+    await act(() => checkChanged());
+    const ui = render(<><Ribbon /><AimModelCheckPanel /></>);
+    assert.equal(ui.querySelector('output')!.textContent, '0|false|false');
+    act(() => toggleCheck());
+    await settle();
+    const rows = [...ui.querySelectorAll('[data-aim-check-package]')];
+    assert.deepEqual(rows.map((r) => r.getAttribute('data-aim-check-rests')), ['false', 'true'], 'what works stands first');
+    assert.ok(rows[1]!.textContent!.includes(`PASSPORT_02.ifc, ${text('runOf', { date: day('2026-12-26T12:00:00Z') })}`));
+    await click(rows[0]);
+    assert.deepEqual(of('check_page'), [{ model: 'PASSPORT_04' }], 'a first run has no model yet: its page');
+    await click(rows[1]);
+    assert.equal(useModelCheck.getState().packageId, PKG);
+    assert.deepEqual(of('check_show'), [], 'another model stays in the scene');
+    await click(ui.querySelector('[data-aim-check-model]'));
+    assert.deepEqual(of('check_show'), [{ model: 'PASSPORT_02', guids: [] }]);
+  });
+
+  it('is on the ribbon also without a run and without a model, and leads to where a new one begins (AIM D-417)', async () => {
+    useViewerStore.setState({ models: new Map(), selectedEntity: null });
+    list = [];
+    page = true;
+    await act(() => checkChanged());
+    const ui = render(<><DocumentsRibbonTab /><AimModelCheckPanel /></>);
+    await click(ui.querySelector('[data-ribbon-extension="aim-model-check"]'));
+    assert.ok(ui.textContent!.includes(text('noRuns')));
+    assert.equal(useViewerStore.getState().startFoldLifted.right, true, 'the folded column shows it');
+    await click(ui.querySelector('[data-aim-check-page=""]'));
+    assert.deepEqual(of('check_page'), [{}]);
+    act(() => closeCheck());
+    assert.equal(useViewerStore.getState().startFoldLifted.right, false);
+    // the button of the steps does the same, so there is one
+    act(() => useAimHostActions.setState({ digitization: true }));
+    assert.deepEqual([...ui.querySelectorAll('[data-ribbon-extension="aim-model-check"], [data-ribbon-extension="aim-digitize-open"]')].map((b) => b.getAttribute('data-ribbon-extension')), ['aim-digitize-open']);
+    act(() => useAimHostActions.setState({ digitization: false }));
+    page = undefined;
+    await act(() => checkChanged());
+    assert.equal(ui.querySelector('[data-ribbon-extension="aim-model-check"]') === null, true, 'an older host has nothing behind the button');
   });
 
   it('shows the model before the correction while the agent works, and can stop it', async () => {

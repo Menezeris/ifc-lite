@@ -5,11 +5,11 @@
 /**
  * The check of a model of the drawing agent, in the right column in place of Properties (AIM D-405, Samuel 27 Dec): what the drawings left open, the
  * remarks of the person, the drawings, and at the bottom one way on: the paid correction or the approval. Opened and closed by the ribbon button Digitalizácia (AIM D-411);
- * it closes once the model is approved, and can be opened again while something of it is open (AIM D-414). The cards are in `AimModelCheckCards.tsx`, what they do in `aimModelCheck.ts`.
+ * it closes once the model is approved, and can be opened again at any time (AIM D-414, D-417). The cards are in `AimModelCheckCards.tsx`, what they do in `aimModelCheck.ts`.
  */
 
 import { useContext, useState } from 'react';
-import { ArrowLeft, ClipboardCheck, LoaderCircle } from 'lucide-react';
+import { ArrowLeft, ClipboardCheck, ExternalLink, LoaderCircle } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { useDialogs } from '@/components/ui/confirm-dialog';
@@ -17,8 +17,10 @@ import { PanelHeader } from '@/components/ui/panel-header';
 import { PanelHostHeaderContext } from '@/lib/panels/DeferredPanel';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { checkCount, checkShown, checkWorks, useModelCheck, type CheckRun, type CheckTab, type CheckWaiting } from './aimModelCheckStore.js';
-import { closeCheck, decideRun, doubtful, isLoss, openCheck, openPoints, pickAnother, setDraft, takesWords, undecided, wanted, writeRemark } from './aimModelCheck.js';
+import { useViewerStore } from '@/store';
+import { cn } from '@/lib/utils';
+import { checkCount, checkRests, checkShown, checkWorks, useModelCheck, type CheckRun, type CheckTab, type CheckWaiting } from './aimModelCheckStore.js';
+import { closeCheck, decideRun, doubtful, isLoss, looksAt, openCheck, openPage, openPoints, pickAnother, setDraft, showModel, takesWords, undecided, wanted, writeRemark } from './aimModelCheck.js';
 import { AiModelSelect, AimCheckCorrection, rangeText, useNewsWords } from './AimCheckCorrection.js';
 import { ChangesList, DrawingsList, MAX_WORDS, QuestionsList, RemarksList } from './AimModelCheckCards.js';
 
@@ -30,21 +32,28 @@ export function AimModelCheckPanel() {
   const opened = useModelCheck((s) => s.opened);
   const waits = useModelCheck((s) => s.waits);
   const pack = useModelCheck((s) => (s.packageId ? s.packages[s.packageId] : undefined));
+  const page = useModelCheck((s) => s.page);
   const error = useModelCheck((s) => s.error);
   const run = pack?.runs[0];
   const titled = useContext(PanelHostHeaderContext); // the phone's sheet has its own title and Close
   return (
     <section className="flex h-full min-h-0 flex-col bg-background text-sm" data-aim-model-check aria-label={t('aimFork.check.title')}>
       {!titled && <PanelHeader icon={<ClipboardCheck />} title={t('aimFork.check.title')} onClose={closeCheck} />}
-      {!opened && <Waiting waits={checkShown(waits)} />}
+      {!opened && <Runs waits={waits} page={page} />}
       {opened && (
         <div className="border-b border-border px-3 py-2 text-xs text-muted-foreground">
-          {checkShown(waits).length > 1 && (
+          {(page || checkShown(waits).length > 1) && (
             <button type="button" onClick={pickAnother} className="mb-1 flex min-h-6 items-center gap-1 font-medium text-primary hover:underline">
               <ArrowLeft className="size-3.5" aria-hidden />{t('aimFork.check.another')}
             </button>
           )}
           <span className="font-medium text-foreground">{opened.package}</span>. {run ? <Status run={run} /> : null}
+          {(page || opened.status === 'approved') && (
+            <span className="mt-1 flex flex-wrap gap-x-4">
+              {opened.status === 'approved' && <ShowModel waiting={opened} />}
+              {page && <PageLink model={opened.model} label={t('aimFork.check.page')} />}
+            </span>
+          )}
         </div>
       )}
       {opened && !run && !error && <p className="p-3 text-muted-foreground">{t('aimFork.check.loading')}</p>}
@@ -62,32 +71,81 @@ function Status({ run }: { run: CheckRun }) {
   const left = openPoints(run).all;
   if (run.status === 'approved') {
     if (!run.intake?.applied_at) return t('aimFork.check.statusSaving');
-    return left > 0 ? t('aimFork.check.statusApprovedOpen', { count: left }) : t('aimFork.check.statusApproved');
+    return <Approved at={run.intake.applied_at} left={left} />;
   }
   if (open > 0) return t('aimFork.check.statusOpen', { count: open });
   return t(run.parent_id ? 'aimFork.check.statusCorrected' : 'aimFork.check.statusDecided');
 }
 
-/** More models wait: which one. */
-function Waiting({ waits }: { waits: CheckWaiting[] }) {
+/** "Schválené 27. 12. 2026. Otvorené body: 3"; an older host does not say when. */
+function Approved({ at, left }: { at: string | null | undefined; left: number }) {
+  const { t, locale } = useTranslation();
+  const day = dayOf(at, locale);
+  if (!day) return left > 0 ? t('aimFork.check.statusApprovedOpen', { count: left }) : t('aimFork.check.statusApproved');
+  return `${t('aimFork.check.approvedOn', { date: day })}${left > 0 ? ` ${t('aimFork.check.openLeft', { count: left })}` : ''}`;
+}
+
+const dayOf = (at: string | null | undefined, locale: string): string => {
+  const time = at ? Date.parse(at) : NaN;
+  return Number.isNaN(time) ? '' : new Date(time).toLocaleDateString(locale);
+};
+
+const LINK = 'flex min-h-6 items-center gap-1 font-medium text-primary hover:underline';
+
+/** The approved model when another one is in the scene, or none. */
+function ShowModel({ waiting }: { waiting: CheckWaiting }) {
   const { t } = useTranslation();
-  if (waits.length === 0) return <p className="p-3 text-muted-foreground">{t('aimFork.check.nothing')}</p>;
+  useViewerStore((s) => s.models);
+  if (looksAt(waiting)) return null;
+  return <button type="button" className={LINK} onClick={() => void showModel(waiting)} data-aim-check-model>{t('aimFork.check.showModel')}</button>;
+}
+
+function PageLink({ model, label }: { model: string | null; label: string }) {
   return (
-    <ul className="grid gap-2 p-3">
-      {waits.map((w) => (
-        <li key={w.id}>
-          <button type="button" onClick={() => void openCheck(w.package_id)} data-aim-check-package={w.package_id}
-            className="grid w-full gap-0.5 rounded-md border border-border p-2.5 text-left hover:bg-accent">
-            <span className="font-medium">{w.package}</span>
-            <span className="text-xs text-muted-foreground">
-              {checkWorks(w) ? t('aimFork.check.statusWorks') : w.status === 'failed' ? t('aimFork.check.statusFailed')
-                : w.status === 'approved' ? t('aimFork.check.statusApprovedOpen', { count: checkCount(w) })
-                : w.open > 0 ? t('aimFork.check.statusOpen', { count: w.open }) : t('aimFork.check.statusDecided')}
-            </span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <button type="button" className={LINK} onClick={() => void openPage(model)} data-aim-check-page={model ?? ''}>
+      {label}<ExternalLink className="size-3.5" aria-hidden />
+    </button>
+  );
+}
+
+/** The runs of the project (AIM D-417): what works or waits first, the finished ones greyed under it. A first run has no model to look at yet, so it leads to its page. */
+function Runs({ waits, page }: { waits: CheckWaiting[]; page: boolean }) {
+  const { t, locale } = useTranslation();
+  const rows = [...waits.filter((w) => !checkRests(w)), ...waits.filter(checkRests)];
+  return (
+    <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-3">
+      {rows.length === 0 && <p className="text-muted-foreground">{t(page ? 'aimFork.check.noRuns' : 'aimFork.check.nothing')}</p>}
+      {rows.length > 0 && (
+        <ul className="grid gap-2">
+          {rows.map((w) => {
+            const first = w.parent_id === null && checkWorks(w);
+            return (
+              <li key={w.id}>
+                <button type="button" disabled={first && !page} data-aim-check-package={w.package_id} data-aim-check-rests={checkRests(w)}
+                  onClick={() => void (first ? openPage(w.model) : openCheck(w.package_id))}
+                  className={cn('grid w-full gap-0.5 rounded-md border border-border p-2.5 text-left hover:bg-accent', checkRests(w) && 'bg-muted/40 text-muted-foreground')}>
+                  <span className="font-medium break-words">{w.package}</span>
+                  <span className="text-xs break-words text-muted-foreground">
+                    {first ? t('aimFork.check.statusBuilds') : checkWorks(w) ? t('aimFork.check.statusWorks') : w.status === 'failed' ? t('aimFork.check.statusFailed')
+                      : w.status === 'approved' ? <Approved at={w.approved_at} left={checkCount(w)} />
+                      : w.open > 0 ? t('aimFork.check.statusOpen', { count: w.open }) : t('aimFork.check.statusDecided')}
+                  </span>
+                  <span className="text-xs break-words text-muted-foreground">
+                    {[`${w.model}.ifc`, dayOf(w.created_at, locale) && t('aimFork.check.runOf', { date: dayOf(w.created_at, locale) })].filter(Boolean).join(', ')}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {page && (
+        <div className="grid gap-1 border-t border-border pt-3 text-xs text-muted-foreground">
+          <PageLink model={null} label={t('aimFork.check.pageAll')} />
+          <p>{t('aimFork.check.pageAllHint')}</p>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -136,9 +194,10 @@ function Working({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
 function Body({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
   const { t } = useTranslation();
   const picked = useModelCheck((s) => s.tab);
+  const layer = useModelCheck((s) => s.packages[waiting.package_id]?.reality !== undefined);
   const compare = run.parent_id ? run.checks?.compare : undefined;
   const open = run.status === 'approved' ? run.questions.filter((q) => q.answer?.verdict !== 'ok').length : undecided(run);
-  const tab: CheckTab = picked ?? (compare ? 'changes' : 'questions');
+  const tab: CheckTab = picked ?? (run.status === 'approved' && open === 0 ? 'remarks' : compare ? 'changes' : 'questions');
   const label = (key: 'questions' | 'remarks' | 'drawings', count: number) =>
     count > 0 ? t(`aimFork.check.tab.${key}Count`, { count }) : t(`aimFork.check.tab.${key}`);
   return (
@@ -155,7 +214,7 @@ function Body({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
         {tab === 'changes' && compare && <ChangesList compare={compare} />}
         {tab === 'questions' && <QuestionsList run={run} waiting={waiting} />}
         {tab === 'remarks' && <RemarksList run={run} waiting={waiting} />}
-        {tab === 'drawings' && <DrawingsList run={run} />}
+        {tab === 'drawings' && <DrawingsList run={run} layer={layer && waiting.can.edit} />}
       </div>
       <Decision run={run} waiting={waiting} />
     </>
@@ -181,7 +240,7 @@ function Decision({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
   const points = openPoints(run);
   const left = points.all + (more.trim() ? 1 : 0);
   const lost = run.questions.filter((q) => isLoss(q) && q.answer?.verdict !== 'ok').length;
-  if (approved && (run.intake?.error || !takesWords(run) || left === 0)) {
+  if (approved && (run.intake?.error || !takesWords(run))) {
     return run.intake?.error ? <p role="alert" className="border-t border-border p-3 text-xs text-destructive">{run.intake.error}</p> : null;
   }
   if (!edit && !build) return <p className="border-t border-border p-3 text-xs text-muted-foreground">{t('aimFork.check.readOnly')}</p>;
@@ -226,11 +285,15 @@ function Decision({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
       )}
       {!failed && edit && (
         <label className="grid gap-1 text-xs font-medium">
-          {t('aimFork.check.more')}
+          {t(approved ? 'aimFork.check.nextRemark' : 'aimFork.check.more')}
           <Textarea rows={2} maxLength={MAX_WORDS} className="min-h-0 font-normal" placeholder={t('aimFork.check.morePlaceholder')} value={more}
             onChange={(e) => setDraft(MORE, e.target.value || null)} data-aim-check-more />
         </label>
       )}
+      {approved && more.trim() !== '' && (
+        <Button variant="outline" disabled={busy} onClick={() => void saveMore()} data-aim-check-more-save>{t('aimFork.check.nextSave')}</Button>
+      )}
+      {approved && edit && !correcting && <p className="text-xs text-muted-foreground">{t('aimFork.check.nextHint')}</p>}
       {!failed && correcting && (
         <>
           {pack?.available && edit && build && <AiModelSelect run={run} pack={pack} />}

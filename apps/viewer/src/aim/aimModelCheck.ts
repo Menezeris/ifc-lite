@@ -9,6 +9,7 @@
  */
 
 import { useViewerStore } from '@/store';
+import { liftStartFold } from '@/components/viewer/welcome/useEmptyStartFold';
 import { mobilePanelHost } from '@/lib/layout/form-factor';
 import { request } from './aimDigitize.js';
 import { guidForEntity } from './bridge-core.js';
@@ -17,7 +18,7 @@ import { loadedModelUrls } from './modelUrls.js';
 import { modelKey } from './storeyTreeFlat.js';
 import { useAimViewTabs, withTabs } from './viewTabsStore.js';
 import {
-  EMPTY_CHECK, checkShown, checkWorks, numbered, useModelCheck,
+  EMPTY_CHECK, checkRests, checkShown, checkWorks, numbered, useModelCheck,
   type CheckHint, type CheckNews, type CheckPackage, type CheckRun, type CheckSource, type CheckVerdict, type CheckWaiting,
 } from './aimModelCheckStore.js';
 
@@ -45,11 +46,11 @@ export async function refreshWaits(): Promise<void> {
   const seq = ++listSeq;
   readAt = Date.now();
   try {
-    const data = (await request('check_list', {})) as { available?: boolean; runs?: CheckWaiting[] };
+    const data = (await request('check_list', {})) as { available?: boolean; runs?: CheckWaiting[]; page?: boolean };
     if (seq !== listSeq || !get().announced) return;
     const waits = Array.isArray(data.runs) ? data.runs : [];
     const { packageId, opened } = get();
-    set({ waits, available: data.available === true, opened: waits.find((w) => w.package_id === packageId) ?? opened });
+    set({ waits, page: data.page === true, available: data.available === true, opened: waits.find((w) => w.package_id === packageId) ?? opened });
   } catch (err) {
     console.warn('[aim-bridge] check_list failed', err);
   }
@@ -149,7 +150,7 @@ export function waitingOf(modelId: string): { waiting: CheckWaiting; corrected: 
   const runId = runOfModel(modelId);
   const { waits } = get();
   if (!runId) {
-    // the approved model takes remarks while something of it is open (AIM D-414)
+    // the approved model takes remarks for its next correction (AIM D-414, D-417)
     const name = useViewerStore.getState().models.get(modelId)?.name;
     const approved = name === undefined ? undefined : waits.find((w) => w.status === 'approved' && w.model === modelKey(name).replace(/\.ifc$/iu, ''));
     return approved ? { waiting: approved, corrected: false } : null;
@@ -168,26 +169,54 @@ const target = (model: string, waiting: CheckWaiting, guids: readonly string[]) 
 const lookedAt = (run: { id: string; parent_id: string | null; status: string }, waiting: CheckWaiting) =>
   run.status === 'approved' ? waiting.model : `draft.${run.status === 'review' ? run.id : (run.parent_id ?? run.id)}`;
 
-const looksAt = (w: CheckWaiting): boolean =>
+/** The model of the run is in the scene. */
+export const looksAt = (w: CheckWaiting): boolean =>
   w.status === 'approved' ? [...useViewerStore.getState().models.keys()].some((id) => waitingOf(id)?.waiting.id === w.id)
     : inScene(w.status === 'review' ? w.id : (w.parent_id ?? w.id));
 
 // ---------- the list ----------
 
-/** Opens the list in the right column; `packageId` null = the model in the scene, the only one that waits, or a choice. */
+/** Without a model the right column is folded; the list lifts the fold and gives it back when it closes. */
+let lifted = false;
+const openColumn = () => {
+  lifted = liftStartFold('right') || lifted;
+  useViewerStore.getState().openPanelInHome('properties', 'programmatic');
+};
+
+/** The run the button opens by itself: of the model in the scene, else the only one somebody waits for, else the only one. One that waits goes first. */
+function nearest(shown: CheckWaiting[]): CheckWaiting | undefined {
+  const loaded = [...useViewerStore.getState().models.keys()].map((id) => waitingOf(id)?.waiting).filter((w) => w !== undefined);
+  const active = shown.filter((w) => !checkRests(w));
+  const near = loaded.find((w) => !checkRests(w));
+  if (near) return near;
+  if (active.length > 0) return active.length === 1 && loaded.length === 0 ? active[0] : undefined;
+  return loaded[0] ?? (shown.length === 1 && !get().page ? shown[0] : undefined);
+}
+
+/** Opens the list in the right column; `packageId` null = the nearest run, or a choice. */
 export async function openCheck(packageId: string | null = null): Promise<void> {
   const shown = checkShown(get().waits);
-  const { models } = useViewerStore.getState();
-  const loaded = [...models.keys()].map((id) => waitingOf(id)?.waiting).find((w) => w !== undefined);
-  const waiting = packageId ? shown.find((w) => w.package_id === packageId) : (loaded ?? (shown.length === 1 ? shown[0] : undefined));
+  const waiting = packageId ? shown.find((w) => w.package_id === packageId) : nearest(shown);
   set({ open: true, view: 'list', error: null, packageId: waiting?.package_id ?? null, opened: waiting ?? null, draft: waiting !== undefined && waiting.status !== 'approved', tab: null, question: null });
-  useViewerStore.getState().openPanelInHome('properties', 'programmatic');
+  openColumn();
   pace();
   if (!waiting) return;
-  if (!looksAt(waiting)) {
-    void request('check_show', target(lookedAt(waiting, waiting), waiting, [])).catch((err: unknown) => set({ error: messageOf(err) }));
-  }
+  // an approved model does not push another one out of the scene, the panel offers it (AIM D-417)
+  if (waiting.status !== 'approved' && !looksAt(waiting)) void showModel(waiting);
   await loadPackage(waiting.package_id);
+}
+
+export const showModel = (waiting: CheckWaiting): Promise<void> =>
+  request('check_show', target(lookedAt(waiting, waiting), waiting, [])).then(() => undefined, (err: unknown) => set({ error: messageOf(err) }));
+
+/** Drawing digitization of the platform: the package of this model, or the list where a new one begins (AIM D-417). Starts nothing. */
+export async function openPage(model: string | null = null): Promise<void> {
+  set({ error: null });
+  try {
+    await request('check_page', model === null ? {} : { model });
+  } catch (err) {
+    set({ error: messageOf(err) });
+  }
 }
 
 /** Back to the choice of a model. */
@@ -197,6 +226,9 @@ export function pickAnother(): void {
 
 export function closeCheck(): void {
   set({ open: false, view: 'list', packageId: null, opened: null, tab: null, question: null, error: null });
+  const { startFoldLifted, setStartFoldLifted } = useViewerStore.getState();
+  if (lifted) setStartFoldLifted({ ...startFoldLifted, right: false });
+  lifted = false;
   pace();
 }
 
@@ -212,7 +244,7 @@ export function toggleCheck(): void {
 
 export function backToList(): void {
   set({ view: 'list' });
-  useViewerStore.getState().openPanelInHome('properties', 'programmatic');
+  openColumn();
 }
 
 // ---------- showing ----------

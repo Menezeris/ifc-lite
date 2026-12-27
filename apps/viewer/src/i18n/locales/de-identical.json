@@ -2034,5 +2034,13 @@
   "aimFork.rooms.seconds": {
     "value": "{count} s",
     "reason": "Only the count placeholder and the SI symbol s for seconds, the same in every language."
+  },
+  "aimFork.reality.text": {
+    "value": "Text",
+    "reason": "German uses the same word \"Text\" for what is written beside a mark."
+  },
+  "aimFork.reality.textOptional": {
+    "value": "Text (optional)",
+    "reason": "German uses the same word \"Text\" for what is written beside a mark, and \"optional\" is spelled the same."
   }
 }

@@ -143,8 +143,9 @@ export function DocumentsRibbonTab() {
   const qrLabel = useAimHostActions((st) => st.qrLabel);
   const digitizationAnnounced = useAimHostActions((st) => st.digitization);
   const { t } = useTranslation();
-  // AIM D-405: a model of the drawing agent waits for its check, or its correction runs
-  const check = useCheckButton();
+  // AIM D-405, D-417: the runs of the drawing agent, always there; with a model begun by steps and no run the button of the steps is the way
+  const found = useCheckButton();
+  const check = found && (found.runs || found.active || !digitizationAnnounced) ? found : null;
   const checkButton = check && (
     <RibbonContentLargeButton
       icon={ClipboardCheck}
@@ -261,7 +262,7 @@ export function DocumentsRibbonTab() {
           <RibbonGroup label={t('aimFork.digitize.group')}>
             {digitizationAnnounced && <RibbonContentLargeButton
               icon={ScanLine}
-              contentLabel={t('aimFork.digitize.mode')}
+              contentLabel={t(check ? 'aimFork.digitize.steps' : 'aimFork.digitize.mode')}
               contentSource="extension"
               contentId="aim-digitize-open"
               data-ribbon-extension="aim-digitize-open"
