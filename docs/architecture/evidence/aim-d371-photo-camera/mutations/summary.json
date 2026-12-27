@@ -180,5 +180,47 @@
       "apps/viewer/src/aim/photoUnderlay.test.ts"
     ],
     "restoration": "verified"
+  },
+  "end-not-told": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/photoCamera.test.ts; that file has a green, attributable baseline.",
+    "base": "6f6bc783cf3e290a971f2e507b8c0d48aa62b879",
+    "head": "e0707edfeb07b66aacb00b0fa969b1365d1f8011",
+    "production": [
+      "apps/viewer/src/aim/photoCamera.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/photoCamera.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "end-keeps-view": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/photoCamera.test.ts; that file has a green, attributable baseline.",
+    "base": "6f6bc783cf3e290a971f2e507b8c0d48aa62b879",
+    "head": "e0707edfeb07b66aacb00b0fa969b1365d1f8011",
+    "production": [
+      "apps/viewer/src/aim/photoCamera.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/photoCamera.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "label-dropped": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/photoCamera.test.ts; that file has a green, attributable baseline.",
+    "base": "6f6bc783cf3e290a971f2e507b8c0d48aa62b879",
+    "head": "e0707edfeb07b66aacb00b0fa969b1365d1f8011",
+    "production": [
+      "apps/viewer/src/aim/photoCamera.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/photoCamera.test.ts"
+    ],
+    "restoration": "verified"
   }
 }

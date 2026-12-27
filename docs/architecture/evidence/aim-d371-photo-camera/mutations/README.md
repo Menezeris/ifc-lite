@@ -18,6 +18,9 @@ The change adds `photoCamera.ts` (messages, pose, camera target) and `photoLandm
 | `stand-in-wall.patch` | `photoLandmarks.ts` | a photo without a place in an L-shaped room does not stand in its widest part |
 | `scale-ignored.patch` | `photoCamera.ts` | the model keeps the photo's field of view on a canvas of another height, so it looks bigger |
 | `photo-height-dropped.patch` | `photoCamera.ts` | the height the host sends is dropped |
+| `end-not-told.patch` | `photoCamera.ts` | the host is not told that the user ended the photo |
+| `end-keeps-view.patch` | `photoCamera.ts` | the view stays linked after the user ended it |
+| `label-dropped.patch` | `photoCamera.ts` | the name of the photo is dropped |
 | `storey-above.patch` | `photoUnderlay.ts` | the plan of the storey above the photo is offered |
 | `sections-offered.patch` | `photoUnderlay.ts` | sections and drawings without a place are offered as floor plans |
 | `storey-by-id.patch` | `photoUnderlay.ts` | a plan calibrated on the same floor of another model is not found |

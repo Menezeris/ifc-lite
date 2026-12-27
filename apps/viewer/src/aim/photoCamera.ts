@@ -14,6 +14,7 @@
  * a click gives the point under it instead of selecting the element.
  * Viewer -> host `PHOTO_CAMERA_MOVED {world, yaw, pitch, fov}`: the user turned the model (and once at the start, with
  * the place used; `world` null = no place is known). `PHOTO_POINT {world}`: the picked point.
+ * `PHOTO_ENDED`: the user ended it here (the bar over the view, Esc); the host keeps the photo open and stops sending.
  * Host -> viewer `PHOTO_LANDMARKS {request, guid, world}` -> `PHOTO_LANDMARKS_FOUND {request, room, openings}`.
  */
 
@@ -36,6 +37,8 @@ export interface PhotoCameraRequest extends PhotoPose {
   guid: string | null;
   /** Height of the photo on the screen, CSS pixels. */
   height?: number;
+  /** What the photo is called: its name and room. */
+  label?: string;
 }
 
 /** Straight up or down has no heading, so the view stops just before. */
@@ -100,6 +103,7 @@ export function parsePhotoCamera(data: unknown): { camera: PhotoCameraRequest | 
       guid: guidOf(c.guid),
       ...limitPose({ yaw: c.yaw, pitch: c.pitch, fov: c.fov }),
       ...(finite(c.height) && c.height > 0 ? { height: c.height } : {}),
+      ...(typeof c.label === 'string' && c.label ? { label: c.label.slice(0, 200) } : {}),
     },
     pick: m.pick === true,
   };
@@ -108,6 +112,7 @@ export function parsePhotoCamera(data: unknown): { camera: PhotoCameraRequest | 
 export type PhotoCameraMessage =
   | ({ source: typeof SOURCE; type: 'PHOTO_CAMERA_MOVED'; world: Vec3 | null } & PhotoPose)
   | { source: typeof SOURCE; type: 'PHOTO_POINT'; world: Vec3 }
+  | { source: typeof SOURCE; type: 'PHOTO_ENDED' }
   | ({ source: typeof SOURCE; type: 'PHOTO_LANDMARKS_FOUND'; request: string } & PhotoLandmarks);
 
 interface PhotoCameraState {
@@ -128,6 +133,13 @@ export function setPhotoCameraPost(next: typeof post): void {
 
 export function postPhotoCamera(message: PhotoCameraMessage): void {
   post?.(message);
+}
+
+/** The user leaves the photo from the 3D view: works also when no host answers any more. */
+export function endPhotoCamera(): void {
+  if (!usePhotoCamera.getState().camera) return;
+  usePhotoCamera.setState({ camera: null, pick: false });
+  postPhotoCamera({ source: SOURCE, type: 'PHOTO_ENDED' });
 }
 
 /** Handles the host's messages of the linked photo; true when the message was one. */

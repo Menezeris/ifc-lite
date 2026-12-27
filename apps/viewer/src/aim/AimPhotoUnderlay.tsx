@@ -57,7 +57,7 @@ export function AimPhotoUnderlay({ eyeY }: { eyeY: number | null }) {
   };
 
   return (
-    <div className="pointer-events-auto absolute left-4 top-4 z-20 flex max-w-[70%] flex-col items-start gap-1" data-aim-photo-underlay>
+    <div className="pointer-events-auto absolute left-4 top-14 z-20 flex max-w-[70%] flex-col items-start gap-1" data-aim-photo-underlay>
       <div className="flex">
         <button type="button" aria-pressed={anyOn} className={`${BUTTON} rounded-md px-3 ${plans.length > 1 ? 'rounded-r-none' : ''} ${look(anyOn)}`} onClick={onMain}>
           <MapIcon className="h-4 w-4" aria-hidden="true" />
