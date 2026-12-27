@@ -1,0 +1,58 @@
+{
+  "approved-pushes-the-scene": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimModelCheck.test.tsx; that file has a green, attributable baseline.",
+    "base": "6f6bc783cf3e290a971f2e507b8c0d48aa62b879",
+    "head": "9445b1c69f69009370d0de71893fd6cfe8dfd1fa",
+    "production": [
+      "apps/viewer/src/aim/aimModelCheck.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimModelCheck.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "button-gone-when-nothing-open": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimModelCheck.test.tsx; that file has a green, attributable baseline.",
+    "base": "6f6bc783cf3e290a971f2e507b8c0d48aa62b879",
+    "head": "9445b1c69f69009370d0de71893fd6cfe8dfd1fa",
+    "production": [
+      "apps/viewer/src/aim/AimModelCheckSlot.tsx"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimModelCheck.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "first-run-opens-no-page": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimModelCheck.test.tsx; that file has a green, attributable baseline.",
+    "base": "6f6bc783cf3e290a971f2e507b8c0d48aa62b879",
+    "head": "9445b1c69f69009370d0de71893fd6cfe8dfd1fa",
+    "production": [
+      "apps/viewer/src/aim/AimModelCheckPanel.tsx"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimModelCheck.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "no-remark-when-nothing-open": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimModelCheck.test.tsx; that file has a green, attributable baseline.",
+    "base": "6f6bc783cf3e290a971f2e507b8c0d48aa62b879",
+    "head": "9445b1c69f69009370d0de71893fd6cfe8dfd1fa",
+    "production": [
+      "apps/viewer/src/aim/AimModelCheckPanel.tsx"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimModelCheck.test.tsx"
+    ],
+    "restoration": "verified"
+  }
+}
