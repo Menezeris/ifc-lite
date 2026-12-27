@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { numbered, remarkGuids, useModelCheck, type CheckChange, type CheckCompare, type CheckQuestion, type CheckRemark, type CheckRun, type CheckVerdict, type CheckWaiting } from './aimModelCheckStore.js';
+import { withReality } from './realityLoad.js';
 import { answerQuestions, isLoss, setDraft, showDrawing, showElements, takesWords, writeRemark, type CheckAnswer } from './aimModelCheck.js';
 
 export const MAX_WORDS = 2000;
@@ -200,7 +201,8 @@ export function Remark({ remark, run, waiting, named = false }: { remark: CheckR
 
 // ---------- drawings ----------
 
-export function DrawingsList({ run }: { run: CheckRun }) {
+/** `layer` = the person can draw how the building really is, so each drawing opens with the layer Reality in one click (AIM D-419). */
+export function DrawingsList({ run, layer = false }: { run: CheckRun; layer?: boolean }) {
   const { t } = useTranslation();
   const documents = useViewerStore((s) => s.viewerDocuments);
   const activeDoc = useViewerStore((s) => s.activeDocTabId);
@@ -209,11 +211,17 @@ export function DrawingsList({ run }: { run: CheckRun }) {
       <p className="text-xs text-muted-foreground">{t('aimFork.check.drawingsHint')}</p>
       <ul className="grid gap-1">
         {run.documents.map((d) => (
-          <li key={d.id}>
-            <Button variant="toggle" className="h-auto min-h-9 w-full justify-start whitespace-normal text-left" aria-pressed={activeDoc === d.id} disabled={!documents.has(d.id)}
+          <li key={d.id} className="flex items-stretch gap-1">
+            <Button variant="toggle" className="h-auto min-h-9 min-w-0 flex-1 justify-start whitespace-normal text-left" aria-pressed={activeDoc === d.id} disabled={!documents.has(d.id)}
               title={documents.has(d.id) ? undefined : t('aimFork.check.noDrawing')} onClick={() => void showDrawing({ document_id: d.id, page: 1 })} data-aim-check-document={d.id}>
               <FileText aria-hidden /><span className="min-w-0 break-words">{d.name}</span>
             </Button>
+            {layer && (
+              <Button variant="outline" className="h-auto min-h-9 shrink-0 px-2 text-xs" disabled={!documents.has(d.id)} title={t('aimFork.reality.hint')}
+                onClick={() => void showDrawing({ document_id: d.id, page: 1 }).then((ok) => (ok ? withReality((m) => m.showLayer()) : undefined))} data-aim-check-reality={d.id}>
+                {t('aimFork.check.reality')}
+              </Button>
+            )}
           </li>
         ))}
       </ul>

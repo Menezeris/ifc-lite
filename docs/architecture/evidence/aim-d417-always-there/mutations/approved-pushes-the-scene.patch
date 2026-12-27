@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/aimModelCheck.ts a/apps/viewer/src/aim/aimModelCheck.ts
+--- b/apps/viewer/src/aim/aimModelCheck.ts
++++ a/apps/viewer/src/aim/aimModelCheck.ts
+@@ -202,7 +202,7 @@
+   pace();
+   if (!waiting) return;
+   // an approved model does not push another one out of the scene, the panel offers it (AIM D-417)
+-  if (!looksAt(waiting)) void showModel(waiting);
++  if (waiting.status !== 'approved' && !looksAt(waiting)) void showModel(waiting);
+   await loadPackage(waiting.package_id);
+ }
+ 

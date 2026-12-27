@@ -32,7 +32,7 @@ export const PASSPORT_ACTIONS = [
   'values', 'values_save', 'extract', 'nameplate_photo', 'calibrate',
   'georeference', 'georeference_save', 'storeys', 'storey_update', 'proposals', 'walls', 'walls_change',
   // the check of a model of the drawing agent (AIM D-405, aimModelCheck.ts)
-  'check_list', 'check_state', 'check_act', 'check_start', 'check_show',
+  'check_list', 'check_state', 'check_act', 'check_start', 'check_show', 'check_page',
   // how the building really is, drawn over the drawing (AIM D-413, realityLayer.ts)
   'reality', 'reality_save', 'reality_remove', 'reality_text', 'reality_use',
 ] as const;

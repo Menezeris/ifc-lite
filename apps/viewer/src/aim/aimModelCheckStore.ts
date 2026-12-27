@@ -12,7 +12,7 @@ import { create } from 'zustand';
 
 export type CheckStatus = 'queued' | 'running' | 'checking' | 'review' | 'approved' | 'failed' | 'cancelled' | 'rejected';
 
-/** A run of the agent somebody waits for: a model to check, a correction the agent works on, or an approved model with open points. */
+/** A run of the agent somebody waits for: a model to check, a correction the agent works on, or the approved model of its package (AIM D-419). */
 export interface CheckWaiting {
   id: string;
   package_id: string;
@@ -26,8 +26,11 @@ export interface CheckWaiting {
   /** Questions nobody answered yet. */
   open: number;
   remarks: number;
-  /** Everything without a yes: questions, requested changes and remarks (AIM D-414). An approved model is here only while there is something. */
+  /** Everything without a yes: questions, requested changes and remarks (AIM D-414). */
   left?: number;
+  created_at?: string;
+  /** When the approved model was written into the project (AIM D-419). */
+  approved_at?: string | null;
   /** `edit` = answers and remarks, `build` = the approval; a correction needs both. */
   can: { edit: boolean; build: boolean };
 }
@@ -124,6 +127,8 @@ export interface ModelCheckState {
   /** The host has the check (`model_check` in HOST_ACTIONS). */
   announced: boolean;
   waits: CheckWaiting[];
+  /** The host can open Drawing digitization, so the button is there also with no run at all (AIM D-419). */
+  page: boolean;
   /** The deployment can run the agent, so a correction can be started. */
   available: boolean;
   /** What was read of each package. */
@@ -150,7 +155,7 @@ export interface ModelCheckState {
 }
 
 export const EMPTY_CHECK: ModelCheckState = {
-  announced: false, waits: [], available: false, packages: {}, open: false, packageId: null, opened: null, draft: false, view: 'list', tab: null, question: null,
+  announced: false, waits: [], page: false, available: false, packages: {}, open: false, packageId: null, opened: null, draft: false, view: 'list', tab: null, question: null,
   drafts: {}, aiModel: null, busy: false, error: null,
 };
 
@@ -159,10 +164,13 @@ export const useModelCheck = create<ModelCheckState>()(() => EMPTY_CHECK);
 const WORKS: ReadonlySet<CheckStatus> = new Set(['queued', 'running', 'checking']);
 export const checkWorks = (run: { status: CheckStatus }): boolean => WORKS.has(run.status);
 
+/** Approved with nothing open: it is on the list and nobody waits for it (AIM D-419). */
+export const checkRests = (w: CheckWaiting): boolean => w.status === 'approved' && (w.left ?? 0) === 0;
+
 /** How much of it is there to decide: of an approved model everything that stayed open. */
 export const checkCount = (w: CheckWaiting): number => (w.status === 'approved' ? (w.left ?? 0) : w.open);
 
-/** What the button stands for: a finished model, or a correction of one. The first run of a package has no model to look at yet. */
+/** What can be looked at: a finished model, or a correction of one. The first run of a package has no model to look at yet. */
 export const checkShown = (waits: readonly CheckWaiting[]): CheckWaiting[] => waits.filter((w) => w.parent_id !== null || !checkWorks(w));
 
 /** The questions as they are numbered on the list: what the drawings left open first, then what the agent chose by itself. */
