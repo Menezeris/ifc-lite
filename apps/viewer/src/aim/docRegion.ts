@@ -304,7 +304,10 @@ export function useAimDocRegion(v: DocRegionViewInputs): void {
         publishVisible(v.docId, root, v.pageElsRef.current, page, zoomRef.current, fitRef.current?.region);
       });
     };
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(refit);
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      refit();
+      onScroll(); // zbalená karta (3D navrchu) nič neukazuje, host sa podľa toho rozhoduje (AIM D-412)
+    });
     ro?.observe(root);
     refit();
     const gestures = ['wheel', 'pointerdown', 'keydown', 'touchstart'] as const;
@@ -317,6 +320,14 @@ export function useAimDocRegion(v: DocRegionViewInputs): void {
       if (raf) cancelAnimationFrame(raf);
     };
   }, [v.docId, v.scrollRef, v.pageElsRef, v.currentPage, v.aspects, aspectKey]);
+  // Viditeľný rozsah aj bez výrezu a posunu (AIM D-412): inak host nevie, že popisok je v zábere, a po kliku naň výkres odsunie.
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      const root = v.scrollRef.current;
+      if (root && v.pdf && !useAimDocRegionStore.getState().request) publishVisible(v.docId, root, v.pageElsRef.current, v.currentPage, v.zoom, fitRef.current?.region);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [v.docId, v.pdf, v.scrollRef, v.pageElsRef, v.currentPage, v.zoom, v.bodyWidth, v.aspects]);
   // Zatvorená karta už nič neukazuje.
   useEffect(() => () => {
     if (useAimDocRegionStore.getState().visible?.document_id === v.docId) useAimDocRegionStore.setState({ visible: null });
@@ -326,7 +337,10 @@ export function useAimDocRegion(v: DocRegionViewInputs): void {
 /** Zapíše, čo zo strany `page` je v ploche karty vidno (AIM D-127, výpočet v `docVisible.ts`). */
 function publishVisible(docId: string, root: HTMLElement, pageEls: Map<number, HTMLDivElement> | null, page: number, zoom: number, region: DocRegion | undefined): void {
   const el = pageEls?.get(page);
-  if (!el) return;
+  if (!el) {
+    if (useAimDocRegionStore.getState().visible?.document_id === docId) useAimDocRegionStore.setState({ visible: null });
+    return;
+  }
   const r = root.getBoundingClientRect();
   const viewport = { left: r.left, top: r.top, width: root.clientWidth, height: root.clientHeight };
   useAimDocRegionStore.setState({ visible: describeVisible(docId, page, zoom, el.getBoundingClientRect(), viewport, region) });
