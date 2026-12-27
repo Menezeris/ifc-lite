@@ -1,0 +1,12 @@
+diff --git a/apps/viewer/src/aim/siteNotePlace.ts b/apps/viewer/src/aim/siteNotePlace.ts
+--- a/apps/viewer/src/aim/siteNotePlace.ts
++++ b/apps/viewer/src/aim/siteNotePlace.ts
+@@ -80,7 +80,7 @@ export function setSiteNotePost(next: Post | null): void {
+ export function handleSiteNotePick(data: unknown): boolean {
+   const msg = data as { source?: unknown; type?: unknown; active?: unknown } | null;
+   if (msg?.source !== SOURCE || msg.type !== 'SITE_NOTE_PICK') return false;
+-  useSiteNotePlace.setState({ placing: msg.active === true });
++  useSiteNotePlace.setState({ placing: msg.active === true && post !== null });
+   return true;
+ }
+ 
