@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import { act, useRef } from 'react';
 import { render, cleanup } from '@/test/render.js';
 import { useAimPanelStore } from './aimPanelStore.js';
+import { canStartPan } from './docPan.js';
 import { listenDocLinks, useAimDocLinks, useAimDocLinksStore } from './docLinks.js';
 
 const door = { guid: '0DoorGuid000000000001a', ref: 'DD01.08.0001' };
@@ -83,5 +84,36 @@ describe('click on a label of a drawing (AIM D-412)', () => {
     assert.equal(marked(), 1);
     act(() => useAimPanelStore.getState().clear());
     assert.equal(marked(), 0);
+  });
+
+  it('opens an element by its place from the model, which lies under the labels and lets the drawing be dragged', () => {
+    const wall = { guid: '0WallGuid000000000001a', ref: 'Stena' };
+    const m = mount([door], [wall.guid, door.guid]);
+    const area = [[0.2, 0.2], [0.6, 0.2], [0.6, 0.4]];
+    act(() =>
+      useAimDocLinksStore.getState().setDocuments([
+        { documentId: 'doc', page: 1, links: [{ ...at, targets: [door] }, { x: 0.2, y: 0.2, w: 0.4, h: 0.2, label: 'Stena', targets: [wall], area }] },
+      ]),
+    );
+    const place = m.ui.querySelector<HTMLElement>('[data-aim-link-area]')!;
+    assert.equal(place.title, 'Stena');
+    assert.match(place.style.clipPath, /polygon\(0% 0%, ?100% 0%, ?100% 100%\)/);
+    // over the text of the page (1), under its frames (3), BCF topics (4) and labels (10)
+    assert.deepEqual([place, m.ui.querySelector<HTMLElement>('[role="button"]')!].map((e) => e.parentElement?.style.zIndex), ['2', '10']);
+    assert.equal(canStartPan({ button: 0, pointerType: 'mouse', target: place }), true);
+    let down = 0;
+    m.ui.addEventListener('pointerdown', () => down++);
+    const press = (init: MouseEventInit = {}) => place.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10, ...init }));
+    const release = (x = 10) => place.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: 10 }));
+    // a drag and a press another mode has taken (here Alt, which corrects links) open nothing
+    press(), release(40), press({ altKey: true }), release(), release();
+    assert.deepEqual([down, m.selected], [1, []]);
+    press(), release();
+    assert.deepEqual(m.selected, [wall.guid]);
+    act(() => useAimPanelStore.getState().beginLoading(wall.guid));
+    assert.equal(place.hasAttribute('data-aim-link-selected'), true);
+    act(() => useAimPanelStore.getState().clear());
+    m.send();
+    assert.equal(m.ui.querySelectorAll('[data-aim-link-areas]').length, 0);
   });
 });
