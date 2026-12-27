@@ -327,6 +327,8 @@ export const aimForkDe = {
   "aimFork.underlays.statusInProgress": "In Digitalisierung",
   "aimFork.underlays.statusReference": "Nur Referenz",
   "aimFork.underlays.openPdf": "Als PDF-Tab öffnen",
+  "aimFork.photoUnderlay.label": "Grundriss",
+  "aimFork.photoUnderlay.choose": "Grundriss wählen",
   "aimFork.underlays.manage": "Unterlagen verwalten",
   "aimFork.underlays.empty": "Noch keine Zeichnungen. Laden Sie ein PDF ins Register hoch und platzieren Sie es im Modell.",
   'aimFork.outline.room': "Raum",

@@ -327,6 +327,8 @@ export const aimForkFr = {
   "aimFork.underlays.statusInProgress": "En numérisation",
   "aimFork.underlays.statusReference": "Référence seulement",
   "aimFork.underlays.openPdf": "Ouvrir en onglet PDF",
+  "aimFork.photoUnderlay.label": "Plan d’étage",
+  "aimFork.photoUnderlay.choose": "Choisir un plan d’étage",
   "aimFork.underlays.manage": "Gérer les fonds de plan",
   "aimFork.underlays.empty": "Aucun plan pour le moment. Téléversez un PDF dans le registre et placez-le dans le modèle.",
   'aimFork.outline.room': "Pièce",

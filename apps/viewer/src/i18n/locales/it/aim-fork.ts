@@ -327,6 +327,8 @@ export const aimForkIt = {
   "aimFork.underlays.statusInProgress": "In digitalizzazione",
   "aimFork.underlays.statusReference": "Solo riferimento",
   "aimFork.underlays.openPdf": "Apri come scheda PDF",
+  "aimFork.photoUnderlay.label": "Pianta",
+  "aimFork.photoUnderlay.choose": "Scegli una pianta",
   "aimFork.underlays.manage": "Gestisci basi di disegno",
   "aimFork.underlays.empty": "Nessun disegno. Carica un PDF nel registro e posizionalo nel modello.",
   'aimFork.outline.room': "Locale",

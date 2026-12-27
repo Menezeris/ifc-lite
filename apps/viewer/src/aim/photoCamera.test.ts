@@ -6,7 +6,7 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { MeshData } from '@ifc-lite/geometry';
 
-import { PHOTO_FOV_MAX, PHOTO_PITCH_LIMIT, dragPose, handlePhotoCamera, limitPose, parsePhotoCamera, setPhotoCameraPost, targetOf, usePhotoCamera } from './photoCamera.js';
+import { PHOTO_FOV_MAX, PHOTO_PITCH_LIMIT, dragPose, handlePhotoCamera, limitPose, modelFov, parsePhotoCamera, setPhotoCameraPost, targetOf, usePhotoCamera } from './photoCamera.js';
 import { cornersOnly, insideOutline, landmarksInScene, openingOf, openingsOf, roomOf, standInside } from './photoLandmarks.js';
 import { viewerDirection } from './siteNoteGeometry.js';
 import { cameraYaw } from './siteNotePlace.js';
@@ -54,9 +54,22 @@ describe('the camera of a linked photo', () => {
     assert.deepEqual(limitPose({ yaw: Math.PI * 2.5, pitch: 9, fov: 9 }), { yaw: Math.PI / 2, pitch: PHOTO_PITCH_LIMIT, fov: PHOTO_FOV_MAX });
   });
 
+  it('shows the model as big as the photo on a canvas of another height', () => {
+    const pixelsAhead = (fov: number, height: number) => height / 2 / Math.tan(fov / 2);
+    const camera = { fov: 1.2, height: 440 };
+    close(pixelsAhead(modelFov(camera, 822), 822), pixelsAhead(1.2, 440));
+    close(modelFov(camera, 440), 1.2);
+    assert.ok(modelFov({ fov: PHOTO_FOV_MAX, height: 100 }, 2000) < Math.PI * 0.75);
+    // an older host says no height, and a canvas not laid out yet has none
+    assert.equal(modelFov({ fov: 1.2 }, 822), 1.2);
+    assert.equal(modelFov(camera, 0), 1.2);
+  });
+
   it('checks what the host sends', () => {
     const camera = { world: { x: 1, y: 2, z: 3 }, guid: GUID, ...pose };
     assert.deepEqual(parsePhotoCamera({ ...envelope, camera, pick: true }), { camera, pick: true });
+    assert.equal(parsePhotoCamera({ ...envelope, camera: { ...camera, height: 440 } })?.camera?.height, 440);
+    assert.deepEqual(parsePhotoCamera({ ...envelope, camera: { ...camera, height: 0 }, pick: true })?.camera, camera);
     assert.deepEqual(parsePhotoCamera({ ...envelope, camera: { ...camera, world: { x: 'a' }, guid: 'x' } })?.camera, { ...camera, world: null, guid: null });
     assert.deepEqual(parsePhotoCamera({ ...envelope, camera: null }), { camera: null, pick: false });
     assert.equal(parsePhotoCamera({ ...envelope, camera: { yaw: 1 } }), null);

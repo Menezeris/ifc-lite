@@ -327,6 +327,8 @@ export const aimForkSk = {
   "aimFork.underlays.statusInProgress": "V digitalizácii",
   "aimFork.underlays.statusReference": "Len referenčný",
   "aimFork.underlays.openPdf": "Otvoriť ako kartu PDF",
+  "aimFork.photoUnderlay.label": "Pôdorys",
+  "aimFork.photoUnderlay.choose": "Vybrať pôdorys",
   "aimFork.underlays.manage": "Spravovať podklady",
   "aimFork.underlays.empty": "Zatiaľ žiadne výkresy. Nahraj PDF do Registra a umiestni ho do modelu.",
   'aimFork.outline.room': "Miestnosť",
