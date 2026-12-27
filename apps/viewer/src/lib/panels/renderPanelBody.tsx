@@ -49,6 +49,7 @@ const DrawingUnderlayPanel = lazyChunk(() => import('@/components/viewer/Drawing
 const AimUnderlaysPanel = lazyChunk(() => import('@/aim/AimUnderlaysPanel').then((m) => ({ default: m.AimUnderlaysPanel })));
 // <<< AIM-FORK
 import { AimModelCheckSlot } from '@/aim/AimModelCheckSlot'; // AIM D-405
+import { AimRealitySlot } from '@/aim/AimRealitySlot'; // AIM D-413
 const DocumentsPanel = lazyChunk(() => import('@/components/documents/DocumentsPanel').then((m) => ({ default: m.DocumentsPanel })));
 const AimLayersPanel = lazyChunk(() => import('@/aim/AimLayersPanel').then((m) => ({ default: m.AimLayersPanel })));
 // <<< AIM-FORK
@@ -198,7 +199,7 @@ function panelBody(id: WorkspacePanelId, onClose: () => void): ReactNode {
     // The anchor wraps every Information branch (entity, model metadata,
     // multi-selection, empty): the welcome tour's "Read its data" step broke
     // whenever the panel showed one of the branches that lacked it.
-    case 'properties': return <div {...tourAnchor(TOUR_ANCHORS.propertiesPanel)} className="h-full">{/* >>> AIM-FORK: the check of the agent's model in place of Properties (AIM D-405) */}<AimModelCheckSlot><PropertiesPanel /></AimModelCheckSlot>{/* <<< AIM-FORK */}</div>;
+    case 'properties': return <div {...tourAnchor(TOUR_ANCHORS.propertiesPanel)} className="h-full">{/* >>> AIM-FORK: the check of the agent's model or the layer Reality of a drawing, in place of Properties (AIM D-405, D-413) */}<AimRealitySlot><AimModelCheckSlot><PropertiesPanel /></AimModelCheckSlot></AimRealitySlot>{/* <<< AIM-FORK */}</div>;
     case 'compare': return <ChunkErrorBoundary key="compare" label="Compare models"><Suspense fallback={null}><ComparePanel onClose={onClose} /></Suspense></ChunkErrorBoundary>;
     case 'bcf': return <DeferredPanel id="bcf" onClose={onClose} load={loadBcfPanel} />;
     case 'validation': return <DeferredPanel id="validation" onClose={onClose} load={loadValidationPanel} />;

@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
-import { useModelCheck, type CheckPackage, type CheckRun, type CheckWaiting } from './aimModelCheckStore.js';
+import { useModelCheck, type CheckNews, type CheckPackage, type CheckRun, type CheckWaiting } from './aimModelCheckStore.js';
 import { doubtful, startCorrection, undecided, wanted, type Wanted } from './aimModelCheck.js';
 
 /** "1,5 - 3" in the language of the viewer. */
@@ -23,6 +23,17 @@ export function rangeText(values: readonly number[], locale: string, digits?: nu
 export function modelName(model: string): string {
   const [, family, ...version] = model.split('-');
   return family ? `${family[0]!.toUpperCase()}${family.slice(1)} ${version.join('.')}` : model;
+}
+
+/** What a mark of the layer Reality asks for (AIM D-413), also when the person wrote no words to it. */
+export function useNewsWords(): (news: CheckNews) => string {
+  const { t, locale } = useTranslation();
+  return ({ note, mark, gone }) => {
+    if (!mark) return note;
+    const kind = t(`aimFork.reality.asked.${mark.kind}`);
+    const text = [mark.kind === 'cross' && note ? `${kind}: ${note}` : note || kind, mark.size_mm ? `${rangeText([mark.size_mm], locale)} mm` : ''].filter(Boolean).join(', ');
+    return gone ? t('aimFork.reality.asked.gone', { text }) : text;
+  };
 }
 
 /** The AI model of the next correction: the one the person picked in the panel or in the dialog, else the recommended one. */
@@ -64,7 +75,7 @@ export function AimCheckCorrection({ run, waiting, pack, onClose }: { run: Check
   const busy = useModelCheck((s) => s.busy);
   const error = useModelCheck((s) => s.error);
   const model = useAiModel(pack, run);
-  const changes = wanted(run);
+  const changes = wanted(run, pack.reality?.news, useNewsWords());
   const doubts = changes.filter(doubtful);
   const open = undecided(run);
   const estimate = pack.choices.corrections?.[model];

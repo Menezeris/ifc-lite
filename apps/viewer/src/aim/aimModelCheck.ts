@@ -17,7 +17,7 @@ import { loadedModelUrls } from './modelUrls.js';
 import { useAimViewTabs, withTabs } from './viewTabsStore.js';
 import {
   EMPTY_CHECK, checkShown, checkWorks, numbered, useModelCheck,
-  type CheckHint, type CheckPackage, type CheckRun, type CheckSource, type CheckWaiting,
+  type CheckHint, type CheckNews, type CheckPackage, type CheckRun, type CheckSource, type CheckWaiting,
 } from './aimModelCheckStore.js';
 
 const TICK_MS = 5000;
@@ -334,11 +334,15 @@ export interface Wanted {
   unclear: boolean;
 }
 
-/** What a correction would do: the answers to correct and the remarks, with what is worth a look before it is paid for. */
-export function wanted(run: CheckRun): Wanted[] {
+/**
+ * What a correction would do, in the order the agent gets it: the answers to correct, the remarks and what is new in the layer Reality (AIM D-413), with
+ * what is worth a look before it is paid for. `say` = the words of a mark in the language of the viewer.
+ */
+export function wanted(run: CheckRun, news: readonly CheckNews[] = [], say: (news: CheckNews) => string = (n) => n.note): Wanted[] {
   const rows = [
     ...numbered(run).filter((q) => q.answer?.verdict === 'fix').map((q) => ({ key: q.id, about: q.text, text: q.answer?.note ?? '' })),
     ...run.remarks.map((r) => ({ key: r.id, about: r.name ?? '', text: r.text })),
+    ...news.map((r, i) => ({ key: `reality:${i}`, about: r.name ?? '', text: say(r) })),
   ].map((row, i) => ({ ...row, n: i + 1 }));
   const hints = run.hints ?? [];
   const numberOf = (id: string) => rows.find((r) => r.key === id)?.n;

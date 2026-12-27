@@ -23,7 +23,7 @@ import { AimModelCheckSlot, AimCheckRemarkSlot, useCheckButton } from './AimMode
 import { AimModelCheckPanel } from './AimModelCheckPanel.js';
 import { AimCheckRemark, AimCheckRemarkMany } from './AimCheckRemark.js';
 import { modelName, rangeText } from './AimCheckCorrection.js';
-import { useModelCheck, type CheckRun, type CheckWaiting } from './aimModelCheckStore.js';
+import { useModelCheck, type CheckPackage, type CheckRun, type CheckWaiting } from './aimModelCheckStore.js';
 import { checkChanged, closeCheck, openCheck, setAnnounced, showElements, toggleCheck } from './aimModelCheck.js';
 import { hostReply } from './hostReplies.js';
 import { createModelsSetHandler, type ModelsSetBridge } from './modelsSetBridge.js';
@@ -55,6 +55,7 @@ let sent: Request[];
 let list: CheckWaiting[];
 let runs: CheckRun[];
 let refuse: string | null;
+let reality: CheckPackage['reality'];
 const CHOICES = {
   models: ['claude-opus-5-6', 'claude-sonnet-5-6'],
   corrections: { 'claude-opus-5-6': { usd: [1.5, 3], minutes: [15, 25], measured: false }, 'claude-sonnet-5-6': { usd: [0.8, 1.5], minutes: [15, 25], measured: false } },
@@ -89,10 +90,11 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
     list = [waiting()];
     runs = [run()];
     refuse = null;
+    reality = undefined;
     setIdsHostPost((msg: Record<string, unknown>) => {
       const r = msg as unknown as Request;
       sent.push(r);
-      const data = r.action === 'check_list' ? { available: true, runs: list } : r.action === 'check_state' ? { available: true, choices: CHOICES, runs } : { ok: true };
+      const data = r.action === 'check_list' ? { available: true, runs: list } : r.action === 'check_state' ? { available: true, choices: CHOICES, runs, reality } : { ok: true };
       const failed = refuse !== null && ['check_act', 'check_start'].includes(r.action);
       queueMicrotask(() => handlePassportResult({ source: SOURCE, type: 'PASSPORT_RESULT', id: r.id, ...(failed ? { ok: false, error: refuse } : { ok: true, data }) }));
     });
@@ -357,5 +359,31 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
     assert.equal(modelName('claude-opus-5-6'), 'Opus 5.6');
     assert.equal(rangeText([1.5, 3], 'sk'), '1,5 - 3');
     assert.equal(rangeText([0.6], 'sk', 2), '0,60');
+  });
+
+  it('a correction takes the marks drawn over the drawings, and they alone do not stand in the way of the approval (AIM D-413)', async () => {
+    runs = [run({ questions: [] })];
+    reality = { news: [
+      { name: '1NP, 1', note: 'No stairs', mark: { kind: 'cross' } },
+      { name: '1NP, 2', note: '', mark: { kind: 'dim', size_mm: 900 } },
+      { name: '1NP, 3', note: 'Wall', gone: true, mark: { kind: 'line' } },
+      { note: 'Plasterboard' },
+    ] };
+    const ui = render(<AimModelCheckSlot><p>props</p></AimModelCheckSlot>);
+    await act(() => openCheck());
+    await settle();
+    assert.equal((ui.querySelector('[data-aim-check-approve]') as HTMLButtonElement).disabled, false);
+    await click(ui.querySelector('[data-aim-check-correct]'));
+    const row = (n: number) => document.querySelector(`[data-aim-check-row="${n}"]`)!.textContent!;
+    assert.match(row(1), /1NP, 1crossed out, it is not there: No stairs/);
+    assert.match(row(2), /dimension, 900 mm/);
+    assert.match(row(3), /No longer holds: Wall/);
+    assert.match(row(4), /Plasterboard/);
+    await click(document.querySelector('[data-aim-check-start]'));
+    assert.equal(of('check_start').length, 1);
+    runs = [run({ questions: [], remarks: [{ id: 'p', text: 'Fixed window' }] })];
+    await act(() => checkChanged());
+    await settle();
+    assert.equal(ui.querySelector('[data-aim-check-approve]'), null, 'a remark still has to be corrected first');
   });
 });

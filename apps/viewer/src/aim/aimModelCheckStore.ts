@@ -98,10 +98,15 @@ export interface CheckRun {
 
 export interface CheckEstimate { usd: [number, number]; minutes: [number, number]; measured: boolean }
 
+/** A point of the next correction from the layer Reality over the drawings (AIM D-413); without `mark` the text for the whole building. */
+export interface CheckNews { name?: string; note: string; gone?: true; mark?: { kind: 'cross' | 'line' | 'free' | 'dim' | 'arrow'; size_mm?: number | null } }
+
 export interface CheckPackage {
   /** The deployment can run the agent. */
   available: boolean;
   choices: { models?: string[]; corrections?: Record<string, CheckEstimate> };
+  /** What people drew over the drawings; `news` = what of it this model does not have. Absent on a host without the layer. */
+  reality?: { news?: CheckNews[] };
   /** The one to decide about is first. */
   runs: CheckRun[];
 }

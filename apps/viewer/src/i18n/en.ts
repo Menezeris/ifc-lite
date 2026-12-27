@@ -98,6 +98,7 @@ import { idsStudioEn } from './catalogues/ids-studio.en';
 import { aimForkEn } from './catalogues/aim-fork.en';
 import { aimForkWallsEn } from './catalogues/aim-fork-walls.en';
 import { aimForkCheckEn } from './catalogues/aim-fork-check.en';
+import { aimForkRealityEn } from './catalogues/aim-fork-reality.en';
 // <<< AIM-FORK
 import { validationEditorEn } from './catalogues/validation-editor.en';
 import { validationPanelEn } from './catalogues/validation-panel.en';
@@ -337,6 +338,7 @@ export const en = {
   ...aimForkEn,
   ...aimForkWallsEn,
   ...aimForkCheckEn,
+  ...aimForkRealityEn,
   // <<< AIM-FORK
 } as const;
 
