@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/photoCamera.ts a/apps/viewer/src/aim/photoCamera.ts
+index 7912b0957..35c5392af 100644
+--- b/apps/viewer/src/aim/photoCamera.ts
++++ a/apps/viewer/src/aim/photoCamera.ts
+@@ -161,7 +161,7 @@ export function leavePhotoPlace(): void {
+ export function handlePhotoCamera(data: unknown): boolean {
+   const message = parsePhotoCamera(data);
+   if (message) {
+-    usePhotoCamera.setState({ ...message });
++    usePhotoCamera.setState({ ...message, away: false });
+     return true;
+   }
+   const ask = data as { source?: unknown; type?: unknown; request?: unknown; guid?: unknown; world?: unknown } | null;
