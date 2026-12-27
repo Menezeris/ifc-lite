@@ -6,7 +6,7 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { MeshData } from '@ifc-lite/geometry';
 
-import { PHOTO_FOV_MAX, PHOTO_PITCH_LIMIT, dragPose, handlePhotoCamera, limitPose, modelFov, parsePhotoCamera, setPhotoCameraPost, targetOf, usePhotoCamera } from './photoCamera.js';
+import { PHOTO_FOV_MAX, PHOTO_PITCH_LIMIT, dragPose, endPhotoCamera, handlePhotoCamera, limitPose, modelFov, parsePhotoCamera, setPhotoCameraPost, targetOf, usePhotoCamera } from './photoCamera.js';
 import { cornersOnly, insideOutline, landmarksInScene, openingOf, openingsOf, roomOf, standInside } from './photoLandmarks.js';
 import { viewerDirection } from './siteNoteGeometry.js';
 import { cameraYaw } from './siteNotePlace.js';
@@ -83,6 +83,26 @@ describe('the camera of a linked photo', () => {
     assert.equal(usePhotoCamera.getState().camera?.guid, GUID);
     setPhotoCameraPost(null);
     assert.equal(usePhotoCamera.getState().camera, null);
+  });
+});
+
+describe('leaving the photo from the 3D view', () => {
+  const linked = { ...envelope, camera: { world: null, guid: GUID, ...pose, label: 'Kitchen, 1.10' } };
+
+  it('frees the view and tells the host once', () => {
+    const sent: unknown[] = [];
+    setPhotoCameraPost((m) => sent.push(m));
+    handlePhotoCamera(linked);
+    assert.equal(usePhotoCamera.getState().camera?.label, 'Kitchen, 1.10');
+    endPhotoCamera();
+    endPhotoCamera();
+    assert.equal(usePhotoCamera.getState().camera, null);
+    assert.deepEqual(sent, [{ source: 'aim-bridge', type: 'PHOTO_ENDED' }]);
+  });
+
+  it('shows no name the host did not send as text', () => {
+    assert.equal(parsePhotoCamera({ ...linked, camera: { ...linked.camera, label: 7 } })?.camera?.label, undefined);
+    assert.equal(parsePhotoCamera({ ...linked, camera: { ...linked.camera, label: 'x'.repeat(500) } })?.camera?.label?.length, 200);
   });
 });
 

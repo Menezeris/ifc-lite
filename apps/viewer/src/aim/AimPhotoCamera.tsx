@@ -14,6 +14,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { selectPickedGlobalId } from '@/components/viewer/viewport-selection';
 import { getGlobalRenderer } from '@/lib/renderer-ref';
 import { useViewerStore } from '@/store';
+import { AimPhotoBar } from './AimPhotoBar.js';
 import { AimPhotoUnderlay } from './AimPhotoUnderlay.js';
 import { SOURCE } from './bridge-core.js';
 import { anchorBoundsLookup, type ModelsLike } from './capturePinPlace.js';
@@ -145,6 +146,7 @@ export function AimPhotoCamera() {
       onPointerUp={onUp}
       onPointerCancel={onUp}
     />
+    <AimPhotoBar />
     <AimPhotoUnderlay eyeY={eyeY} />
     </>
   );

@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/photoCamera.ts a/apps/viewer/src/aim/photoCamera.ts
+index 4742d449f..aa56d9e4a 100644
+--- b/apps/viewer/src/aim/photoCamera.ts
++++ a/apps/viewer/src/aim/photoCamera.ts
+@@ -138,6 +138,7 @@ export function postPhotoCamera(message: PhotoCameraMessage): void {
+ /** The user leaves the photo from the 3D view: works also when no host answers any more. */
+ export function endPhotoCamera(): void {
+   if (!usePhotoCamera.getState().camera) return;
++  usePhotoCamera.setState({ camera: null, pick: false });
+   postPhotoCamera({ source: SOURCE, type: 'PHOTO_ENDED' });
+ }
+ 
