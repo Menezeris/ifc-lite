@@ -96,6 +96,10 @@ const AimModelsRibbonGroup = lazy(() =>
 const AimUnderlaysMenu = lazy(() =>
   import('./AimUnderlaysMenu').then((m) => ({ default: m.AimUnderlaysMenu })),
 );
+// Lazy: the 360 photos of the project (AIM D-420), the same menu primitives.
+const AimPanoramasMenu = lazy(() =>
+  import('./AimPanoramasMenu').then((m) => ({ default: m.AimPanoramasMenu })),
+);
 const MODELS_UI: ModelsRibbonUi = {
   Group: RibbonGroup,
   Button: RibbonContentLargeButton,
@@ -162,6 +166,7 @@ export function DocumentsRibbonTab() {
   const digitizeSheet = useAimDigitize((st) => st.activeDoc ?? st.lastSheet);
   // AIM D-278: photo and note pins are off by default; the toggle shows them all in 3D and on plans.
   const hasPins = useCapturePinsStore((st) => st.pins.length > 0);
+  const hasPanoramas = useCapturePinsStore((st) => st.panoramas.length > 0);
   const pinsVisible = useCapturePinsStore((st) => st.visible);
   const icddBusy = useAimIcdd((st) => isBusy(st.run));
   const verifyBusy = useAimVerify((st) => (st.runAll?.busy ? st.runAll.check : null));
@@ -224,7 +229,7 @@ export function DocumentsRibbonTab() {
         </>
       )}
 
-      {(quickRecord || hasPins) && (
+      {(quickRecord || hasPins || hasPanoramas) && (
         <>
           {/* AIM D-404: the platform's Quick record for the selection; the pins of what is recorded beside it. */}
           <RibbonGroup label={t('aimFork.quickRecord.group')}>
@@ -248,6 +253,11 @@ export function DocumentsRibbonTab() {
                 active={pinsVisible}
                 onClick={() => useCapturePinsStore.getState().setVisible(!pinsVisible)}
               />
+            )}
+            {hasPanoramas && (
+              <Suspense fallback={null}>
+                <AimPanoramasMenu ui={UNDERLAYS_UI} />
+              </Suspense>
             )}
           </RibbonGroup>
 

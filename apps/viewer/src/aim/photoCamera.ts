@@ -7,13 +7,16 @@
  * together. This file is the small part the bridge needs at start: the messages, their check and the state.
  * AimPhotoCamera.tsx (loaded while a photo is linked) moves the camera; photoLandmarks.ts reads the room for alignment.
  *
- * Host -> viewer `PHOTO_CAMERA {camera, pick?}`: `camera` = where the photo stands and looks (viewer Y-up world, radians;
+ * Host -> viewer `PHOTO_CAMERA {camera}`: `camera` = where the photo stands and looks (viewer Y-up world, radians;
  * yaw 0 = IFC +Y, counter-clockwise; vertical field of view), sent for every turn of the photo; null ends it and gives
  * the user the view from before. `height` = the pixels the photo's field of view is spread over: the model is then drawn at
- * the same scale, whatever the size of its own canvas; every `fov` in the messages stays the photo's. Without `world` the photo stands in the middle of its room (`guid`). While `pick` is on,
- * a click gives the point under it instead of selecting the element.
+ * the same scale, whatever the size of its own canvas; every `fov` in the messages stays the photo's. Without `world` the photo stands in the middle of its room (`guid`). `cross` marks the
+ * middle of the view while the photo is being aligned, `locked` tells whether both turn together (AIM D-420).
  * Viewer -> host `PHOTO_CAMERA_MOVED {world, yaw, pitch, fov}`: the user turned the model (and once at the start, with
- * the place used; `world` null = no place is known). `PHOTO_POINT {world}`: the picked point.
+ * the place used; `world` null = no place is known).
+ * `PHOTO_LOCK`: the lock in the bar was pressed, the host decides. `PHOTO_AWAY`: the user walked away or opened another view;
+ * the camera is left alone until the next `PHOTO_CAMERA` or "Back to the photo" (then `PHOTO_CAMERA_MOVED`).
+ * Host -> viewer `PHOTO_AIM {request}` -> `PHOTO_AIM_FOUND {request, world}`: the point in the middle of the view, null = nothing there.
  * `PHOTO_ENDED`: the user ended it here (the bar over the view, Esc); the host keeps the photo open and stops sending.
  * Host -> viewer `PHOTO_LANDMARKS {request, guid, world}` -> `PHOTO_LANDMARKS_FOUND {request, room, openings}`.
  */
@@ -39,6 +42,8 @@ export interface PhotoCameraRequest extends PhotoPose {
   height?: number;
   /** What the photo is called: its name and room. */
   label?: string;
+  cross?: boolean;
+  locked?: boolean;
 }
 
 /** Straight up or down has no heading, so the view stops just before. */
@@ -91,10 +96,10 @@ export function dragPose(pose: PhotoPose, dx: number, dy: number, height: number
 }
 
 /** `PHOTO_CAMERA` of the host, null when the data is something else. */
-export function parsePhotoCamera(data: unknown): { camera: PhotoCameraRequest | null; pick: boolean } | null {
-  const m = data as { source?: unknown; type?: unknown; camera?: unknown; pick?: unknown } | null;
+export function parsePhotoCamera(data: unknown): { camera: PhotoCameraRequest | null } | null {
+  const m = data as { source?: unknown; type?: unknown; camera?: unknown } | null;
   if (!m || typeof m !== 'object' || m.source !== SOURCE || m.type !== 'PHOTO_CAMERA') return null;
-  if (m.camera === null) return { camera: null, pick: false };
+  if (m.camera === null) return { camera: null };
   const c = m.camera as Record<string, unknown> | undefined;
   if (!c || !finite(c.yaw) || !finite(c.pitch) || !finite(c.fov)) return null;
   return {
@@ -104,31 +109,33 @@ export function parsePhotoCamera(data: unknown): { camera: PhotoCameraRequest | 
       ...limitPose({ yaw: c.yaw, pitch: c.pitch, fov: c.fov }),
       ...(finite(c.height) && c.height > 0 ? { height: c.height } : {}),
       ...(typeof c.label === 'string' && c.label ? { label: c.label.slice(0, 200) } : {}),
+      ...(typeof c.cross === 'boolean' ? { cross: c.cross } : {}),
+      ...(typeof c.locked === 'boolean' ? { locked: c.locked } : {}),
     },
-    pick: m.pick === true,
   };
 }
 
 export type PhotoCameraMessage =
   | ({ source: typeof SOURCE; type: 'PHOTO_CAMERA_MOVED'; world: Vec3 | null } & PhotoPose)
-  | { source: typeof SOURCE; type: 'PHOTO_POINT'; world: Vec3 }
-  | { source: typeof SOURCE; type: 'PHOTO_ENDED' }
+  | { source: typeof SOURCE; type: 'PHOTO_AIM_FOUND'; request: string; world: Vec3 | null }
+  | { source: typeof SOURCE; type: 'PHOTO_ENDED' | 'PHOTO_LOCK' | 'PHOTO_AWAY' }
   | ({ source: typeof SOURCE; type: 'PHOTO_LANDMARKS_FOUND'; request: string } & PhotoLandmarks);
 
 interface PhotoCameraState {
   /** The linked photo's view, null when none is linked. */
   camera: PhotoCameraRequest | null;
-  pick: boolean;
+  /** The user left the photo's place (walking, another view): the camera is theirs until they come back. */
+  away: boolean;
 }
 
-export const usePhotoCamera = create<PhotoCameraState>(() => ({ camera: null, pick: false }));
+export const usePhotoCamera = create<PhotoCameraState>(() => ({ camera: null, away: false }));
 
 let post: ((message: PhotoCameraMessage) => void) | null = null;
 
 /** AimBridge wires the channel to the host (null on unmount). */
 export function setPhotoCameraPost(next: typeof post): void {
   post = next;
-  if (!next) usePhotoCamera.setState({ camera: null, pick: false });
+  if (!next) usePhotoCamera.setState({ camera: null, away: false });
 }
 
 export function postPhotoCamera(message: PhotoCameraMessage): void {
@@ -138,21 +145,39 @@ export function postPhotoCamera(message: PhotoCameraMessage): void {
 /** The user leaves the photo from the 3D view: works also when no host answers any more. */
 export function endPhotoCamera(): void {
   if (!usePhotoCamera.getState().camera) return;
-  usePhotoCamera.setState({ camera: null, pick: false });
+  usePhotoCamera.setState({ camera: null, away: false });
   postPhotoCamera({ source: SOURCE, type: 'PHOTO_ENDED' });
+}
+
+/** The user moved the 3D view elsewhere: the photo does not pull it back. */
+export function leavePhotoPlace(): void {
+  const { camera, away } = usePhotoCamera.getState();
+  if (!camera || away) return;
+  usePhotoCamera.setState({ away: true });
+  postPhotoCamera({ source: SOURCE, type: 'PHOTO_AWAY' });
 }
 
 /** Handles the host's messages of the linked photo; true when the message was one. */
 export function handlePhotoCamera(data: unknown): boolean {
   const message = parsePhotoCamera(data);
   if (message) {
-    usePhotoCamera.setState(message);
+    usePhotoCamera.setState({ ...message, away: false });
     return true;
   }
   const ask = data as { source?: unknown; type?: unknown; request?: unknown; guid?: unknown; world?: unknown } | null;
-  if (!ask || typeof ask !== 'object' || ask.source !== SOURCE || ask.type !== 'PHOTO_LANDMARKS') return false;
+  if (!ask || typeof ask !== 'object' || ask.source !== SOURCE || (ask.type !== 'PHOTO_LANDMARKS' && ask.type !== 'PHOTO_AIM')) return false;
   const { request } = ask;
   if (typeof request !== 'string' || request.length === 0 || request.length > 64) return true;
+  if (ask.type === 'PHOTO_AIM') {
+    void import('./photoAim.js')
+      .then((m) => m.pointInTheMiddle())
+      .catch((err: unknown) => {
+        console.warn('[aim-bridge] PHOTO_AIM failed', err);
+        return null;
+      })
+      .then((world) => postPhotoCamera({ source: SOURCE, type: 'PHOTO_AIM_FOUND', request, world }));
+    return true;
+  }
   void import('./photoLandmarks.js')
     .then((m) => postPhotoCamera({ source: SOURCE, type: 'PHOTO_LANDMARKS_FOUND', request, ...m.landmarksInScene(guidOf(ask.guid), pointOf(ask.world)) }))
     .catch((err: unknown) => {

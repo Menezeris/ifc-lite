@@ -21,8 +21,8 @@ import { useModelOffset } from './capturePinPlace.js';
 import { plansForPhoto } from './photoUnderlay.js';
 import { underlayOn } from './underlaysPlan.js';
 
-const BUTTON = 'inline-flex h-11 items-center gap-2 border border-border text-sm font-medium shadow-sm backdrop-blur-sm touch-manipulation focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
-const look = (on: boolean) => (on ? 'bg-primary text-primary-foreground' : 'bg-background/90 text-foreground active:bg-muted');
+const BUTTON = 'inline-flex h-11 items-center gap-1.5 text-sm font-medium touch-manipulation focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
+const look = (on: boolean) => (on ? 'bg-background text-foreground' : 'bg-background/15 text-primary-foreground hover:bg-background/25');
 
 /** `eyeY` = the height of the photo in the scene, null while it has no place. */
 export function AimPhotoUnderlay({ eyeY }: { eyeY: number | null }) {
@@ -57,21 +57,21 @@ export function AimPhotoUnderlay({ eyeY }: { eyeY: number | null }) {
   };
 
   return (
-    <div className="pointer-events-auto absolute left-4 top-14 z-20 flex max-w-[70%] flex-col items-start gap-1" data-aim-photo-underlay>
+    <div className="relative shrink-0" data-aim-photo-underlay>
       <div className="flex">
-        <button type="button" aria-pressed={anyOn} className={`${BUTTON} rounded-md px-3 ${plans.length > 1 ? 'rounded-r-none' : ''} ${look(anyOn)}`} onClick={onMain}>
+        <button type="button" aria-pressed={anyOn} className={`${BUTTON} px-3 ${look(anyOn)}`} onClick={onMain}>
           <MapIcon className="h-4 w-4" aria-hidden="true" />
-          {t('aimFork.photoUnderlay.label')}
+          <span className="max-sm:sr-only">{t('aimFork.photoUnderlay.label')}</span>
         </button>
         {plans.length > 1 && (
           <button type="button" aria-expanded={open} aria-label={t('aimFork.photoUnderlay.choose')} title={t('aimFork.photoUnderlay.choose')}
-            className={`${BUTTON} rounded-r-md border-l-0 px-2 ${look(false)}`} onClick={() => setOpen((v) => !v)}>
+            className={`${BUTTON} px-2 ${look(false)}`} onClick={() => setOpen((v) => !v)}>
             <ChevronDown className={`h-4 w-4 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
           </button>
         )}
       </div>
       {open && (
-        <div className="max-h-72 w-72 max-w-full overflow-y-auto rounded-md border border-border bg-background py-1 shadow-md" data-aim-photo-underlay-list>
+        <div className="absolute right-0 top-full max-h-72 w-72 max-w-[80vw] overflow-y-auto border border-border bg-background py-1 font-normal text-foreground shadow-md" data-aim-photo-underlay-list>
           {groups.map((group) => (
             <div key={group.key}>
               <p className="px-3 pb-0.5 pt-2 text-xs text-muted-foreground">{group.storey?.name}</p>
