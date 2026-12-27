@@ -5,7 +5,7 @@
 /**
  * The check of a model of the drawing agent, in the right column in place of Properties (AIM D-405, Samuel 27 Dec): what the drawings left open, the
  * remarks of the person, the drawings, and at the bottom one way on: the paid correction or the approval. Opened and closed by the ribbon button Digitalizácia (AIM D-411);
- * once the model is approved nothing of it stays. The cards are in `AimModelCheckCards.tsx`, what they do in `aimModelCheck.ts`.
+ * it closes once the model is approved, and can be opened again while something of it is open (AIM D-414). The cards are in `AimModelCheckCards.tsx`, what they do in `aimModelCheck.ts`.
  */
 
 import { useContext, useState } from 'react';
@@ -17,8 +17,8 @@ import { PanelHeader } from '@/components/ui/panel-header';
 import { PanelHostHeaderContext } from '@/lib/panels/DeferredPanel';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { checkShown, checkWorks, useModelCheck, type CheckRun, type CheckTab, type CheckWaiting } from './aimModelCheckStore.js';
-import { closeCheck, decideRun, doubtful, openCheck, pickAnother, setDraft, undecided, wanted, writeRemark } from './aimModelCheck.js';
+import { checkCount, checkShown, checkWorks, useModelCheck, type CheckRun, type CheckTab, type CheckWaiting } from './aimModelCheckStore.js';
+import { closeCheck, decideRun, doubtful, isLoss, openCheck, openPoints, pickAnother, setDraft, takesWords, undecided, wanted, writeRemark } from './aimModelCheck.js';
 import { AiModelSelect, AimCheckCorrection, rangeText } from './AimCheckCorrection.js';
 import { ChangesList, DrawingsList, MAX_WORDS, QuestionsList, RemarksList } from './AimModelCheckCards.js';
 
@@ -59,7 +59,11 @@ function Status({ run }: { run: CheckRun }) {
   const open = undecided(run);
   if (checkWorks(run)) return t('aimFork.check.statusWorks');
   if (run.status === 'failed') return t('aimFork.check.statusFailed');
-  if (run.status === 'approved') return t(run.intake?.applied_at ? 'aimFork.check.statusApproved' : 'aimFork.check.statusSaving');
+  const left = openPoints(run).all;
+  if (run.status === 'approved') {
+    if (!run.intake?.applied_at) return t('aimFork.check.statusSaving');
+    return left > 0 ? t('aimFork.check.statusApprovedOpen', { count: left }) : t('aimFork.check.statusApproved');
+  }
   if (open > 0) return t('aimFork.check.statusOpen', { count: open });
   return t(run.parent_id ? 'aimFork.check.statusCorrected' : 'aimFork.check.statusDecided');
 }
@@ -77,6 +81,7 @@ function Waiting({ waits }: { waits: CheckWaiting[] }) {
             <span className="font-medium">{w.package}</span>
             <span className="text-xs text-muted-foreground">
               {checkWorks(w) ? t('aimFork.check.statusWorks') : w.status === 'failed' ? t('aimFork.check.statusFailed')
+                : w.status === 'approved' ? t('aimFork.check.statusApprovedOpen', { count: checkCount(w) })
                 : w.open > 0 ? t('aimFork.check.statusOpen', { count: w.open }) : t('aimFork.check.statusDecided')}
             </span>
           </button>
@@ -132,7 +137,7 @@ function Body({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
   const { t } = useTranslation();
   const picked = useModelCheck((s) => s.tab);
   const compare = run.parent_id ? run.checks?.compare : undefined;
-  const open = undecided(run);
+  const open = run.status === 'approved' ? run.questions.filter((q) => q.answer?.verdict !== 'ok').length : undecided(run);
   const tab: CheckTab = picked ?? (compare ? 'changes' : 'questions');
   const label = (key: 'questions' | 'remarks' | 'drawings', count: number) =>
     count > 0 ? t(`aimFork.check.tab.${key}Count`, { count }) : t(`aimFork.check.tab.${key}`);
@@ -157,7 +162,7 @@ function Body({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
   );
 }
 
-/** One main button at a time: correct while something is to be changed, approve when nothing is. */
+/** One main button at a time: correct while something is to be changed, approve when nothing is. The approval can leave the rest open (AIM D-414). */
 function Decision({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
   const { t } = useTranslation();
   const { confirmDialog } = useDialogs();
@@ -171,7 +176,11 @@ function Decision({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
   const open = undecided(run);
   const broken = (run.checks?.schema_errors?.length ?? 0) > 0;
   const id = waiting.package_id;
-  if (run.status === 'approved') {
+  const approved = run.status === 'approved';
+  const points = openPoints(run);
+  const left = points.all + (more.trim() ? 1 : 0);
+  const lost = run.questions.filter((q) => isLoss(q) && q.answer?.verdict !== 'ok').length;
+  if (approved && (run.intake?.error || !takesWords(run) || left === 0)) {
     return run.intake?.error ? <p role="alert" className="border-t border-border p-3 text-xs text-destructive">{run.intake.error}</p> : null;
   }
   if (!edit && !build) return <p className="border-t border-border p-3 text-xs text-muted-foreground">{t('aimFork.check.readOnly')}</p>;
@@ -181,13 +190,32 @@ function Decision({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
     if (await confirmDialog({ title: t('aimFork.check.revert'), description: t('aimFork.check.revertAsk'), confirmLabel: t('aimFork.check.revert') })) await decideRun(id, run.id, 'revert');
   };
   // what was written for the agent is a remark on the whole model, saved before the person is asked about the price
-  const correct = async () => {
-    if (more.trim()) {
-      if (!(await writeRemark(id, run.id, { text: more.trim() }))) return;
-      setDraft(MORE, null);
-    }
-    setAsking(true);
+  const saveMore = async () => {
+    if (!more.trim()) return true;
+    if (!(await writeRemark(id, run.id, { text: more.trim() }))) return false;
+    setDraft(MORE, null);
+    return true;
   };
+  const correct = async () => { if (await saveMore()) setAsking(true); };
+  const approve = async () => {
+    if (left === 0) return void decideRun(id, run.id, 'approve');
+    if (!(await saveMore())) return;
+    const changesLeft = points.changes + (more.trim() ? 1 : 0);
+    const what = [
+      points.unanswered > 0 ? `${t('aimFork.check.statusOpen', { count: points.unanswered })}.` : '',
+      points.later > 0 ? `${t('aimFork.check.answerLater')}: ${points.later}.` : '',
+      changesLeft > 0 ? t('aimFork.check.requested', { count: changesLeft }) : '',
+    ].filter(Boolean).join(' ');
+    if (await confirmDialog({ title: t('aimFork.check.approveOpenAsk'), description: `${what} ${t('aimFork.check.approveOpenText')}`, confirmLabel: t('aimFork.check.approve') })) {
+      await decideRun(id, run.id, 'approve', true);
+    }
+  };
+  const blocked = broken || lost > 0 || !build;
+  const approval = approved || failed ? null : (
+    <Button variant={correcting ? 'outline' : 'default'} disabled={busy || blocked} onClick={() => void approve()} data-aim-check-approve>
+      {left > 0 ? t('aimFork.check.approveWithOpen', { count: left }) : t('aimFork.check.approve')}
+    </Button>
+  );
   return (
     <footer className="grid gap-2 border-t border-border p-3">
       {failed && <p className="text-xs text-destructive">{run.error ?? t('aimFork.check.statusFailed')}</p>}
@@ -210,19 +238,18 @@ function Decision({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
               : [t('aimFork.check.requested', { count: changes.length + (more.trim() ? 1 : 0) }), open > 0 ? t('aimFork.check.dialogOpen', { count: open }) : ''].filter(Boolean).join(' ')}
           </p>
           {doubts.length > 0 && <p className="text-xs font-medium text-warn">{t('aimFork.check.hintTop', { numbers: doubts.map((d) => d.n).join(', ') })}</p>}
+          {approval}
         </>
       )}
-      {!failed && !correcting && (
+      {!failed && !correcting && !approved && (
         <>
-          <Button disabled={busy || open > 0 || broken || !build} onClick={() => void decideRun(id, run.id, 'approve')} data-aim-check-approve>
-            {t('aimFork.check.approve')}
-          </Button>
+          {approval}
           <p className="text-xs text-muted-foreground">
-            {broken ? t('aimFork.check.broken') : open > 0 ? t('aimFork.check.approveOpen', { count: open }) : !build ? t('aimFork.check.noBuild') : t('aimFork.check.approveHint')}
+            {broken ? t('aimFork.check.broken') : lost > 0 ? t('aimFork.check.approveLost', { count: lost }) : !build ? t('aimFork.check.noBuild') : left > 0 ? t('aimFork.check.approveOpen', { count: left }) : t('aimFork.check.approveHint')}
           </p>
         </>
       )}
-      {run.parent_id && edit && (
+      {run.parent_id && edit && !approved && (
         <Button variant="outline" disabled={busy} onClick={() => void revert()} data-aim-check-revert>{t('aimFork.check.revert')}</Button>
       )}
       {asking && pack && <AimCheckCorrection run={run} waiting={waiting} pack={pack} onClose={() => setAsking(false)} />}

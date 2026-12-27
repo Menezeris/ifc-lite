@@ -11,8 +11,8 @@ import { useViewerStore } from '@/store';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { numbered, remarkGuids, useModelCheck, type CheckChange, type CheckCompare, type CheckQuestion, type CheckRemark, type CheckRun, type CheckWaiting } from './aimModelCheckStore.js';
-import { answerQuestions, setDraft, showDrawing, showElements, writeRemark, type CheckAnswer } from './aimModelCheck.js';
+import { numbered, remarkGuids, useModelCheck, type CheckChange, type CheckCompare, type CheckQuestion, type CheckRemark, type CheckRun, type CheckVerdict, type CheckWaiting } from './aimModelCheckStore.js';
+import { answerQuestions, isLoss, setDraft, showDrawing, showElements, takesWords, writeRemark, type CheckAnswer } from './aimModelCheck.js';
 
 export const MAX_WORDS = 2000;
 const LINK = 'min-h-6 text-xs font-medium text-primary underline-offset-2 hover:underline disabled:opacity-50';
@@ -51,7 +51,7 @@ function ShowElements({ guids, question }: { guids: string[] | undefined; questi
 export function QuestionsList({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
   const { t } = useTranslation();
   const busy = useModelCheck((s) => s.busy);
-  const canEdit = waiting.can.edit && run.status === 'review';
+  const canEdit = waiting.can.edit && takesWords(run);
   const answer = (answers: CheckAnswer[]) => answerQuestions(waiting.package_id, run.id, answers);
   const all = numbered(run);
   const chosen = all.filter((q) => q.kind === 'choice');
@@ -86,7 +86,7 @@ function Question({ question, canEdit, onAnswer }: { question: CheckQuestion & {
   const [writing, setWriting] = useState(() => useModelCheck.getState().drafts[draft] !== undefined);
   const [changing, setChanging] = useState(false);
   const { answer, options = [] } = question;
-  const give = async (verdict: 'ok' | 'fix', note?: string) => {
+  const give = async (verdict: CheckVerdict, note?: string) => {
     const ok = await onAnswer([{ id: question.id, verdict, ...(note ? { note } : {}) }]);
     if (ok) setChanging(false);
     return ok;
@@ -110,7 +110,7 @@ function Question({ question, canEdit, onAnswer }: { question: CheckQuestion & {
         <p className="flex items-start gap-1.5 text-xs">
           <Check className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />
           <span className="min-w-0 flex-1 break-words">
-            {answer.verdict === 'fix' ? t('aimFork.check.answerFix', { note: answer.note }) : answer.note ? t('aimFork.check.answerOkNote', { note: answer.note }) : t('aimFork.check.answerOk')}
+            {answer.verdict === 'later' ? t('aimFork.check.answerLater') : answer.verdict === 'fix' ? t('aimFork.check.answerFix', { note: answer.note }) : answer.note ? t('aimFork.check.answerOkNote', { note: answer.note }) : t('aimFork.check.answerOk')}
           </span>
           {canEdit && <button type="button" className={LINK} disabled={busy} onClick={() => setChanging(true)}>{t('aimFork.check.change')}</button>}
         </p>
@@ -127,7 +127,7 @@ function Question({ question, canEdit, onAnswer }: { question: CheckQuestion & {
           <div className="flex flex-wrap gap-1.5">
             {options.length === 0 && <Button variant="outline" size="sm" disabled={busy} onClick={() => void give('ok')}>{t('aimFork.check.isRight')}</Button>}
             <Button variant="outline" size="sm" disabled={busy} onClick={() => setWriting(true)}>{t(options.length > 0 ? 'aimFork.check.other' : 'aimFork.check.correctIt')}</Button>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void give('ok', t('aimFork.check.laterNote'))}>{t('aimFork.check.later')}</Button>
+            {!isLoss(question) && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void give('later')} data-aim-check-later>{t('aimFork.check.later')}</Button>}
             {changing && <Button variant="ghost" size="sm" onClick={() => setChanging(false)}>{t('aimFork.check.cancel')}</Button>}
           </div>
         </div>
@@ -163,7 +163,7 @@ function ShowDrawing({ question }: { question: CheckQuestion }) {
 
 export function RemarksList({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
   const { t } = useTranslation();
-  const canEdit = waiting.can.edit && run.status === 'review';
+  const canEdit = waiting.can.edit && takesWords(run);
   return (
     <div className="grid gap-3">
       <p className="text-xs text-muted-foreground">{t(canEdit ? 'aimFork.check.remarksHint' : 'aimFork.check.remarksRead')}</p>
@@ -179,7 +179,7 @@ export function Remark({ remark, run, waiting, named = false }: { remark: CheckR
   const { t } = useTranslation();
   const busy = useModelCheck((s) => s.busy);
   const [writing, setWriting] = useState(false);
-  const canEdit = waiting.can.edit && run.status === 'review';
+  const canEdit = waiting.can.edit && takesWords(run);
   const guids = remarkGuids(remark);
   const write = (text: string | null) => writeRemark(waiting.package_id, run.id, { id: remark.id, text });
   if (writing) {

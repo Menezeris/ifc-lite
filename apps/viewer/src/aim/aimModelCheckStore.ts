@@ -12,7 +12,7 @@ import { create } from 'zustand';
 
 export type CheckStatus = 'queued' | 'running' | 'checking' | 'review' | 'approved' | 'failed' | 'cancelled' | 'rejected';
 
-/** A run of the agent somebody waits for: a model to check, or a correction the agent works on. */
+/** A run of the agent somebody waits for: a model to check, a correction the agent works on, or an approved model with open points. */
 export interface CheckWaiting {
   id: string;
   package_id: string;
@@ -26,6 +26,8 @@ export interface CheckWaiting {
   /** Questions nobody answered yet. */
   open: number;
   remarks: number;
+  /** Everything without a yes: questions, requested changes and remarks (AIM D-414). An approved model is here only while there is something. */
+  left?: number;
   /** `edit` = answers and remarks, `build` = the approval; a correction needs both. */
   can: { edit: boolean; build: boolean };
 }
@@ -34,8 +36,13 @@ export interface CheckOption { text: string; /** This is how the model has it. *
 /** A place on a drawing; `box` = [x0, y0, x1, y1] in parts of the page. */
 export interface CheckSource { document_id: string; page: number; box?: [number, number, number, number] }
 
+/** later = to be verified later: an answer, but no yes (AIM D-414). */
+export type CheckVerdict = 'ok' | 'fix' | 'later';
+
 export interface CheckQuestion {
   id: string;
+  /** What the check of the platform found. */
+  code?: string;
   text: string;
   /** choice = the agent chose by itself, nobody has to look at it closely. */
   kind?: 'choice';
@@ -43,7 +50,7 @@ export interface CheckQuestion {
   evidence?: Array<{ text: string; guids: string[] }>;
   options?: CheckOption[];
   source?: CheckSource[];
-  answer?: { verdict: 'ok' | 'fix'; note: string } | null;
+  answer?: { verdict: CheckVerdict; note: string } | null;
 }
 
 /** `guid` = one element, `guids` = several at once (AIM D-411), neither = the whole model. */
@@ -122,6 +129,8 @@ export interface ModelCheckState {
   packageId: string | null;
   /** The package as it was when opened, kept when it no longer waits (approved, given back). */
   opened: CheckWaiting | null;
+  /** The model was opened, or seen since, before its approval: the scene shows its draft and the check ends with the approval. */
+  draft: boolean;
   /** An element clicked while the list is open shows its properties; the list keeps its place. */
   view: 'list' | 'element';
   tab: CheckTab | null;
@@ -136,7 +145,7 @@ export interface ModelCheckState {
 }
 
 export const EMPTY_CHECK: ModelCheckState = {
-  announced: false, waits: [], available: false, packages: {}, open: false, packageId: null, opened: null, view: 'list', tab: null, question: null,
+  announced: false, waits: [], available: false, packages: {}, open: false, packageId: null, opened: null, draft: false, view: 'list', tab: null, question: null,
   drafts: {}, aiModel: null, busy: false, error: null,
 };
 
@@ -144,6 +153,9 @@ export const useModelCheck = create<ModelCheckState>()(() => EMPTY_CHECK);
 
 const WORKS: ReadonlySet<CheckStatus> = new Set(['queued', 'running', 'checking']);
 export const checkWorks = (run: { status: CheckStatus }): boolean => WORKS.has(run.status);
+
+/** How much of it is there to decide: of an approved model everything that stayed open. */
+export const checkCount = (w: CheckWaiting): number => (w.status === 'approved' ? (w.left ?? 0) : w.open);
 
 /** What the button stands for: a finished model, or a correction of one. The first run of a package has no model to look at yet. */
 export const checkShown = (waits: readonly CheckWaiting[]): CheckWaiting[] => waits.filter((w) => w.parent_id !== null || !checkWorks(w));

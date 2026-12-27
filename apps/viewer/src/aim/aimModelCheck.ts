@@ -14,10 +14,11 @@ import { request } from './aimDigitize.js';
 import { guidForEntity } from './bridge-core.js';
 import { normalizeDocRegion, useAimDocRegionStore } from './docRegion.js';
 import { loadedModelUrls } from './modelUrls.js';
+import { modelKey } from './storeyTreeFlat.js';
 import { useAimViewTabs, withTabs } from './viewTabsStore.js';
 import {
   EMPTY_CHECK, checkShown, checkWorks, numbered, useModelCheck,
-  type CheckHint, type CheckPackage, type CheckRun, type CheckSource, type CheckWaiting,
+  type CheckHint, type CheckPackage, type CheckRun, type CheckSource, type CheckVerdict, type CheckWaiting,
 } from './aimModelCheckStore.js';
 
 const TICK_MS = 5000;
@@ -77,11 +78,13 @@ export async function checkChanged(): Promise<void> {
   await afterApproval();
 }
 
-/** The approved model is written into the project: the scene gets it instead of the one that waited, and nothing of the check stays. */
+/** The approved model is written into the project: the scene gets it instead of the one that waited, and the check closes. What stayed open is a click away. */
 async function afterApproval(): Promise<void> {
   const { open, packageId, packages, opened } = get();
   const run = packageId ? packages[packageId]?.runs[0] : undefined;
-  if (!open || !opened || run?.status !== 'approved' || !run.intake?.applied_at) return;
+  if (!open || !opened || !run) return;
+  if (run.status !== 'approved') return set({ draft: true });
+  if (!run.intake?.applied_at || !get().draft) return;
   closeCheck();
   await request('check_show', target(opened.model, opened, [])).catch((err: unknown) => console.warn('[aim-bridge] check_show failed', err));
 }
@@ -144,8 +147,13 @@ const inScene = (runId: string): boolean => {
 /** What waits for the model an element is of; a model whose correction runs is told apart, it takes no remarks now. */
 export function waitingOf(modelId: string): { waiting: CheckWaiting; corrected: boolean } | null {
   const runId = runOfModel(modelId);
-  if (!runId) return null;
   const { waits } = get();
+  if (!runId) {
+    // the approved model takes remarks while something of it is open (AIM D-414)
+    const name = useViewerStore.getState().models.get(modelId)?.name;
+    const approved = name === undefined ? undefined : waits.find((w) => w.status === 'approved' && w.model === modelKey(name).replace(/\.ifc$/iu, ''));
+    return approved ? { waiting: approved, corrected: false } : null;
+  }
   const own = waits.find((w) => w.id === runId && w.status === 'review');
   if (own) return { waiting: own, corrected: false };
   const correction = waits.find((w) => w.parent_id === runId && checkWorks(w));
@@ -156,9 +164,13 @@ const target = (model: string, waiting: CheckWaiting, guids: readonly string[]) 
   model, guids: [...guids], ...(waiting.beside ? { beside: waiting.beside } : {}),
 });
 
-/** The model that is there to look at: the one that waits, or the one before a correction that has none yet. */
-const lookedAt = (run: { id: string; parent_id: string | null; status: string }) =>
-  `draft.${run.status === 'review' ? run.id : (run.parent_id ?? run.id)}`;
+/** The model that is there to look at: the one that waits, the one before a correction that has none yet, or the approved one in the project. */
+const lookedAt = (run: { id: string; parent_id: string | null; status: string }, waiting: CheckWaiting) =>
+  run.status === 'approved' ? waiting.model : `draft.${run.status === 'review' ? run.id : (run.parent_id ?? run.id)}`;
+
+const looksAt = (w: CheckWaiting): boolean =>
+  w.status === 'approved' ? [...useViewerStore.getState().models.keys()].some((id) => waitingOf(id)?.waiting.id === w.id)
+    : inScene(w.status === 'review' ? w.id : (w.parent_id ?? w.id));
 
 // ---------- the list ----------
 
@@ -168,12 +180,12 @@ export async function openCheck(packageId: string | null = null): Promise<void> 
   const { models } = useViewerStore.getState();
   const loaded = [...models.keys()].map((id) => waitingOf(id)?.waiting).find((w) => w !== undefined);
   const waiting = packageId ? shown.find((w) => w.package_id === packageId) : (loaded ?? (shown.length === 1 ? shown[0] : undefined));
-  set({ open: true, view: 'list', error: null, packageId: waiting?.package_id ?? null, opened: waiting ?? null, tab: null, question: null });
+  set({ open: true, view: 'list', error: null, packageId: waiting?.package_id ?? null, opened: waiting ?? null, draft: waiting !== undefined && waiting.status !== 'approved', tab: null, question: null });
   useViewerStore.getState().openPanelInHome('properties', 'programmatic');
   pace();
   if (!waiting) return;
-  if (!inScene(waiting.status === 'review' ? waiting.id : (waiting.parent_id ?? waiting.id))) {
-    void request('check_show', target(lookedAt(waiting), waiting, [])).catch((err: unknown) => set({ error: messageOf(err) }));
+  if (!looksAt(waiting)) {
+    void request('check_show', target(lookedAt(waiting, waiting), waiting, [])).catch((err: unknown) => set({ error: messageOf(err) }));
   }
   await loadPackage(waiting.package_id);
 }
@@ -228,7 +240,7 @@ export async function showElements(guids: readonly string[], question: string | 
       const tabs = useAimViewTabs.getState();
       if (tabs.activeId.startsWith('doc:') && tabs.besideId === null && tabs.layout === 'single') m.activate(tabs.sceneId);
     });
-    await request('check_show', target(lookedAt(run), opened, guids));
+    await request('check_show', target(lookedAt(run, opened), opened, guids));
     uncover();
   } catch (err) {
     shownUntil = 0;
@@ -284,7 +296,7 @@ async function write(packageId: string, work: () => Promise<unknown>): Promise<b
 const act = (packageId: string, runId: string, body: Record<string, unknown>) =>
   write(packageId, () => request('check_act', { package_id: packageId, run_id: runId, act: body }));
 
-export interface CheckAnswer { id: string; verdict: 'ok' | 'fix' | null; note?: string }
+export interface CheckAnswer { id: string; verdict: CheckVerdict | null; note?: string }
 
 export const answerQuestions = (packageId: string, runId: string, answers: CheckAnswer[]) => act(packageId, runId, { action: 'answer', answers });
 
@@ -292,13 +304,13 @@ export const answerQuestions = (packageId: string, runId: string, answers: Check
 export type RemarkWrite = { text: string; guid?: string; guids?: string[]; name?: string } | { id: string; text: string | null };
 export const writeRemark = (packageId: string, runId: string, remark: RemarkWrite) => act(packageId, runId, { action: 'remark', remarks: [remark] });
 
-export const decideRun = (packageId: string, runId: string, action: 'approve' | 'cancel' | 'resume' | 'revert') =>
-  act(packageId, runId, { action }).then(async (ok) => {
+export const decideRun = (packageId: string, runId: string, action: 'approve' | 'cancel' | 'resume' | 'revert', leaveOpen = false) =>
+  act(packageId, runId, { action, ...(leaveOpen ? { leave_open: true } : {}) }).then(async (ok) => {
     const { opened } = get();
     if (ok && action === 'revert' && opened) {
       const run = get().packages[packageId]?.runs[0];
       set({ tab: null, question: null });
-      if (run) await request('check_show', target(run.status === 'approved' ? opened.model : lookedAt(run), opened, [])).catch(() => undefined);
+      if (run) await request('check_show', target(lookedAt(run, opened), opened, [])).catch(() => undefined);
       if (run?.status === 'approved') closeCheck();
     }
     if (ok && action === 'approve') await afterApproval();
@@ -320,6 +332,19 @@ export function setDraft(key: string, text: string | null): void {
 // ---------- what the panels count ----------
 
 export const undecided = (run: CheckRun): number => run.questions.filter((q) => !q.answer).length;
+
+/** What would stay open on the approved model (AIM D-414): questions without a yes, and remarks. */
+export function openPoints(run: CheckRun): { unanswered: number; later: number; changes: number; all: number } {
+  const given = (verdict: CheckVerdict) => run.questions.filter((q) => q.answer?.verdict === verdict).length;
+  const parts = { unanswered: undecided(run), later: given('later'), changes: given('fix') + run.remarks.length };
+  return { ...parts, all: parts.unanswered + parts.later + parts.changes };
+}
+
+/** What the model would take away from the project: only a yes lets such a model in. */
+export const isLoss = (q: { code?: string }): boolean => q.code === 'rooms_gone' || q.code === 'elements_gone';
+
+/** Answers and remarks are taken by a model that waits and by an approved one. */
+export const takesWords = (run: CheckRun): boolean => run.status === 'review' || (run.status === 'approved' && !writes(run));
 
 export interface Wanted {
   n: number;

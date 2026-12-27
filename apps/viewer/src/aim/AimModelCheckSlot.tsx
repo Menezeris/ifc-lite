@@ -10,7 +10,7 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { ArrowLeft, ClipboardCheck } from 'lucide-react';
 import { useTranslation } from '@/i18n';
-import { checkShown, checkWorks, numbered, useModelCheck, withModelCheck } from './aimModelCheckStore.js';
+import { checkCount, checkShown, checkWorks, numbered, useModelCheck, withModelCheck } from './aimModelCheckStore.js';
 
 const AimModelCheckPanel = lazy(() => import('./AimModelCheckPanel.js').then((m) => ({ default: m.AimModelCheckPanel })));
 const AimCheckRemark = lazy(() => import('./AimCheckRemark.js').then((m) => ({ default: m.AimCheckRemark })));
@@ -86,5 +86,5 @@ export function useCheckButton(): { open: number; works: boolean; active: boolea
   const active = useModelCheck((s) => s.open);
   const shown = checkShown(waits);
   if (shown.length === 0 && !active) return null;
-  return { open: shown.filter((w) => !checkWorks(w)).reduce((sum, w) => sum + w.open, 0), works: shown.length > 0 && shown.every(checkWorks), active };
+  return { open: shown.filter((w) => !checkWorks(w)).reduce((sum, w) => sum + checkCount(w), 0), works: shown.length > 0 && shown.every(checkWorks), active };
 }

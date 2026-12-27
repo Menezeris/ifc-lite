@@ -18,6 +18,7 @@ import { aimForkCheckEn } from '@/i18n/catalogues/aim-fork-check.en';
 import { setIdsHostPost } from './idsHost.js';
 import { handlePassportResult } from './aimDigitize.js';
 import { SOURCE } from './bridge-core.js';
+import { ConfirmDialogHost } from '@/components/ui/confirm-dialog';
 import { rememberModelUrl, forgetModelUrl } from './modelUrls.js';
 import { AimModelCheckSlot, AimCheckRemarkSlot, useCheckButton } from './AimModelCheckSlot.js';
 import { AimModelCheckPanel } from './AimModelCheckPanel.js';
@@ -203,7 +204,7 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
     await click(options[1]);
     await click(options[0]);
     assert.deepEqual(of('check_act').map((p) => (p.act as { answers: unknown[] }).answers[0]), [{ id: 'q2', verdict: 'fix', note: '380 mm' }, { id: 'q2', verdict: 'ok', note: '300 mm' }]);
-    assert.ok(ui.querySelector('[data-aim-check-approve]')!.hasAttribute('disabled'), 'open questions stop the approval');
+    assert.match(ui.querySelector('[data-aim-check-approve]')!.textContent!, /open points/, 'open questions are said on the approval');
     assert.equal(ui.querySelector('[data-aim-check-correct]'), null);
   });
 
@@ -301,6 +302,54 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
     await settle();
     assert.equal(useModelCheck.getState().open, false);
     assert.deepEqual(of('check_show').at(-1), { model: 'PASSPORT_02', guids: [] });
+  });
+
+  it('approves with open points only after it said what they are (AIM D-414)', async () => {
+    runs = [run({ questions: [{ id: 'q1', text: 'Brick?' }, { id: 'q2', text: 'Wide?', answer: { verdict: 'later', note: '' } }] })];
+    const ui = render(<><AimModelCheckPanel /><ConfirmDialogHost /></>);
+    await act(() => openCheck());
+    await settle();
+    await click(ui.querySelector('[data-aim-check-question=q1] [data-aim-check-later]'));
+    assert.deepEqual(of('check_act'), [{ package_id: PKG, run_id: RUN, act: { action: 'answer', answers: [{ id: 'q1', verdict: 'later' }] } }]);
+    assert.match(ui.querySelector('[data-aim-check-question=q2]')!.textContent!, new RegExp(text('answerLater')));
+    const approve = ui.querySelector('[data-aim-check-approve]')!;
+    assert.equal(approve.textContent, text('approveWithOpen', { count: 2 }));
+    await click(approve);
+    assert.equal(of('check_act').length, 1, 'nothing is approved by the first click');
+    const dialog = document.querySelector('[role=alertdialog], [role=dialog]')!;
+    assert.match(dialog.textContent!, new RegExp(`${text('statusOpen', { count: 1 })}\\. ${text('answerLater')}: 1\\.`));
+    await click(button(dialog, text('approve')));
+    assert.deepEqual(of('check_act').at(-1), { package_id: PKG, run_id: RUN, act: { action: 'approve', leave_open: true } });
+  });
+
+  it('does not leave open what the project would lose (AIM D-414)', async () => {
+    runs = [run({ questions: [{ id: 'q1', code: 'rooms_gone', text: 'Room 1.02 would go.' }] })];
+    const ui = render(<AimModelCheckPanel />);
+    await act(() => openCheck());
+    await settle();
+    assert.equal(ui.querySelector('[data-aim-check-approve]')!.hasAttribute('disabled'), true);
+    assert.equal(ui.querySelector('[data-aim-check-later]'), null);
+  });
+
+  it('keeps an approved model with open points at hand: the button, the list, a remark on its element, the correction (AIM D-414)', async () => {
+    forgetModelUrl(URL);
+    useViewerStore.setState({ models: new Map([['m1', { ...model, name: 'PASSPORT_02.ifc' }]]) as never });
+    list = [waiting({ status: 'approved', open: 1, left: 3 })];
+    runs = [run({ status: 'approved', intake: { status: 'applied', error: null, applied_at: '2026-12-27T01:00:00Z' }, remarks: [{ id: 'r1', text: 'Fixed window' }] })];
+    await act(() => checkChanged());
+    const ui = render(<><Ribbon /><AimModelCheckPanel /><AimCheckRemark /></>);
+    assert.equal(ui.querySelector('output')!.textContent, '3|false|false');
+    await act(() => openCheck());
+    await settle();
+    await act(() => checkChanged());
+    assert.equal(useModelCheck.getState().open, true, 'a check opened on the approved model does not close by itself');
+    assert.deepEqual(of('check_show'), [], 'the model is in the scene');
+    assert.match(ui.textContent!, new RegExp(text('statusApprovedOpen', { count: 3 })));
+    assert.equal(ui.querySelector('[data-aim-check-approve]'), null);
+    assert.equal(ui.querySelector('[data-aim-check-correct]')!.hasAttribute('disabled'), false);
+    select(1);
+    await settle();
+    assert.ok(ui.querySelector('[data-aim-check-add]'));
   });
 
   it('shows the model before the correction while the agent works, and can stop it', async () => {
