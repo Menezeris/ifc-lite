@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/photoCamera.ts a/apps/viewer/src/aim/photoCamera.ts
+index bc58d5b4b..da8f874e5 100644
+--- b/apps/viewer/src/aim/photoCamera.ts
++++ a/apps/viewer/src/aim/photoCamera.ts
+@@ -68,7 +68,7 @@ export function limitPose(pose: PhotoPose): PhotoPose {
+ /** The field of view of a canvas `height` pixels high that shows everything as big as the photo does. */
+ export function modelFov(camera: Pick<PhotoCameraRequest, 'fov' | 'height'>, height: number): number {
+   if (!camera.height || !(height > 0)) return camera.fov;
+-  return camera.fov;
++  return Math.min(MODEL_FOV_MAX, 2 * Math.atan((Math.tan(camera.fov / 2) * height) / camera.height));
+ }
+ 
+ /** Where the camera looks: a point one metre in front of it (close, so near walls are not cut away). */

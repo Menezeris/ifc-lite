@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/photoUnderlay.ts a/apps/viewer/src/aim/photoUnderlay.ts
+index ce716dcb4..2cbdbf3d0 100644
+--- b/apps/viewer/src/aim/photoUnderlay.ts
++++ a/apps/viewer/src/aim/photoUnderlay.ts
+@@ -15,7 +15,7 @@ const FLOOR_TOLERANCE_M = 0.3;
+ /** The storey whose floor is the nearest one below the eye; the lowest storey for a place below all of them. */
+ export function storeyBelow<T extends { elevation: number }>(storeys: readonly T[], eyeElevation: number): T | null {
+   const sorted = [...storeys].sort((a, b) => a.elevation - b.elevation);
+-  return sorted.find((s) => s.elevation > eyeElevation) ?? sorted[0] ?? null;
++  return sorted.filter((s) => s.elevation <= eyeElevation + FLOOR_TOLERANCE_M).at(-1) ?? sorted[0] ?? null;
+ }
+ 
+ /** Placed floor plans by storey, the storey of the photo first. Sections and drawings without a place are left out. */

@@ -347,6 +347,8 @@ export const aimForkEn = {
   'aimFork.underlays.statusInProgress': 'In digitization',
   'aimFork.underlays.statusReference': 'Reference only',
   'aimFork.underlays.openPdf': 'Open as a PDF tab',
+  'aimFork.photoUnderlay.label': 'Floor plan',
+  'aimFork.photoUnderlay.choose': 'Choose a floor plan',
   'aimFork.underlays.manage': 'Manage underlays',
   'aimFork.underlays.empty': 'No drawings yet. Upload a PDF in the register and place it into the model.',
   /** Walls and rooms of a storey checked and corrected in the scene (AIM D-303 step 3). */

@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/photoUnderlay.ts a/apps/viewer/src/aim/photoUnderlay.ts
+index 8dec25d70..2cbdbf3d0 100644
+--- b/apps/viewer/src/aim/photoUnderlay.ts
++++ a/apps/viewer/src/aim/photoUnderlay.ts
+@@ -28,7 +28,7 @@ export function plansForPhoto<T extends UnderlayGroupInput>(
+   // Storeys of several models share a floor under different GlobalIds, so the height decides, not the id.
+   const withPlans = groups.flatMap((g) => (g.storey ? [g.storey] : []));
+   const own = eyeElevation === null ? null : storeyBelow(storeys, eyeElevation);
+-  const mine = own && withPlans.find((s) => s === own);
++  const mine = own && withPlans.find((s) => Math.abs(s.elevation - own.elevation) <= FLOOR_TOLERANCE_M);
+   if (!mine) return { here: [], groups };
+   const first = groups.filter((g) => g.storey === mine);
+   return { here: first.flatMap((g) => g.items), groups: [...first, ...groups.filter((g) => g.storey !== mine)] };

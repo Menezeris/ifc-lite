@@ -16,6 +16,11 @@ The change adds `photoCamera.ts` (messages, pose, camera target) and `photoLandm
 | `straight-points-kept.patch` | `photoLandmarks.ts` | points on a straight wall count as corners |
 | `openings-of-other-rooms.patch` | `photoLandmarks.ts` | doors and windows of other rooms are offered |
 | `stand-in-wall.patch` | `photoLandmarks.ts` | a photo without a place in an L-shaped room does not stand in its widest part |
+| `scale-ignored.patch` | `photoCamera.ts` | the model keeps the photo's field of view on a canvas of another height, so it looks bigger |
+| `photo-height-dropped.patch` | `photoCamera.ts` | the height the host sends is dropped |
+| `storey-above.patch` | `photoUnderlay.ts` | the plan of the storey above the photo is offered |
+| `sections-offered.patch` | `photoUnderlay.ts` | sections and drawings without a place are offered as floor plans |
+| `storey-by-id.patch` | `photoUnderlay.ts` | a plan calibrated on the same floor of another model is not found |
 
 `AimPhotoCamera.tsx` and the wiring in `AimBridge.tsx` are renderer glue without a unit test; they were driven live from the AIM host (photo to model, model to photo, viewer in its own window).
 

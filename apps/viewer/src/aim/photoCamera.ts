@@ -9,7 +9,8 @@
  *
  * Host -> viewer `PHOTO_CAMERA {camera, pick?}`: `camera` = where the photo stands and looks (viewer Y-up world, radians;
  * yaw 0 = IFC +Y, counter-clockwise; vertical field of view), sent for every turn of the photo; null ends it and gives
- * the user the view from before. Without `world` the photo stands in the middle of its room (`guid`). While `pick` is on,
+ * the user the view from before. `height` = the pixels the photo's field of view is spread over: the model is then drawn at
+ * the same scale, whatever the size of its own canvas; every `fov` in the messages stays the photo's. Without `world` the photo stands in the middle of its room (`guid`). While `pick` is on,
  * a click gives the point under it instead of selecting the element.
  * Viewer -> host `PHOTO_CAMERA_MOVED {world, yaw, pitch, fov}`: the user turned the model (and once at the start, with
  * the place used; `world` null = no place is known). `PHOTO_POINT {world}`: the picked point.
@@ -33,12 +34,16 @@ export interface PhotoPose {
 export interface PhotoCameraRequest extends PhotoPose {
   world: Vec3 | null;
   guid: string | null;
+  /** Height of the photo on the screen, CSS pixels. */
+  height?: number;
 }
 
 /** Straight up or down has no heading, so the view stops just before. */
 export const PHOTO_PITCH_LIMIT = (89 * Math.PI) / 180;
 export const PHOTO_FOV_MIN = (20 * Math.PI) / 180;
 export const PHOTO_FOV_MAX = (100 * Math.PI) / 180;
+/** A canvas much taller than the photo would need a wider view than a flat picture can show. */
+const MODEL_FOV_MAX = (130 * Math.PI) / 180;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -58,6 +63,12 @@ export function limitPose(pose: PhotoPose): PhotoPose {
     pitch: clamp(pose.pitch, -PHOTO_PITCH_LIMIT, PHOTO_PITCH_LIMIT),
     fov: clamp(pose.fov, PHOTO_FOV_MIN, PHOTO_FOV_MAX),
   };
+}
+
+/** The field of view of a canvas `height` pixels high that shows everything as big as the photo does. */
+export function modelFov(camera: Pick<PhotoCameraRequest, 'fov' | 'height'>, height: number): number {
+  if (!camera.height || !(height > 0)) return camera.fov;
+  return Math.min(MODEL_FOV_MAX, 2 * Math.atan((Math.tan(camera.fov / 2) * height) / camera.height));
 }
 
 /** Where the camera looks: a point one metre in front of it (close, so near walls are not cut away). */
@@ -84,7 +95,12 @@ export function parsePhotoCamera(data: unknown): { camera: PhotoCameraRequest | 
   const c = m.camera as Record<string, unknown> | undefined;
   if (!c || !finite(c.yaw) || !finite(c.pitch) || !finite(c.fov)) return null;
   return {
-    camera: { world: pointOf(c.world), guid: guidOf(c.guid), ...limitPose({ yaw: c.yaw, pitch: c.pitch, fov: c.fov }) },
+    camera: {
+      world: pointOf(c.world),
+      guid: guidOf(c.guid),
+      ...limitPose({ yaw: c.yaw, pitch: c.pitch, fov: c.fov }),
+      ...(finite(c.height) && c.height > 0 ? { height: c.height } : {}),
+    },
     pick: m.pick === true,
   };
 }

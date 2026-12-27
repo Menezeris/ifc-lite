@@ -9,15 +9,16 @@
  * (or gives its point to the host). Mounted only while a photo is linked.
  */
 
-import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 
 import { selectPickedGlobalId } from '@/components/viewer/viewport-selection';
 import { getGlobalRenderer } from '@/lib/renderer-ref';
 import { useViewerStore } from '@/store';
+import { AimPhotoUnderlay } from './AimPhotoUnderlay.js';
 import { SOURCE } from './bridge-core.js';
 import { anchorBoundsLookup, type ModelsLike } from './capturePinPlace.js';
 import { isClickGesture, type PointerPoint } from './focus-dismiss.js';
-import { dragPose, limitPose, postPhotoCamera, targetOf, usePhotoCamera, type PhotoPose, type Vec3 } from './photoCamera.js';
+import { dragPose, limitPose, modelFov, postPhotoCamera, targetOf, usePhotoCamera, type PhotoPose, type Vec3 } from './photoCamera.js';
 import { standInRoom } from './photoLandmarks.js';
 import { pinPointInBounds } from './siteNotePlace.js';
 
@@ -40,6 +41,7 @@ export function AimPhotoCamera() {
   const linked = usePhotoCamera((s) => (s.camera ? `${s.camera.guid}|${JSON.stringify(s.camera.world)}` : ''));
   const geometryResult = useViewerStore((s) => s.geometryResult);
   const place = useRef<Vec3 | null>(null);
+  const [eyeY, setEyeY] = useState<number | null>(null);
   const pointers = useRef(new Map<number, PointerPoint>());
   const down = useRef<PointerPoint | null>(null);
   const layer = useRef<HTMLDivElement>(null);
@@ -56,6 +58,7 @@ export function AimPhotoCamera() {
     const { camera } = usePhotoCamera.getState();
     if (!camera) return;
     place.current = placeOf(camera.world, camera.guid);
+    setEyeY(place.current?.y ?? null);
     postPhotoCamera({ source: SOURCE, type: 'PHOTO_CAMERA_MOVED', world: place.current, yaw: camera.yaw, pitch: camera.pitch, fov: camera.fov });
   }, [linked, geometryResult]);
 
@@ -71,10 +74,11 @@ export function AimPhotoCamera() {
       const now = callbacks.getViewpoint?.();
       if (!camera || !place.current || !now || !callbacks.applyViewpoint) return;
       const target = targetOf(place.current, camera);
-      const there = now.projectionMode === 'perspective' && apart(now.position, place.current) < DRIFT_M && apart(now.target, target) < DRIFT_M && Math.abs(now.fov - camera.fov) < DRIFT_M;
+      const fov = modelFov(camera, layer.current?.clientHeight ?? 0);
+      const there = now.projectionMode === 'perspective' && apart(now.position, place.current) < DRIFT_M && apart(now.target, target) < DRIFT_M && Math.abs(now.fov - fov) < DRIFT_M;
       if (there) return;
       taken = true;
-      callbacks.applyViewpoint({ ...now, position: place.current, target, up: { x: 0, y: 1, z: 0 }, fov: camera.fov, projectionMode: 'perspective' }, false);
+      callbacks.applyViewpoint({ ...now, position: place.current, target, up: { x: 0, y: 1, z: 0 }, fov, projectionMode: 'perspective' }, false);
     });
     return () => {
       cancelAnimationFrame(frame);
@@ -113,7 +117,7 @@ export function AimPhotoCamera() {
       if (spread > 0) moved(limitPose({ ...camera, fov: (camera.fov * Math.hypot(last.x - other.x, last.y - other.y)) / spread }));
       return;
     }
-    moved(dragPose(camera, next.x - last.x, next.y - last.y, e.currentTarget.clientHeight));
+    moved(dragPose(camera, next.x - last.x, next.y - last.y, camera.height ?? e.currentTarget.clientHeight));
   };
   const onUp = (e: ReactPointerEvent<HTMLDivElement>) => {
     pointers.current.delete(e.pointerId);
@@ -131,6 +135,7 @@ export function AimPhotoCamera() {
   };
 
   return (
+    <>
     <div
       ref={layer}
       data-photo-camera={pick ? 'pick' : 'look'}
@@ -140,5 +145,7 @@ export function AimPhotoCamera() {
       onPointerUp={onUp}
       onPointerCancel={onUp}
     />
+    <AimPhotoUnderlay eyeY={eyeY} />
+    </>
   );
 }
