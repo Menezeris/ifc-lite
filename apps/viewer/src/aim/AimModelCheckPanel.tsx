@@ -5,7 +5,7 @@
 /**
  * The check of a model of the drawing agent, in the right column in place of Properties (AIM D-405, Samuel 27 Dec): what the drawings left open, the
  * remarks of the person, the drawings, and at the bottom one way on: the paid correction or the approval. Opened and closed by the ribbon button Digitalizácia (AIM D-411);
- * it closes once the model is approved, and can be opened again at any time (AIM D-414, D-417). The cards are in `AimModelCheckCards.tsx`, what they do in `aimModelCheck.ts`.
+ * it closes once the model is approved, and can be opened again at any time (AIM D-414, D-419). The cards are in `AimModelCheckCards.tsx`, what they do in `aimModelCheck.ts`.
  */
 
 import { useContext, useState } from 'react';
@@ -108,7 +108,7 @@ function PageLink({ model, label }: { model: string | null; label: string }) {
   );
 }
 
-/** The runs of the project (AIM D-417): what works or waits first, the finished ones greyed under it. A first run has no model to look at yet, so it leads to its page. */
+/** The runs of the project (AIM D-419): what works or waits first, the finished ones greyed under it. A first run has no model to look at yet, so it leads to its page. */
 function Runs({ waits, page }: { waits: CheckWaiting[]; page: boolean }) {
   const { t, locale } = useTranslation();
   const rows = [...waits.filter((w) => !checkRests(w)), ...waits.filter(checkRests)];

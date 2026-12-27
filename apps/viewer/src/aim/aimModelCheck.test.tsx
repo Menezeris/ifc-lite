@@ -365,7 +365,7 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
     status: 'approved', intake: { status: 'applied', error: null, applied_at: '2026-12-27T12:00:00Z' }, questions: run().questions.map((q) => ({ ...q, answer: { verdict: 'ok' as const, note: '' } })), ...over,
   });
 
-  it('an approved model with nothing open keeps the button without a number, says when it was approved and takes a remark for free (AIM D-417)', async () => {
+  it('an approved model with nothing open keeps the button without a number, says when it was approved and takes a remark for free (AIM D-419)', async () => {
     forgetModelUrl(URL);
     useViewerStore.setState({ models: new Map([['m1', { ...model, name: 'PASSPORT_02.ifc' }]]) as never });
     page = true;
@@ -390,7 +390,7 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
     assert.ok(ui.querySelector('[data-aim-check-add]'), 'a remark on an element goes to the next correction');
   });
 
-  it('opens a drawing of the package with the layer Reality in one click (AIM D-417)', async () => {
+  it('opens a drawing of the package with the layer Reality in one click (AIM D-419)', async () => {
     useViewerStore.setState({ viewerDocuments: new Map([['doc', { documentId: 'doc', name: 'Section A.pdf' }]]) as never });
     list = [waiting({ status: 'approved', open: 0, left: 0 })];
     runs = [approvedRun()];
@@ -405,7 +405,7 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
     act(() => { useReality.setState(EMPTY_REALITY, true); useViewerStore.setState({ viewerDocuments: new Map(), activeDocTabId: null }); });
   });
 
-  it('lists the runs of the project, the finished ones greyed, and leads each back to where it stands (AIM D-417)', async () => {
+  it('lists the runs of the project, the finished ones greyed, and leads each back to where it stands (AIM D-419)', async () => {
     page = true;
     const first = waiting({ id: '0198a000-0000-7000-8000-0000000000b4', package_id: '0198a000-0000-7000-8000-0000000000a4', package: 'Building D', model: 'PASSPORT_04', status: 'running', open: 0 });
     const done = waiting({ id: '0198a000-0000-7000-8000-0000000000b5', package_id: PKG, status: 'approved', open: 0, left: 0, created_at: '2026-12-26T12:00:00Z' });
@@ -428,7 +428,7 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
     assert.deepEqual(of('check_show'), [{ model: 'PASSPORT_02', guids: [] }]);
   });
 
-  it('is on the ribbon also without a run and without a model, and leads to where a new one begins (AIM D-417)', async () => {
+  it('is on the ribbon also without a run and without a model, and leads to where a new one begins (AIM D-419)', async () => {
     useViewerStore.setState({ models: new Map(), selectedEntity: null });
     list = [];
     page = true;

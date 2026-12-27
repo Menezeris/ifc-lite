@@ -80,7 +80,7 @@ export function checkLabel(t: ReturnType<typeof useTranslation>['t'], { open, wo
   return open > 0 ? `${t('aimFork.check.button')} (${open})` : t('aimFork.check.button');
 }
 
-/** What the ribbon button says; null = the host has nothing behind it. `runs` = the agent has a run in the project, without one it leads to the page (AIM D-417). */
+/** What the ribbon button says; null = the host has nothing behind it. `runs` = the agent has a run in the project, without one it leads to the page (AIM D-419). */
 export function useCheckButton(): { open: number; works: boolean; active: boolean; runs: boolean } | null {
   const waits = useModelCheck((s) => s.waits);
   const active = useModelCheck((s) => s.open);
