@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/AimModelCheckSlot.tsx a/apps/viewer/src/aim/AimModelCheckSlot.tsx
+--- b/apps/viewer/src/aim/AimModelCheckSlot.tsx
++++ a/apps/viewer/src/aim/AimModelCheckSlot.tsx
+@@ -86,7 +86,7 @@
+   const active = useModelCheck((s) => s.open);
+   const page = useModelCheck((s) => s.page);
+   const shown = checkShown(waits);
+-  if (!shown.some((w) => !checkRests(w)) && !active) return null;
++  if (shown.length === 0 && !active && !page) return null;
+   const busy = shown.filter((w) => !checkRests(w));
+   return { open: shown.filter((w) => !checkWorks(w)).reduce((sum, w) => sum + checkCount(w), 0), works: busy.length > 0 && busy.every(checkWorks), active, runs: waits.length > 0 };
+ }
