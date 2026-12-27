@@ -1,0 +1,319 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/**
+ * AIM D-405: the check of a model of the drawing agent in the viewer. The host is a fake that answers PASSPORT_REQUEST; what is tested is what the person
+ * sees and what goes to the host: the button only while something waits, the remark under the name of the element, the list in place of Properties, a click
+ * on another element, the paid start only from the dialog, and nothing left after the approval.
+ */
+
+import '@/test/setup-dom.js';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { act } from 'react';
+import { cleanup, render } from '@/test/render.js';
+import { useViewerStore } from '@/store';
+import { aimForkCheckEn } from '@/i18n/catalogues/aim-fork-check.en';
+import { setIdsHostPost } from './idsHost.js';
+import { handlePassportResult } from './aimDigitize.js';
+import { SOURCE } from './bridge-core.js';
+import { rememberModelUrl, forgetModelUrl } from './modelUrls.js';
+import { AimModelCheckSlot, AimCheckRemarkSlot, useCheckButton } from './AimModelCheckSlot.js';
+import { AimModelCheckPanel } from './AimModelCheckPanel.js';
+import { AimCheckRemark } from './AimCheckRemark.js';
+import { modelName, rangeText } from './AimCheckCorrection.js';
+import { useModelCheck, type CheckRun, type CheckWaiting } from './aimModelCheckStore.js';
+import { checkChanged, closeCheck, openCheck, setAnnounced, showElements, toggleCheck } from './aimModelCheck.js';
+import { hostReply } from './hostReplies.js';
+import { createModelsSetHandler, type ModelsSetBridge } from './modelsSetBridge.js';
+
+const PKG = '0198a000-0000-7000-8000-0000000000a1';
+const RUN = '0198a000-0000-7000-8000-0000000000b1';
+const WALL = '1abcdefghijklmnopqrst$';
+const DOOR = '2abcdefghijklmnopqrst$';
+const URL = `https://host/api/agent/p/${RUN}/model.ifc`;
+const text = (key: string, values: Record<string, unknown> = {}) =>
+  Object.entries(values).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, String(v)), (aimForkCheckEn as Record<string, string>)[`aimFork.check.${key}`]!);
+
+const waiting = (over: Partial<CheckWaiting> = {}): CheckWaiting => ({
+  id: RUN, package_id: PKG, package: 'Building A', discipline: 'ARS', model: 'PASSPORT_02', beside: null, parent_id: null, status: 'review', open: 2, remarks: 0,
+  can: { edit: true, build: true }, ...over,
+});
+const run = (over: Partial<CheckRun> = {}): CheckRun => ({
+  id: RUN, parent_id: null, status: 'review', model: 'claude-opus-5-6', spent_usd: 0, progress: [], checks: {}, remarks: [], error: null, cancel_requested: false,
+  documents: [{ id: 'doc', name: 'Section A.pdf' }], intake: null, created_at: '2026-12-27T00:00:00Z', started_at: null,
+  questions: [
+    { id: 'q1', text: 'What does the window open like?', kind: 'choice' },
+    { id: 'q2', text: 'How thick is the wall?', guids: [WALL], options: [{ text: '300 mm', model: true }, { text: '380 mm', model: false }], source: [{ document_id: 'doc', page: 2, box: [0.1, 0.2, 0.3, 0.4] }] },
+  ],
+  ...over,
+});
+
+type Request = { id: string; action: string; payload: Record<string, unknown> };
+let sent: Request[];
+let list: CheckWaiting[];
+let runs: CheckRun[];
+let refuse: string | null;
+const CHOICES = {
+  models: ['claude-opus-5-6', 'claude-sonnet-5-6'],
+  corrections: { 'claude-opus-5-6': { usd: [1.5, 3], minutes: [15, 25], measured: false }, 'claude-sonnet-5-6': { usd: [0.8, 1.5], minutes: [15, 25], measured: false } },
+};
+
+const settle = () => act(async () => { for (let i = 0; i < 6; i += 1) await new Promise((r) => setTimeout(r, 0)); });
+const of = (action: string) => sent.filter((r) => r.action === action).map((r) => r.payload);
+const click = async (el: Element | null | undefined) => {
+  assert.ok(el, 'the control is there');
+  act(() => (el as HTMLElement).click());
+  await settle();
+};
+const type = (el: HTMLTextAreaElement, value: string) => act(() => {
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(el, value);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+const button = (ui: ParentNode, label: string) => [...ui.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
+
+const GUIDS: Record<number, string> = { 1: WALL, 2: DOOR };
+const model = {
+  id: 'm1', name: 'draft.ifc', loadedAt: 1,
+  ifcDataStore: { entities: {
+    getGlobalId: (id: number) => GUIDS[id], getExpressIdByGlobalId: (g: string) => Number(Object.keys(GUIDS).find((k) => GUIDS[Number(k)] === g) ?? -1),
+    getName: (id: number) => (id === 1 ? 'Wall 5' : ''), getTypeName: () => 'IfcDoor',
+  } },
+};
+const select = (expressId: number) => act(() => useViewerStore.setState({ selectedEntity: { modelId: 'm1', expressId } }));
+
+describe('the check of the agent model in the viewer (AIM D-405)', () => {
+  beforeEach(async () => {
+    sent = [];
+    list = [waiting()];
+    runs = [run()];
+    refuse = null;
+    setIdsHostPost((msg: Record<string, unknown>) => {
+      const r = msg as unknown as Request;
+      sent.push(r);
+      const data = r.action === 'check_list' ? { available: true, runs: list } : r.action === 'check_state' ? { available: true, choices: CHOICES, runs } : { ok: true };
+      const failed = refuse !== null && ['check_act', 'check_start'].includes(r.action);
+      queueMicrotask(() => handlePassportResult({ source: SOURCE, type: 'PASSPORT_RESULT', id: r.id, ...(failed ? { ok: false, error: refuse } : { ok: true, data }) }));
+    });
+    useViewerStore.setState({ models: new Map([['m1', model]]) as never, selectedEntity: null });
+    rememberModelUrl(URL, 'm1');
+    setAnnounced(true);
+    await settle();
+  });
+  afterEach(() => {
+    cleanup();
+    setAnnounced(false);
+    setIdsHostPost(null);
+    forgetModelUrl(URL);
+    useViewerStore.setState({ models: new Map(), selectedEntity: null });
+  });
+
+  function Ribbon() {
+    const b = useCheckButton();
+    return <output>{b ? `${b.open}|${b.works}|${b.active}` : 'none'}</output>;
+  }
+
+  it('offers the button only while a finished model or a correction waits', async () => {
+    const ui = render(<Ribbon />);
+    assert.equal(ui.textContent, '2|false|false');
+    list = [waiting({ status: 'running', open: 0 })];
+    await act(() => checkChanged());
+    assert.equal(ui.textContent, 'none', 'the first model of a package is not there to look at yet');
+    list = [waiting({ status: 'running', parent_id: RUN, open: 0 })];
+    await act(() => checkChanged());
+    assert.equal(ui.textContent, '0|true|false');
+    act(() => setAnnounced(false));
+    assert.equal(ui.textContent, 'none');
+  });
+
+  it('writes a remark under the name of the element, with its GlobalId and name', async () => {
+    select(1);
+    const ui = render(<AimCheckRemark />);
+    await settle();
+    await click(ui.querySelector('[data-aim-check-add]'));
+    type(ui.querySelector('textarea')!, ' It is brick ');
+    // the words stay while the person looks at another element
+    select(2);
+    assert.equal(ui.querySelector('textarea'), null);
+    select(1);
+    assert.equal(ui.querySelector('textarea')!.value, ' It is brick ');
+    runs = [run({ remarks: [{ id: 'r1', text: 'It is brick', guid: WALL, name: 'Wall 5' }] })];
+    await click(button(ui, text('save')));
+    assert.deepEqual(of('check_act'), [{ package_id: PKG, run_id: RUN, act: { action: 'remark', remarks: [{ text: 'It is brick', guid: WALL, name: 'Wall 5' }] } }]);
+    assert.match(ui.textContent!, /It is brick/);
+    assert.equal(ui.querySelector('textarea'), null);
+    await click(button(ui, text('delete')));
+    assert.deepEqual(of('check_act')[1]!.act, { action: 'remark', remarks: [{ id: 'r1', text: null }] });
+  });
+
+  it('keeps the words when the platform refuses them, and says why', async () => {
+    select(2);
+    const ui = render(<AimCheckRemark />);
+    await click(ui.querySelector('[data-aim-check-add]'));
+    type(ui.querySelector('textarea')!, 'Wider');
+    refuse = 'No rights';
+    await click(button(ui, text('save')));
+    assert.equal(ui.querySelector('textarea')!.value, 'Wider');
+    assert.match(ui.querySelector('[role=alert]')!.textContent!, /No rights/);
+  });
+
+  it('offers no remark for a model that does not wait, without the right, or while it is corrected', async () => {
+    select(1);
+    const ui = render(<AimCheckRemark />);
+    await settle();
+    assert.ok(ui.querySelector('[data-aim-check-add]'));
+    list = [waiting({ can: { edit: false, build: false } })];
+    await act(() => checkChanged());
+    assert.equal(ui.textContent, '');
+    list = [waiting({ id: 'other', parent_id: RUN, status: 'running' })];
+    await act(() => checkChanged());
+    assert.equal(ui.textContent, text('remarkLater'));
+    list = [waiting({ id: 'other' })];
+    await act(() => checkChanged());
+    assert.equal(ui.textContent, '');
+  });
+
+  it('stands in place of Properties; a click on another element shows them with the way back to the question', async () => {
+    const ui = render(<AimModelCheckSlot><p data-properties>props</p></AimModelCheckSlot>);
+    assert.ok(ui.querySelector('[data-properties]'));
+    await act(() => openCheck());
+    await settle();
+    assert.equal(ui.querySelector('[data-properties]'), null);
+    assert.equal(of('check_show').length, 0, 'the model is in the scene already');
+    await click(ui.querySelector('[data-aim-check-question="q2"] [data-aim-check-show]'));
+    assert.deepEqual(of('check_show').at(-1), { model: `draft.${RUN}`, guids: [WALL] });
+    select(1);
+    assert.equal(ui.querySelector('[data-properties]'), null, 'what the list itself selected keeps the list');
+    select(2);
+    assert.ok(ui.querySelector('[data-properties]'));
+    const back = ui.querySelector('[data-aim-check-back]')!;
+    assert.equal(back.textContent, text('backTo', { n: 1 }), 'open questions are numbered before what the agent chose');
+    await click(back);
+    assert.equal(ui.querySelector('[data-properties]'), null);
+    act(() => closeCheck());
+    assert.ok(ui.querySelector('[data-properties]'));
+  });
+
+  it('answers with the option of the drawing, or with what the model has', async () => {
+    const ui = render(<AimModelCheckPanel />);
+    await act(() => openCheck());
+    await settle();
+    const options = ui.querySelectorAll('[data-aim-check-question="q2"] [data-aim-check-option]');
+    await click(options[1]);
+    await click(options[0]);
+    assert.deepEqual(of('check_act').map((p) => (p.act as { answers: unknown[] }).answers[0]), [{ id: 'q2', verdict: 'fix', note: '380 mm' }, { id: 'q2', verdict: 'ok', note: '300 mm' }]);
+    assert.ok(ui.querySelector('[data-aim-check-approve]')!.hasAttribute('disabled'), 'open questions stop the approval');
+    assert.equal(ui.querySelector('[data-aim-check-correct]'), null);
+  });
+
+  it('starts the paid correction only from the dialog, with the model the person chose', async () => {
+    runs = [run({ questions: [{ ...run().questions[1]!, answer: { verdict: 'fix', note: '380 mm' } }, run().questions[0]!], remarks: [{ id: 'r1', text: 'No ceiling' }] })];
+    const ui = render(<AimModelCheckPanel />);
+    await act(() => openCheck());
+    await settle();
+    const correct = ui.querySelector('[data-aim-check-correct]')!;
+    assert.equal(correct.textContent, text('correct', { count: 2 }));
+    await click(correct);
+    assert.equal(of('check_start').length, 0);
+    const dialog = document.querySelector('[data-aim-check-dialog]')!;
+    assert.match(dialog.textContent!, /380 mm.*No ceiling/s);
+    assert.match(dialog.textContent!, /Opus 5\.6.*1\.5 - 3 USD.*Sonnet 5\.6.*0\.8 - 1\.5 USD/s);
+    await click(dialog.querySelector('input[value="claude-sonnet-5-6"]'));
+    await click(dialog.querySelector('[data-aim-check-start]'));
+    assert.deepEqual(of('check_start'), [{ package_id: PKG, run_id: RUN, model: 'claude-sonnet-5-6' }]);
+    assert.equal(document.querySelector('[data-aim-check-dialog]'), null);
+  });
+
+  it('shows what a correction changed, by its points and outside them, and the way back', async () => {
+    const change = (guid: string, own: number[]) => ({ change: 'changed' as const, guid, class: 'IfcWall', name: 'Wall 5', storey: '1NP', fields: [{ key: 'bearing', from: true, to: false }], for: own });
+    list = [waiting({ parent_id: 'before', open: 0 })];
+    runs = [run({ parent_id: 'before', questions: [], checks: { compare: {
+      points: [{ n: 1, note: 'Not load-bearing', state: 'done', said: '', changed: 1 }, { n: 2, note: 'No ceiling', state: 'not_done', said: 'Not found', changed: 0 }],
+      changes: [change(WALL, [1]), change(DOOR, [])], outside: 1, more: 0,
+    } } })];
+    const ui = render(<AimModelCheckPanel />);
+    await act(() => openCheck());
+    await settle();
+    assert.equal(ui.querySelector('[data-aim-check-tab]')!.getAttribute('data-aim-check-tab'), 'changes');
+    assert.match(ui.querySelector('[data-aim-check-point="1"]')!.textContent!, /load-bearing: yes, now no/);
+    assert.match(ui.querySelector('[data-aim-check-point="2"]')!.textContent!, new RegExp(text('pointNot')));
+    assert.match(ui.querySelector('[data-aim-check-outside="1"]')!.textContent!, /Wall 5/);
+    assert.ok(ui.querySelector('[data-aim-check-revert]'));
+    assert.equal(ui.querySelector('[data-aim-check-approve]')!.hasAttribute('disabled'), false);
+  });
+
+  it('closes after the approval once the model is written, and puts it into the scene', async () => {
+    list = [waiting({ open: 0 })];
+    runs = [run({ questions: [] })];
+    const ui = render(<AimModelCheckPanel />);
+    await act(() => openCheck());
+    await settle();
+    list = [];
+    runs = [run({ questions: [], status: 'approved', intake: { status: 'planning', error: null, applied_at: null } })];
+    await click(ui.querySelector('[data-aim-check-approve]'));
+    assert.equal(useModelCheck.getState().open, true);
+    assert.match(ui.textContent!, new RegExp(text('statusSaving').slice(0, 20)));
+    runs = [run({ questions: [], status: 'approved', intake: { status: 'applied', error: null, applied_at: '2026-12-27T01:00:00Z' } })];
+    assert.equal(hostReply({ source: SOURCE, type: 'MODEL_CHECK_CHANGED' }), true);
+    await settle();
+    assert.equal(useModelCheck.getState().open, false);
+    assert.deepEqual(of('check_show').at(-1), { model: 'PASSPORT_02', guids: [] });
+  });
+
+  it('shows the model before the correction while the agent works, and can stop it', async () => {
+    list = [waiting({ id: 'fix', parent_id: 'before', status: 'running', beside: 'PASSPORT' })];
+    runs = [run({ id: 'fix', parent_id: 'before', status: 'running', progress: [{ at: '', text: 'Changing walls' }], started_at: new Date().toISOString(), spent_usd: 0.62 })];
+    await act(() => checkChanged());
+    const ui = render(<AimModelCheckPanel />);
+    await act(() => openCheck());
+    await settle();
+    assert.deepEqual(of('check_show'), [{ model: 'draft.before', guids: [], beside: 'PASSPORT' }]);
+    assert.match(ui.querySelector('[data-aim-check-working]')!.textContent!, /Changing walls.*0\.62 \/ ~1\.5 - 3 USD/s);
+    await click(ui.querySelector('[data-aim-check-stop]'));
+    assert.deepEqual(of('check_act'), [{ package_id: PKG, run_id: 'fix', act: { action: 'cancel' } }]);
+  });
+
+  it('lets one be picked when more models wait and none is in the scene', async () => {
+    const other = waiting({ id: '0198a000-0000-7000-8000-0000000000b2', package_id: '0198a000-0000-7000-8000-0000000000a2', package: 'Building B' });
+    list = [waiting({ id: '0198a000-0000-7000-8000-0000000000b3' }), other];
+    await act(() => checkChanged());
+    const ui = render(<AimModelCheckPanel />);
+    act(() => toggleCheck());
+    await settle();
+    assert.equal(ui.querySelectorAll('[data-aim-check-package]').length, 2);
+    await click(ui.querySelector(`[data-aim-check-package="${other.package_id}"]`));
+    assert.deepEqual(of('check_show'), [{ model: `draft.${other.id}`, guids: [] }]);
+    assert.equal(useModelCheck.getState().packageId, other.package_id);
+  });
+
+  it('does not ask a host without the check, and shows no remark slot', () => {
+    act(() => setAnnounced(false));
+    sent = [];
+    const ui = render(<AimCheckRemarkSlot />);
+    void showElements([WALL]);
+    assert.equal(ui.textContent, '');
+    assert.equal(sent.length, 0);
+  });
+
+  it('starts with the announcement of the host and ends with the connection', async () => {
+    act(() => setAnnounced(false));
+    const bridge = createModelsSetHandler({ post: () => undefined, onStart: () => undefined, onSettled: () => undefined, models: {}, autoload: {} } as unknown as ModelsSetBridge);
+    const announce = (actions: string[]) => bridge.handle({ source: SOURCE, type: 'HOST_ACTIONS', actions });
+    announce(['models']);
+    await settle();
+    assert.equal(useModelCheck.getState().announced, false);
+    announce(['models', 'model_check']);
+    await settle();
+    assert.equal(useModelCheck.getState().waits.length, 1);
+    bridge.dispose();
+    await settle();
+    assert.deepEqual([useModelCheck.getState().announced, useModelCheck.getState().waits.length], [false, 0]);
+  });
+
+  it('names models and prices as people read them', () => {
+    assert.equal(modelName('claude-opus-5-6'), 'Opus 5.6');
+    assert.equal(rangeText([1.5, 3], 'sk'), '1,5 - 3');
+    assert.equal(rangeText([0.6], 'sk', 2), '0,60');
+  });
+});

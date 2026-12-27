@@ -10,6 +10,7 @@
 import type { Catalogue } from '../registry';
 import { aimForkSk } from './sk/aim-fork'; // AIM-FORK: this line, fork-only strings (catalogues/aim-fork.en.ts)
 import { aimForkWallsSk } from './sk/aim-fork-walls'; // AIM-FORK: this line, wall editor strings (catalogues/aim-fork-walls.en.ts)
+import { aimForkCheckSk } from './sk/aim-fork-check'; // AIM-FORK: this line, check of the agent's model (catalogues/aim-fork-check.en.ts)
 import { panelNamesSk } from './sk/_panel-names';
 import { activityTraySk } from './sk/activity-tray';
 import { bcfSk } from './sk/bcf';
@@ -70,4 +71,5 @@ export default {
   ...webgpuTroubleshootingSk,
   ...aimForkSk, // AIM-FORK: this line
   ...aimForkWallsSk, // AIM-FORK: this line
+  ...aimForkCheckSk, // AIM-FORK: this line
 } satisfies Catalogue;

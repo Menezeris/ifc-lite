@@ -10,6 +10,7 @@
  */
 
 import { SOURCE } from './bridge-core.js';
+import { withModelCheck } from './aimModelCheckStore.js';
 import { setVerifyFocus, useAimVerify } from './aimVerifyStore.js';
 
 let reqlib: Promise<typeof import('./aimReqlib.js')> | null = null;
@@ -29,6 +30,11 @@ export function hostReply(raw: unknown): boolean {
   }
   if (typed(raw, 'PASSPORT_RESULT')) {
     void loadDigitize().then((m) => m.handlePassportResult(raw)).catch((err) => console.warn('[aim-bridge] PASSPORT_RESULT failed', err));
+    return true;
+  }
+  if (typed(raw, 'MODEL_CHECK_CHANGED')) {
+    // Somebody answered on the page of the package (AIM D-405).
+    void withModelCheck((m) => m.checkChanged()).catch((err) => console.warn('[aim-bridge] MODEL_CHECK_CHANGED failed', err));
     return true;
   }
   if (typed(raw, 'VERIFY_RESULT')) {

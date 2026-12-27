@@ -28,6 +28,8 @@ export const PASSPORT_ACTIONS = [
   'sheet', 'layers', 'confirm', 'reject', 'rework', 'add', 'update_node', 'wip', 'sheet_meta', 'sheet_save', 'storey_add',
   'values', 'values_save', 'extract', 'nameplate_photo', 'calibrate',
   'georeference', 'georeference_save', 'storeys', 'storey_update', 'proposals', 'walls', 'walls_change',
+  // the check of a model of the drawing agent (AIM D-405, aimModelCheck.ts)
+  'check_list', 'check_state', 'check_act', 'check_start', 'check_show',
 ] as const;
 export type PassportAction = (typeof PASSPORT_ACTIONS)[number];
 

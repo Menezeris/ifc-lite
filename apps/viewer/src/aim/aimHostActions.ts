@@ -48,6 +48,9 @@ export const QR_LABEL_ACTION = 'qr_label';
  */
 export const ELEMENT_HISTORY_ACTION = 'element_history';
 
+/** AIM D-405: the host has the check of the drawing agent's model (`aimModelCheck.ts`); it is asked through PASSPORT_REQUEST, no HOST_ACTION is sent. */
+export const MODEL_CHECK_ACTION = 'model_check';
+
 /**
  * AIM D-291 point 15 (viewer plan, 16 Dec): the shell's information register beside the model. `register_database`
  * opens its Database part for the selection (all of it without one), `register_files` its Files part bound to the
@@ -141,6 +144,12 @@ export function sendQrLabel(): boolean {
 export function announcesElementHistory(data: unknown): boolean {
   const raw = (data as { actions?: unknown } | null)?.actions;
   return Array.isArray(raw) && raw.includes(ELEMENT_HISTORY_ACTION);
+}
+
+/** True when a HOST_ACTIONS announcement lists `model_check`. */
+export function announcesModelCheck(data: unknown): boolean {
+  const raw = (data as { actions?: unknown } | null)?.actions;
+  return Array.isArray(raw) && raw.includes(MODEL_CHECK_ACTION);
 }
 
 /** Opens the history of the selection in the host; false when the host did not announce it. */

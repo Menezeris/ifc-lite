@@ -1,0 +1,153 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/**
+ * The check of a model of the drawing agent, in the viewer (AIM D-405, Samuel 27 Dec): what waits in the project, and what of it is open.
+ * Only state and types, so the ribbon button and the Properties panel cost the entry bundle little; what reads and writes is in `aimModelCheck.ts`,
+ * loaded with the first announcement of a host that has the check.
+ */
+
+import { create } from 'zustand';
+
+export type CheckStatus = 'queued' | 'running' | 'checking' | 'review' | 'approved' | 'failed' | 'cancelled' | 'rejected';
+
+/** A run of the agent somebody waits for: a model to check, or a correction the agent works on. */
+export interface CheckWaiting {
+  id: string;
+  package_id: string;
+  package: string;
+  discipline: string;
+  /** The code of the model it becomes, and of the building it is looked at in. */
+  model: string;
+  beside: string | null;
+  parent_id: string | null;
+  status: CheckStatus;
+  /** Questions nobody answered yet. */
+  open: number;
+  remarks: number;
+  /** `edit` = answers and remarks, `build` = the approval; a correction needs both. */
+  can: { edit: boolean; build: boolean };
+}
+
+export interface CheckOption { text: string; /** This is how the model has it. */ model: boolean }
+/** A place on a drawing; `box` = [x0, y0, x1, y1] in parts of the page. */
+export interface CheckSource { document_id: string; page: number; box?: [number, number, number, number] }
+
+export interface CheckQuestion {
+  id: string;
+  text: string;
+  /** choice = the agent chose by itself, nobody has to look at it closely. */
+  kind?: 'choice';
+  guids?: string[];
+  evidence?: Array<{ text: string; guids: string[] }>;
+  options?: CheckOption[];
+  source?: CheckSource[];
+  answer?: { verdict: 'ok' | 'fix'; note: string } | null;
+}
+
+export interface CheckRemark { id: string; text: string; guid?: string; name?: string }
+
+export interface CheckChange {
+  change: 'added' | 'removed' | 'changed';
+  guid: string;
+  class: string;
+  name: string | null;
+  storey: string | null;
+  fields?: Array<{ key: string; from: unknown; to: unknown; count?: number }>;
+  /** The points of the request it belongs to; none = nobody asked for it. */
+  for: number[];
+}
+
+/** What a correction changed, compared by the platform and not said by the agent. */
+export interface CheckCompare {
+  failed?: true;
+  points?: Array<{ n: number; text?: string; note?: string; name?: string; guids?: string[]; state: string | null; said: string; changed: number }>;
+  changes?: CheckChange[];
+  outside?: number;
+  more?: number;
+}
+
+export interface CheckRun {
+  id: string;
+  parent_id: string | null;
+  status: CheckStatus;
+  model: string;
+  spent_usd: number;
+  progress: Array<{ at: string; text: string }>;
+  checks: { schema_errors?: string[]; compare?: CheckCompare } | null;
+  questions: CheckQuestion[];
+  remarks: CheckRemark[];
+  error: string | null;
+  cancel_requested: boolean;
+  documents: Array<{ id: string; name: string }>;
+  intake: { status: string; error: string | null; applied_at: string | null } | null;
+  created_at: string;
+  started_at: string | null;
+}
+
+export interface CheckEstimate { usd: [number, number]; minutes: [number, number]; measured: boolean }
+
+export interface CheckPackage {
+  /** The deployment can run the agent. */
+  available: boolean;
+  choices: { models?: string[]; corrections?: Record<string, CheckEstimate> };
+  /** The one to decide about is first. */
+  runs: CheckRun[];
+}
+
+export type CheckTab = 'changes' | 'questions' | 'remarks' | 'drawings';
+
+export interface ModelCheckState {
+  /** The host has the check (`model_check` in HOST_ACTIONS). */
+  announced: boolean;
+  waits: CheckWaiting[];
+  /** The deployment can run the agent, so a correction can be started. */
+  available: boolean;
+  /** What was read of each package. */
+  packages: Record<string, CheckPackage>;
+  /** The list stands in the right column instead of Properties. */
+  open: boolean;
+  /** Its package; null = more models wait and one is to be picked. */
+  packageId: string | null;
+  /** The package as it was when opened, kept when it no longer waits (approved, given back). */
+  opened: CheckWaiting | null;
+  /** An element clicked while the list is open shows its properties; the list keeps its place. */
+  view: 'list' | 'element';
+  tab: CheckTab | null;
+  /** The question whose elements were shown last. */
+  question: string | null;
+  /** Unsaved words, so that a click on another element does not lose them. */
+  drafts: Record<string, string>;
+  busy: boolean;
+  error: string | null;
+}
+
+export const EMPTY_CHECK: ModelCheckState = {
+  announced: false, waits: [], available: false, packages: {}, open: false, packageId: null, opened: null, view: 'list', tab: null, question: null,
+  drafts: {}, busy: false, error: null,
+};
+
+export const useModelCheck = create<ModelCheckState>()(() => EMPTY_CHECK);
+
+const WORKS: ReadonlySet<CheckStatus> = new Set(['queued', 'running', 'checking']);
+export const checkWorks = (run: { status: CheckStatus }): boolean => WORKS.has(run.status);
+
+/** What the button stands for: a finished model, or a correction of one. The first run of a package has no model to look at yet. */
+export const checkShown = (waits: readonly CheckWaiting[]): CheckWaiting[] => waits.filter((w) => w.parent_id !== null || !checkWorks(w));
+
+/** The questions as they are numbered on the list: what the drawings left open first, then what the agent chose by itself. */
+export function numbered(run: CheckRun): Array<CheckQuestion & { n: number }> {
+  return [...run.questions.filter((q) => q.kind !== 'choice'), ...run.questions.filter((q) => q.kind === 'choice')].map((q, i) => ({ ...q, n: i + 1 }));
+}
+
+let logic: Promise<typeof import('./aimModelCheck.js')> | null = null;
+/** The logic, once: the ribbon, the bridge and the panels share it. */
+export const withModelCheck = <T>(run: (m: typeof import('./aimModelCheck.js')) => T | Promise<T>): Promise<T> =>
+  (logic ??= import('./aimModelCheck.js')).then(run);
+
+/** HOST_ACTIONS says whether the host has the check; without a host nothing of it stays. */
+export function announceModelCheck(announced: boolean): void {
+  if (!announced && !useModelCheck.getState().announced) return;
+  void withModelCheck((m) => m.setAnnounced(announced)).catch((err: unknown) => console.warn('[aim-bridge] model check failed', err));
+}

@@ -37,7 +37,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { Boxes, Camera, Database, FolderOpen, ScanLine, FileUp, History, ListChecks, Map as MapIcon, MapPin, Network, Package, QrCode, RotateCcw, Ruler } from 'lucide-react';
+import { Boxes, Camera, ClipboardCheck, Database, FolderOpen, ScanLine, FileUp, History, ListChecks, Map as MapIcon, MapPin, Network, Package, QrCode, RotateCcw, Ruler } from 'lucide-react';
 import { useViewerStore } from '@/store';
 import { useCapturePinsStore } from './capturePinsStore';
 import {
@@ -58,6 +58,8 @@ import { sendDigitization, sendHostAction, sendQrLabel, sendRegisterAction, useA
 import { useSiteNotePlace } from './siteNotePlace';
 import { toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { useTranslation } from '@/i18n';
+import { checkLabel, useCheckButton } from './AimModelCheckSlot';
+import { withModelCheck } from './aimModelCheckStore.js';
 import { useAimVerify } from './aimVerifyStore';
 import { requestIcddCheck, requestIcddExport, useAimIcdd } from './aimIcddStore';
 import { isBusy } from './icddPlan';
@@ -141,6 +143,20 @@ export function DocumentsRibbonTab() {
   const qrLabel = useAimHostActions((st) => st.qrLabel);
   const digitizationAnnounced = useAimHostActions((st) => st.digitization);
   const { t } = useTranslation();
+  // AIM D-405: a model of the drawing agent waits for its check, or its correction runs
+  const check = useCheckButton();
+  const checkButton = check && (
+    <RibbonContentLargeButton
+      icon={ClipboardCheck}
+      contentLabel={checkLabel(t, check)}
+      contentSource="extension"
+      contentId="aim-model-check"
+      data-ribbon-extension="aim-model-check"
+      tooltip={t('aimFork.check.buttonHint')}
+      active={check.active}
+      onClick={() => void withModelCheck((m) => m.toggleCheck())}
+    />
+  );
   const siteNotes = useSiteNotePlace((st) => st.available);
   const siteNotePlacing = useSiteNotePlace((st) => st.placing);
   const digitizeOn = useAimDigitize((st) => st.activeDoc !== null);
@@ -245,11 +261,11 @@ export function DocumentsRibbonTab() {
         </>
       )}
 
-      {!digitizeSheet && digitizationAnnounced && (
+      {!digitizeSheet && (digitizationAnnounced || check) && (
         <>
           {/* Samuel 23 Dec: with the passport model in the scene, its package of drawings is one click away. */}
           <RibbonGroup label={t('aimFork.digitize.group')}>
-            <RibbonContentLargeButton
+            {digitizationAnnounced && <RibbonContentLargeButton
               icon={ScanLine}
               contentLabel={t('aimFork.digitize.mode')}
               contentSource="extension"
@@ -257,7 +273,8 @@ export function DocumentsRibbonTab() {
               data-ribbon-extension="aim-digitize-open"
               tooltip={t('aimFork.digitize.openHint')}
               onClick={() => sendDigitization()}
-            />
+            />}
+            {checkButton}
           </RibbonGroup>
 
           <RibbonGroupDivider />
@@ -289,6 +306,7 @@ export function DocumentsRibbonTab() {
                 onClick={() => sendDigitization()}
               />
             )}
+            {checkButton}
             {digitizeOn && (
               <Suspense fallback={null}>
                 <AimDigitizeControls docId={digitizeSheet} ribbon />

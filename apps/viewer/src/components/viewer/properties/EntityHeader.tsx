@@ -18,6 +18,7 @@ import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useTranslation } from '@/i18n';
 import { ACTION_NAME_KEYS } from '@/lib/commands/action-names';
+import { AimCheckRemarkSlot } from '@/aim/AimModelCheckSlot'; // AIM-FORK: AIM D-405
 import { EntityHeaderActions } from './EntityHeaderActions';
 import { UnitDisplayControl } from './UnitDisplayControl';
 import { EXPRESS_GLOBAL_ID_ATTRIBUTE } from './express-labels';
@@ -69,6 +70,7 @@ export function EntityHeader({ name, entityType, typeLine, layersMerged, globalI
           )}
         </div>
       </div>
+      {/* >>> AIM-FORK: "Pripomienka pre agenta" while the model waits for its check (AIM D-405) <<< AIM-FORK */}<AimCheckRemarkSlot />
       <div role="toolbar" aria-label={t('properties.panel.entityActionsLabel')} className="flex items-center gap-0.5 px-1.5 py-1">
         <EntityHeaderActions />
         {/* Display-unit converter (issue #1573 proposal 2): covers both the

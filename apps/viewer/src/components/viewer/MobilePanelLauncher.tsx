@@ -31,6 +31,7 @@ import { useBottomPanelFlags } from '@/hooks/useBottomPanelFlags';
 import { activeBottomPanel } from '@/lib/panels/bottom-panels';
 import { getPanelDef, type WorkspacePanelId } from '@/lib/panels/registry';
 import { MobilePanelHost } from './MobilePanelHost';
+import { AimCheckMobileEntry } from '@/aim/AimModelCheckSlot'; // AIM-FORK: AIM D-405
 import { mobileNavRowStyle } from './mobile-overlay-layout';
 import { mobileCommandPlacement, mobilePanelHost } from '@/lib/layout/form-factor';
 
@@ -92,6 +93,9 @@ export function MobilePanelLauncher() {
           )}
           <MobilePanelHost title={t('shellChrome.layout.panelsLabel')} onClose={inline ? undefined : () => setListOpen(false)}>
             <ul data-mobile-panel-list className="py-1">
+              {/* >>> AIM-FORK: a phone has no ribbon, so Kontrola of the agent's model is here (AIM D-405) */}
+              <AimCheckMobileEntry onOpen={() => { openMobilePanel('properties'); }} />
+              {/* <<< AIM-FORK */}
               {railIds.map((id) => {
                 const def = getPanelDef(id);
                 if (!def) return null;
