@@ -11,6 +11,7 @@ import type { Catalogue } from '../registry';
 import { aimForkCs } from './cs/aim-fork'; // AIM-FORK: this line, fork-only strings (catalogues/aim-fork.en.ts)
 import { aimForkWallsCs } from './cs/aim-fork-walls'; // AIM-FORK: this line, wall editor strings (catalogues/aim-fork-walls.en.ts)
 import { aimForkCheckCs } from './cs/aim-fork-check'; // AIM-FORK: this line, check of the agent's model (catalogues/aim-fork-check.en.ts)
+import { aimForkRealityCs } from './cs/aim-fork-reality'; // AIM-FORK: this line, the layer Reality (catalogues/aim-fork-reality.en.ts)
 import { panelNamesCs } from './cs/_panel-names';
 import { activityTrayCs } from './cs/activity-tray';
 import { bcfCs } from './cs/bcf';
@@ -72,4 +73,5 @@ export default {
   ...aimForkCs, // AIM-FORK: this line
   ...aimForkWallsCs, // AIM-FORK: this line
   ...aimForkCheckCs, // AIM-FORK: this line
+  ...aimForkRealityCs, // AIM-FORK: this line
 } satisfies Catalogue;

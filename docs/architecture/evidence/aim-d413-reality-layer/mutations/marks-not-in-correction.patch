@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimModelCheck.ts a/apps/viewer/src/aim/aimModelCheck.ts
+index 30a3ef80..36e9316d 100644
+--- b/apps/viewer/src/aim/aimModelCheck.ts
++++ a/apps/viewer/src/aim/aimModelCheck.ts
+@@ -342,7 +342,7 @@ export function wanted(run: CheckRun, news: readonly CheckNews[] = [], say: (new
+   const rows = [
+     ...numbered(run).filter((q) => q.answer?.verdict === 'fix').map((q) => ({ key: q.id, about: q.text, text: q.answer?.note ?? '' })),
+     ...run.remarks.map((r) => ({ key: r.id, about: r.name ?? '', text: r.text })),
+-    
++    ...news.map((r, i) => ({ key: `reality:${i}`, about: r.name ?? '', text: say(r) })),
+   ].map((row, i) => ({ ...row, n: i + 1 }));
+   const hints = run.hints ?? [];
+   const numberOf = (id: string) => rows.find((r) => r.key === id)?.n;

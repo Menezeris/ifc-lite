@@ -1,0 +1,162 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/**
+ * "Čo je v skutočnosti inak" (AIM D-413): the marks of the open drawing by their numbers, the one being written with its words and size, the text for the
+ * whole building, and the way to Drawing digitization, where the agent gets them.
+ */
+
+import { useContext, useEffect, useRef } from 'react';
+import { Pencil, Trash2 } from 'lucide-react';
+import { useTranslation } from '@/i18n';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { PanelHeader } from '@/components/ui/panel-header';
+import { Textarea } from '@/components/ui/textarea';
+import { PanelHostHeaderContext } from '@/lib/panels/DeferredPanel';
+import { changeDraft, dropDraft, editMark, hideLayer, marksOf, openDrawing, removeMark, saveDraft, saveWords, select, useInDigitization } from './realityLayer.js';
+import { useReality, type RealityDraft, type RealityMark, type RealityTool } from './realityLayerStore.js';
+
+const MAX_TEXT = 500;
+const MAX_WORDS = 4000;
+const SAVING = 'saving';
+
+export function AimRealityPanel() {
+  const { t } = useTranslation();
+  const docId = useReality((s) => s.docId);
+  const layer = useReality((s) => (s.docId ? s.layers[s.docId] : null));
+  const { draft, words, busy, error, nowhere } = useReality();
+  const titled = useContext(PanelHostHeaderContext); // the phone's sheet has its own title and Close
+  if (!docId || !layer) return null;
+  const own = marksOf(layer, docId);
+  const fresh = draft && !own.some((m) => m.id === draft.id) ? draft : null;
+  return (
+    <section className="flex h-full min-h-0 flex-col bg-background text-sm" data-aim-reality-panel aria-label={t('aimFork.reality.title')}>
+      {!titled && <PanelHeader icon={<Pencil />} title={t('aimFork.reality.title')} onClose={() => void hideLayer()} />}
+      <div className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto p-3">
+        {own.length === 0 && !fresh && <p className="text-muted-foreground">{t(layer.can_edit ? 'aimFork.reality.empty' : 'aimFork.reality.none')}</p>}
+        <ol className="grid gap-2">
+          {own.map((m) => (draft?.id === m.id ? <Writing key={m.id} draft={draft} n={m.n} /> : <Mark key={m.id} mark={m} canEdit={layer.can_edit} />))}
+          {fresh && <Writing draft={fresh} n={Math.max(0, ...own.map((m) => m.n)) + 1} />}
+        </ol>
+        <Others marks={layer.marks.filter((m) => m.document_id !== docId)} />
+        <label className="mt-1 grid gap-1 font-medium">
+          {t('aimFork.reality.building')}
+          {layer.can_edit ? (
+            <Textarea rows={3} maxLength={MAX_WORDS} className="font-normal" placeholder={t('aimFork.reality.buildingPlaceholder')} value={words ?? layer.text}
+              onChange={(e) => useReality.setState({ words: e.target.value })} onBlur={() => void saveWords()} data-aim-reality-words />
+          ) : <span className="font-normal whitespace-pre-wrap">{layer.text || t('aimFork.reality.none')}</span>}
+          <span className="text-xs font-normal text-muted-foreground">{t('aimFork.reality.buildingHint')}</span>
+        </label>
+      </div>
+      {(error || nowhere) && (
+        <p role="alert" className="border-t border-border px-3 py-2 text-xs text-destructive">
+          {error ? ('key' in error ? t(`aimFork.reality.${error.key}`) : error.message) : t('aimFork.reality.nowhere')}
+        </p>
+      )}
+      <footer className="flex flex-wrap gap-2 border-t border-border p-3">
+        <Button variant="outline" className="flex-1" onClick={() => void hideLayer()} data-aim-reality-close>{t('aimFork.reality.close')}</Button>
+        {layer.can_edit && <Button className="flex-1" disabled={busy} onClick={() => void useInDigitization()} data-aim-reality-use>{t('aimFork.reality.use')}</Button>}
+      </footer>
+    </section>
+  );
+}
+
+function Badge({ n }: { n: number }) {
+  return <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#7a2bbf] text-xs font-bold text-white tabular-nums">{n}</span>;
+}
+
+/** "šípka a text", "čiara, 900 mm", "čiara, bez kóty, rozmer bude odhad z kresby". */
+function useKindText(): (kind: RealityTool, mm: number | null) => string {
+  const { t, locale } = useTranslation();
+  return (kind, mm) => {
+    const size = mm !== null ? `${new Intl.NumberFormat(locale).format(mm)} mm` : kind === 'line' || kind === 'free' ? t('aimFork.reality.noSize') : '';
+    return [t(`aimFork.reality.kind.${kind}`), size].filter(Boolean).join(', ');
+  };
+}
+
+function Mark({ mark, canEdit }: { mark: RealityMark; canEdit: boolean }) {
+  const { t } = useTranslation();
+  const kindText = useKindText();
+  const selected = useReality((s) => s.selected === mark.id);
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => { if (selected) ref.current?.scrollIntoView?.({ block: 'nearest' }); }, [selected]);
+  const saved = mark.id !== SAVING;
+  return (
+    <li ref={ref} className={cn('flex items-start gap-2 rounded-md border p-2', selected ? 'border-[#7a2bbf]' : 'border-border')} data-aim-reality-item={mark.n}>
+      <button type="button" className="flex min-w-0 flex-1 items-start gap-2 text-left" aria-pressed={selected} onClick={() => select(selected ? null : mark.id)}>
+        <Badge n={mark.n} />
+        <span className="grid min-w-0 flex-1">
+          {mark.text && <span className="break-words">{mark.text}</span>}
+          <span className="text-xs text-muted-foreground">{kindText(mark.kind, mark.size_mm)}</span>
+        </span>
+      </button>
+      {canEdit && (
+        <>
+          <Button variant="ghost" size="icon-xs" disabled={!saved} aria-label={t('aimFork.reality.edit', { n: mark.n })} title={t('aimFork.reality.edit', { n: mark.n })}
+            onClick={() => editMark(mark)} data-aim-reality-edit><Pencil className="size-3.5" aria-hidden /></Button>
+          <Button variant="ghost" size="icon-xs" disabled={!saved} aria-label={t('aimFork.reality.remove', { n: mark.n })} title={t('aimFork.reality.remove', { n: mark.n })}
+            onClick={() => void removeMark(mark)} data-aim-reality-remove><Trash2 className="size-3.5" aria-hidden /></Button>
+        </>
+      )}
+    </li>
+  );
+}
+
+/** The mark being written: Enter saves it, Esc gives it up. */
+function Writing({ draft, n }: { draft: RealityDraft; n: number }) {
+  const { t } = useTranslation();
+  const need = useReality((s) => (s.error && 'key' in s.error ? s.error.key : null));
+  const first = useRef<HTMLInputElement>(null);
+  const { id, points } = draft;
+  useEffect(() => { first.current?.focus(); }, [id, points]);
+  const dim = draft.kind === 'dim';
+  const size = draft.kind === 'dim' || draft.kind === 'line' || draft.kind === 'free';
+  const words = (
+    <label key="text" className="grid gap-1 text-xs font-medium">
+      {t(draft.kind === 'arrow' ? 'aimFork.reality.text' : 'aimFork.reality.textOptional')}
+      <Input ref={dim ? undefined : first} value={draft.text} maxLength={MAX_TEXT} aria-invalid={need === 'needText'} placeholder={t(`aimFork.reality.example.${draft.kind}`)}
+        className="font-normal" onChange={(e) => changeDraft({ text: e.target.value })} data-aim-reality-text />
+    </label>
+  );
+  return (
+    <li className="rounded-md border border-[#7a2bbf] p-2" data-aim-reality-writing>
+      <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); void saveDraft(); }}
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); dropDraft(); } }}>
+        <span className="flex items-center gap-2 text-xs text-muted-foreground"><Badge n={n} />{t(`aimFork.reality.kind.${draft.kind}`)}</span>
+        {!dim && words}
+        {size && (
+          <label key="size" className="grid gap-1 text-xs font-medium">
+            {t(dim ? 'aimFork.reality.size' : 'aimFork.reality.sizeOptional')}
+            <Input ref={dim ? first : undefined} value={draft.size} inputMode="numeric" maxLength={12} aria-invalid={need === 'needSize'} placeholder="2100"
+              className="font-normal" onChange={(e) => changeDraft({ size: e.target.value })} data-aim-reality-size />
+          </label>
+        )}
+        {dim && words}
+        <div className="flex gap-2">
+          <Button type="submit" size="sm" data-aim-reality-save>{t('aimFork.reality.save')}</Button>
+          <Button type="button" size="sm" variant="outline" onClick={dropDraft} data-aim-reality-drop>{t('aimFork.reality.drop')}</Button>
+        </div>
+      </form>
+    </li>
+  );
+}
+
+/** The layer belongs to the whole package: where else something is marked. */
+function Others({ marks }: { marks: RealityMark[] }) {
+  const { t } = useTranslation();
+  if (marks.length === 0) return null;
+  const drawings = [...new Map(marks.map((m) => [m.document_id, m.name]))];
+  return (
+    <div className="grid gap-1 text-xs text-muted-foreground" data-aim-reality-others>
+      {t('aimFork.reality.others')}
+      {drawings.map(([id, name]) => (
+        <button key={id} type="button" className="min-h-6 truncate text-left text-primary hover:underline" onClick={() => openDrawing(id)}>
+          {`${name} (${marks.filter((m) => m.document_id === id).length})`}
+        </button>
+      ))}
+    </div>
+  );
+}

@@ -22,6 +22,7 @@ import { activateIfSheet, decide, probeSheet, setActive, setAnswerFields, step, 
 import { candidateOfNode, ELEMENT_PALETTE, isProposedNode, nodeOfGuid, reviewOrder } from './digitizePlan.js';
 import { finishRoom, setElementKey, setSceneSelect, setTool, undoPoint } from './aimDigitizeEdit.js';
 import { selectedGuid, selectGuidIn3d } from './digitizeScene.js';
+import { useReality } from './realityLayerStore.js';
 import { useViewerStore } from '@/store';
 import { DOC_ICON, docButtonClass } from './docToolbar.js';
 import { AimDigitizeSheetMeta } from './AimDigitizeSheetMeta.js';
@@ -126,6 +127,8 @@ function useDigitizeDoc(docId: string) {
       if (typing(document.activeElement)) return;
       // the keys belong to the walls while they are corrected over this drawing (D-321)
       if (useRoomsEdit.getState().edit?.view === 'sheet') return;
+      // and to the layer Reality while something is drawn into it (D-413)
+      if (useReality.getState().tool || useReality.getState().draft) return;
       if (outlineKey(e)) {
         e.preventDefault();
         e.stopPropagation();

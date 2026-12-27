@@ -19,7 +19,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { checkCount, checkShown, checkWorks, useModelCheck, type CheckRun, type CheckTab, type CheckWaiting } from './aimModelCheckStore.js';
 import { closeCheck, decideRun, doubtful, isLoss, openCheck, openPoints, pickAnother, setDraft, takesWords, undecided, wanted, writeRemark } from './aimModelCheck.js';
-import { AiModelSelect, AimCheckCorrection, rangeText } from './AimCheckCorrection.js';
+import { AiModelSelect, AimCheckCorrection, rangeText, useNewsWords } from './AimCheckCorrection.js';
 import { ChangesList, DrawingsList, MAX_WORDS, QuestionsList, RemarksList } from './AimModelCheckCards.js';
 
 /** The draft of the remark on the whole model. */
@@ -171,7 +171,8 @@ function Decision({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
   const more = useModelCheck((s) => s.drafts[MORE] ?? '');
   const pack = useModelCheck((s) => s.packages[waiting.package_id]);
   const { edit, build } = waiting.can;
-  const changes = wanted(run);
+  const news = pack?.reality?.news ?? [];
+  const changes = wanted(run, news, useNewsWords());
   const doubts = changes.filter(doubtful);
   const open = undecided(run);
   const broken = (run.checks?.schema_errors?.length ?? 0) > 0;
@@ -186,6 +187,7 @@ function Decision({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
   if (!edit && !build) return <p className="border-t border-border p-3 text-xs text-muted-foreground">{t('aimFork.check.readOnly')}</p>;
   const failed = run.status === 'failed';
   const correcting = changes.length > 0 || more.trim() !== '';
+  // the layer Reality can be drawn further for the next model, so its marks are not among the open points of an approval (AIM D-413)
   const revert = async () => {
     if (await confirmDialog({ title: t('aimFork.check.revert'), description: t('aimFork.check.revertAsk'), confirmLabel: t('aimFork.check.revert') })) await decideRun(id, run.id, 'revert');
   };
@@ -235,7 +237,8 @@ function Decision({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
           <Button disabled={busy || !edit || !build || !pack?.available} onClick={() => void correct()} data-aim-check-correct>{t('aimFork.check.correct')}</Button>
           <p className="text-xs text-muted-foreground">
             {!pack?.available ? t('aimFork.check.noAgent') : !edit || !build ? t('aimFork.check.noBuild')
-              : [t('aimFork.check.requested', { count: changes.length + (more.trim() ? 1 : 0) }), open > 0 ? t('aimFork.check.dialogOpen', { count: open }) : ''].filter(Boolean).join(' ')}
+              : [t('aimFork.check.requested', { count: changes.length + (more.trim() ? 1 : 0) }), open > 0 ? t('aimFork.check.dialogOpen', { count: open }) : '',
+                news.length > 0 ? t('aimFork.reality.asked.news', { count: news.length }) : ''].filter(Boolean).join(' ')}
           </p>
           {doubts.length > 0 && <p className="text-xs font-medium text-warn">{t('aimFork.check.hintTop', { numbers: doubts.map((d) => d.n).join(', ') })}</p>}
           {approval}
