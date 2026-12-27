@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/photoCamera.ts a/apps/viewer/src/aim/photoCamera.ts
+index 81fdc0a4a..da8f874e5 100644
+--- b/apps/viewer/src/aim/photoCamera.ts
++++ a/apps/viewer/src/aim/photoCamera.ts
+@@ -99,7 +99,7 @@ export function parsePhotoCamera(data: unknown): { camera: PhotoCameraRequest |
+       world: pointOf(c.world),
+       guid: guidOf(c.guid),
+       ...limitPose({ yaw: c.yaw, pitch: c.pitch, fov: c.fov }),
+-      
++      ...(finite(c.height) && c.height > 0 ? { height: c.height } : {}),
+     },
+     pick: m.pick === true,
+   };
