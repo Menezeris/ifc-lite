@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/docLinks.ts a/apps/viewer/src/aim/docLinks.ts
+index dd6ad1480..96de78fbc 100644
+--- b/apps/viewer/src/aim/docLinks.ts
++++ a/apps/viewer/src/aim/docLinks.ts
+@@ -212,6 +212,7 @@ const selectDocLinkTarget = (t: DocLinkTarget): boolean => selectGuid(t.guid) ||
+  */
+ export function openDocLinkTarget(t: DocLinkTarget): boolean {
+   if (selectDocLinkTarget(t)) return true;
++  askHost([t.guid, ...(t.members ?? []).slice(0, 1)]);
+   return false;
+ }
+ 
