@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/photoCamera.ts a/apps/viewer/src/aim/photoCamera.ts
+index 65fa8f989..35c5392af 100644
+--- b/apps/viewer/src/aim/photoCamera.ts
++++ a/apps/viewer/src/aim/photoCamera.ts
+@@ -154,6 +154,7 @@ export function leavePhotoPlace(): void {
+   const { camera, away } = usePhotoCamera.getState();
+   if (!camera || away) return;
+   usePhotoCamera.setState({ away: true });
++  postPhotoCamera({ source: SOURCE, type: 'PHOTO_AWAY' });
+ }
+ 
+ /** Handles the host's messages of the linked photo; true when the message was one. */
