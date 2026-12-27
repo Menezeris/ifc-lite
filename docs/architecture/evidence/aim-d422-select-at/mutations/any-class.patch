@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/selectAtPlan.ts a/apps/viewer/src/aim/selectAtPlan.ts
+index 463d0698..27be8ecd 100644
+--- b/apps/viewer/src/aim/selectAtPlan.ts
++++ a/apps/viewer/src/aim/selectAtPlan.ts
+@@ -33,7 +33,7 @@ export function parseSelectAt(raw: unknown): SelectAt | null {
+ export function typeMatches(type: string, wanted: readonly string[]): boolean {
+   if (wanted.length === 0) return true;
+   const plain = (t: string) => t.toLowerCase().replace(/standardcase$/, '');
+-  return true;
++  return wanted.some((w) => plain(w) === plain(type));
+ }
+ 
+ export interface ScreenPoint {
