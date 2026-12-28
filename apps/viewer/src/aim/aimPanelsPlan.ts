@@ -12,6 +12,7 @@
 
 import { BOTTOM_PANEL_FLAG, isBottomPanel, type BottomPanelFlag } from '@/lib/panels/bottom-panels';
 import { sideDockedPanels } from './aimSideDock.js';
+import { rightPaneHasPanel } from './rightPane.js';
 import { PANEL_KEYS, isPanelKey, panelCatalog, panelIdOf, type PanelKey } from './aimPanelList.js';
 import type { PanelLayoutRequest, PanelsRequest } from './view-protocol.js';
 
@@ -95,7 +96,7 @@ export function describePanels(s: PanelsStore): Record<PanelKey, PanelInfo> & { 
   for (const row of panelCatalog()) {
     out[row.key] = { ...panelInfo(s, row.key), home: row.home, ...(row.shortcut ? { shortcut: row.shortcut } : {}) };
   }
-  return Object.assign(out, { right_width_pct: s.sidebarMode === 'collapsed' ? null : Math.round(s.sidebarWidthPct) });
+  return Object.assign(out, { right_width_pct: s.sidebarMode === 'collapsed' || !rightPaneHasPanel(s) ? null : Math.round(s.sidebarWidthPct) });
 }
 
 /** Zoznam platných mien pre hlásenie neznámeho panela. */

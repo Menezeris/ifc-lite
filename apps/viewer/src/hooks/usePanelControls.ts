@@ -28,6 +28,7 @@ import { useBottomPanelFlags } from './useBottomPanelFlags';
 // >>> AIM-FORK
 import { sideDockedPanels } from '@/aim/aimSideDock';
 import { propertiesClickCollapses } from '@/aim/aimRailToggle';
+import { rightPaneHasPanel } from '@/aim/rightPane';
 // <<< AIM-FORK
 import { openPanelWindow, closePanelWindow } from '@/services/panel-windows';
 
@@ -195,6 +196,9 @@ export function usePanelControls(): PanelControls {
       useViewerStore.getState().setLeftPanelCollapsed(true);
       return;
     }
+    // >>> AIM-FORK: closing floating Properties closes them, they do not come back in a column nobody had open
+    if (id === 'properties' && !rightPaneHasPanel(useViewerStore.getState())) useViewerStore.getState().setSidebarMode('collapsed');
+    // <<< AIM-FORK
     // If it was the lower split half, leave the split too (#1266).
     if (useViewerStore.getState().sidebarSecondaryPanel === id) {
       useViewerStore.getState().setSidebarSecondaryPanel(null);
