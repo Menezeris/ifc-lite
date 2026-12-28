@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/siteRecordList.ts a/apps/viewer/src/aim/siteRecordList.ts
+index 3f717662e..2deb0a9ce 100644
+--- b/apps/viewer/src/aim/siteRecordList.ts
++++ a/apps/viewer/src/aim/siteRecordList.ts
+@@ -36,7 +36,7 @@ export function readSiteRecords(raw: unknown): SiteRecord[] {
+     const world = at && [at.x, at.y, at.z].every(Number.isFinite) ? (at as SiteRecord['world']) : undefined;
+     return [{
+       id, kind: r.kind as SiteRecordKind, personal: r.personal === true, name: text(r.name), room: text(r.room), takenAt: text(r.takenAt),
+-      aligned: Boolean(r.aligned), world, anchorGuid: text(r.anchorGuid), level: Number.isFinite(r.level) ? (r.level as number) : undefined,
++      aligned: r.aligned === true, world, anchorGuid: text(r.anchorGuid), level: Number.isFinite(r.level) ? (r.level as number) : undefined,
+     }];
+   });
+ }
