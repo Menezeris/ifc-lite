@@ -21,6 +21,8 @@
  *  - `reality` {document_id}: vrstva Skutočnosť balíka výkresu (AIM D-413, `realityLayer.ts`; null = nie je to výkres balíka), `reality_save`
  *    {document_id, mark}, `reality_remove` {document_id, id}, `reality_text` {package_id, text}: jej značky a text pre celú stavbu, `reality_use`
  *    {package_id}: otvorí balík v Digitalizácii výkresov;
+ *  - `dictation_start` {language?}, `dictation_stop` {discard?}: diktovanie do tejto vrstvy (`realityDictation.ts`); počúva host, lebo viewer je rám z inej
+ *    adresy. Slová idú po častiach v `DICTATION_TEXT {text, error?}`; či host vie počúvať, hovorí `dictation` v odpovedi na `reality`;
  *  - `wip` {}: AIM postaví rozpracovaný model, ak je čas (pravidlo drží AIM), a povie, kde stojí.
  * Host -> viewer: `PASSPORT_RESULT {id, ok, data?, error?, code?}`.
  */
@@ -34,7 +36,7 @@ export const PASSPORT_ACTIONS = [
   // the check of a model of the drawing agent (AIM D-405, aimModelCheck.ts)
   'check_list', 'check_state', 'check_act', 'check_start', 'check_show', 'check_page',
   // how the building really is, drawn over the drawing (AIM D-413, realityLayer.ts)
-  'reality', 'reality_save', 'reality_remove', 'reality_text', 'reality_use',
+  'reality', 'reality_save', 'reality_remove', 'reality_text', 'reality_use', 'dictation_start', 'dictation_stop',
 ] as const;
 export type PassportAction = (typeof PASSPORT_ACTIONS)[number];
 

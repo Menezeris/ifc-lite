@@ -18,9 +18,11 @@ import { startFoldsSidebarPane } from '@/components/viewer/welcome/useEmptyStart
 import { AimRealityBar } from './AimRealityBar.js';
 import { AimRealitySlot } from './AimRealitySlot.js';
 import { handlePassportResult, useAimDigitize } from './aimDigitize.js';
+import { useAimDocLinksStore, pageKey, type DocLink } from './docLinks.js';
+import { hostReply } from './hostReplies.js';
 import { SOURCE } from './bridge-core.js';
 import { setIdsHostPost } from './idsHost.js';
-import { EMPTY_REALITY, useReality, type RealityLayer, type RealityMark } from './realityLayerStore.js';
+import { EMPTY_REALITY, useReality, type RealityLayer, type RealityMark, type SpokenMark } from './realityLayerStore.js';
 
 const DOC = '0198a000-0000-7000-8000-0000000000d1';
 const OTHER = '0198a000-0000-7000-8000-0000000000d2';
@@ -32,13 +34,17 @@ let sent: Request[];
 let layer: RealityLayer | null;
 let refuse: string | null;
 let ids: number;
+let dictation: unknown;
+let said: SpokenMark | null;
 
 const mark = (over: Partial<RealityMark> = {}): RealityMark => ({
   id: 'm1', n: 1, document_id: DOC, name: '1NP', page: 1, kind: 'cross', points: [{ x: 10, y: 10 }, { x: 20, y: 20 }], text: 'No stairs here', size_mm: null, ...over,
 });
 
 function answer({ action, payload }: Request): unknown {
-  if (action === 'reality') return { layer };
+  if (action === 'reality') return { layer, dictation };
+  if (action === 'dictation_start') return { language: payload.language };
+  if (action === 'dictation_stop') return { said: payload.discard ? null : said };
   if (!layer) return {};
   if (action === 'reality_save') {
     const { id, ...m } = payload.mark as Partial<RealityMark>;
@@ -118,6 +124,9 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
     layer = { package_id: PKG, text: '', marks: [mark()], can_edit: true };
     refuse = null;
     ids = 0;
+    dictation = { language: 'sk' };
+    said = null;
+    useAimDocLinksStore.setState({ pages: new Map() });
     useReality.setState(EMPTY_REALITY, true);
     useAimDigitize.setState({ sheets: { [DOC]: { kind: 'sheet', name: '1NP', calibrated: [] } as never, [OTHER]: { kind: 'sheet', name: 'A', calibrated: [] } as never, plain: { kind: 'none' } } });
     useViewerStore.setState({ selectedEntity: null, sidebarActivePanel: 'properties', startFoldLifted: { left: false, right: false } });
@@ -302,5 +311,127 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
       queueMicrotask(() => handlePassportResult({ source: SOURCE, type: 'PASSPORT_RESULT', id: r.id, ok: false, error: 'unknown action' }));
     });
     assert.equal((await open()).querySelector('[data-aim-reality-switch]'), null);
+  });
+
+  const spoken = (over: Partial<SpokenMark>): SpokenMark => ({ kind: 'arrow', size_mm: null, text: '', rest: '', ...over });
+  const hear = async (words: string, error?: string) => {
+    act(() => { assert.ok(hostReply({ source: SOURCE, type: 'DICTATION_TEXT', text: words, ...(error ? { error } : {}) })); });
+    await settle();
+  };
+  const mic = (ui: ParentNode, into: string, what: string) => ui.querySelector<HTMLElement>(`[data-aim-reality-dictate="${into}"] [data-aim-reality-${what}]`);
+  const value = (ui: ParentNode, field: string) => ui.querySelector<HTMLInputElement>(`[data-aim-reality-${field}]`)?.value;
+  const select = (el: Element | null, v: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(el, v);
+    el!.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+  it('has no microphone when the host cannot listen', async () => {
+    dictation = undefined;
+    const ui = await on();
+    await tool(ui, 'line');
+    await drag(ui, [100, 100], [300, 100]);
+    assert.ok(ui.querySelector('[data-aim-reality-writing]'));
+    assert.equal(ui.querySelector('[data-aim-reality-dictate]'), null);
+    assert.equal(ui.querySelector('[data-aim-reality-tool="say"]'), null);
+  });
+
+  it('dictates into a mark: the words while they come, the size into its own field, and back', async () => {
+    const ui = await on();
+    await tool(ui, 'line');
+    await drag(ui, [100, 100], [300, 100]);
+    type(ui.querySelector('[data-aim-reality-text]'), 'new');
+    await click(mic(ui, 'draft', 'mic'));
+    assert.deepEqual(of('dictation_start'), [{ language: 'sk' }]);
+    assert.ok(ui.textContent!.includes(text('listeningMark')));
+    await hear('partition 100');
+    assert.equal(value(ui, 'text'), 'new partition 100');
+    said = spoken({ kind: 'line', size_mm: 100, text: 'partition 100 mm', rest: 'partition' });
+    await click(mic(ui, 'draft', 'done'));
+    assert.deepEqual([value(ui, 'text'), value(ui, 'size')], ['new partition', '100']);
+    assert.equal(of('reality_save').length, 0, 'the person sees it before it is saved');
+    await click(mic(ui, 'draft', 'undo'));
+    assert.deepEqual([value(ui, 'text'), value(ui, 'size'), mic(ui, 'draft', 'undo')], ['new', '', null]);
+    assert.equal(ui.querySelector('[data-aim-reality-kind]'), null, 'a mark drawn with its tool keeps its kind');
+  });
+
+  it('a place pointed at gets its kind from the sentence, and the person may change it before saving', async () => {
+    const ui = await on();
+    await tool(ui, 'say');
+    await drag(ui, [100, 100], [300, 102]);
+    assert.equal(of('dictation_start').length, 1, 'it listens at once');
+    said = spoken({ kind: 'line', size_mm: 100, text: 'priečka, 100 mm', rest: 'priečka' });
+    await click(mic(ui, 'draft', 'done'));
+    assert.deepEqual([value(ui, 'kind'), value(ui, 'text'), value(ui, 'size')], ['line', 'priečka', '100']);
+    select(ui.querySelector('[data-aim-reality-kind]'), 'arrow');
+    assert.deepEqual([value(ui, 'text'), value(ui, 'size')], ['priečka, 100 mm', undefined]);
+    select(ui.querySelector('[data-aim-reality-kind]'), 'line');
+    await submit(ui);
+    assert.deepEqual(of('reality_save'), [{ document_id: DOC, mark: { page: 1, kind: 'line', points: [{ x: 10, y: 20 }, { x: 30, y: 20 }], text: 'priečka', size_mm: 100 } }]);
+  });
+
+  it('a tap crosses out the element there, but not a whole room; otherwise it is an arrow', async () => {
+    const link = (label: string, x: number, y: number, w: number, h: number) => ({ x, y, w, h, label, area: [[x, y], [x + w, y], [x + w, y + h]] }) as unknown as DocLink;
+    useAimDocLinksStore.setState({ pages: new Map([[pageKey(DOC, 1), [link('1.01', 0.1, 0.1, 0.5, 0.5), link('SN01', 0.2, 0.2, 0.2, 0.02)]]]) });
+    said = spoken({ kind: 'cross', text: 'táto priečka tu nie je', rest: 'táto priečka tu nie je' });
+    const ui = await on();
+    await tool(ui, 'say');
+    await drag(ui, [300, 105], [300, 105]);
+    assert.equal(value(ui, 'text'), '');
+    await submit(ui);
+    assert.deepEqual((of('reality_save')[0]!.mark as RealityMark).points, [{ x: 20, y: 20 }, { x: 40, y: 22 }], 'saving takes the sentence that is still being said');
+    await drag(ui, [500, 250], [500, 250]);
+    await click(mic(ui, 'draft', 'done'));
+    await submit(ui);
+    const { kind, text: words } = of('reality_save')[1]!.mark as RealityMark;
+    assert.deepEqual([kind, words], ['arrow', 'táto priečka tu nie je']);
+  });
+
+  it('cancelling a mark lets the microphone go without its words', async () => {
+    const ui = await on();
+    await tool(ui, 'say');
+    await drag(ui, [500, 250], [500, 250]);
+    await hear('omyl');
+    await click(ui.querySelector('[data-aim-reality-drop]'));
+    assert.deepEqual(of('dictation_stop'), [{ discard: true }]);
+    assert.equal(useReality.getState().hearing, null);
+    assert.equal(of('reality_save').length, 0);
+  });
+
+  it('dictates the text for the whole building, saves it, and takes it back', async () => {
+    layer = { ...layer!, text: 'Dvere sú drevené.' };
+    const ui = await on();
+    select(mic(ui, 'words', 'language'), 'cs');
+    await settle();
+    assert.deepEqual(of('dictation_start'), [{ language: 'cs' }]);
+    said = spoken({ text: 'Okna jsou plastová.', rest: 'Okna jsou plastová.' });
+    await click(mic(ui, 'words', 'done'));
+    assert.deepEqual(of('reality_text'), [{ package_id: PKG, text: 'Dvere sú drevené. Okna jsou plastová.' }]);
+    await click(mic(ui, 'words', 'undo'));
+    assert.equal(layer!.text, 'Dvere sú drevené.');
+  });
+
+  it('closing the drawing while the building is dictated keeps the words', async () => {
+    const ui = await on();
+    await click(mic(ui, 'words', 'mic'));
+    said = spoken({ text: 'Okná sú plastové.', rest: 'Okná sú plastové.' });
+    cleanup();
+    await settle();
+    assert.deepEqual(of('reality_text'), [{ package_id: PKG, text: 'Okná sú plastové.' }]);
+  });
+
+  it('says why it does not listen and keeps what was heard; after a long silence it finishes by itself', async () => {
+    const ui = await on();
+    await tool(ui, 'say');
+    await drag(ui, [500, 250], [500, 250]);
+    await hear('tu je', 'not-allowed');
+    assert.equal(value(ui, 'text'), 'tu je');
+    assert.equal(ui.querySelector('[role="alert"]')!.textContent, text('micRefused'));
+    await click(mic(ui, 'draft', 'mic'));
+    said = spoken({ text: 'krb', rest: 'krb' });
+    await hear('krb', 'idle');
+    assert.equal(value(ui, 'text'), 'tu je krb');
+    refuse = 'no';
+    await click(mic(ui, 'draft', 'mic'));
+    assert.equal(ui.querySelector('[role="alert"]')!.textContent, text('micFailed'));
   });
 });
