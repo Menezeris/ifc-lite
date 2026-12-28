@@ -43,8 +43,9 @@ function tabId(contribution: SlotContribution<DockContribution>): string {
   return `${contribution.extensionId}:${contribution.payload.id}`;
 }
 
-export function ExtensionDockHost({ slot, className }: ExtensionDockHostProps) {
-  const { t } = useTranslation();
+// >>> AIM-FORK: the right column asks whether an extension has anything to show in it (aim/useRightPaneEmpty.ts)
+export function useVisibleDockContributions(slot: DockContribution['slot']): SlotContribution<DockContribution>[] {
+  // <<< AIM-FORK
   const contributions = useSlotContributions<DockContribution>(slot);
   // Derive the when-clause context from live viewer state so
   // contributions can key on selection / model presence. Future
@@ -58,7 +59,14 @@ export function ExtensionDockHost({ slot, className }: ExtensionDockHostProps) {
     () => ({ 'model.loaded': modelLoaded, 'selection.count': selectionCount }),
     [modelLoaded, selectionCount],
   );
-  const visible = useFiltered(contributions, whenContext);
+  // >>> AIM-FORK
+  return useFiltered(contributions, whenContext);
+}
+
+export function ExtensionDockHost({ slot, className }: ExtensionDockHostProps) {
+  const { t } = useTranslation();
+  const visible = useVisibleDockContributions(slot);
+  // <<< AIM-FORK
   const [activeId, setActiveId] = useState<string | undefined>(visible[0] ? tabId(visible[0]) : undefined);
 
   useEffect(() => {

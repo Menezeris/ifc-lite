@@ -55,6 +55,9 @@ import { ActivityBarItem } from './ActivityBarItem';
 import { ActivityBarOverflow } from './ActivityBarOverflow';
 import { layoutRail } from './rail-overflow';
 import { useEmptyStartFoldsSidebarPane } from '../welcome/useEmptyStartFold';
+// >>> AIM-FORK: a column whose panels all float reads as collapsed
+import { useRightPaneEmpty } from '@/aim/useRightPaneEmpty';
+// <<< AIM-FORK
 // >>> AIM-FORK: less used panels wait in More in the AIM profile (aim/aimUiProfile.ts)
 import { isAimMorePanel, isAimUiProfile } from '@/aim/aimUiProfile';
 // <<< AIM-FORK
@@ -105,6 +108,14 @@ export function ActivityBar() {
   const { isOpen, panelLocation, toggle, openInHome, floatPanel, popOutPanel, activePanel, floatingIds, poppedIds } = usePanelControls();
   // The start screen folds a Properties-only pane (`SidebarDock`).
   const paneFolded = useEmptyStartFoldsSidebarPane();
+  // >>> AIM-FORK: the button below brings the column back with Properties docked in it
+  const paneEmpty = useRightPaneEmpty();
+  const paneClosed = mode === 'collapsed' || paneEmpty;
+  const togglePane = () => {
+    setSidebarMode(paneClosed ? 'expanded' : 'collapsed');
+    if (paneEmpty) openInHome('properties');
+  };
+  // <<< AIM-FORK
 
   // Draft-awareness badge on the Layers icon (#1717 exposure): unpublished
   // composition edits are the moment the feature becomes relevant — surface
@@ -284,10 +295,12 @@ export function ActivityBar() {
         </Tooltip>
 
         <FooterButton
-          label={t(mode === 'collapsed' ? 'shellChrome.activityBar.expandSidebar' : 'shellChrome.shared.collapseToIcons')}
-          onClick={() => setSidebarMode(mode === 'collapsed' ? 'expanded' : 'collapsed')}
+          // >>> AIM-FORK
+          label={t(paneClosed ? 'shellChrome.activityBar.expandSidebar' : 'shellChrome.shared.collapseToIcons')}
+          onClick={togglePane}
         >
-          {mode === 'collapsed' ? <PanelRightOpen className="h-4 w-4" /> : <PanelRightClose className="h-4 w-4" />}
+          {paneClosed ? <PanelRightOpen className="h-4 w-4" /> : <PanelRightClose className="h-4 w-4" />}
+          {/* <<< AIM-FORK */}
         </FooterButton>
 
         <DropdownMenu>
