@@ -67,6 +67,7 @@ mod buf;
 mod build;
 mod entities;
 mod entity_index;
+mod fingerprint;
 mod format;
 mod geometry;
 mod pipeline;
@@ -78,10 +79,12 @@ mod type_enum;
 
 use std::path::Path;
 
+pub use fingerprint::source_fingerprint;
 pub use format::FORMAT_VERSION;
+pub use ifc_lite_processing::{FrameChoice, TessellationQuality};
 
 /// What to write. [`Default`] matches the TS writer's defaults.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CacheOptions {
     /// Run the geometry pass and write the Geometry section (`includeGeometry`).
     pub include_geometry: bool,
@@ -91,17 +94,30 @@ pub struct CacheOptions {
     /// Deflate-raw chunks of 64 KiB and up when that is smaller
     /// (`compressGeometryChunks`).
     pub compress_geometry_chunks: bool,
+    /// Curve density of the geometry pass.
+    pub quality: TessellationQuality,
+    /// Skip boolean cuts too small to see, as the viewer's `fast` mode.
+    pub skip_small_cuts: bool,
+    /// The frame the vertices are stored in (`wasmRtcOffset`).
+    pub frame: FrameChoice,
 }
 
 impl Default for CacheOptions {
     fn default() -> Self {
-        Self { include_geometry: true, omit_source_hash: false, compress_geometry_chunks: true }
+        Self {
+            include_geometry: true,
+            omit_source_hash: false,
+            compress_geometry_chunks: true,
+            quality: TessellationQuality::default(),
+            skip_small_cuts: false,
+            frame: FrameChoice::default(),
+        }
     }
 }
 
 /// What a build produced. Both entry points report the same values for the
 /// same input and options.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct CacheStats {
     /// STEP instances in the source: the header's `entityCount`.
     pub entity_count: u64,
@@ -123,6 +139,9 @@ pub struct CacheStats {
     /// The most serialized record bytes the open chunks held at once: the
     /// measured side of that bound.
     pub peak_open_chunk_bytes: u64,
+    /// The offset the stored vertices are relative to (IFC metres, Z-up), the
+    /// `wasmRtcOffset` of the geometry section; `None` when nothing was subtracted.
+    pub rtc_offset: Option<[f64; 3]>,
 }
 
 #[derive(Debug, thiserror::Error)]

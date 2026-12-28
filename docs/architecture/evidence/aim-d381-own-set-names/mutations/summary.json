@@ -1,0 +1,100 @@
+{
+  "active-guid-listed": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimProperties.test.ts; that file has a green, attributable baseline.",
+    "base": "adc484e6d3213694caecf631b9ebbe33ac333d2f",
+    "head": "ed55647b7c51c2d3e01ba810f11b69afdfc83318",
+    "production": [
+      "apps/viewer/src/aim/aimProperties.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimProperties.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "empty-value-shown": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimProperties.test.ts; that file has a green, attributable baseline.",
+    "base": "adc484e6d3213694caecf631b9ebbe33ac333d2f",
+    "head": "ed55647b7c51c2d3e01ba810f11b69afdfc83318",
+    "production": [
+      "apps/viewer/src/aim/aimProperties.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimProperties.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "history-always-announced": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimHostActions.test.ts; that file has a green, attributable baseline.",
+    "base": "adc484e6d3213694caecf631b9ebbe33ac333d2f",
+    "head": "ed55647b7c51c2d3e01ba810f11b69afdfc83318",
+    "production": [
+      "apps/viewer/src/aim/aimHostActions.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimHostActions.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "history-without-announcement": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimHostActions.test.ts; that file has a green, attributable baseline.",
+    "base": "adc484e6d3213694caecf631b9ebbe33ac333d2f",
+    "head": "ed55647b7c51c2d3e01ba810f11b69afdfc83318",
+    "production": [
+      "apps/viewer/src/aim/aimHostActions.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimHostActions.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "platform-set-kept": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimProperties.test.ts; that file has a green, attributable baseline.",
+    "base": "adc484e6d3213694caecf631b9ebbe33ac333d2f",
+    "head": "ed55647b7c51c2d3e01ba810f11b69afdfc83318",
+    "production": [
+      "apps/viewer/src/aim/aimProperties.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimProperties.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "shown-ignored": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimProperties.test.ts; that file has a green, attributable baseline.",
+    "base": "adc484e6d3213694caecf631b9ebbe33ac333d2f",
+    "head": "ed55647b7c51c2d3e01ba810f11b69afdfc83318",
+    "production": [
+      "apps/viewer/src/aim/aimProperties.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimProperties.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "shown-unchecked": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimProperties.test.ts; that file has a green, attributable baseline.",
+    "base": "adc484e6d3213694caecf631b9ebbe33ac333d2f",
+    "head": "ed55647b7c51c2d3e01ba810f11b69afdfc83318",
+    "production": [
+      "apps/viewer/src/aim/aimProperties.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimProperties.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}

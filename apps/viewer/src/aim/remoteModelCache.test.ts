@@ -4,7 +4,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchRemoteModelCache, rememberRemoteCache, remoteEntryUrl, remoteManifestUrl } from './remoteModelCache.js';
+import { fetchRemoteModelCache, rememberRemoteCache, remoteEntryUrl, remoteManifestUrl, STORE_MAX_BYTES } from './remoteModelCache.js';
 
 const ARCHIVE = 'https://x.supabase.co/storage/v1/object/public/ifc/archive/ASR/v080.ifc.gz';
 const MANIFEST = 'https://x.supabase.co/storage/v1/object/public/ifc/archive/ASR/v080.ifc-lite.json';
@@ -49,6 +49,19 @@ describe('remoteModelCache (AIM D-290)', () => {
     assert.deepEqual(urls, [MANIFEST, MANIFEST.replace('.ifc-lite.json', '.ifc-lite')]);
     await new Promise((r) => setTimeout(r, 0));
     assert.deepEqual(stored, ['key']);
+  });
+
+  it('keeps a large entry out of IndexedDB and still serves it', async () => {
+    const file = new File([new Uint8Array(10)], 'BIG.ifc', { lastModified: 80 });
+    rememberRemoteCache(file, new URL(ARCHIVE));
+    const fetch = async (url: string) => (url.endsWith('.json')
+      ? Response.json(manifest({ key: 'v080.ifc-lite' }))
+      : new Response(new Uint8Array(STORE_MAX_BYTES + 1)));
+    let stored = 0;
+    const hit = await fetchRemoteModelCache(file, 'key', 28, { fetch, log: () => {}, store: async () => { stored += 1; } });
+    assert.equal((hit!.buffer as Blob).size, STORE_MAX_BYTES + 1);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(stored, 0);
   });
 
   it('unpacks a gzip entry', async () => {

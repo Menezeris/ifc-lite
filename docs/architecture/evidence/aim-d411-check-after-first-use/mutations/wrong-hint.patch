@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/AimCheckCorrection.tsx a/apps/viewer/src/aim/AimCheckCorrection.tsx
+index 95f63037f..d18495356 100644
+--- b/apps/viewer/src/aim/AimCheckCorrection.tsx
++++ a/apps/viewer/src/aim/AimCheckCorrection.tsx
+@@ -124,7 +124,7 @@ export function AimCheckCorrection({ run, waiting, pack, onClose }: { run: Check
+ function Row({ row }: { row: Wanted }) {
+   const { t } = useTranslation();
+   const notes = [
+-    row.unclear ? t('aimFork.check.hintTop') : '',
++    row.unclear ? t('aimFork.check.hintUnclear') : '',
+     row.same.length > 0 ? t('aimFork.check.hintSame', { numbers: row.same.join(', ') }) : '',
+     ...row.kept.map((text) => t('aimFork.check.hintKept', { text })),
+   ].filter(Boolean);

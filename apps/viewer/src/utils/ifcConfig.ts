@@ -73,7 +73,10 @@ export const CACHE_MAX_SOURCE_SIZE = 150 * 1024 * 1024;
  *  `cacheTier.decideCacheHit` + `lib/model-placement/source-identity.ts`), so a
  *  changed source is a safe miss/reload rather than a silent chimera — with no
  *  main-thread stall on the repeat open. */
-export const CACHE_MESH_ONLY_MAX_SIZE = 400 * 1024 * 1024;
+// >>> AIM-FORK: AIM D-387, 400 MB -> 1 GB: AIM prepares the entry of a large model on the server (D-290), and above this
+// limit the viewer would not even ask for it and would parse the model in the tab, which for half a gigabyte never ends.
+export const CACHE_MESH_ONLY_MAX_SIZE = 1024 * 1024 * 1024;
+// <<< AIM-FORK
 
 /**
  * File size at which the browser-File-API entry path streams directly into a

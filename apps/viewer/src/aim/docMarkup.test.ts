@@ -109,9 +109,9 @@ describe('značky na PDF (AIM #199)', () => {
     const local = describeLocalTopics(p, 'aim').topics;
     assert.deepEqual(local[0].document_references[0], { url: ref.url, description: ref.description, markup: SHAPES });
     assert.equal('markup' in local[1].document_references[0], false);
-    const snap = new URL(docSnapshotUrl(HOST, target)!);
+    const snap = new URL(docSnapshotUrl(`${HOST}/api/bcf`, target)!);
     assert.deepEqual(JSON.parse(snap.searchParams.get('markup')!), SHAPES);
-    assert.equal(new URL(docSnapshotUrl(HOST, { ...target, markup: undefined })!).searchParams.has('markup'), false);
+    assert.equal(new URL(docSnapshotUrl(`${HOST}/api/bcf`, { ...target, markup: undefined })!).searchParams.has('markup'), false);
   });
 
   it('uložená pripomienka z hosta: značky z riadku document_references sa načítajú a overia', async () => {

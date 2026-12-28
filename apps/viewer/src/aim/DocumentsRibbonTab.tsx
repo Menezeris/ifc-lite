@@ -39,7 +39,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { Boxes, Camera, Scan, Database, FolderOpen, ScanLine, FileUp, History, ListChecks, Map as MapIcon, MapPin, Network, Package, QrCode, RotateCcw, Ruler } from 'lucide-react';
+import { Boxes, Camera, ClipboardCheck, Database, FolderOpen, ScanLine, FileUp, History, ListChecks, Map as MapIcon, MapPin, Network, Package, QrCode, RotateCcw, Ruler, Scan, SquareDashed } from 'lucide-react';
 import { useViewerStore } from '@/store';
 import { useCapturePinsStore } from './capturePinsStore';
 import {
@@ -56,11 +56,12 @@ import type { IcddRibbonUi } from './AimIcddRibbonGroup';
 import type { VerifyRibbonUi } from './AimVerifyRibbonGroup';
 import type { ModelsRibbonUi } from './AimModelsRibbonGroup';
 import type { UnderlaysMenuUi } from './AimUnderlaysMenu';
-import { sendDigitization, sendHostAction, sendQrLabel, sendRegisterAction, useAimHostActions } from './aimHostActions';
-import { useSiteNotePlace } from './siteNotePlace';
+import { sendDigitization, sendHostAction, sendQrLabel, sendQuickRecord, sendRegisterAction, useAimHostActions } from './aimHostActions';
 import { toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { useTranslation } from '@/i18n';
 import { useAimScans } from './aimScans';
+import { checkLabel, useCheckButton } from './AimModelCheckSlot';
+import { withModelCheck } from './aimModelCheckStore.js';
 import { useAimVerify } from './aimVerifyStore';
 import { requestIcddCheck, requestIcddExport, useAimIcdd } from './aimIcddStore';
 import { isBusy } from './icddPlan';
@@ -102,6 +103,10 @@ const AimUnderlaysMenu = lazy(() =>
 const AimScansMenu = lazy(() =>
   import('./AimScansMenu').then((m) => ({ default: m.AimScansMenu })),
 );
+// Lazy: the 360 photos of the project (AIM D-421), the same menu primitives.
+const AimPanoramasMenu = lazy(() =>
+  import('./AimPanoramasMenu').then((m) => ({ default: m.AimPanoramasMenu })),
+);
 const MODELS_UI: ModelsRibbonUi = {
   Group: RibbonGroup,
   Button: RibbonContentLargeButton,
@@ -119,6 +124,7 @@ const DERIVATIONS_UI: DerivationsRibbonUi = {
     Separator: DropdownMenuSeparator,
   } as DerivationsRibbonUi['menu'],
   icon: Network,
+  provisionsIcon: SquareDashed,
 };
 
 const UNDERLAYS_UI: UnderlaysMenuUi = {
@@ -151,12 +157,27 @@ export function DocumentsRibbonTab() {
   const digitizationAnnounced = useAimHostActions((st) => st.digitization);
   const { t } = useTranslation();
   const hasScans = useAimScans((st) => st.scans.length > 0);
-  const siteNotes = useSiteNotePlace((st) => st.available);
-  const siteNotePlacing = useSiteNotePlace((st) => st.placing);
+  // AIM D-405, D-419: the runs of the drawing agent, always there; with a model begun by steps and no run the button of the steps is the way
+  const found = useCheckButton();
+  const check = found && (found.runs || found.active || !digitizationAnnounced) ? found : null;
+  const checkButton = check && (
+    <RibbonContentLargeButton
+      icon={ClipboardCheck}
+      contentLabel={checkLabel(t, check)}
+      contentSource="extension"
+      contentId="aim-model-check"
+      data-ribbon-extension="aim-model-check"
+      tooltip={t('aimFork.check.buttonHint')}
+      active={check.active}
+      onClick={() => void withModelCheck((m) => m.toggleCheck())}
+    />
+  );
+  const quickRecord = useAimHostActions((st) => st.quickRecord);
   const digitizeOn = useAimDigitize((st) => st.activeDoc !== null);
   const digitizeSheet = useAimDigitize((st) => st.activeDoc ?? st.lastSheet);
   // AIM D-278: photo and note pins are off by default; the toggle shows them all in 3D and on plans.
   const hasPins = useCapturePinsStore((st) => st.pins.length > 0);
+  const hasPanoramas = useCapturePinsStore((st) => st.panoramas.length > 0);
   const pinsVisible = useCapturePinsStore((st) => st.visible);
   const icddBusy = useAimIcdd((st) => isBusy(st.run));
   const verifyBusy = useAimVerify((st) => (st.runAll?.busy ? st.runAll.check : null));
@@ -219,23 +240,18 @@ export function DocumentsRibbonTab() {
         </>
       )}
 
-      {(siteNotes || hasPins) && (
+      {(quickRecord || hasPins || hasPanoramas) && (
         <>
-          {/* Site notes (AIM D-272): the next pick in 3D or on a plan page is the note's place. */}
-          <RibbonGroup label={t('aimFork.siteNote.group')}>
-            {siteNotes && <RibbonContentLargeButton
+          {/* AIM D-404: the platform's Quick record for the selection; the pins of what is recorded beside it. */}
+          <RibbonGroup label={t('aimFork.quickRecord.group')}>
+            {quickRecord && <RibbonContentLargeButton
               icon={Camera}
-              contentLabel={t('aimFork.siteNote.label')}
+              contentLabel={t('aimFork.quickRecord.label')}
               contentSource="extension"
-              contentId="aim-site-note"
-              data-ribbon-extension="aim-site-note"
-              tooltip={t('aimFork.siteNote.hint')}
-              active={siteNotePlacing}
-              onClick={() => {
-                const store = useSiteNotePlace.getState();
-                if (store.placing) store.cancel();
-                else store.start();
-              }}
+              contentId="aim-quick-record"
+              data-ribbon-extension="aim-quick-record"
+              tooltip={t('aimFork.quickRecord.hint')}
+              onClick={() => sendQuickRecord()}
             />}
             {hasPins && (
               <RibbonContentLargeButton
@@ -249,25 +265,31 @@ export function DocumentsRibbonTab() {
                 onClick={() => useCapturePinsStore.getState().setVisible(!pinsVisible)}
               />
             )}
+            {hasPanoramas && (
+              <Suspense fallback={null}>
+                <AimPanoramasMenu ui={UNDERLAYS_UI} />
+              </Suspense>
+            )}
           </RibbonGroup>
 
           <RibbonGroupDivider />
         </>
       )}
 
-      {!digitizeSheet && digitizationAnnounced && (
+      {!digitizeSheet && (digitizationAnnounced || check) && (
         <>
           {/* Samuel 23 Dec: with the passport model in the scene, its package of drawings is one click away. */}
           <RibbonGroup label={t('aimFork.digitize.group')}>
-            <RibbonContentLargeButton
+            {digitizationAnnounced && <RibbonContentLargeButton
               icon={ScanLine}
-              contentLabel={t('aimFork.digitize.mode')}
+              contentLabel={t(check ? 'aimFork.digitize.steps' : 'aimFork.digitize.mode')}
               contentSource="extension"
               contentId="aim-digitize-open"
               data-ribbon-extension="aim-digitize-open"
               tooltip={t('aimFork.digitize.openHint')}
               onClick={() => sendDigitization()}
-            />
+            />}
+            {checkButton}
           </RibbonGroup>
 
           <RibbonGroupDivider />
@@ -299,6 +321,7 @@ export function DocumentsRibbonTab() {
                 onClick={() => sendDigitization()}
               />
             )}
+            {checkButton}
             {digitizeOn && (
               <Suspense fallback={null}>
                 <AimDigitizeControls docId={digitizeSheet} ribbon />

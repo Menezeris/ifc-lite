@@ -1,0 +1,58 @@
+{
+  "layer-twice": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/realityLayer.test.tsx; that file has a green, attributable baseline.",
+    "base": "bb8b7f505fd63c3b7ccce190fd9a14de8bfcd7e4",
+    "head": "7575eaca3d3fc9be4464581499b3162a88c17656",
+    "production": [
+      "apps/viewer/src/aim/realityDraw.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/realityLayer.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "empty-mark-saved": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/realityLayer.test.tsx; that file has a green, attributable baseline.",
+    "base": "bb8b7f505fd63c3b7ccce190fd9a14de8bfcd7e4",
+    "head": "7575eaca3d3fc9be4464581499b3162a88c17656",
+    "production": [
+      "apps/viewer/src/aim/realityLayer.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/realityLayer.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "list-stays-folded": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/realityLayer.test.tsx; that file has a green, attributable baseline.",
+    "base": "bb8b7f505fd63c3b7ccce190fd9a14de8bfcd7e4",
+    "head": "7575eaca3d3fc9be4464581499b3162a88c17656",
+    "production": [
+      "apps/viewer/src/aim/realityLayer.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/realityLayer.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "marks-not-in-correction": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimModelCheck.test.tsx; that file has a green, attributable baseline.",
+    "base": "bb8b7f505fd63c3b7ccce190fd9a14de8bfcd7e4",
+    "head": "7575eaca3d3fc9be4464581499b3162a88c17656",
+    "production": [
+      "apps/viewer/src/aim/aimModelCheck.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimModelCheck.test.tsx"
+    ],
+    "restoration": "verified"
+  }
+}

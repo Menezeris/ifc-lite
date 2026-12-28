@@ -96,7 +96,7 @@ export async function openIssueForm(target: DocIssueTarget, docName: string, ent
   store.setActiveTopic(null);
   const button = await waitForElement(anchorSelector(TOUR_ANCHORS.bcfNewTopic), BUTTON_WAIT_MS);
   if (!button) {
-    finish('Panel BCF sa neotvoril; skús pripomienku znova.');
+    finish('Panel BCF sa neotvoril; skús to znova.');
     return false;
   }
   const before = new Set(useViewerStore.getState().bcfProject?.topics.keys() ?? []);
@@ -157,7 +157,7 @@ const blobToDataUrl = (blob: Blob) =>
  * export .bcfzip pred uložením v chate. Je to pohodlie: chyba alebo starší host = bez snímky.
  */
 async function attachSnapshot(guid: string, target: DocIssueTarget): Promise<void> {
-  const url = docSnapshotUrl(aimBcfContext()?.origin ?? null, target);
+  const url = docSnapshotUrl(aimBcfContext()?.baseUrl ?? null, target);
   if (!url) return;
   try {
     const res = await fetch(url);
@@ -206,7 +206,7 @@ export function syncIssueLayers(root: HTMLElement, docId: string): void {
       box.setAttribute('role', 'button');
       box.tabIndex = 0;
       box.title = `${issue.label} ${issue.title}${issue.saved ? '' : ' (neuložená, ulož v chate)'}`;
-      box.setAttribute('aria-label', `Pripomienka ${issue.label}: ${issue.title}`);
+      box.setAttribute('aria-label', `Téma BCF ${issue.label}: ${issue.title}`);
       Object.assign(box.style, {
         position: 'absolute',
         ...highlightStyle(r),

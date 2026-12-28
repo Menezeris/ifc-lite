@@ -5,6 +5,9 @@
 import type { Catalogue } from '../registry';
 import { aimForkIt } from './it/aim-fork'; // AIM-FORK: this line, fork-only strings (catalogues/aim-fork.en.ts)
 import { aimForkWallsIt } from './it/aim-fork-walls'; // AIM-FORK: this line, wall editor strings (catalogues/aim-fork-walls.en.ts)
+import { aimForkCheckIt } from './it/aim-fork-check'; // AIM-FORK: this line, check of the agent's model (catalogues/aim-fork-check.en.ts)
+import { aimForkRealityIt } from './it/aim-fork-reality'; // AIM-FORK: this line, the layer Reality (catalogues/aim-fork-reality.en.ts)
+import { aimForkScansIt } from './it/aim-fork-scans'; // AIM-FORK: this line, LiDAR scans over the model (catalogues/aim-fork-scans.en.ts)
 import { registryIt } from './it/registry';
 import { agentBridgeIt } from './it/agent-bridge';
 import { a2uiIt } from './it/a2ui';
@@ -345,4 +348,7 @@ export default {
   ...storeyManagerIt,
   ...aimForkIt, // AIM-FORK: this line
   ...aimForkWallsIt, // AIM-FORK: this line
+  ...aimForkCheckIt, // AIM-FORK: this line
+  ...aimForkRealityIt, // AIM-FORK: this line
+  ...aimForkScansIt, // AIM-FORK: this line
 } satisfies Catalogue;

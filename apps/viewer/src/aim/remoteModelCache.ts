@@ -13,8 +13,8 @@
  * revision, fidelity flags and federation origin. Anything else (another format, `exact` mode, merged
  * layers, a different anchor) has no entry and the model is parsed as before.
  *
- * The entry is served through the normal cache-hit path; it is also written to IndexedDB, so the next
- * open is local. A missing manifest, a timeout or a broken file only costs the miss it replaces.
+ * The entry is served through the normal cache-hit path; up to `STORE_MAX_BYTES` it is also written to IndexedDB, so
+ * the next open is local. A missing manifest, a timeout or a broken file only costs the miss it replaces.
  */
 
 import type { CacheResult } from '../services/cacheService.js';
@@ -23,6 +23,11 @@ const ARCHIVE_RE = /\/archive\/[^/]+\/v\d+\.ifc\.gz$/i;
 const MANIFEST_KIND = 'ifc-lite-cache';
 const MANIFEST_TIMEOUT_MS = 4_000;
 const ENTRY_TIMEOUT_MS = 120_000;
+/**
+ * D-387: a larger entry is not copied to IndexedDB. The copy would be a second and a third time the entry in memory, at
+ * the moment an open needs the most of it; the browser keeps the packed file in its HTTP cache (it is immutable).
+ */
+export const STORE_MAX_BYTES = 128 * 1024 * 1024;
 
 /** The models whose archive may have a prepared cache, by the `File` handed to the loader. */
 const manifests = new WeakMap<File, string>();
@@ -131,7 +136,7 @@ export async function fetchRemoteModelCache(
   const buffer = await unpack(await entryRes.blob());
   if (!buffer || buffer.size === 0) return null;
   log(`[aim] prepared cache: ${file.name} ${(buffer.size / 1048576).toFixed(1)} MB in ${Math.round(performance.now() - started)} ms`);
-  if (deps.store) {
+  if (deps.store && buffer.size <= STORE_MAX_BYTES) {
     const store = deps.store;
     void buffer.arrayBuffer()
       .then((data) => store(cacheKey, data, file.name, file.size, file.lastModified))

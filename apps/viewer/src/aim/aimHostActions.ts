@@ -11,6 +11,7 @@
 
 import { create } from 'zustand';
 import { SOURCE } from './bridge-core.js';
+import type { RegisterLists } from './aimRegisterList.js';
 
 export const HOST_ACTIONS = ['models', 'import', 'versions', 'load_last'] as const;
 
@@ -19,9 +20,9 @@ export type HostAction = (typeof HOST_ACTIONS)[number];
 export interface HostActionMessage {
   source: typeof SOURCE;
   type: 'HOST_ACTION';
-  action: HostAction | typeof RECORDS_GALLERY_ACTION | typeof DIGITIZATION_ACTION | typeof QR_LABEL_ACTION | RegisterAction;
-  /** Only with `register_list`: the shown list for the register's Database part. */
-  list?: RegisterList;
+  action: HostAction | typeof RECORDS_GALLERY_ACTION | typeof DIGITIZATION_ACTION | typeof QR_LABEL_ACTION | typeof ELEMENT_HISTORY_ACTION | typeof QUICK_RECORD_ACTION | RegisterAction;
+  /** Only with `register_list` and `register_lists`: the lists for the register's Database part. */
+  lists?: RegisterLists;
 }
 
 /**
@@ -43,21 +44,29 @@ export const DIGITIZATION_ACTION = 'digitization';
 export const QR_LABEL_ACTION = 'qr_label';
 
 /**
+ * AIM D-381 (Samuel 26 Dec): what happened to the selected element, who wrote it and in which module. The viewer has only the
+ * link; the host opens the history beside the model. Announced only inside the shell.
+ */
+export const ELEMENT_HISTORY_ACTION = 'element_history';
+
+/** AIM D-405: the host has the check of the drawing agent's model (`aimModelCheck.ts`); it is asked through PASSPORT_REQUEST, no HOST_ACTION is sent. */
+export const MODEL_CHECK_ACTION = 'model_check';
+
+/**
+ * AIM D-404: the platform's Quick record with the selected element or room filled in, in place of the
+ * viewer's own note window. The host reads the selection itself; announced only inside the shell and only to a person who
+ * may keep records.
+ */
+export const QUICK_RECORD_ACTION = 'quick_record';
+
+/**
  * AIM D-291 point 15 (viewer plan, 16 Dec): the shell's information register beside the model. `register_database`
  * opens its Database part for the selection (all of it without one), `register_files` its Files part bound to the
- * selected element, `register_list` the shown list's conditions in the Database part, where it can be saved for the
- * project. The host reads the selection itself; announced only inside the shell.
+ * selected element, `register_list` the shown list in the Database part, `register_lists` all the saved ones to choose
+ * from (AIM D-424). The host reads the selection itself; announced only inside the shell.
  */
-export const REGISTER_ACTIONS = ['register_database', 'register_files', 'register_list'] as const;
+export const REGISTER_ACTIONS = ['register_database', 'register_files', 'register_list', 'register_lists'] as const;
 export type RegisterAction = (typeof REGISTER_ACTIONS)[number];
-
-/** A list for the register: its name, the classes of its scope, its rule groups and its property columns. */
-export interface RegisterList {
-  name: string;
-  classes: string[];
-  groups: unknown[];
-  columns: Array<{ pset: string; name: string }>;
-}
 
 /** Host -> viewer: the actions this host handles. */
 export interface HostActionsMessage {
@@ -93,22 +102,31 @@ interface HostActionsState {
   digitization: boolean;
   /** The host announced `qr_label` (AIM D-323). */
   qrLabel: boolean;
+  /** The host announced `element_history` (AIM D-381). */
+  elementHistory: boolean;
+  /** The host announced `quick_record` (AIM D-404). */
+  quickRecord: boolean;
 }
 
-export const useAimHostActions = create<HostActionsState>(() => ({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false }));
+export const useAimHostActions = create<HostActionsState>(() => ({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false, elementHistory: false, quickRecord: false }));
 
-type Post = (msg: HostActionMessage) => void;
+type Post = (msg: object) => void;
 
 let post: Post | null = null;
 
 /** Set by AimBridge on connect, cleared on disconnect (the announced actions go with it). */
 export function setHostActionPost(next: Post | null): void {
   post = next;
-  if (!next) useAimHostActions.setState({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false });
+  if (!next) useAimHostActions.setState({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false, elementHistory: false, quickRecord: false });
 }
 
-export function setHostActions(actions: HostAction[], recordsGallery = false, register: RegisterAction[] = [], digitization = false, qrLabel = false): void {
-  useAimHostActions.setState({ actions, recordsGallery, register, digitization, qrLabel });
+/** Any message to the connected host (AIM D-394: the changed file of a model); nothing happens without one. */
+export function postToHost(msg: object): void {
+  post?.(msg);
+}
+
+export function setHostActions(actions: HostAction[], recordsGallery = false, register: RegisterAction[] = [], digitization = false, qrLabel = false, elementHistory = false, quickRecord = false): void {
+  useAimHostActions.setState({ actions, recordsGallery, register, digitization, qrLabel, elementHistory, quickRecord });
 }
 
 /** True when a HOST_ACTIONS announcement lists `qr_label`. */
@@ -121,6 +139,38 @@ export function announcesQrLabel(data: unknown): boolean {
 export function sendQrLabel(): boolean {
   if (!post || !useAimHostActions.getState().qrLabel) return false;
   post({ source: SOURCE, type: 'HOST_ACTION', action: QR_LABEL_ACTION });
+  return true;
+}
+
+/** True when a HOST_ACTIONS announcement lists `element_history`. */
+export function announcesElementHistory(data: unknown): boolean {
+  const raw = (data as { actions?: unknown } | null)?.actions;
+  return Array.isArray(raw) && raw.includes(ELEMENT_HISTORY_ACTION);
+}
+
+/** True when a HOST_ACTIONS announcement lists `model_check`. */
+export function announcesModelCheck(data: unknown): boolean {
+  const raw = (data as { actions?: unknown } | null)?.actions;
+  return Array.isArray(raw) && raw.includes(MODEL_CHECK_ACTION);
+}
+
+/** Opens the history of the selection in the host; false when the host did not announce it. */
+export function sendElementHistory(): boolean {
+  if (!post || !useAimHostActions.getState().elementHistory) return false;
+  post({ source: SOURCE, type: 'HOST_ACTION', action: ELEMENT_HISTORY_ACTION });
+  return true;
+}
+
+/** True when a HOST_ACTIONS announcement lists `quick_record`. */
+export function announcesQuickRecord(data: unknown): boolean {
+  const raw = (data as { actions?: unknown } | null)?.actions;
+  return Array.isArray(raw) && raw.includes(QUICK_RECORD_ACTION);
+}
+
+/** Opens the Quick record for the selection in the host; false when the host did not announce it. */
+export function sendQuickRecord(): boolean {
+  if (!post || !useAimHostActions.getState().quickRecord) return false;
+  post({ source: SOURCE, type: 'HOST_ACTION', action: QUICK_RECORD_ACTION });
   return true;
 }
 
@@ -144,16 +194,16 @@ export function announcedRegister(data: unknown): RegisterAction[] {
 }
 
 /** Opens the register's Database or Files part beside the model; false when the host did not announce it. */
-export function sendRegisterAction(action: Exclude<RegisterAction, 'register_list'>): boolean {
+export function sendRegisterAction(action: Exclude<RegisterAction, 'register_list' | 'register_lists'>): boolean {
   if (!post || !useAimHostActions.getState().register.includes(action)) return false;
   post({ source: SOURCE, type: 'HOST_ACTION', action });
   return true;
 }
 
-/** Opens a list's conditions in the register's Database part; false when the host did not announce it. */
-export function sendRegisterList(list: RegisterList): boolean {
-  if (!post || !useAimHostActions.getState().register.includes('register_list')) return false;
-  post({ source: SOURCE, type: 'HOST_ACTION', action: 'register_list', list });
+/** Sends lists to the register's Database part, one to open or all to choose from; false when the host did not announce it. */
+export function sendRegisterLists(action: 'register_list' | 'register_lists', lists: RegisterLists): boolean {
+  if (!post || !useAimHostActions.getState().register.includes(action)) return false;
+  post({ source: SOURCE, type: 'HOST_ACTION', action, lists });
   return true;
 }
 

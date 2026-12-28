@@ -56,7 +56,12 @@ export function useAimCenterPanes(isMobile: boolean) {
     const panel = viewport3dPanelRef.current;
     if (!panel) return;
     if (collapse3d && !panel.isCollapsed()) panel.collapse();
-    else if (!collapse3d && panel.isCollapsed()) panel.expand();
+    else if (!collapse3d && panel.isCollapsed()) {
+      panel.expand();
+      // 3D sa vráti na šírku spred zbalenia (celú): výkres vedľa neho by ostal prúžok (AIM D-412).
+      const doc = docPanelRef.current;
+      if (docPaneVisibleRef.current && doc && doc.getSize().asPercentage < 20) resizePanelPct(doc, DOC_PANE_OPEN_PCT);
+    }
   }, [collapse3d]);
   // Ťahanie úchytky smie 3D zbaliť len vtedy, keď to chce rozloženie.
   const onViewport3dResize = useCallback(() => {

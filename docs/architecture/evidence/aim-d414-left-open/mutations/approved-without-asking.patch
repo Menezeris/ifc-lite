@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/AimModelCheckPanel.tsx a/apps/viewer/src/aim/AimModelCheckPanel.tsx
+index d38f4477e..cd92b62db 100644
+--- b/apps/viewer/src/aim/AimModelCheckPanel.tsx
++++ a/apps/viewer/src/aim/AimModelCheckPanel.tsx
+@@ -198,7 +198,7 @@ function Decision({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
+   };
+   const correct = async () => { if (await saveMore()) setAsking(true); };
+   const approve = async () => {
+-    if (left >= 0) return void decideRun(id, run.id, 'approve');
++    if (left === 0) return void decideRun(id, run.id, 'approve');
+     if (!(await saveMore())) return;
+     const changesLeft = points.changes + (more.trim() ? 1 : 0);
+     const what = [

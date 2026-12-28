@@ -47,6 +47,7 @@ import { emitOpenCommandPalette } from '@/lib/tours/events';
 // >>> AIM-FORK: fork-only Documents tab body (see src/aim/DocumentsRibbonTab.tsx)
 import { DocumentsRibbonTab } from '@/aim/DocumentsRibbonTab';
 import { useAimEditAllowed } from '@/aim/aimEditGate';
+import { AimSaveVersionButton } from '@/aim/AimSaveVersionButton';
 // <<< AIM-FORK
 
 interface RibbonToolbarProps {
@@ -178,6 +179,8 @@ export function RibbonToolbar({ onShowShortcuts }: RibbonToolbarProps = {} as Ri
 
         {/* Export modified IFC… — pending-mutation affordance must stay visible
             regardless of the active tab or collapse state. */}
+        {/* AIM-FORK: next 1 line, the edits of an unlocked model become its new version (AIM D-394) */}
+        <AimSaveVersionButton />
         {isFeatureEnabled('export.files') && <ExportChangesButton surface="ribbon" />}
 
         <div className="ml-1 flex shrink-0 items-center gap-0.5 border-l border-divider pl-2">

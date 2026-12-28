@@ -41,7 +41,7 @@ use ifc_lite_processing::{
 
 use crate::geometry::coordinate_info::CoordinateInfo;
 use crate::geometry::record::CacheMesh;
-use crate::CacheError;
+use crate::{CacheError, CacheOptions};
 
 /// The frame metadata the head needs once the pass is done. Bounds are left
 /// to the section writer, which sees every mesh.
@@ -53,7 +53,7 @@ pub(crate) struct Pass {
 /// Material-layer slicing on, as on the browser path the cache normally comes
 /// from; the first-frame property and layer resolution off, since no record
 /// carries either.
-fn request(batching: Batching, retain: bool) -> ProcessingRequest {
+fn request(batching: Batching, retain: bool, options: &CacheOptions) -> ProcessingRequest {
     let features = ifc_lite_processing::Features::default()
         .properties(false)
         .presentation_layers(false)
@@ -61,6 +61,9 @@ fn request(batching: Batching, retain: bool) -> ProcessingRequest {
     ProcessingRequest::default()
         .batching(batching)
         .layer_slicing(true)
+        .quality(options.quality)
+        .skip_small_cuts(options.skip_small_cuts)
+        .frame(options.frame)
         .retain_meshes(retain)
         .features(features)
 }
@@ -88,10 +91,11 @@ impl ProcessingSink for Collector {
 /// order.
 pub(crate) fn run_retained(
     source: &[u8],
+    options: &CacheOptions,
     mut each: impl FnMut(CacheMesh) -> Result<(), CacheError>,
 ) -> Result<Pass, CacheError> {
     let mut collector = Collector::default();
-    let mut result = process(source, &request(Batching::single_chunk(), true), &mut collector);
+    let mut result = process(source, &request(Batching::single_chunk(), true, options), &mut collector);
     let rotation = SiteRotation::removed_by(result.frame);
     let meshes = std::mem::take(&mut result.meshes);
     for (at, mut mesh) in meshes.into_iter().enumerate() {
@@ -161,11 +165,12 @@ impl<F: FnMut(CacheMesh) -> Result<(), CacheError>> ProcessingSink for Streamer<
 /// chunk's meshes plus whatever `each` keeps.
 pub(crate) fn run_streaming(
     source: &[u8],
+    options: &CacheOptions,
     batch_jobs: usize,
     each: impl FnMut(CacheMesh) -> Result<(), CacheError>,
 ) -> Result<Pass, CacheError> {
     let cancel = Arc::new(AtomicBool::new(false));
-    let request = request(Batching::new(batch_jobs, batch_jobs), false).cancel(cancel.clone());
+    let request = request(Batching::new(batch_jobs, batch_jobs), false, options).cancel(cancel.clone());
     let mut streamer = Streamer { each, rotation: None, finishes: Vec::new(), error: None, cancel };
     let result = process(source, &request, &mut streamer);
     debug_assert!(result.meshes.is_empty(), "retain_meshes is off");
@@ -297,6 +302,15 @@ fn coordinate_info(result: &ProcessingResult) -> CoordinateInfo {
     CoordinateInfo {
         has_large_coordinates: shifted,
         wasm_rtc_offset: shifted.then_some([x, y, z]),
+        // >>> AIM-FORK: the viewer reads the overlays of a model (grids,
+        // annotations) in this frame; without it, it derives one from the whole
+        // source again (AIM D-387). The site tier also removes a rotation,
+        // which this pair cannot say.
+        wasm_rtc_frame: match frame {
+            MeshFrame::SiteLocal { .. } => None,
+            MeshFrame::ModelRtc { .. } | MeshFrame::RawIfc => Some(([x, y, z], shifted)),
+        },
+        // <<< AIM-FORK
         length_unit_scale: result.metadata.length_unit_scale,
         site_origin,
         ..CoordinateInfo::default()

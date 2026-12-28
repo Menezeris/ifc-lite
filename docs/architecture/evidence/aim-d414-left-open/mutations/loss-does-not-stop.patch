@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/AimModelCheckPanel.tsx a/apps/viewer/src/aim/AimModelCheckPanel.tsx
+index d551b5caa..cd92b62db 100644
+--- b/apps/viewer/src/aim/AimModelCheckPanel.tsx
++++ a/apps/viewer/src/aim/AimModelCheckPanel.tsx
+@@ -210,7 +210,7 @@ function Decision({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
+       await decideRun(id, run.id, 'approve', true);
+     }
+   };
+-  const blocked = broken || !build;
++  const blocked = broken || lost > 0 || !build;
+   const approval = approved || failed ? null : (
+     <Button variant={correcting ? 'outline' : 'default'} disabled={busy || blocked} onClick={() => void approve()} data-aim-check-approve>
+       {left > 0 ? t('aimFork.check.approveWithOpen', { count: left }) : t('aimFork.check.approve')}

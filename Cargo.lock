@@ -1616,6 +1616,7 @@ dependencies = [
  "ifc-lite-processing",
  "ifc-lite-testkit",
  "memmap2 0.9.12",
+ "mimalloc",
  "miniz_oxide 0.9.1",
  "rayon",
  "thiserror 2.0.21",

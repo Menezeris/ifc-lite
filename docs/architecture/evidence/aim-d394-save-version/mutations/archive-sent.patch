@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimVersionExport.ts a/apps/viewer/src/aim/aimVersionExport.ts
+index ebafeb88..6ddf739d 100644
+--- b/apps/viewer/src/aim/aimVersionExport.ts
++++ a/apps/viewer/src/aim/aimVersionExport.ts
+@@ -29,7 +29,7 @@ export async function modelVersionMessage(
+   const file = files[0];
+   if (!file) throw new Error(skipped[0]?.reason ?? 'no changes');
+   // A zip carries added pictures beside the model; an import takes one IFC file.
+-  if (false) throw new Error(`.${file.ext}`);
++  if (file.ext !== 'ifc') throw new Error(`.${file.ext}`);
+   return {
+     source: SOURCE,
+     type: 'MODEL_VERSION',

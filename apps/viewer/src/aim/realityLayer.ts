@@ -1,0 +1,229 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/**
+ * What the layer Reality does (AIM D-413): reads the layer of the package of a drawing, writes a mark, its words or the text for the whole building, and
+ * hands the package to Drawing digitization. Every read and write goes through the host (`PASSPORT_REQUEST` reality*, digitize-protocol.ts), so the rights
+ * are those of the person in the platform.
+ */
+
+import { useViewerStore } from '@/store';
+import { liftStartFold } from '@/components/viewer/welcome/useEmptyStartFold';
+import { mobilePanelHost } from '@/lib/layout/form-factor';
+import { request } from './aimDigitize.js';
+import { useModelCheck, withModelCheck } from './aimModelCheckStore.js';
+import { missing, sizeOf } from './realityGeometry.js';
+import { useReality, type RealityDraft, type RealityLayer, type RealityMark, type RealityShape, type RealityTool } from './realityLayerStore.js';
+
+const get = () => useReality.getState();
+const set = (patch: Partial<ReturnType<typeof get>>) => useReality.setState(patch);
+const messageOf = (err: unknown) => ({ message: err instanceof Error ? err.message : String(err) });
+
+export const marksOf = (layer: RealityLayer, docId: string): RealityMark[] => layer.marks.filter((m) => m.document_id === docId);
+
+// ---------- reading ----------
+
+let readSeq = 0;
+
+export async function loadLayer(docId: string): Promise<void> {
+  const seq = ++readSeq;
+  try {
+    const { layer } = (await request('reality', { document_id: docId })) as { layer: RealityLayer | null };
+    // the answer of an older question must not bring back a mark that is gone; the first answer of a drawing always counts
+    if (seq === readSeq || get().layers[docId] === undefined) set({ layers: { ...get().layers, [docId]: layer ?? null } });
+  } catch (err) {
+    // a host without the layer refuses the action: the drawing opens as before
+    console.warn('[aim-bridge] reality failed', err);
+    if (get().layers[docId] === undefined) set({ layers: { ...get().layers, [docId]: null } });
+    else set({ error: messageOf(err) });
+  }
+}
+
+/** The pane of a digitized drawing is there, or gone. */
+export function mountDrawing(docId: string): () => void {
+  const { docId: before } = get();
+  if (before !== docId) {
+    void saveDraft();
+    set({ docId, selected: null });
+  }
+  void loadLayer(docId);
+  return () => {
+    if (get().docId !== docId) return;
+    void saveDraft();
+    void saveWords();
+    set({ docId: null, tool: null });
+    foldBack();
+  };
+}
+
+// ---------- the layer on and off ----------
+
+/** Without a model the right column is folded; a drawing opens without one, so the list lifts the fold and gives it back when it closes. */
+let lifted = false;
+const openList = () => {
+  lifted = liftStartFold('right') || lifted;
+  useViewerStore.getState().openPanelInHome('properties', 'programmatic');
+};
+const foldBack = () => {
+  const { startFoldLifted, setStartFoldLifted } = useViewerStore.getState();
+  if (lifted) setStartFoldLifted({ ...startFoldLifted, right: false });
+  lifted = false;
+};
+/** On a phone the list covers the drawing, so it opens only when something is to be written. */
+const covers = () => {
+  const { isMobile, formFactor } = useViewerStore.getState();
+  return isMobile && mobilePanelHost(formFactor) === 'sheet';
+};
+const uncover = () => {
+  if (covers()) useViewerStore.getState().setRightPanelCollapsed(true);
+};
+
+export function showLayer(): void {
+  set({ on: true, element: false, error: null, nowhere: false });
+  if (!covers()) openList();
+}
+
+/** Closing never loses a mark: what cannot be saved yet stays open and says why. */
+export async function hideLayer(): Promise<boolean> {
+  if (!(await saveDraft()) || !(await saveWords())) return false;
+  set({ on: false, tool: null, selected: null, element: false, nowhere: false });
+  foldBack();
+  return true;
+}
+
+export function pickTool(tool: RealityTool | null): void {
+  if (tool !== null && !mayDraw()) return;
+  set({ tool: get().tool === tool ? null : tool, selected: null });
+  uncover();
+}
+
+/** Before the next drawing: the mark being written is saved, or it says what it still needs. */
+export function mayDraw(): boolean {
+  const { draft } = get();
+  const need = draft && missing(draft);
+  if (need) {
+    set({ error: { key: need }, element: false });
+    openList();
+    return false;
+  }
+  void saveDraft();
+  return true;
+}
+
+export function drawn(docId: string, shape: RealityShape): void {
+  set({ draft: { ...shape, id: null, document_id: docId, text: '', size: '' }, selected: null, error: null, element: false });
+  openList();
+}
+
+export function select(id: string | null): void {
+  set({ selected: id, element: false });
+  if (id) openList();
+}
+
+export function editMark(mark: RealityMark): void {
+  if (!mayDraw()) return;
+  const { page, kind, points, document_id, id, text, size_mm } = mark;
+  set({ draft: { page, kind, points, document_id, id, text, size: size_mm === null ? '' : String(size_mm) }, selected: id });
+}
+
+export function changeDraft(change: Partial<Pick<RealityDraft, 'text' | 'size'>>): void {
+  const { draft } = get();
+  if (draft) set({ draft: { ...draft, ...change }, error: null });
+}
+
+export const dropDraft = () => set({ draft: null, error: null });
+
+// ---------- writing ----------
+
+let queue: Promise<unknown> = Promise.resolve();
+
+/** One write after another; what the platform says is read again, also after a refusal. */
+function write(docId: string, work: () => Promise<unknown>): Promise<boolean> {
+  const mine = queue.then(async () => {
+    set({ busy: true, error: null });
+    let failed: { message: string } | null = null;
+    try {
+      await work();
+    } catch (err) {
+      failed = messageOf(err);
+    }
+    await loadLayer(docId);
+    set({ busy: false, ...(failed ? { error: failed } : {}) });
+    // the list of the check counts what a correction would get
+    if (!failed && useModelCheck.getState().announced) void withModelCheck((m) => m.checkChanged());
+    return failed === null;
+  });
+  queue = mine;
+  return mine;
+}
+
+/** True when there is nothing left to save. */
+export async function saveDraft(): Promise<boolean> {
+  const { draft, layers } = get();
+  if (!draft) return true;
+  const need = missing(draft);
+  if (need) {
+    set({ error: { key: need } });
+    return false;
+  }
+  const layer = layers[draft.document_id];
+  const text = draft.text.trim();
+  const { id, document_id, page, kind, points } = draft;
+  const size_mm = sizeOf(draft.size) ?? null;
+  const mark = { ...(id ? { id } : {}), page, kind, points, text, size_mm };
+  // it stays in its place while it is being saved, and the next one can be drawn meanwhile
+  if (layer) {
+    const own = marksOf(layer, document_id);
+    const old = own.find((m) => m.id === id);
+    const now: RealityMark = { ...mark, id: id ?? 'saving', document_id, name: old?.name ?? '', n: old?.n ?? Math.max(0, ...own.map((m) => m.n)) + 1 };
+    readSeq += 1;
+    set({ layers: { ...layers, [document_id]: { ...layer, marks: old ? layer.marks.map((m) => (m === old ? now : m)) : [...layer.marks, now] } } });
+  }
+  set({ draft: null, error: null });
+  const ok = await write(document_id, () => request('reality_save', { document_id, mark }));
+  if (!ok && !get().draft) set({ draft });
+  return ok;
+}
+
+export async function removeMark(mark: RealityMark): Promise<boolean> {
+  if (get().draft?.id === mark.id) dropDraft();
+  set({ selected: null });
+  return write(mark.document_id, () => request('reality_remove', { document_id: mark.document_id, id: mark.id }));
+}
+
+export async function saveWords(): Promise<boolean> {
+  const { words, docId, layers } = get();
+  const layer = docId ? layers[docId] : null;
+  if (words === null || !docId || !layer) return true;
+  const text = words.trim();
+  if (text === layer.text) {
+    set({ words: null });
+    return true;
+  }
+  const ok = await write(docId, () => request('reality_text', { package_id: layer.package_id, text }));
+  // what was written meanwhile stays
+  if (ok && get().words === words) set({ words: null });
+  return ok;
+}
+
+/** To the package in Drawing digitization, where the agent gets the marks with its next run. Starts nothing by itself. */
+export async function useInDigitization(): Promise<void> {
+  const { docId, layers } = get();
+  const layer = docId ? layers[docId] : null;
+  if (!layer || !(await saveDraft()) || !(await saveWords())) return;
+  try {
+    const { opened } = (await request('reality_use', { package_id: layer.package_id })) as { opened: boolean };
+    set({ nowhere: !opened });
+  } catch (err) {
+    set({ error: messageOf(err) });
+  }
+}
+
+/** Another drawing of the package with marks on it. */
+export function openDrawing(docId: string): boolean {
+  const vs = useViewerStore.getState();
+  if (!vs.viewerDocuments.has(docId)) return false;
+  vs.openDocument(docId);
+  return true;
+}

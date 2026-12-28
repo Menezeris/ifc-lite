@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/selectAt.ts a/apps/viewer/src/aim/selectAt.ts
+index 502dfb75..5cc88828 100644
+--- b/apps/viewer/src/aim/selectAt.ts
++++ a/apps/viewer/src/aim/selectAt.ts
+@@ -41,7 +41,7 @@ export async function findAt(at: SelectAt, host: AgentViewportHost | undefined =
+     const p = b && camera.projectToScreen({ x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2, z: (b.min.z + b.max.z) / 2 }, width, height);
+     return p ? [{ id, x: p.x, y: p.y }] : [];
+   });
+-  const chosen = orderByPlace(points, at.place, width, height)[0];
++  const chosen = orderByPlace(points, at.place, width, height)[at.nth - 1];
+   if (!chosen) return { issue: `SELECT at: v pohľade je vidieť len ${points.length} vyhovujúcich prvkov, žiadaný je ${at.nth}.` };
+   return { ref: fitting.find((f) => f.id === chosen.id)!.ref };
+ }

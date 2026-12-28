@@ -1,0 +1,58 @@
+{
+  "host-not-asked": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/docLinksClick.test.tsx; that file has a green, attributable baseline.",
+    "base": "3e4abcec6695f0c5dd6dfabd06c8a31cd9a1cf4a",
+    "head": "ed357318eeced997848351205b704eb0b94076c0",
+    "production": [
+      "apps/viewer/src/aim/docLinks.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docLinksClick.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "selected-not-framed": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/docLinksClick.test.tsx; that file has a green, attributable baseline.",
+    "base": "3e4abcec6695f0c5dd6dfabd06c8a31cd9a1cf4a",
+    "head": "ed357318eeced997848351205b704eb0b94076c0",
+    "production": [
+      "apps/viewer/src/aim/docLinks.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docLinksClick.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "view-not-reported": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/docPaneVisible.test.tsx; that file has a green, attributable baseline.",
+    "base": "3e4abcec6695f0c5dd6dfabd06c8a31cd9a1cf4a",
+    "head": "ed357318eeced997848351205b704eb0b94076c0",
+    "production": [
+      "apps/viewer/src/aim/docRegion.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docPaneVisible.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "beside-too-narrow": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/docPaneVisible.test.tsx; that file has a green, attributable baseline.",
+    "base": "3e4abcec6695f0c5dd6dfabd06c8a31cd9a1cf4a",
+    "head": "ed357318eeced997848351205b704eb0b94076c0",
+    "production": [
+      "apps/viewer/src/aim/useAimCenterPanes.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docPaneVisible.test.tsx"
+    ],
+    "restoration": "verified"
+  }
+}

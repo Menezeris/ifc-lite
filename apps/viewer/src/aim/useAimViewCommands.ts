@@ -173,7 +173,7 @@ export async function appliedViewState(budgetMs = CAMERA_SETTLE_MAX_MS): Promise
     section: s.section, camera: s.camera, view: s.view,
     // Limit vypršal počas pohybu (používateľ otáča kamerou): póza nie je cieľ, nech to host vie.
     ...(settled ? {} : { camera_moving: true }),
-    selection_count: s.selection.count, hidden_count: s.hidden_count, isolated_count: s.isolated_count, focus: s.focus,
+    ...q.appliedSelection(s.selection), hidden_count: s.hidden_count, isolated_count: s.isolated_count, focus: s.focus,
     panels: s.panels, underlays_3d: s.underlays_3d, ...(s.underlays_3d && s.underlays.length > 0 ? { underlays: s.underlays } : {}), ...(s.plan_position ? { plan_position: s.plan_position } : {}), ...(s.panel_view ? { panel_view: s.panel_view } : {}), tabs: s.tabs, layout: s.layout, ...(s.property_focus ? { property_focus: s.property_focus } : {}), ...(s.document ? { document: s.document } : {}),
     ...(s.ids_local ? { ids_local: q.briefIdsLocal(s.ids_local) } : {}),
   };

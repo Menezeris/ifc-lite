@@ -190,6 +190,7 @@ fn job_router(ctx: &PassContext<'_>) -> GeometryRouter {
         RouterConfig {
             unit_scale: ctx.unit_scale,
             tessellation_quality: ctx.quality,
+            skip_small_cuts: ctx.skip_small_cuts,
             rtc_offset: ctx.rtc_offset,
             ..RouterConfig::default()
         },

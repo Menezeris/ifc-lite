@@ -35,6 +35,10 @@
     "value": "×{count}",
     "reason": "Runtime count with a multiplication sign; no English prose."
   },
+  "aimFork.check.element": {
+    "value": "Element",
+    "reason": "The same word is used in German; a translation would change nothing."
+  },
   "aimFork.digitize.sheetTypes.detail": {
     "value": "Detail",
     "reason": "German uses the same word for a drawing detail."
@@ -2030,5 +2034,13 @@
   "aimFork.rooms.seconds": {
     "value": "{count} s",
     "reason": "Only the count placeholder and the SI symbol s for seconds, the same in every language."
+  },
+  "aimFork.reality.text": {
+    "value": "Text",
+    "reason": "German uses the same word \"Text\" for what is written beside a mark."
+  },
+  "aimFork.reality.textOptional": {
+    "value": "Text (optional)",
+    "reason": "German uses the same word \"Text\" for what is written beside a mark, and \"optional\" is spelled the same."
   }
 }

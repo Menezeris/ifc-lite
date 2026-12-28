@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/provisions.ts a/apps/viewer/src/aim/provisions.ts
+index 875911701..1d85a9c2a 100644
+--- b/apps/viewer/src/aim/provisions.ts
++++ a/apps/viewer/src/aim/provisions.ts
+@@ -18,7 +18,7 @@ export function revealTypes(types: readonly string[]): void {
+   const { typeVisibility } = useViewerStore.getState();
+   const next = { ...typeVisibility };
+   for (const key of gatesToReveal(types, typeVisibility)) next[key] = true;
+-  if (next.virtualElements && !typeVisibility.virtualElements) lent = false;
++  if (next.virtualElements && !typeVisibility.virtualElements) lent = true;
+   else if (lent && types.length > 0 && !types.some((t) => t.toUpperCase() === 'IFCVIRTUALELEMENT')) {
+     next.virtualElements = false;
+     lent = false;

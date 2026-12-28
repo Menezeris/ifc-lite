@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/aimModelCheck.ts a/apps/viewer/src/aim/aimModelCheck.ts
+index 4ffd4dafd..cebc97402 100644
+--- b/apps/viewer/src/aim/aimModelCheck.ts
++++ a/apps/viewer/src/aim/aimModelCheck.ts
+@@ -85,6 +85,7 @@ async function afterApproval(): Promise<void> {
+   if (!open || !opened || !run) return;
+   if (run.status !== 'approved') return set({ draft: true });
+   if (!run.intake?.applied_at || !get().draft) return;
++  closeCheck();
+   await request('check_show', target(opened.model, opened, [])).catch((err: unknown) => console.warn('[aim-bridge] check_show failed', err));
+ }
+ 

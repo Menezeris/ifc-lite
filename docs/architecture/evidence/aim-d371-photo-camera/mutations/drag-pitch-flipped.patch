@@ -1,0 +1,12 @@
+diff --git a/apps/viewer/src/aim/photoCamera.ts b/apps/viewer/src/aim/photoCamera.ts
+--- a/apps/viewer/src/aim/photoCamera.ts
++++ b/apps/viewer/src/aim/photoCamera.ts
+@@ -73,7 +73,7 @@ export function targetOf(world: Vec3, pose: PhotoPose): Vec3 {
+ /** The pose after a drag of `dx`, `dy` pixels over a view `height` pixels high: the picture follows the pointer. */
+ export function dragPose(pose: PhotoPose, dx: number, dy: number, height: number): PhotoPose {
+   const perPixel = pose.fov / Math.max(1, height);
+-  return limitPose({ ...pose, yaw: pose.yaw + dx * perPixel, pitch: pose.pitch - dy * perPixel });
++  return limitPose({ ...pose, yaw: pose.yaw + dx * perPixel, pitch: pose.pitch + dy * perPixel });
+ }
+ 
+ /** `PHOTO_CAMERA` of the host, null when the data is something else. */

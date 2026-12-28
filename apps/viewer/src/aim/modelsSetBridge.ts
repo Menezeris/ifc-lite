@@ -9,6 +9,7 @@
  *   (`onSettled`, also for an empty or unchanged list), not from the bridge's model-count latch, which
  *   the bridge holds like during the autoload.
  * - `SCANS_LOAD`, `SCAN_SHOW`, `SCAN_SAVED`: LiDAR scans beside the models (AIM D-345, `scansRunner.ts`, lazy).
+ * - `VISIBLE_WATCH`: the host follows what is visible in 3D (AIM D-424, `visibleWatch.ts`, loaded lazily).
  * - `HOST_ACTIONS`: the actions the host handles, for the AIM ribbon group "Models" (`aimHostActions.ts`).
  */
 
@@ -16,14 +17,18 @@ import type { AutoloadLatch } from './autoloadLatch.js';
 import type { BridgeModelsDeps } from './AimBridgeMount.js';
 import type { ModelsSetRunner } from './modelsSet.js';
 import { handleEditAllowed } from './aimEditGate.js';
+import { setSavableVersions } from './aimVersionSave.js';
 import { setAimEditAllowed } from './aimUiProfile';
-import { announcedRegister, announcesDigitization, announcesQrLabel, announcesRecordsGallery, parseHostActions, setHostActionPost, setHostActions } from './aimHostActions.js';
-import { SITE_NOTE_ACTION, useSiteNotePlace } from './siteNotePlace.js';
+import { announcedRegister, announcesDigitization, announcesElementHistory, announcesModelCheck, announcesQrLabel, announcesQuickRecord, announcesRecordsGallery, parseHostActions, setHostActionPost, setHostActions } from './aimHostActions.js';
+import { announceModelCheck } from './aimModelCheckStore.js';
+import { handleSiteNotePick } from './siteNotePlace.js';
 
 let modelsSet: Promise<typeof import('./modelsSet.js')> | null = null;
 const loadModelsSet = () => (modelsSet ??= import('./modelsSet.js'));
 
 let scans: Promise<typeof import('./scansRunner.js')> | null = null;
+let visible: Promise<typeof import('./visibleWatchBridge.js')> | null = null;
+const loadVisible = () => (visible ??= import('./visibleWatchBridge.js'));
 
 export interface ModelsSetBridge {
   autoload: AutoloadLatch;
@@ -35,7 +40,7 @@ export interface ModelsSetBridge {
 }
 
 export interface ModelsSetHandler {
-  /** true = the message was MODELS_SET, HOST_ACTIONS or about scans and is handled. */
+  /** true = the message was one of the above and is handled. */
   handle: (data: unknown) => boolean;
   dispose: () => void;
 }
@@ -67,12 +72,16 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
   const handle = (data: unknown): boolean => {
     // AIM D-291 point 16: the Author tab and edit tools only for a model open for edits.
     if (handleEditAllowed(data)) return true;
+    // AIM D-404: the Quick record asks for the exact place of a record.
+    if (handleSiteNotePick(data)) return true;
     if (typed(data, 'HOST_ACTIONS')) {
       const actions = parseHostActions(data);
-      if (actions) setHostActions(actions, announcesRecordsGallery(data), announcedRegister(data), announcesDigitization(data), announcesQrLabel(data));
-      // Site notes (AIM D-272) ride the same announcement; the button starts a viewer-side place mode.
-      const raw = (data as { actions?: unknown }).actions;
-      useSiteNotePlace.getState().setAvailable(Array.isArray(raw) && raw.includes(SITE_NOTE_ACTION));
+      if (actions) setHostActions(actions, announcesRecordsGallery(data), announcedRegister(data), announcesDigitization(data), announcesQrLabel(data), announcesElementHistory(data), announcesQuickRecord(data));
+      announceModelCheck(announcesModelCheck(data)); // AIM D-405
+      return true;
+    }
+    if (typed(data, 'VISIBLE_WATCH')) {
+      void loadVisible().then((m) => m.runVisibleWatch(data, bridge.post)).catch((err: unknown) => console.warn('[aim-bridge] VISIBLE_WATCH failed', err));
       return true;
     }
     if (typed(data, 'SCANS_LOAD') || typed(data, 'SCAN_SHOW') || typed(data, 'SCAN_SAVED')) {
@@ -92,8 +101,11 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
     handle,
     dispose: () => {
       setHostActionPost(null);
+      void visible?.then((m) => m.stopVisibleWatch());
+      announceModelCheck(false);
       setAimEditAllowed(false);
       void scans?.then((m) => m.stopScans());
+      setSavableVersions([]);
     },
   };
 }

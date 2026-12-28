@@ -20,7 +20,7 @@ export interface DigitizeCandidate {
   ifc_type: string | null;
   confidence: number | null;
   state: 'proposed' | 'rejected' | 'confirmed';
-  /** Samuel 20 Dec (feedback 23): a proposal already in the model has its node (pset AIM_Digitalizacia Stav=Návrh). */
+  /** Samuel 20 Dec (feedback 23): a proposal already in the model has its node (pset Tect_Digitization Stav=Návrh). */
   node_id?: string | null;
   /** Čo o návrhu povedala kontrola AI (návrh nakreslený cez výkres, AIM D-292): chybné/neisté s dôvodom, alebo doplnené. */
   ai_check?: DigitizeCheck | null;

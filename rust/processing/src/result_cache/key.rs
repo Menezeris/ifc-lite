@@ -39,6 +39,7 @@
 use super::envelope::FORMAT_VERSION;
 use super::BypassReason;
 use crate::{Batching, Features, OpeningFilterMode, ProcessingRequest};
+use crate::processor::FrameChoice;
 use ifc_lite_geometry::TessellationQuality;
 use sha2::{Digest, Sha256};
 
@@ -78,6 +79,8 @@ pub(super) fn request_digest(req: &ProcessingRequest) -> Result<[u8; 32], Bypass
         opening_filter,
         skip_voids,
         quality,
+        skip_small_cuts,
+        frame,
         layer_slicing,
         batching,
         features,
@@ -111,6 +114,17 @@ pub(super) fn request_digest(req: &ProcessingRequest) -> Result<[u8; 32], Bypass
         TessellationQuality::High => 3,
         TessellationQuality::Highest => 4,
     });
+    h.u8(u8::from(*skip_small_cuts));
+    match frame {
+        FrameChoice::SiteFirst => h.u8(0),
+        FrameChoice::World => h.u8(1),
+        FrameChoice::Anchor(anchor) => {
+            h.u8(2);
+            for axis in anchor {
+                h.u64(axis.to_bits());
+            }
+        }
+    }
     h.u8(u8::from(*layer_slicing));
     // Batching only chunks delivery, but `fast_first` reorders jobs; until
     // result-order independence is proven, every batching field keys.

@@ -1,0 +1,100 @@
+{
+  "disabled-rules-sent": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimRegisterList.test.ts; that file has a green, attributable baseline.",
+    "base": "aed65547e",
+    "head": "bd9de0c2d7994cb15206397f5729607a21b80907",
+    "production": [
+      "apps/viewer/src/aim/aimRegisterList.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimRegisterList.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "everything-of-the-browser-sent": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimRegisterList.test.ts; that file has a green, attributable baseline.",
+    "base": "aed65547e",
+    "head": "bd9de0c2d7994cb15206397f5729607a21b80907",
+    "production": [
+      "apps/viewer/src/aim/aimRegisterList.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimRegisterList.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "missing-element-ignored": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimRegisterList.test.ts; that file has a green, attributable baseline.",
+    "base": "aed65547e",
+    "head": "bd9de0c2d7994cb15206397f5729607a21b80907",
+    "production": [
+      "apps/viewer/src/aim/aimRegisterList.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimRegisterList.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "needs-of-a-group-forgotten": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimRegisterList.test.ts; that file has a green, attributable baseline.",
+    "base": "aed65547e",
+    "head": "bd9de0c2d7994cb15206397f5729607a21b80907",
+    "production": [
+      "apps/viewer/src/aim/aimRegisterList.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimRegisterList.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "offset-dropped": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimRegisterList.test.ts; that file has a green, attributable baseline.",
+    "base": "aed65547e",
+    "head": "bd9de0c2d7994cb15206397f5729607a21b80907",
+    "production": [
+      "apps/viewer/src/aim/aimRegisterList.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimRegisterList.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "unreadable-conditions-not-told": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimRegisterList.test.ts; that file has a green, attributable baseline.",
+    "base": "aed65547e",
+    "head": "bd9de0c2d7994cb15206397f5729607a21b80907",
+    "production": [
+      "apps/viewer/src/aim/aimRegisterList.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimRegisterList.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "zones-left-in-the-render-frame": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimRegisterList.test.ts; that file has a green, attributable baseline.",
+    "base": "aed65547e",
+    "head": "bd9de0c2d7994cb15206397f5729607a21b80907",
+    "production": [
+      "apps/viewer/src/aim/aimRegisterList.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimRegisterList.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}

@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/overlaySubset.ts a/apps/viewer/src/aim/overlaySubset.ts
+index 5a2a77604..eb8b79372 100644
+--- b/apps/viewer/src/aim/overlaySubset.ts
++++ a/apps/viewer/src/aim/overlaySubset.ts
+@@ -117,7 +117,7 @@ export async function overlaySubset(store: SubsetStore, source: IfcSourceBytes):
+         await breathe();
+       }
+     }
+-    void styles;
++    if (!(await keep(styles))) return null;
+   }
+ 
+   // Each record with whatever stands between its end and the `;` is written again as `<record>;`.

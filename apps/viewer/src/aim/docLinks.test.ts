@@ -53,6 +53,13 @@ describe('type links (AIM D-130, #167)', () => {
 });
 
 describe('normalizeDocLinks (AIM D-130)', () => {
+  it('takes the outline of an element, and a broken one leaves a plain link (AIM D-412)', () => {
+    const area = [[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]];
+    const of = (raw: unknown) => normalizeDocLinks([{ documentId: 'doc', page: 1, links: [link({ area: raw })] }]).get(pageKey('doc', 1))?.[0].area;
+    assert.deepEqual(of(area), area);
+    for (const bad of [area.slice(1), [...area, ['x', 0]], Array(65).fill([0, 0]), 'M0 0']) assert.equal(of(bad), undefined);
+  });
+
   it('keys links by document and page', () => {
     const pages = normalizeDocLinks([{ documentId: 'doc', page: 1, links: [link()] }]);
     assert.deepEqual([...pages.keys()], [pageKey('doc', 1)]);

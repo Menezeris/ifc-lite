@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimVersionSave.ts a/apps/viewer/src/aim/aimVersionSave.ts
+index 996cb8c8..b87fa8ab 100644
+--- b/apps/viewer/src/aim/aimVersionSave.ts
++++ a/apps/viewer/src/aim/aimVersionSave.ts
+@@ -25,7 +25,7 @@ interface VersionSaveState {
+ export const useAimVersionSave = create<VersionSaveState>(() => ({ versions: new Set() }));
+ 
+ /** The file of a model address: neither the token, renewed while the page is open, nor the label belongs to it. */
+-const fileOf = (url: string): string => url.split('#')[0];
++const fileOf = (url: string): string => hostFileIdentity(url).split('#')[0];
+ 
+ /** The `versions` of an EDIT_ALLOWED message; an older host sends none. */
+ export function setSavableVersions(raw: unknown): void {

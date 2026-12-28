@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/overlaySubset.ts a/apps/viewer/src/aim/overlaySubset.ts
+index 695053dea..eb8b79372 100644
+--- b/apps/viewer/src/aim/overlaySubset.ts
++++ a/apps/viewer/src/aim/overlaySubset.ts
+@@ -139,7 +139,7 @@ export async function overlaySubset(store: SubsetStore, source: IfcSourceBytes):
+ 
+ /** What the overlay worker gets for `store`: the subset of a large source, else the source as it is. */
+ export async function overlaySource(store: IfcDataStore, source: IfcSourceBytes, hasFrame: boolean): Promise<IfcSourceBytes> {
+-  if (source !== store.source || source.byteLength < OVERLAY_SUBSET_MIN_BYTES) return source;
++  if (!hasFrame || source !== store.source || source.byteLength < OVERLAY_SUBSET_MIN_BYTES) return source;
+   const subset = await overlaySubset(store, source).catch((error: unknown) => {
+     console.warn('[aim] overlay subset failed; the whole source is parsed:', error);
+     return null;

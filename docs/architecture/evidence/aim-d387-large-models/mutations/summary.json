@@ -1,0 +1,72 @@
+{
+  "frame-not-needed": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/overlaySubset.test.ts; that file has a green, attributable baseline.",
+    "base": "ff952b0ca5039d586560ff8cb4fcd64e4e78ac96",
+    "head": "569ae8931e55fe1cb9ba6312878482e75ff4269a",
+    "production": [
+      "apps/viewer/src/aim/overlaySubset.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/overlaySubset.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "large-entry-stored": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/remoteModelCache.test.ts; that file has a green, attributable baseline.",
+    "base": "ff952b0ca5039d586560ff8cb4fcd64e4e78ac96",
+    "head": "fb6171807b79b7d38c08a8eab7b374aff6a1e9cc",
+    "production": [
+      "apps/viewer/src/aim/remoteModelCache.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/remoteModelCache.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "quoted-refs-followed": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/overlaySubset.test.ts; that file has a green, attributable baseline.",
+    "base": "ff952b0ca5039d586560ff8cb4fcd64e4e78ac96",
+    "head": "fb6171807b79b7d38c08a8eab7b374aff6a1e9cc",
+    "production": [
+      "apps/viewer/src/aim/overlaySubset.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/overlaySubset.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "styles-left-out": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/overlaySubset.test.ts; that file has a green, attributable baseline.",
+    "base": "ff952b0ca5039d586560ff8cb4fcd64e4e78ac96",
+    "head": "fb6171807b79b7d38c08a8eab7b374aff6a1e9cc",
+    "production": [
+      "apps/viewer/src/aim/overlaySubset.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/overlaySubset.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "typed-annotation-ignored": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/overlaySubset.test.ts; that file has a green, attributable baseline.",
+    "base": "ff952b0ca5039d586560ff8cb4fcd64e4e78ac96",
+    "head": "fb6171807b79b7d38c08a8eab7b374aff6a1e9cc",
+    "production": [
+      "apps/viewer/src/aim/overlaySubset.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/overlaySubset.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}

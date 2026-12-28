@@ -11,10 +11,15 @@
 
 import type { CaptureMediaWire } from './documentsQuery.js';
 
-/** Pins to draw in 3D and on plans: all when the AIM ribbon toggle is on, else only the selected one (default off). */
-export function shownPins<P extends { id: string }>(pins: readonly P[], visible: boolean, selectedId: string | null): P[] {
+/** Pins to draw in 3D and on plans: all when the AIM ribbon toggle is on, else only the selected and the edited one. */
+export function shownPins<P extends { id: string }>(
+  pins: readonly P[],
+  visible: boolean,
+  selectedId: string | null,
+  editId: string | null = null,
+): P[] {
   if (visible) return [...pins];
-  return selectedId ? pins.filter((p) => p.id === selectedId) : [];
+  return pins.filter((p) => p.id === selectedId || p.id === editId);
 }
 
 /** Kind filter of the photo grid: all, or one media kind code (FOTO, PANO360). */

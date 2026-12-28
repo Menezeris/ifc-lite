@@ -1,0 +1,11 @@
+diff --git a/apps/viewer/src/aim/aimProperties.ts b/apps/viewer/src/aim/aimProperties.ts
+--- a/apps/viewer/src/aim/aimProperties.ts
++++ b/apps/viewer/src/aim/aimProperties.ts
+@@ -56,6 +56,7 @@
+   if (!Array.isArray(names) || names.length === 0 || names.length > MAX_PROPERTIES) return false;
+   if (!names.every((name) => typeof name === 'string' && name.length > 0)) return false;
+   if (!w.elements || typeof w.elements !== 'object' || Array.isArray(w.elements)) return false;
++  if (w.shown !== undefined && !(w.shown && typeof w.shown === 'object' && Object.values(w.shown).every((names) => Array.isArray(names)))) return false;
+   const rows = Object.values(w.elements);
+   return rows.length <= MAX_ELEMENTS && rows.every((row) => isRow(row, names.length));
+ }

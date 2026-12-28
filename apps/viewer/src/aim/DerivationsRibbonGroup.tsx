@@ -21,7 +21,10 @@
 
 import type { ComponentType, ReactNode } from 'react';
 import type { RibbonGroup, RibbonContentLargeButton } from '@/components/viewer/ribbon/primitives';
+import { useTranslation } from '@/i18n';
+import { useViewerStore } from '@/store';
 import type { DerivationsLayerWire } from './derivations-protocol';
+import { hasProvisions, showProvisions } from './provisions.js';
 
 const NO_LAYER = 'AIM vrstva nie je k dispozícii (host ju neposlal)';
 
@@ -48,6 +51,7 @@ export interface DerivationsRibbonUi {
   Button: typeof RibbonContentLargeButton;
   menu: DerivationsMenuUi;
   icon: ComponentType;
+  provisionsIcon: ComponentType;
 }
 
 export interface DerivationsRibbonGroupProps {
@@ -64,6 +68,9 @@ const keepOpen = (event: Event) => event.preventDefault();
 
 export function DerivationsRibbonGroup({ ui, layer, relationsVisible, hiddenRuleIds, onToggleRelations, onToggleRule }: DerivationsRibbonGroupProps) {
   const { Group, Button, menu, icon } = ui;
+  const { t } = useTranslation();
+  const provisions = useViewerStore(hasProvisions);
+  const provisionsShown = useViewerStore((s) => s.typeVisibility.virtualElements);
   return (
     <Group label="AIM vrstvy">
       <menu.Menu>
@@ -107,6 +114,18 @@ export function DerivationsRibbonGroup({ ui, layer, relationsVisible, hiddenRule
           )}
         </menu.Content>
       </menu.Menu>
+      {provisions && (
+        <Button
+          icon={ui.provisionsIcon}
+          contentLabel={t('aimFork.check.layer')}
+          contentSource="extension"
+          contentId="aim-provisions"
+          data-ribbon-extension="aim-provisions"
+          tooltip={t('aimFork.check.layerHint')}
+          active={provisionsShown}
+          onClick={() => showProvisions(!provisionsShown)}
+        />
+      )}
     </Group>
   );
 }

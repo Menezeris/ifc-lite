@@ -13,7 +13,7 @@
 import type { BimContext, EntityRef } from '@ifc-lite/sdk';
 import { useViewerStore } from '../store/index.js';
 import { toGlobalIdFromModels } from '../store/globalId.js';
-import { gatesToReveal } from './frame-gates.js';
+import { revealTypes } from './provisions.js';
 
 /** Čaká na geometriu cieľa po zapnutí triedy (scéna sa prekreslí až v ďalších snímkach). */
 const WAIT_MS = 1500;
@@ -38,7 +38,7 @@ export function revealGatesForRefs(refs: Iterable<EntityRef>): void {
     const type = store?.entities?.getTypeName?.(r.expressId);
     if (type) types.add(type);
   }
-  for (const key of gatesToReveal([...types], state.typeVisibility)) state.toggleTypeVisibility(key);
+  revealTypes([...types]);
 }
 
 export async function frameRefs(

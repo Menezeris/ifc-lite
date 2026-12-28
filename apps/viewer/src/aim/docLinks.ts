@@ -9,12 +9,17 @@
  * nad stranou karty ako klikateľné oblasti (imperatívne, ako rámiky D-123 v docRegion)
  * a klik vyberie prvok ako klik do modelu (D-082) a otvorí panel vlastností. Viac
  * kandidátov = malý výber. Fork nič nepočíta, len kreslí a vyberá (D-091, D-098).
+ *
+ * Výkres bez textovej vrstvy popisky nemá; host preň pošle obrysy prvkov spočítané z modelu (`area`, D-412). Tie
+ * pokrývajú celý výkres, preto sú vidieť až pod kurzorom a ťahanie výkresu cez ne funguje (docPan).
  */
 
 import { useEffect, type RefObject } from 'react';
 import { create } from 'zustand';
+import { useAimPanelStore } from './aimPanelStore.js';
 import { SOURCE } from './bridge-protocol.js';
 import { setLinkDraft } from './docLinkDraftStore.js';
+import { PAN_THRESHOLD_PX } from './docPan.js';
 
 export interface DocLinkTarget {
   guid: string;
@@ -37,6 +42,8 @@ export interface DocLink {
   manual?: boolean;
   /** Značka typu s viac výskytmi: klik otvorí tento IFC typ, `targets` sú vedľajšia voľba. */
   type?: DocLinkTarget;
+  /** Obrys prvku v zlomkoch strany, keď odkaz nie je popisok, ale miesto prvku spočítané z modelu (AIM D-412). */
+  area?: [number, number][];
 }
 
 export interface DocLinksMessage {
@@ -49,6 +56,7 @@ export interface DocLinksMessage {
 export const MAX_LINKS_PER_PAGE = 600;
 export const MAX_TARGETS = 12;
 export const MAX_MEMBERS = 40;
+const MAX_AREA_POINTS = 64;
 const MAX_TEXT = 80;
 
 export function isDocLinksMessage(data: unknown): data is DocLinksMessage {
@@ -85,14 +93,17 @@ export function acceptsDocLinksEvent(
 let listening = false;
 /** Výber prvku podľa GUID ako klik do modelu; dodá ho docBridge (store a výber ťahajú WASM). */
 let selectGuid: (guid: string) => boolean = () => false;
+/** Žiadosť hostovi o prvok, ktorého model v scéne nie je; bez hosta nič. */
+let askHost: (guids: string[]) => void = () => {};
 
 /**
  * Vlastný poslucháč `DOCUMENT_LINKS` (nie v AimBridge: strop veľkosti a `isInboundMessage`
  * v bridge-protocol neznáme typy odmietne). Rovnaká kontrola rodiča a originu ako most;
- * zapne ho `wireDocumentEvents` v docBridge.ts a podá výber prvku (AIM D-082).
+ * zapne ho `wireDocumentEvents` v docBridge.ts a podá výber prvku (AIM D-082) a odoslanie hostovi (`DOCUMENT_LINK_OPEN`).
  */
-export function listenDocLinks(select: (guid: string) => boolean): void {
+export function listenDocLinks(select: (guid: string) => boolean, ask: (guids: string[]) => void): void {
   selectGuid = select;
+  askHost = ask;
   if (listening || typeof window === 'undefined' || window.parent === window) return;
   listening = true;
   window.addEventListener('message', (e) => {
@@ -118,6 +129,11 @@ function normalizeTarget(raw: unknown): DocLinkTarget | null {
   return { guid, ref, ...(name ? { name } : {}), ...(members.length > 0 ? { members } : {}) };
 }
 
+function normalizeArea(raw: unknown): [number, number][] | null {
+  if (!Array.isArray(raw) || raw.length < 3 || raw.length > MAX_AREA_POINTS) return null;
+  return raw.every((p) => Array.isArray(p) && p.length === 2 && p.every(unit)) ? (raw as [number, number][]) : null;
+}
+
 function normalizeLink(raw: unknown): DocLink | null {
   if (!raw || typeof raw !== 'object') return null;
   const l = raw as Record<string, unknown>;
@@ -130,6 +146,7 @@ function normalizeLink(raw: unknown): DocLink | null {
     .slice(0, MAX_TARGETS);
   if (targets.length === 0) return null;
   const type = targets.length > 1 ? normalizeTarget(l.type) : null;
+  const area = normalizeArea(l.area);
   const x = Math.max(0, x0);
   const y = Math.max(0, y0);
   return {
@@ -143,6 +160,7 @@ function normalizeLink(raw: unknown): DocLink | null {
     targets,
     ...(l.manual === true ? { manual: true } : {}),
     ...(type ? { type } : {}),
+    ...(area ? { area } : {}),
   };
 }
 
@@ -170,6 +188,7 @@ export function normalizeDocLinks(documents: readonly unknown[]): Map<string, Do
 /** Popis oblasti (title): kam vedie a že je to odvodenie AIM, nie údaj z IFC. */
 export function linkTitle(link: DocLink): string {
   const [first] = link.targets;
+  if (link.area) return link.label;
   const to = link.type
     ? `typ ${link.type.ref}${link.type.name ? ` ${link.type.name}` : ''}, výskyty na podlaží: ${link.targets.length}`
     : link.status === 'unique'
@@ -202,12 +221,38 @@ export const useAimDocLinksStore = create<DocLinksState>((set, get) => ({
  */
 const selectDocLinkTarget = (t: DocLinkTarget): boolean => selectGuid(t.guid) || (t.members ?? []).some(selectGuid);
 
+/**
+ * Klik na cieľ odkazu. Výkres sa otvára aj bez modelu (AIM D-261): prvok, ktorý v scéne nie je, si viewer vypýta
+ * od hosta. Ten sa spýta na načítanie modelu, prvok vyberie a pošle odkazy znova, čím zmizne aj červené označenie.
+ */
+export function openDocLinkTarget(t: DocLinkTarget): boolean {
+  if (selectDocLinkTarget(t)) return true;
+  askHost([t.guid, ...(t.members ?? []).slice(0, 1)]);
+  return false;
+}
+
 const LAYER_ATTR = 'data-aim-links';
 const PICKER_ATTR = 'data-aim-link-picker';
+const MISSING_ATTR = 'data-aim-link-missing';
+const SELECTED_ATTR = 'data-aim-link-selected';
+const AREA_ATTR = 'data-aim-link-area';
+/** Vlastná vrstva miest: nad textom strany, pod rámikmi (docRegion), témami BCF (docIssues) a popiskami. */
+const AREAS_ATTR = 'data-aim-link-areas';
+const AREAS_Z = '2';
+const TEXT_ATTR = 'data-aim-links-text';
+/** Obrys orezáva aj orámovanie, preto je vybrané miesto vyplnené. */
+const AREA_CSS = `[${AREA_ATTR}] { cursor: pointer; pointer-events: auto; }
+[${TEXT_ATTR}] > [${AREA_ATTR}] { pointer-events: none; }
+[${AREA_ATTR}]:hover { background: rgba(16, 185, 129, 0.25); }
+[${AREA_ATTR}][${SELECTED_ATTR}] { background: rgba(245, 158, 11, 0.35); }`;
+/** Odkaz, ktorý oblasť na strane kreslí. */
+const boxLinks = new WeakMap<HTMLElement, DocLink>();
 const pct = (v: number) => `${+(v * 100).toFixed(3)}%`;
 
 /** Ukáž, že prvok vo vieweri nie je (napr. model ešte nebol načítaný). */
 function flagMissing(el: HTMLElement): void {
+  if (el.hasAttribute(MISSING_ATTR)) return;
+  el.setAttribute(MISSING_ATTR, '');
   el.style.background = 'rgba(239, 68, 68, 0.25)';
   el.title = `${el.title} - prvok nie je v načítaných modeloch`;
 }
@@ -245,7 +290,7 @@ function openPicker(layer: HTMLElement, link: DocLink): void {
       background: 'transparent', border: '0', cursor: 'pointer', color: 'inherit', font: 'inherit',
     });
     item.addEventListener('click', () => {
-      if (selectDocLinkTarget(t)) box.remove();
+      if (openDocLinkTarget(t)) box.remove();
       else flagMissing(item);
     });
     box.appendChild(item);
@@ -253,8 +298,39 @@ function openPicker(layer: HTMLElement, link: DocLink): void {
   layer.appendChild(box);
 }
 
+/** Miesto prvku z modelu: viditeľné pod kurzorom a pri výbere, klik len na obrys, ťahanie posúva výkres. */
+function areaBox(link: DocLink, area: [number, number][]): HTMLElement {
+  const el = document.createElement('div');
+  boxLinks.set(el, link);
+  el.setAttribute(AREA_ATTR, '');
+  el.title = linkTitle(link);
+  Object.assign(el.style, {
+    position: 'absolute', left: pct(link.x), top: pct(link.y), width: pct(link.w), height: pct(link.h),
+    clipPath: `polygon(${area.map(([x, y]) => `${pct((x - link.x) / link.w)} ${pct((y - link.y) / link.h)}`).join(',')})`,
+  });
+  // Klik je len stlačenie, ktoré sa sem dostalo a nepohlo sa: ťahanie posúva výkres a kreslenie značiek si ho zastaví samo.
+  let down: { x: number; y: number } | null = null;
+  el.addEventListener('pointerdown', (e) => {
+    down = e.button === 0 && !e.altKey && !e.shiftKey ? { x: e.clientX, y: e.clientY } : null;
+  });
+  el.addEventListener('click', (e) => {
+    const still = down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < PAN_THRESHOLD_PX;
+    down = null;
+    if (still && !openDocLinkTarget(link.targets[0])) flagMissing(el);
+  });
+  // Shift + ťahanie vyberá text strany (docPan); miesta ležia nad ním, tak na ten čas ustúpia.
+  el.addEventListener('pointermove', (e) => {
+    const layer = el.parentElement;
+    if (!e.shiftKey || e.buttons || !layer) return;
+    layer.setAttribute(TEXT_ATTR, '');
+    window.addEventListener('keyup', () => layer.removeAttribute(TEXT_ATTR), { once: true });
+  });
+  return el;
+}
+
 function linkBox(layer: HTMLElement, link: DocLink, ctx: { docId: string; page: number }): HTMLElement {
   const el = document.createElement('div');
+  boxLinks.set(el, link);
   el.setAttribute('role', 'button');
   el.tabIndex = 0;
   el.title = linkTitle(link);
@@ -269,7 +345,7 @@ function linkBox(layer: HTMLElement, link: DocLink, ctx: { docId: string; page: 
     // Značka typu: otvor IFC typ; výber výskytov je záloha, keď typ vo vieweri nie je.
     if (link.type && selectDocLinkTarget(link.type)) return;
     if (link.status === 'candidates') openPicker(layer, link);
-    else if (!selectDocLinkTarget(link.targets[0])) flagMissing(el);
+    else if (!openDocLinkTarget(link.targets[0])) flagMissing(el);
   };
   // Alt+klik alebo pravé tlačidlo: ručná oprava odkazu (AIM D-160, lenivý modul docLinkDraft).
   const edit = () => void import('./docLinkDraft.js').then((m) => m.openLinkMenu(layer, link, ctx));
@@ -321,25 +397,51 @@ function syncLinkLayers(pageEls: Map<number, HTMLDivElement> | null, docId: stri
     armDraft(el, docId, page);
     const layer = el.querySelector<HTMLDivElement>(`:scope > [${LAYER_ATTR}]`);
     const links = state.pages.get(pageKey(docId, page));
-    if (!links) {
-      layer?.remove();
-      continue;
-    }
-    if (layer?.getAttribute(LAYER_ATTR) === String(state.nonce)) continue;
+    if (links && layer?.getAttribute(LAYER_ATTR) === String(state.nonce)) continue;
     layer?.remove();
-    const next = document.createElement('div');
-    next.setAttribute(LAYER_ATTR, String(state.nonce));
+    el.querySelector(`:scope > [${AREAS_ATTR}]`)?.remove();
+    if (!links) continue;
+    const overlay = (attr: string, zIndex: string) => {
+      const next = document.createElement('div');
+      next.setAttribute(attr, String(state.nonce));
+      Object.assign(next.style, { position: 'absolute', inset: '0', pointerEvents: 'none', zIndex });
+      return el.appendChild(next);
+    };
+    const areas = links.filter((l) => l.area);
+    if (areas.length > 0) {
+      const under = overlay(AREAS_ATTR, AREAS_Z);
+      under.appendChild(document.createElement('style')).textContent = AREA_CSS;
+      for (const link of areas) under.appendChild(areaBox(link, link.area!));
+    }
     // Nad výrezovým plátnom karty (ako odkazy D-076), pod rámikmi by klik nešiel.
-    Object.assign(next.style, { position: 'absolute', inset: '0', pointerEvents: 'none', zIndex: '10' });
-    for (const link of links) next.appendChild(linkBox(next, link, { docId, page }));
-    el.appendChild(next);
+    const next = overlay(LAYER_ATTR, '10');
+    for (const link of links) if (!link.area) next.appendChild(linkBox(next, link, { docId, page }));
+  }
+}
+
+const names = (t: DocLinkTarget | null | undefined, guid: string): boolean => !!t && (t.guid === guid || (t.members ?? []).includes(guid));
+
+/** Orámuje popisky vybraného prvku; výkres sa nehýbe, keď je popisok v zábere (AIM D-254, D-412). */
+function markSelected(pageEls: Map<number, HTMLDivElement> | null, guid: string | null): void {
+  for (const el of pageEls?.values() ?? []) {
+    for (const box of el.querySelectorAll<HTMLElement>(`:scope > [${LAYER_ATTR}] > [role="button"], :scope > [${AREAS_ATTR}] > [${AREA_ATTR}]`)) {
+      const link = boxLinks.get(box);
+      const on = guid !== null && !!link && (names(link.type, guid) || link.targets.some((t) => names(t, guid)));
+      if (on === box.hasAttribute(SELECTED_ATTR)) continue;
+      box.toggleAttribute(SELECTED_ATTR, on);
+      if (link?.area) continue;
+      box.style.outline = on ? '2px solid #f59e0b' : '';
+      box.style.outlineOffset = on ? '2px' : '';
+    }
   }
 }
 
 /** Kreslí odkazy z popiskov nad stranami karty (volá useAimDocRegion, AIM-FORK blok). */
 export function useAimDocLinks(docId: string, pageElsRef: RefObject<Map<number, HTMLDivElement>>): void {
   const state = useAimDocLinksStore();
+  const selected = useAimPanelStore((s) => (s.panel.status === 'idle' ? null : s.panel.guid));
   useEffect(() => {
     syncLinkLayers(pageElsRef.current, docId, state);
+    markSelected(pageElsRef.current, selected);
   });
 }

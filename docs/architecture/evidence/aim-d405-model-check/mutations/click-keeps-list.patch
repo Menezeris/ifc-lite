@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimModelCheck.ts a/apps/viewer/src/aim/aimModelCheck.ts
+index 9a60ac6c7..de2b938fa 100644
+--- b/apps/viewer/src/aim/aimModelCheck.ts
++++ a/apps/viewer/src/aim/aimModelCheck.ts
+@@ -245,7 +245,7 @@ function selected(): void {
+     shownUntil = Math.min(shownUntil, Date.now() + SHOWN_MS);
+     return;
+   }
+-  set({ view: 'list' });
++  set({ view: 'element' });
+ }
+ 
+ /** A drawing beside the model, at the place of the question; false = the viewer does not have it. */

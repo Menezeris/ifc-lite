@@ -19,7 +19,7 @@ import {
 const MB = 1024 * 1024;
 const MIN = 10 * MB; // CACHE_SIZE_THRESHOLD
 const MAX_SOURCE = 150 * MB; // CACHE_MAX_SOURCE_SIZE
-const MAX_MESH_ONLY = 400 * MB; // CACHE_MESH_ONLY_MAX_SIZE
+const MAX_MESH_ONLY = 1024 * MB; // CACHE_MESH_ONLY_MAX_SIZE
 
 const base: Omit<CacheTierOptions, 'meshOnlyEnabled'> = {
   minSize: MIN,
@@ -42,7 +42,7 @@ describe('classifyCacheTier', () => {
     assert.equal(classifyCacheTier(MAX_SOURCE, off), 'source');
   });
 
-  it('uses the mesh-only tier in (150MB, 400MB] when the flag is on', () => {
+  it('uses the mesh-only tier in (150MB, 1GB] when the flag is on', () => {
     assert.equal(classifyCacheTier(MAX_SOURCE + 1, on), 'mesh-only');
     assert.equal(classifyCacheTier(MAX_MESH_ONLY, on), 'mesh-only');
   });
@@ -65,7 +65,7 @@ describe('planCacheWrite', () => {
     assert.deepEqual(planCacheWrite(MIN, on), { tier: 'source', shouldCache: true });
   });
 
-  it('caches the mesh-only tier (150-400MB) while it is enabled', () => {
+  it('caches the mesh-only tier (150MB-1GB) while it is enabled', () => {
     assert.deepEqual(planCacheWrite(MAX_SOURCE + 1, on), { tier: 'mesh-only', shouldCache: true });
     assert.deepEqual(planCacheWrite(MAX_MESH_ONLY, on), { tier: 'mesh-only', shouldCache: true });
   });
@@ -73,7 +73,7 @@ describe('planCacheWrite', () => {
   it('does not cache (shouldCache=false) when too small, too big, or mesh-only disabled', () => {
     assert.equal(planCacheWrite(MIN - 1, on).shouldCache, false);
     assert.equal(planCacheWrite(MAX_MESH_ONLY + 1, on).shouldCache, false);
-    // Kill switch: a 150-400MB file is not cached when the tier is disabled.
+    // Kill switch: a 150MB-1GB file is not cached when the tier is disabled.
     const disabled = planCacheWrite(MAX_SOURCE + 1, off);
     assert.deepEqual(disabled, { tier: 'none', shouldCache: false });
   });

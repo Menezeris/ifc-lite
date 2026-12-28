@@ -51,7 +51,7 @@ mod properties;
 mod quick_collector;
 mod quick_metadata;
 mod request;
-pub use request::{Batching, Features, ProcessingRequest, StreamingOptions};
+pub use request::{Batching, Features, FrameChoice, ProcessingRequest, StreamingOptions};
 mod resolve;
 mod run_snapshot;
 mod scan;

@@ -18,6 +18,9 @@
  *  - `proposals` {}: ktoré prvky modelu sú ešte návrhy, podľa GlobalId (AIM D-303, `proposalReview.ts`);
  *  - `walls` {document_id}, `walls_change` {document_id, rev, changes}: steny pôdorysu v metroch plánu a ich oprava
  *    (AIM D-303 krok 3, `roomsEdit.ts`); `walls_change` {document_id, undo: id z `last_save`} vráti posledné uloženie (D-321);
+ *  - `reality` {document_id}: vrstva Skutočnosť balíka výkresu (AIM D-413, `realityLayer.ts`; null = nie je to výkres balíka), `reality_save`
+ *    {document_id, mark}, `reality_remove` {document_id, id}, `reality_text` {package_id, text}: jej značky a text pre celú stavbu, `reality_use`
+ *    {package_id}: otvorí balík v Digitalizácii výkresov;
  *  - `wip` {}: AIM postaví rozpracovaný model, ak je čas (pravidlo drží AIM), a povie, kde stojí.
  * Host -> viewer: `PASSPORT_RESULT {id, ok, data?, error?, code?}`.
  */
@@ -28,6 +31,10 @@ export const PASSPORT_ACTIONS = [
   'sheet', 'layers', 'confirm', 'reject', 'rework', 'add', 'update_node', 'wip', 'sheet_meta', 'sheet_save', 'storey_add',
   'values', 'values_save', 'extract', 'nameplate_photo', 'calibrate',
   'georeference', 'georeference_save', 'storeys', 'storey_update', 'proposals', 'walls', 'walls_change',
+  // the check of a model of the drawing agent (AIM D-405, aimModelCheck.ts)
+  'check_list', 'check_state', 'check_act', 'check_start', 'check_show', 'check_page',
+  // how the building really is, drawn over the drawing (AIM D-413, realityLayer.ts)
+  'reality', 'reality_save', 'reality_remove', 'reality_text', 'reality_use',
 ] as const;
 export type PassportAction = (typeof PASSPORT_ACTIONS)[number];
 

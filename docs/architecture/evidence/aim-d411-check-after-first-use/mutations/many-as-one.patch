@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/AimCheckRemark.tsx a/apps/viewer/src/aim/AimCheckRemark.tsx
+index 053e3cbdd..baba66d2f 100644
+--- b/apps/viewer/src/aim/AimCheckRemark.tsx
++++ a/apps/viewer/src/aim/AimCheckRemark.tsx
+@@ -75,7 +75,7 @@ function ElementRemarks({ guids, name, waiting }: { guids: string[]; name: strin
+       {run && own.map((r) => <div key={r.id} className="rounded-md border border-active-border bg-active-surface p-2"><Remark remark={r} run={run} waiting={waiting} /></div>)}
+       {waiting.can.edit && (writing ? (
+         <WordsForm draft={draft} label={label} placeholder={t('aimFork.check.remarkPlaceholder')} onCancel={() => setWriting(false)}
+-          onSave={(text) => writeRemark(waiting.package_id, waiting.id, { text, ...(false ? { guids } : { guid: guids[0]! }), ...(name ? { name } : {}) })} />
++          onSave={(text) => writeRemark(waiting.package_id, waiting.id, { text, ...(guids.length > 1 ? { guids } : { guid: guids[0]! }), ...(name ? { name } : {}) })} />
+       ) : (
+         <button type="button" onClick={() => setWriting(true)} title={t('aimFork.check.remarkHint')} data-aim-check-add
+           className="flex min-h-8 items-center gap-1.5 justify-self-start text-xs font-medium text-primary hover:underline">

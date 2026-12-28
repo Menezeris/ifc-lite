@@ -48,6 +48,7 @@ import {
 } from './viewFrame.js';
 
 export { briefIdsLocal } from './aimIdsLocal.js';
+export { appliedSelection } from './selectionSummary.js';
 
 type State = ReturnType<typeof useViewerStore.getState>;
 

@@ -8,7 +8,7 @@ use super::Scanned;
 use crate::mesh_frame::MeshFrame;
 use crate::prepass::UnitScales;
 use crate::processor::{
-    diagnostics, native_to_baked, FrameEvent, ProcessingRequest, ProcessingSink,
+    diagnostics, native_to_baked, FrameChoice, FrameEvent, ProcessingRequest, ProcessingSink,
 };
 use ifc_lite_geometry::GeometryRouter;
 
@@ -49,7 +49,12 @@ pub(super) fn placement_phase(
 
     // The three-tier frame selection lives on `MeshFrame::select`; this is
     // the site-tier caller (the browser pre-pass passes no site).
-    let frame = MeshFrame::select(site_transform.as_deref(), detected_rtc_offset);
+    // A pass that asked for the browser's frame does the same.
+    let frame = match req.frame {
+        FrameChoice::SiteFirst => MeshFrame::select(site_transform.as_deref(), detected_rtc_offset),
+        FrameChoice::World => MeshFrame::select(None, detected_rtc_offset),
+        FrameChoice::Anchor([x, y, z]) => MeshFrame::ModelRtc { anchor: (x, y, z) },
+    };
     router.set_rtc_offset(frame.rtc_offset());
     // Basis and frame come from one value, so they cannot disagree; fires before any batch.
     let (rx, ry, rz) = frame.rtc_offset();

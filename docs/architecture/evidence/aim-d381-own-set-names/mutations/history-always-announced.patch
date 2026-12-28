@@ -1,0 +1,12 @@
+diff --git a/apps/viewer/src/aim/aimHostActions.ts b/apps/viewer/src/aim/aimHostActions.ts
+--- a/apps/viewer/src/aim/aimHostActions.ts
++++ b/apps/viewer/src/aim/aimHostActions.ts
+@@ -135,7 +135,7 @@
+ /** True when a HOST_ACTIONS announcement lists `element_history`. */
+ export function announcesElementHistory(data: unknown): boolean {
+   const raw = (data as { actions?: unknown } | null)?.actions;
+-  return Array.isArray(raw);
++  return Array.isArray(raw) && raw.includes(ELEMENT_HISTORY_ACTION);
+ }
+ 
+ /** Opens the history of the selection in the host; false when the host did not announce it. */

@@ -1,0 +1,12 @@
+diff --git a/apps/viewer/src/aim/aimHostActions.ts b/apps/viewer/src/aim/aimHostActions.ts
+--- a/apps/viewer/src/aim/aimHostActions.ts
++++ b/apps/viewer/src/aim/aimHostActions.ts
+@@ -140,7 +140,7 @@
+ 
+ /** Opens the history of the selection in the host; false when the host did not announce it. */
+ export function sendElementHistory(): boolean {
+-  if (!post) return false;
++  if (!post || !useAimHostActions.getState().elementHistory) return false;
+   post({ source: SOURCE, type: 'HOST_ACTION', action: ELEMENT_HISTORY_ACTION });
+   return true;
+ }

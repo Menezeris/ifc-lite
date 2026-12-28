@@ -11,9 +11,15 @@
  *
  * Compact wire: one list of property names and per GlobalId one row of
  * values in that order; null = no value for that element.
+ *
+ * The set is for filters, lists and colours. The properties panel leaves it out
+ * (AIM D-381): storey, room and model are already in the file. Only what `shown`
+ * names (a code somebody gave, a room the file does not have) stands at the
+ * element, on the card of the platform (AimPsetCards.tsx).
  */
 
 import { setSupplementalPropertySource, supplementalTextProperty, type SupplementalPropertySet } from '@ifc-lite/parser';
+import { create } from 'zustand';
 import { SOURCE } from './bridge-core.js';
 
 export const AIM_PROPERTIES_LOAD = 'AIM_PROPERTIES_LOAD' as const;
@@ -23,10 +29,12 @@ const MAX_ELEMENTS = 500_000;
 
 export interface AimPropertiesWire {
   version: 1;
-  /** Name of the property set, e.g. "AIM". */
+  /** Name of the property set, e.g. "Tect_Platform". */
   pset: string;
   properties: string[];
   elements: Record<string, Array<string | null>>;
+  /** GlobalId -> names of the properties shown at the element itself; absent from an older host. */
+  shown?: Record<string, string[]>;
 }
 
 export interface AimPropertiesMessage {
@@ -48,6 +56,7 @@ export function isAimPropertiesWire(v: unknown): v is AimPropertiesWire {
   if (!Array.isArray(names) || names.length === 0 || names.length > MAX_PROPERTIES) return false;
   if (!names.every((name) => typeof name === 'string' && name.length > 0)) return false;
   if (!w.elements || typeof w.elements !== 'object' || Array.isArray(w.elements)) return false;
+  if (w.shown !== undefined && !(w.shown && typeof w.shown === 'object' && Object.values(w.shown).every((names) => Array.isArray(names)))) return false;
   const rows = Object.values(w.elements);
   return rows.length <= MAX_ELEMENTS && rows.every((row) => isRow(row, names.length));
 }
@@ -68,10 +77,36 @@ export function aimPropertyIndex(wire: AimPropertiesWire): Map<string, Supplemen
   return index;
 }
 
+/** The pushed values as the panel reads them. */
+export const useAimProperties = create<{ wire: AimPropertiesWire | null }>(() => ({ wire: null }));
+
+/** What the element itself shows of the pushed values, in the order of the wire. */
+export function platformValuesOf(wire: AimPropertiesWire | null, guid: string | undefined): { name: string; value: string }[] {
+  const names = guid ? wire?.shown?.[guid] : undefined;
+  const row = guid ? wire?.elements[guid] : undefined;
+  if (!wire || !names || !row) return [];
+  return wire.properties.flatMap((name, i) => {
+    const value = row[i];
+    return names.includes(name) && value !== null ? [{ name, value }] : [];
+  });
+}
+
+/** The sets of the file: the supplied one is for filters, not a property set of the element. */
+export function withoutPlatformSet<T extends { name: string }>(sets: T[]): T[] {
+  const name = useAimProperties.getState().wire?.pset;
+  return name && sets.some((set) => set.name === name) ? sets.filter((set) => set.name !== name) : sets;
+}
+
+/** The GlobalIds an element no longer has. */
+export function earlierGuids<T extends { active: boolean }>(history: readonly T[] | undefined): T[] {
+  return (history ?? []).filter((entry) => !entry.active);
+}
+
 /** Installs the pushed values as the page's supplied source; the newest push replaces the previous one. */
 export function applyAimProperties(wire: AimPropertiesWire): number {
   const index = aimPropertyIndex(wire);
   setSupplementalPropertySource((guid) => index.get(guid));
+  useAimProperties.setState({ wire });
   return index.size;
 }
 

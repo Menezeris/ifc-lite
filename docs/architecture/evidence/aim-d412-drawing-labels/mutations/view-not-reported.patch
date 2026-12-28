@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/docRegion.ts a/apps/viewer/src/aim/docRegion.ts
+index 42fc60b48..5264ee97b 100644
+--- b/apps/viewer/src/aim/docRegion.ts
++++ a/apps/viewer/src/aim/docRegion.ts
+@@ -324,7 +324,7 @@ export function useAimDocRegion(v: DocRegionViewInputs): void {
+   useEffect(() => {
+     const raf = requestAnimationFrame(() => {
+       const root = v.scrollRef.current;
+-      if (root && !v.pdf && !useAimDocRegionStore.getState().request) publishVisible(v.docId, root, v.pageElsRef.current, v.currentPage, v.zoom, fitRef.current?.region);
++      if (root && v.pdf && !useAimDocRegionStore.getState().request) publishVisible(v.docId, root, v.pageElsRef.current, v.currentPage, v.zoom, fitRef.current?.region);
+     });
+     return () => cancelAnimationFrame(raf);
+   }, [v.docId, v.pdf, v.scrollRef, v.pageElsRef, v.currentPage, v.zoom, v.bodyWidth, v.aspects]);

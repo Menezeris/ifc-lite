@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimModelCheck.ts a/apps/viewer/src/aim/aimModelCheck.ts
+index 2b5238a7c..de2b938fa 100644
+--- b/apps/viewer/src/aim/aimModelCheck.ts
++++ a/apps/viewer/src/aim/aimModelCheck.ts
+@@ -149,7 +149,7 @@ export function waitingOf(modelId: string): { waiting: CheckWaiting; corrected:
+   const own = waits.find((w) => w.id === runId && w.status === 'review');
+   if (own) return { waiting: own, corrected: false };
+   const correction = waits.find((w) => w.parent_id === runId && checkWorks(w));
+-  return correction ? { waiting: correction, corrected: false } : null;
++  return correction ? { waiting: correction, corrected: true } : null;
+ }
+ 
+ const target = (model: string, waiting: CheckWaiting, guids: readonly string[]) => ({

@@ -1,0 +1,86 @@
+{
+  "any-class": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/selectAtPlan.test.ts; that file has a green, attributable baseline.",
+    "base": "9e7d9292f3470f823dab9b678de0314dfa17cdc0",
+    "head": "2a0ed402e8565ceba4abd038d1bdffa42497155f",
+    "production": [
+      "apps/viewer/src/aim/selectAtPlan.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/selectAtPlan.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "at-with-guid": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/integration/select-at.test.ts; that file has a green, attributable baseline.",
+    "base": "9e7d9292f3470f823dab9b678de0314dfa17cdc0",
+    "head": "2a0ed402e8565ceba4abd038d1bdffa42497155f",
+    "production": [
+      "apps/viewer/src/aim/bridge-protocol.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/integration/select-at.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "bottom-is-top": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/selectAtPlan.test.ts; that file has a green, attributable baseline.",
+    "base": "9e7d9292f3470f823dab9b678de0314dfa17cdc0",
+    "head": "2a0ed402e8565ceba4abd038d1bdffa42497155f",
+    "production": [
+      "apps/viewer/src/aim/selectAtPlan.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/selectAtPlan.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "camera-moves": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/integration/select-at.test.ts; that file has a green, attributable baseline.",
+    "base": "9e7d9292f3470f823dab9b678de0314dfa17cdc0",
+    "head": "2a0ed402e8565ceba4abd038d1bdffa42497155f",
+    "production": [
+      "apps/viewer/src/aim/visibility-commands.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/integration/select-at.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "nth-ignored": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/integration/select-at.test.ts; that file has a green, attributable baseline.",
+    "base": "9e7d9292f3470f823dab9b678de0314dfa17cdc0",
+    "head": "2a0ed402e8565ceba4abd038d1bdffa42497155f",
+    "production": [
+      "apps/viewer/src/aim/selectAt.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/integration/select-at.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "selected-not-named": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/integration/select-at.test.ts; that file has a green, attributable baseline.",
+    "base": "9e7d9292f3470f823dab9b678de0314dfa17cdc0",
+    "head": "2a0ed402e8565ceba4abd038d1bdffa42497155f",
+    "production": [
+      "apps/viewer/src/aim/selectionSummary.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/integration/select-at.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}

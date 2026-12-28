@@ -1,0 +1,58 @@
+{
+  "many-as-one": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimModelCheck.test.tsx; that file has a green, attributable baseline.",
+    "base": "72d39253462f48ec3e22c6b0921b8b79a885a685",
+    "head": "56186648d9f4d6c77aedc09aabde3919fdb9ac81",
+    "production": [
+      "apps/viewer/src/aim/AimCheckRemark.tsx"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimModelCheck.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "wrong-hint": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimModelCheck.test.tsx; that file has a green, attributable baseline.",
+    "base": "72d39253462f48ec3e22c6b0921b8b79a885a685",
+    "head": "56186648d9f4d6c77aedc09aabde3919fdb9ac81",
+    "production": [
+      "apps/viewer/src/aim/AimCheckCorrection.tsx"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimModelCheck.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "layer-not-lent": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/provisions.test.ts; that file has a green, attributable baseline.",
+    "base": "72d39253462f48ec3e22c6b0921b8b79a885a685",
+    "head": "56186648d9f4d6c77aedc09aabde3919fdb9ac81",
+    "production": [
+      "apps/viewer/src/aim/provisions.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/provisions.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "layer-stays-off": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/provisions.test.ts; that file has a green, attributable baseline.",
+    "base": "72d39253462f48ec3e22c6b0921b8b79a885a685",
+    "head": "56186648d9f4d6c77aedc09aabde3919fdb9ac81",
+    "production": [
+      "apps/viewer/src/aim/provisions.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/provisions.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}

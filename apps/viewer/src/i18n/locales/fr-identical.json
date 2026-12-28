@@ -7,6 +7,26 @@
     "value": "×{count}",
     "reason": "Runtime count with a multiplication sign; no English prose."
   },
+  "aimFork.check.field.type": {
+    "value": "type",
+    "reason": "The same word is used in French; a translation would change nothing."
+  },
+  "aimFork.check.isRight": {
+    "value": "Correct",
+    "reason": "The same word is used in French; a translation would change nothing."
+  },
+  "aimFork.check.spent": {
+    "value": "{minutes} minutes, {spent} USD",
+    "reason": "Placeholders with a word and a currency code spelled the same in French."
+  },
+  "aimFork.check.tab.questions": {
+    "value": "Questions",
+    "reason": "The same word is used in French; a translation would change nothing."
+  },
+  "aimFork.check.tab.questionsCount": {
+    "value": "Questions ({count})",
+    "reason": "The same word is used in French, with a count placeholder after it."
+  },
   "align.mode.centre": {
     "value": "Centre",
     "reason": "French uses the same spelling « Centre » for this contextual label; reviewed against its feature meaning."

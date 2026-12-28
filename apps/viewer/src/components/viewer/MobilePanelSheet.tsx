@@ -25,6 +25,7 @@ import { renderPanelBody } from '@/lib/panels/renderPanelBody';
 import { PanelHostHeaderContext } from '@/lib/panels/DeferredPanel';
 import { closeActiveAnalysisExtension, type AnalysisExtensionDefinition } from '@/services/analysis-extensions';
 import { MobilePanelHost } from './MobilePanelHost';
+import { useCheckTitle } from '@/aim/AimModelCheckSlot'; // AIM-FORK: AIM D-405
 
 export function MobilePanelSheet({ analysisExtension }: {
   /** The active analysis extension (either placement), which owns the sheet when present. */
@@ -41,10 +42,11 @@ export function MobilePanelSheet({ analysisExtension }: {
     bottomPanel,
     sidebarActivePanel,
   }), [analysisExtension, bottomPanel, sidebarActivePanel]);
+  const aimCheckTitle = useCheckTitle(sheet.kind === 'extension' ? null : sheet.id); // AIM-FORK: the check stands in place of Properties (AIM D-405)
   if (rightPanelCollapsed) return null;
   return (
     <MobilePanelHost
-      title={sheet.kind === 'extension' ? (analysisExtension?.label ?? t('shellChrome.layout.analysisFallback')) : t(getPanelDef(sheet.id)?.titleKey ?? 'properties.panel.title')}
+      title={sheet.kind === 'extension' ? (analysisExtension?.label ?? t('shellChrome.layout.analysisFallback')) : /* AIM-FORK: next */ aimCheckTitle ?? t(getPanelDef(sheet.id)?.titleKey ?? 'properties.panel.title')}
       onClose={() => {
         setRightPanelCollapsed(true);
         // Close ONLY what the sheet is showing.

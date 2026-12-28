@@ -10,7 +10,7 @@ use crate::geometry::{coordinate_info, SectionWriter};
 /// The retained pass's meshes in emit order, and its frame metadata.
 fn run(source: &[u8]) -> (Vec<CacheMesh>, Pass) {
     let mut meshes = Vec::new();
-    let pass = run_retained(source, |mesh| {
+    let pass = run_retained(source, &crate::CacheOptions::default(), |mesh| {
         meshes.push(mesh);
         Ok(())
     })
@@ -149,4 +149,20 @@ fn the_restore_rotates_points_and_directions_and_leaves_captured_transforms() {
     // Captured in IFC world axes before the bake: not rotated again.
     assert_eq!(restored.local_to_world, unrotated.local_to_world);
     assert_eq!(restored.local_bounds, unrotated.local_bounds);
+}
+
+#[test]
+fn the_frame_of_the_meshes_is_recorded_unless_the_site_rotation_was_removed() {
+    let frame_of = |frame| {
+        let options = crate::CacheOptions { frame, ..crate::CacheOptions::default() };
+        let pass = run_retained(ROTATED_SITE, &options, |_| Ok(())).unwrap();
+        (pass.coordinate_info.wasm_rtc_offset, pass.coordinate_info.wasm_rtc_frame)
+    };
+    assert_eq!(frame_of(crate::FrameChoice::SiteFirst).1, None);
+    let anchor = [1200.5, -30.25, 4.0];
+    assert_eq!(frame_of(crate::FrameChoice::Anchor(anchor)), (Some(anchor), Some((anchor, true))));
+    // the reader refuses a file where the two disagree
+    let (offset, frame) = frame_of(crate::FrameChoice::World);
+    let (origin, needs_shift) = frame.unwrap();
+    assert_eq!(offset, needs_shift.then_some(origin));
 }

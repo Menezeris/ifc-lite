@@ -1,0 +1,44 @@
+{
+  "approved-takes-no-words": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimModelCheck.test.tsx; that file has a green, attributable baseline.",
+    "base": "bb8b7f505fd63c3b7ccce190fd9a14de8bfcd7e4",
+    "head": "69511340591be09d701a2ef6498871b1f9c46d82",
+    "production": [
+      "apps/viewer/src/aim/aimModelCheck.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimModelCheck.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "approved-without-asking": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimModelCheck.test.tsx; that file has a green, attributable baseline.",
+    "base": "bb8b7f505fd63c3b7ccce190fd9a14de8bfcd7e4",
+    "head": "69511340591be09d701a2ef6498871b1f9c46d82",
+    "production": [
+      "apps/viewer/src/aim/AimModelCheckPanel.tsx"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimModelCheck.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "loss-does-not-stop": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimModelCheck.test.tsx; that file has a green, attributable baseline.",
+    "base": "bb8b7f505fd63c3b7ccce190fd9a14de8bfcd7e4",
+    "head": "69511340591be09d701a2ef6498871b1f9c46d82",
+    "production": [
+      "apps/viewer/src/aim/AimModelCheckPanel.tsx"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimModelCheck.test.tsx"
+    ],
+    "restoration": "verified"
+  }
+}

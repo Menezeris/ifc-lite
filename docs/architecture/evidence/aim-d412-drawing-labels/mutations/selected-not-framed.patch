@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/docLinks.ts a/apps/viewer/src/aim/docLinks.ts
+index ec3523f8b..96de78fbc 100644
+--- b/apps/viewer/src/aim/docLinks.ts
++++ a/apps/viewer/src/aim/docLinks.ts
+@@ -364,7 +364,7 @@ function markSelected(pageEls: Map<number, HTMLDivElement> | null, guid: string
+   for (const el of pageEls?.values() ?? []) {
+     for (const box of el.querySelectorAll<HTMLElement>(`:scope > [${LAYER_ATTR}] > [role="button"]`)) {
+       const link = boxLinks.get(box);
+-      const on = guid === '' && !!link && (names(link.type, guid) || link.targets.some((t) => names(t, guid)));
++      const on = guid !== null && !!link && (names(link.type, guid) || link.targets.some((t) => names(t, guid)));
+       if (on === box.hasAttribute(SELECTED_ATTR)) continue;
+       box.toggleAttribute(SELECTED_ATTR, on);
+       box.style.outline = on ? '2px solid #f59e0b' : '';

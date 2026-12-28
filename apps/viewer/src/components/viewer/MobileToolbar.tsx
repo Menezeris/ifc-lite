@@ -40,6 +40,9 @@ import { runSurfaceCommand, trackCommandExecution } from './surface-command-run'
 import { isSurfaceCommandAvailable } from './surface-command-features';
 import { ActivityTrayDialog } from './activity/ActivityTray';
 import type { MobileCommandPlacement } from '@/lib/layout/form-factor';
+// >>> AIM-FORK: the host hides its floating button while the menu is open (AIM D-379)
+import { AimPanelOpen } from '@/aim/aimPanelOpen';
+// <<< AIM-FORK
 
 /** A phone target (#8802): the 36px face stays, and an invisible 4px
  * extension on every side makes the hit area 44x44. The 4px margins keep
@@ -239,6 +242,9 @@ export function MobileToolbar({ placement = 'bottom-bar', style }: {
         </DropdownMenuTrigger>
         {/* Opens away from the screen edge the bar sits on: up from the bar, left of the rail. */}
         <DropdownMenuContent data-mobile-command-menu side={rail ? 'left' : 'top'} align="end" className="w-64 max-h-[80vh] overflow-y-auto">
+          {/* >>> AIM-FORK: the host hides its floating button while this menu is open (AIM D-379) */}
+          <AimPanelOpen />
+          {/* <<< AIM-FORK */}
           {compact && (
             <>
               {quickActions.map((id) => menuItem(id))}

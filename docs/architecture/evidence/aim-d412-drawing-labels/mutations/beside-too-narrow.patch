@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/useAimCenterPanes.ts a/apps/viewer/src/aim/useAimCenterPanes.ts
+index 8c3c30f43..b793ddbf2 100644
+--- b/apps/viewer/src/aim/useAimCenterPanes.ts
++++ a/apps/viewer/src/aim/useAimCenterPanes.ts
+@@ -60,7 +60,7 @@ export function useAimCenterPanes(isMobile: boolean) {
+       panel.expand();
+       // 3D sa vráti na šírku spred zbalenia (celú): výkres vedľa neho by ostal prúžok (AIM D-412).
+       const doc = docPanelRef.current;
+-      if (!docPaneVisibleRef.current && doc && doc.getSize().asPercentage < 20) resizePanelPct(doc, DOC_PANE_OPEN_PCT);
++      if (docPaneVisibleRef.current && doc && doc.getSize().asPercentage < 20) resizePanelPct(doc, DOC_PANE_OPEN_PCT);
+     }
+   }, [collapse3d]);
+   // Ťahanie úchytky smie 3D zbaliť len vtedy, keď to chce rozloženie.

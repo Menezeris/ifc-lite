@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/provisions.ts a/apps/viewer/src/aim/provisions.ts
+index 80aa7d480..1d85a9c2a 100644
+--- b/apps/viewer/src/aim/provisions.ts
++++ a/apps/viewer/src/aim/provisions.ts
+@@ -29,7 +29,7 @@ export function revealTypes(types: readonly string[]): void {
+ /** The layer by the hand of a person: it stays until they switch it off. */
+ export function showProvisions(on: boolean): void {
+   lent = false;
+-  useViewerStore.setState((s) => ({ typeVisibility: { ...s.typeVisibility, virtualElements: false } }));
++  useViewerStore.setState((s) => ({ typeVisibility: { ...s.typeVisibility, virtualElements: on } }));
+ }
+ 
+ /** A loaded model has provisions, so there is a layer to switch. */

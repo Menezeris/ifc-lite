@@ -152,7 +152,11 @@ function selectAsClick(guid: string, selectPickedGlobalId: (globalId: number) =>
 export function wireDocumentEvents(post: (msg: OutboundMessage) => void, selectPickedGlobalId: (globalId: number) => void): void {
   // Viditeľný rozsah karty z predošlej relácie nepatrí novej (AIM D-127).
   useAimDocRegionStore.setState({ visible: null });
-  listenDocLinks((guid) => selectAsClick(guid, selectPickedGlobalId)); // DOCUMENT_LINKS: popisky výkresu -> prvky (AIM D-130, docLinks.ts)
+  // DOCUMENT_LINKS: popisky výkresu -> prvky (AIM D-130, docLinks.ts); prvok mimo scény si vypýta od hosta (D-261 otvára výkres bez modelu)
+  listenDocLinks(
+    (guid) => selectAsClick(guid, selectPickedGlobalId),
+    (guids) => post({ source: SOURCE, type: 'DOCUMENT_LINK_OPEN', guids } as unknown as OutboundMessage),
+  );
   wireSiteNotes((msg) => post(msg as unknown as OutboundMessage)); // site note place -> host dialog (AIM D-272, siteNoteBridge.ts)
 
   // Kalibrácia uložená vo viewri → host ju perzistuje do

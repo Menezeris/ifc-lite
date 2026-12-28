@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/AimModelCheckPanel.tsx a/apps/viewer/src/aim/AimModelCheckPanel.tsx
+--- b/apps/viewer/src/aim/AimModelCheckPanel.tsx
++++ a/apps/viewer/src/aim/AimModelCheckPanel.tsx
+@@ -122,7 +122,7 @@
+             return (
+               <li key={w.id}>
+                 <button type="button" disabled={first && !page} data-aim-check-package={w.package_id} data-aim-check-rests={checkRests(w)}
+-                  onClick={() => void openCheck(w.package_id)}
++                  onClick={() => void (first ? openPage(w.model) : openCheck(w.package_id))}
+                   className={cn('grid w-full gap-0.5 rounded-md border border-border p-2.5 text-left hover:bg-accent', checkRests(w) && 'bg-muted/40 text-muted-foreground')}>
+                   <span className="font-medium break-words">{w.package}</span>
+                   <span className="text-xs break-words text-muted-foreground">

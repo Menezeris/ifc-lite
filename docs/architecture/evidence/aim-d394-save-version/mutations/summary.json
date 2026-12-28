@@ -1,0 +1,58 @@
+{
+  "all-models-exported": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimVersionSave.test.ts; that file has a green, attributable baseline.",
+    "base": "f507672e07c5c9837ab2010f238109c5a8ed602f",
+    "head": "c0fbf899a6aeb5c616a7cbe423f5d554f2530d06",
+    "production": [
+      "apps/viewer/src/aim/aimVersionExport.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimVersionSave.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "any-model-savable": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimVersionSave.test.ts; that file has a green, attributable baseline.",
+    "base": "f507672e07c5c9837ab2010f238109c5a8ed602f",
+    "head": "c0fbf899a6aeb5c616a7cbe423f5d554f2530d06",
+    "production": [
+      "apps/viewer/src/aim/aimVersionSave.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimVersionSave.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "archive-sent": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimVersionSave.test.ts; that file has a green, attributable baseline.",
+    "base": "f507672e07c5c9837ab2010f238109c5a8ed602f",
+    "head": "c0fbf899a6aeb5c616a7cbe423f5d554f2530d06",
+    "production": [
+      "apps/viewer/src/aim/aimVersionExport.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimVersionSave.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "token-in-identity": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimVersionSave.test.ts; that file has a green, attributable baseline.",
+    "base": "f507672e07c5c9837ab2010f238109c5a8ed602f",
+    "head": "c0fbf899a6aeb5c616a7cbe423f5d554f2530d06",
+    "production": [
+      "apps/viewer/src/aim/aimVersionSave.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimVersionSave.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}

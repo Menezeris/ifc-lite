@@ -1,0 +1,12 @@
+diff --git a/apps/viewer/src/aim/photoCamera.ts b/apps/viewer/src/aim/photoCamera.ts
+--- a/apps/viewer/src/aim/photoCamera.ts
++++ b/apps/viewer/src/aim/photoCamera.ts
+@@ -49,7 +49,7 @@ function pointOf(v: unknown): Vec3 | null {
+   return finite(x) && finite(y) && finite(z) ? { x, y, z } : null;
+ }
+ 
+-const guidOf = (v: unknown) => (typeof v === 'string' ? v : null);
++const guidOf = (v: unknown) => (typeof v === 'string' && /^[0-9A-Za-z_$]{22}$/.test(v) ? v : null);
+ 
+ export function limitPose(pose: PhotoPose): PhotoPose {
+   const turn = Math.PI * 2;

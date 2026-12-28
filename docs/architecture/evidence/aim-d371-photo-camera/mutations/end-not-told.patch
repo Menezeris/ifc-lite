@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/photoCamera.ts a/apps/viewer/src/aim/photoCamera.ts
+index c201a9868..aa56d9e4a 100644
+--- b/apps/viewer/src/aim/photoCamera.ts
++++ a/apps/viewer/src/aim/photoCamera.ts
+@@ -139,6 +139,7 @@ export function postPhotoCamera(message: PhotoCameraMessage): void {
+ export function endPhotoCamera(): void {
+   if (!usePhotoCamera.getState().camera) return;
+   usePhotoCamera.setState({ camera: null, pick: false });
++  postPhotoCamera({ source: SOURCE, type: 'PHOTO_ENDED' });
+ }
+ 
+ /** Handles the host's messages of the linked photo; true when the message was one. */
