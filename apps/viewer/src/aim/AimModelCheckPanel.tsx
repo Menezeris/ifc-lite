@@ -9,7 +9,7 @@
  */
 
 import { useContext, useState } from 'react';
-import { ArrowLeft, ClipboardCheck, ExternalLink, LoaderCircle } from 'lucide-react';
+import { ClipboardCheck, LoaderCircle } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { useDialogs } from '@/components/ui/confirm-dialog';
@@ -17,23 +17,20 @@ import { PanelHeader } from '@/components/ui/panel-header';
 import { PanelHostHeaderContext } from '@/lib/panels/DeferredPanel';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useViewerStore } from '@/store';
-import { cn } from '@/lib/utils';
-import { checkRests, checkShown, checkWorks, useModelCheck, type CheckRun, type CheckTab, type CheckWaiting } from './aimModelCheckStore.js';
-import { closeCheck, decideRun, doubtful, isLoss, looksAt, openCheck, openPage, openPoints, pickAnother, setDraft, showModel, takesWords, undecided, wanted, writeRemark } from './aimModelCheck.js';
+import { checkWorks, useModelCheck, type CheckRun, type CheckTab, type CheckWaiting } from './aimModelCheckStore.js';
+import { closeCheck, decideRun, looksAt, setDraft, showModel, writeRemark } from './aimModelCheck.js';
+import { doubtful, isLoss, openPoints, takesWords, undecided, wanted } from './aimModelCheckRun.js';
 import { AiModelSelect, AimCheckCorrection, rangeText, useNewsWords } from './AimCheckCorrection.js';
-import { Approved, dayOf, RunState } from './AimRunState.js';
+import { AllModels, ChosenModel, LINK, PageLink } from './AimCheckModels.js';
+import { Approved } from './AimRunState.js';
 import { ChangesList, DrawingsList, MAX_WORDS, QuestionsList, RemarksList } from './AimModelCheckCards.js';
 
-/** The draft of the remark on the whole model. */
-const MORE = 'model';
-
-const DISCIPLINES = ['ARS', 'STA', 'TZB', 'VZT', 'ZTI', 'ELT', 'POZ', 'STF'] as const;
+/** The draft of the remark on the whole model; the words of one model must not go to another. */
+const moreOf = (waiting: CheckWaiting) => `model:${waiting.package_id}`;
 
 export function AimModelCheckPanel() {
   const { t } = useTranslation();
   const opened = useModelCheck((s) => s.opened);
-  const waits = useModelCheck((s) => s.waits);
   const pack = useModelCheck((s) => (s.packageId ? s.packages[s.packageId] : undefined));
   const page = useModelCheck((s) => s.page);
   const error = useModelCheck((s) => s.error);
@@ -42,21 +39,15 @@ export function AimModelCheckPanel() {
   return (
     <section className="flex h-full min-h-0 flex-col bg-background text-sm" data-aim-model-check aria-label={t('aimFork.check.title')}>
       {!titled && <PanelHeader icon={<ClipboardCheck />} title={t('aimFork.check.title')} onClose={closeCheck} />}
-      {!opened && <Runs waits={waits} page={page} />}
+      {!opened && <AllModels />}
+      {opened && <ChosenModel key={opened.package_id} waiting={opened} />}
       {opened && (
         <div className="border-b border-border px-3 py-2 text-xs text-muted-foreground">
-          {(page || checkShown(waits).length > 1) && (
-            <button type="button" onClick={pickAnother} className="mb-1 flex min-h-6 items-center gap-1 font-medium text-primary hover:underline">
-              <ArrowLeft className="size-3.5" aria-hidden />{t('aimFork.check.another')}
-            </button>
-          )}
-          <ModelName waiting={opened} />. {run ? <Status run={run} /> : null}
-          {(page || opened.status === 'approved') && (
-            <span className="mt-1 flex flex-wrap gap-x-4">
-              {opened.status === 'approved' && <ShowModel waiting={opened} />}
-              {page && <PageLink model={opened.model} label={t('aimFork.check.page')} />}
-            </span>
-          )}
+          {run ? <Status run={run} /> : null}
+          <span className="mt-1 flex flex-wrap gap-x-4 empty:hidden">
+            <ShowModel waiting={opened} />
+            {page && <PageLink model={opened.model} label={t('aimFork.check.page')} />}
+          </span>
         </div>
       )}
       {opened && !run && !error && <p className="p-3 text-muted-foreground">{t('aimFork.check.loading')}</p>}
@@ -80,75 +71,14 @@ function Status({ run }: { run: CheckRun }) {
   return t(run.parent_id ? 'aimFork.check.statusCorrected' : 'aimFork.check.statusDecided');
 }
 
-const LINK = 'flex min-h-6 items-center gap-1 font-medium text-primary hover:underline';
-
-/** The approved model when another one is in the scene, or none. */
+/** The chosen model is not in the scene: it can be loaded. */
 function ShowModel({ waiting }: { waiting: CheckWaiting }) {
   const { t } = useTranslation();
-  useViewerStore((s) => s.models);
+  useModelCheck((s) => s.scene);
+  const coming = useModelCheck((s) => s.loading === waiting.package_id);
   if (looksAt(waiting)) return null;
+  if (coming) return <span className="flex min-h-6 items-center gap-1"><LoaderCircle className="size-3.5 animate-spin" aria-hidden />{t('aimFork.check.loading')}</span>;
   return <button type="button" className={LINK} onClick={() => void showModel(waiting)} data-aim-check-model>{t('aimFork.check.showModel')}</button>;
-}
-
-function PageLink({ model, label }: { model: string | null; label: string }) {
-  return (
-    <button type="button" className={LINK} onClick={() => void openPage(model)} data-aim-check-page={model ?? ''}>
-      {label}<ExternalLink className="size-3.5" aria-hidden />
-    </button>
-  );
-}
-
-/** A model by its discipline, the package of drawings it was made from behind it: the package itself is no model (AIM D-444). */
-function ModelName({ waiting }: { waiting: CheckWaiting }) {
-  const { t } = useTranslation();
-  const known = DISCIPLINES.find((code) => code === waiting.discipline);
-  // the package a further model lies in, whose row is called "<package> VZT"
-  const own = ` ${waiting.discipline}`;
-  const name = waiting.beside && waiting.package.endsWith(own) ? waiting.package.slice(0, -own.length) : waiting.package;
-  return (
-    <span className="break-words" data-aim-check-name>
-      <span className="font-medium text-foreground">{known ? t(`aimFork.check.discipline.${known}`) : waiting.discipline}</span> <span>{name}</span>
-    </span>
-  );
-}
-
-/** The runs of the project (AIM D-419): what works or waits first, the finished ones greyed under it. A first run has no model to look at yet, so it leads to its page. */
-function Runs({ waits, page }: { waits: CheckWaiting[]; page: boolean }) {
-  const { t, locale } = useTranslation();
-  const rows = [...waits.filter((w) => !checkRests(w)), ...waits.filter(checkRests)];
-  return (
-    <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-3">
-      {rows.length === 0 && <p className="text-muted-foreground">{t(page ? 'aimFork.check.noRuns' : 'aimFork.check.nothing')}</p>}
-      {rows.length > 0 && (
-        <ul className="grid gap-2">
-          {rows.map((w) => {
-            const first = w.parent_id === null && checkWorks(w);
-            return (
-              <li key={w.id}>
-                <button type="button" disabled={first && !page} data-aim-check-package={w.package_id} data-aim-check-rests={checkRests(w)}
-                  onClick={() => void (first ? openPage(w.model) : openCheck(w.package_id))}
-                  className={cn('grid w-full gap-0.5 rounded-md border border-border p-2.5 text-left hover:bg-accent', checkRests(w) && 'bg-muted/40 text-muted-foreground')}>
-                  <ModelName waiting={w} />
-                  <span className="text-xs break-words text-muted-foreground">
-                    <RunState waiting={w} />
-                  </span>
-                  <span className="text-xs break-words text-muted-foreground">
-                    {[`${w.model}.ifc`, dayOf(w.created_at, locale) && t('aimFork.check.runOf', { date: dayOf(w.created_at, locale) })].filter(Boolean).join(', ')}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {page && (
-        <div className="grid gap-1 border-t border-border pt-3 text-xs text-muted-foreground">
-          <PageLink model={null} label={t('aimFork.check.pageAll')} />
-          <p>{t('aimFork.check.pageAllHint')}</p>
-        </div>
-      )}
-    </div>
-  );
 }
 
 const MINUTE = 60_000;
@@ -229,7 +159,7 @@ function Decision({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
   const { confirmDialog } = useDialogs();
   const [asking, setAsking] = useState(false);
   const busy = useModelCheck((s) => s.busy);
-  const more = useModelCheck((s) => s.drafts[MORE] ?? '');
+  const more = useModelCheck((s) => s.drafts[moreOf(waiting)] ?? '');
   const pack = useModelCheck((s) => s.packages[waiting.package_id]);
   const { edit, build } = waiting.can;
   const news = pack?.reality?.news ?? [];
@@ -256,7 +186,7 @@ function Decision({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
   const saveMore = async () => {
     if (!more.trim()) return true;
     if (!(await writeRemark(id, run.id, { text: more.trim() }))) return false;
-    setDraft(MORE, null);
+    setDraft(moreOf(waiting), null);
     return true;
   };
   const correct = async () => { if (await saveMore()) setAsking(true); };
@@ -289,7 +219,7 @@ function Decision({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
         <label className="grid gap-1 text-xs font-medium">
           {t(approved ? 'aimFork.check.nextRemark' : 'aimFork.check.more')}
           <Textarea rows={2} maxLength={MAX_WORDS} className="min-h-0 font-normal" placeholder={t('aimFork.check.morePlaceholder')} value={more}
-            onChange={(e) => setDraft(MORE, e.target.value || null)} data-aim-check-more />
+            onChange={(e) => setDraft(moreOf(waiting), e.target.value || null)} data-aim-check-more />
         </label>
       )}
       {approved && more.trim() !== '' && (

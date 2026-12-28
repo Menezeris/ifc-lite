@@ -37,18 +37,20 @@ function openSheet(id: string | null, from: string | null): void {
   void openSheetFromHost(id);
 }
 
-/** `docId` = a drawing nothing is digitized on by hand (AIM D-444); without it the one the digitizing is on. */
-export function AimDigitizeSheetPicker({ docId }: { docId?: string }) {
+/** `docId` = a drawing nothing is digitized on by hand (AIM D-444); without it the one the digitizing is on.
+ * `instead` = the drawings of the chosen model while a drawing of another one is open (AIM D-458). */
+export function AimDigitizeSheetPicker({ docId, instead }: { docId?: string; instead?: { label: string; drawings: PackageSheet[] } }) {
   const { t } = useTranslation();
   const active = useAimDigitize((st) => st.activeDoc);
   const doc = docId ?? active;
   // changed walls not saved yet: the drawing is not replaced under them (they are saved or cancelled first)
   const walled = useRoomsEdit((st) => !!st.edit && changesOf(st.edit.draft).length > 0);
-  const siblings = useAimDigitize((st) => {
+  const own = useAimDigitize((st) => {
     const known = doc ? st.sheets[doc] : undefined;
     return known?.kind === 'sheet' ? (known.siblings ?? NONE) : NONE;
   });
-  if (siblings.length < 2) return null;
+  const siblings = instead?.drawings ?? own;
+  if (siblings.length < (instead ? 1 : 2)) return null;
   const order = orderedSheets(siblings);
   const prev = neighbourSheet(siblings, doc, -1);
   const next = neighbourSheet(siblings, doc, 1);
@@ -61,7 +63,7 @@ export function AimDigitizeSheetPicker({ docId }: { docId?: string }) {
         <ChevronLeft className={DOC_ICON} aria-hidden />
       </button>
       <select
-        value={doc ?? ''}
+        value={instead ? '' : (doc ?? '')}
         onChange={(e) => openSheet(e.target.value, doc)}
         disabled={walled}
         aria-label={t('aimFork.digitize.sheetPick')}
@@ -69,6 +71,7 @@ export function AimDigitizeSheetPicker({ docId }: { docId?: string }) {
         className="mx-0.5 my-0.5 max-w-56 shrink-0 self-center truncate rounded border bg-background px-1 py-0.5 text-2xs"
         data-aim-digitize-sheet-pick
       >
+        {instead && <option value="" disabled>{instead.label}</option>}
         {drawings.map((s) => <option key={s.id} value={s.id}>{label(s)}</option>)}
         {documents.length > 0 && (
           <optgroup label={t('aimFork.digitize.sheetDocuments')}>

@@ -20,7 +20,7 @@ import { handlePassportResult } from './aimDigitize.js';
 import { SOURCE } from './bridge-core.js';
 import { ConfirmDialogHost } from '@/components/ui/confirm-dialog';
 import { rememberModelUrl, forgetModelUrl } from './modelUrls.js';
-import { AimModelCheckSlot, AimCheckRemarkSlot, useCheckButton } from './AimModelCheckSlot.js';
+import { AimModelCheckSlot, AimCheckRemarkSlot, useCheckButton, useCheckHint } from './AimModelCheckSlot.js';
 import { DocumentsRibbonTab } from './DocumentsRibbonTab.js';
 import { useAimHostActions } from './aimHostActions.js';
 import { AimAgentDrawing } from './AimAgentDrawing.js';
@@ -426,7 +426,7 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
     act(() => { useReality.setState(EMPTY_REALITY, true); useViewerStore.setState({ viewerDocuments: new Map(), activeDocTabId: null }); });
   });
 
-  it('over a drawing of the agent the ribbon has the way to the others, the layer Reality and where the model stands (AIM D-444)', async () => {
+  it('over a drawing of the agent the ribbon has the way to the others and where the model stands, the layer Reality is only over the drawing (AIM D-444, D-458)', async () => {
     const siblings = [{ id: 'doc', name: 'Plan 1' }, { id: 'doc2', name: 'Section A' }].map((s) => ({ ...s, type: 'plan', sort: 0, proposed: 0 }));
     list = [waiting({ status: 'approved', open: 0, left: 0, approved_at: '2026-12-27T12:00:00Z' })];
     await act(() => checkChanged());
@@ -437,8 +437,7 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
     const ui = render(<AimAgentDrawing docId="doc" packageId={PKG} />);
     assert.equal(ui.querySelector<HTMLSelectElement>('[data-aim-digitize-sheet-pick]')!.value, 'doc');
     assert.ok(ui.querySelector('[data-aim-agent-state="approved"]')!.textContent!.includes(day('2026-12-27T12:00:00Z')));
-    await click(ui.querySelector('[data-aim-agent-reality]'));
-    assert.equal(useReality.getState().on, true);
+    assert.equal(ui.querySelector('[data-aim-agent-reality]') === null, true);
     act(() => { useReality.setState(EMPTY_REALITY, true); useAimDigitize.setState({ sheets: {} }); });
   });
 
@@ -454,15 +453,13 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
     act(() => toggleCheck());
     await settle();
     const rows = [...ui.querySelectorAll('[data-aim-check-package]')];
-    assert.deepEqual(rows.map((r) => r.getAttribute('data-aim-check-rests')), ['false', 'true'], 'what works stands first');
+    assert.deepEqual(rows.map((r) => r.getAttribute('data-aim-check-package')), [first.package_id, PKG], 'what works stands first');
     assert.ok(rows[1]!.textContent!.includes(`PASSPORT_02.ifc, ${text('runOf', { date: day('2026-12-26T12:00:00Z') })}`));
     await click(rows[0]);
     assert.deepEqual(of('check_page'), [{ model: 'PASSPORT_04' }], 'a first run has no model yet: its page');
     await click(rows[1]);
     assert.equal(useModelCheck.getState().packageId, PKG);
-    assert.deepEqual(of('check_show'), [], 'another model stays in the scene');
-    await click(ui.querySelector('[data-aim-check-model]'));
-    assert.deepEqual(of('check_show'), [{ model: 'PASSPORT_02', guids: [] }]);
+    assert.deepEqual(of('check_show'), [{ model: 'PASSPORT_02', guids: [] }], 'the picked model is loaded; a draft in the scene is not kept beside it');
   });
 
   it('is on the ribbon also without a run and without a model, and leads to where a new one begins (AIM D-419)', async () => {
@@ -512,6 +509,108 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
     await click(ui.querySelector(`[data-aim-check-package="${other.package_id}"]`));
     assert.deepEqual(of('check_show'), [{ model: `draft.${other.id}`, guids: [], beside: 'PASSPORT_02' }]);
     assert.equal(useModelCheck.getState().packageId, other.package_id);
+  });
+
+  describe('the choice of the model (AIM D-458)', () => {
+    const VZT = '0198a000-0000-7000-8000-0000000000a2';
+    const FAR = '0198a000-0000-7000-8000-0000000000a3';
+    const scene = (...names: string[]) => act(() => useViewerStore.setState({ models: new Map(names.map((name, i) => [`m${i + 1}`, { ...model, id: `m${i + 1}`, name }])) as never }));
+    beforeEach(async () => {
+      forgetModelUrl(URL);
+      const approved = { status: 'approved', open: 0 } as const;
+      list = [
+        waiting({ ...approved, left: 3 }),
+        waiting({ ...approved, id: 'v', package_id: VZT, package: 'Building A VZT', discipline: 'VZT', model: 'PASSPORT_03', beside: 'PASSPORT_02', left: 16 }),
+        waiting({ ...approved, id: 'f', package_id: FAR, package: 'Building F', model: 'PASSPORT_04', left: 1 }),
+      ];
+      runs = [approvedRun()];
+      scene('PASSPORT_02.ifc', 'PASSPORT_03.ifc');
+      await act(() => checkChanged());
+    });
+    const chosen = (ui: ParentNode) => ui.querySelector('[data-aim-check-chosen] [data-aim-check-name]')!.textContent;
+    const ars = `${text('discipline.ARS')} Building A`;
+    const vzt = `${text('discipline.VZT')} Building A`;
+
+    it('names the chosen model on top; the ones not in the scene are grey and one click loads them beside the others and shows them', async () => {
+      const ui = render(<AimModelCheckPanel />);
+      await act(() => openCheck());
+      await settle();
+      assert.equal(chosen(ui), ars);
+      assert.deepEqual(of('check_show'), []);
+      await click(ui.querySelector('[data-aim-check-chosen]'));
+      const row = (id: string) => ui.querySelector(`[data-aim-check-package="${id}"]`)!;
+      assert.deepEqual([PKG, VZT, FAR].map((id) => [row(id).getAttribute('data-aim-check-loaded'), row(id).getAttribute('aria-current'), row(id).querySelector('[data-aim-check-load]') !== null]),
+        [['true', 'true', false], ['true', null, false], ['false', null, true]]);
+      assert.ok(row(VZT).textContent!.includes(text('statusApprovedOpen', { count: 16 })), 'how much waits stands by each');
+      await click(row(FAR));
+      assert.deepEqual(of('check_show'), [{ model: 'PASSPORT_04', guids: [], add: true }]);
+      assert.deepEqual([chosen(ui), useModelCheck.getState().loading], [`${text('discipline.ARS')} Building F`, FAR]);
+      scene('PASSPORT_02.ifc', 'PASSPORT_03.ifc', 'PASSPORT_04.ifc');
+      assert.deepEqual([useModelCheck.getState().current, useModelCheck.getState().loading], [FAR, null]);
+    });
+
+    it('stays on the chosen model when an element of another one is clicked, also after the panel was closed, and the element says whose it is', async () => {
+      await act(() => openCheck(VZT));
+      await settle();
+      const ui = render(<AimCheckRemark />);
+      select(1);
+      await settle();
+      assert.equal(useModelCheck.getState().packageId, VZT);
+      assert.ok(ui.querySelector('[data-aim-check-elsewhere]')!.textContent!.includes(text('elsewhere', { model: ars })));
+      act(() => closeCheck());
+      assert.equal(ui.querySelector('[data-aim-check-elsewhere]') === null, true);
+      await act(() => openCheck());
+      assert.equal(useModelCheck.getState().packageId, VZT);
+      await click(ui.querySelector('[data-aim-check-elsewhere] button'));
+      assert.equal(useModelCheck.getState().packageId, PKG);
+      scene('PASSPORT_03.ifc');
+      act(() => closeCheck());
+      await act(() => checkChanged());
+      assert.equal(useModelCheck.getState().current, VZT, 'a model that left the scene is not the chosen one');
+    });
+
+    it('the number on the button is of the chosen model and the hint says so; without one it is the sum', async () => {
+      const Hint = () => <p>{useCheckHint()}</p>;
+      const ui = render(<><Ribbon /><Hint /></>);
+      await act(() => openCheck(VZT));
+      await settle();
+      assert.equal(ui.querySelector('output')!.textContent, '16|false|true');
+      assert.ok(ui.querySelector('p')!.textContent!.includes(`${text('hintChosen')} ${vzt} - ${text('openLeft', { count: 16 })}. ${text('hintOthers')} ${ars} - ${text('openLeft', { count: 3 })}; `));
+      act(() => closeCheck());
+      scene();
+      assert.equal(ui.querySelector('output')!.textContent, '20|false|false');
+      assert.ok(ui.querySelector('p')!.textContent!.includes(text('hintSum')));
+    });
+
+    it('words written for one model do not go to another', async () => {
+      const ui = render(<AimModelCheckPanel />);
+      await act(() => openCheck());
+      await settle();
+      type(ui.querySelector('[data-aim-check-more]')!, 'No chimney');
+      await act(() => openCheck(VZT));
+      await settle();
+      assert.equal(ui.querySelector<HTMLTextAreaElement>('[data-aim-check-more]')!.value, '');
+      await act(() => openCheck(PKG));
+      await settle();
+      assert.equal(ui.querySelector<HTMLTextAreaElement>('[data-aim-check-more]')!.value, 'No chimney');
+    });
+
+    it('the ribbon over a drawing follows the chosen model: its state on the drawings they share, its own drawings otherwise', async () => {
+      const siblings = [{ id: 'd1', name: 'Plan 1' }, { id: 'd2', name: 'Section A' }].map((s) => ({ ...s, sheetType: 'plan', role: null, storey: null, proposed: 0 }));
+      act(() => useAimDigitize.setState({ sheets: { d1: { kind: 'sheet', name: 'Plan 1', calibrated: [], agent: PKG, siblings } } }));
+      const ui = render(<AimAgentDrawing docId="d1" packageId={PKG} />);
+      const picker = () => ui.querySelector<HTMLSelectElement>('[data-aim-digitize-sheet-pick]')!;
+      const state = () => ui.querySelector('[data-aim-agent-state]')!.textContent!;
+      await act(() => openCheck(VZT));
+      await settle();
+      assert.ok(state().startsWith(vzt) && state().includes('16'), state());
+      assert.equal(picker().value, 'd1');
+      await act(() => openCheck(FAR));
+      await settle();
+      assert.equal(state(), text('drawingElsewhere', { model: ars }));
+      assert.deepEqual([picker().value, [...picker().options].map((o) => o.value)], ['', ['', 'doc']]);
+      act(() => useAimDigitize.setState({ sheets: {} }));
+    });
   });
 
   it('does not ask a host without the check, and shows no remark slot', () => {

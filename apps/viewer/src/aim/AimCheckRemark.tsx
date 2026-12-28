@@ -13,7 +13,8 @@ import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
 import { stringToEntityRef } from '@/store/types';
 import { remarkGuids, useModelCheck, type CheckWaiting } from './aimModelCheckStore.js';
-import { loadPackage, waitingOf, writeRemark } from './aimModelCheck.js';
+import { loadPackage, openCheck, waitingOf, writeRemark } from './aimModelCheck.js';
+import { modelTitle } from './aimModelName.js';
 import { guidForEntity } from './bridge-core.js';
 import { Remark, WordsForm } from './AimModelCheckCards.js';
 
@@ -63,6 +64,8 @@ function ElementRemarks({ guids, name, waiting }: { guids: string[]; name: strin
   const draft = guids.join();
   const label = guids.length > 1 ? t('aimFork.check.remarkMany', { count: guids.length }) : t('aimFork.check.remark');
   const [writing, setWriting] = useState(() => useModelCheck.getState().drafts[draft] !== undefined);
+  // the panel shows another model and stays on it, the element says whose it is (AIM D-458)
+  const elsewhere = useModelCheck((s) => s.open && s.packageId !== null && s.packageId !== waiting.package_id);
   const known = run !== undefined;
   useEffect(() => {
     if (!known) void loadPackage(waiting.package_id);
@@ -72,6 +75,12 @@ function ElementRemarks({ guids, name, waiting }: { guids: string[]; name: strin
   if (!waiting.can.edit && own.length === 0) return null;
   return (
     <div className="mx-3 my-1 grid shrink-0 gap-2" data-aim-check-element>
+      {elsewhere && (
+        <p className="text-xs text-muted-foreground" data-aim-check-elsewhere>
+          {t('aimFork.check.elsewhere', { model: modelTitle(t, waiting) })}{' '}
+          <button type="button" className="font-medium text-primary hover:underline" onClick={() => void openCheck(waiting.package_id)}>{t('aimFork.check.switchTo')}</button>
+        </p>
+      )}
       {run && own.map((r) => <div key={r.id} className="rounded-md border border-active-border bg-active-surface p-2"><Remark remark={r} run={run} waiting={waiting} /></div>)}
       {waiting.can.edit && (writing ? (
         <WordsForm draft={draft} label={label} placeholder={t('aimFork.check.remarkPlaceholder')} onCancel={() => setWriting(false)}

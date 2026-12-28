@@ -12,9 +12,16 @@
 import type { LoadedModelUrl } from './modelsSetPlan.js';
 
 const modelIdByUrl = new Map<string, string>();
+let heard: (() => void) | null = null;
+
+/** The URL is remembered after the model is in the store, so who looks for a model by its URL hears of it here (AIM D-458). */
+export function onModelUrl(listener: (() => void) | null): void {
+  heard = listener;
+}
 
 export function rememberModelUrl(url: string, modelId: string): void {
   modelIdByUrl.set(url, modelId);
+  heard?.();
 }
 
 export function forgetModelUrl(url: string): void {

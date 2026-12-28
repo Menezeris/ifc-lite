@@ -56,7 +56,7 @@ import { sendDigitization, sendHostAction, sendQrLabel, sendQuickRecord, useAimH
 import { agentPackageOf, toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { useTranslation } from '@/i18n';
 import { useAimScans } from './aimScans';
-import { checkLabel, useCheckButton } from './AimModelCheckSlot';
+import { checkLabel, useCheckButton, useCheckHint } from './AimModelCheckSlot';
 import { withModelCheck } from './aimModelCheckStore.js';
 import { requestIcddCheck, requestIcddExport, useAimIcdd } from './aimIcddStore';
 import { isBusy } from './icddPlan';
@@ -132,6 +132,7 @@ export function DocumentsRibbonTab() {
   const hasScans = useAimScans((st) => st.scans.length > 0);
   // AIM D-405, D-419: the runs of the drawing agent, always there; with a model begun by steps and no run the button of the steps is the way
   const found = useCheckButton();
+  const checkHint = useCheckHint();
   const check = found && (found.runs || found.active || !digitizationAnnounced) ? found : null;
   const checkButton = check && (
     <RibbonContentLargeButton
@@ -140,7 +141,7 @@ export function DocumentsRibbonTab() {
       contentSource="extension"
       contentId="aim-model-check"
       data-ribbon-extension="aim-model-check"
-      tooltip={t('aimFork.check.buttonHint')}
+      tooltip={checkHint}
       active={check.active}
       onClick={() => void withModelCheck((m) => m.toggleCheck())}
     />

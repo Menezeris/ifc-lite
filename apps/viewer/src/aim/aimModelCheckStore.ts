@@ -133,6 +133,15 @@ export interface ModelCheckState {
   available: boolean;
   /** What was read of each package. */
   packages: Record<string, CheckPackage>;
+  /**
+   * The package whose model the ribbon and the drawings belong to (AIM D-458): the one the person chose, while its model is in the scene, else the nearest
+   * one. It outlives the panel, and a click on an element of another model does not change it. null = nothing points at one.
+   */
+  current: string | null;
+  /** Goes up when a model comes to the scene or leaves it: what says whether a model is there renders again. */
+  scene: number;
+  /** The package whose model was asked for and is not in the scene yet. */
+  loading: string | null;
   /** The list stands in the right column instead of Properties. */
   open: boolean;
   /** Its package; null = more models wait and one is to be picked. */
@@ -155,7 +164,7 @@ export interface ModelCheckState {
 }
 
 export const EMPTY_CHECK: ModelCheckState = {
-  announced: false, waits: [], page: false, available: false, packages: {}, open: false, packageId: null, opened: null, draft: false, view: 'list', tab: null, question: null,
+  announced: false, waits: [], page: false, available: false, packages: {}, current: null, loading: null, scene: 0, open: false, packageId: null, opened: null, draft: false, view: 'list', tab: null, question: null,
   drafts: {}, aiModel: null, busy: false, error: null,
 };
 
@@ -172,6 +181,9 @@ export const checkCount = (w: CheckWaiting): number => (w.status === 'approved' 
 
 /** What can be looked at: a finished model, or a correction of one. The first run of a package has no model to look at yet. */
 export const checkShown = (waits: readonly CheckWaiting[]): CheckWaiting[] => waits.filter((w) => w.parent_id !== null || !checkWorks(w));
+
+/** A row of the choice of models stands for a first run: there is no model of it yet, only its page. */
+export const firstRun = (w: CheckWaiting): boolean => w.parent_id === null && checkWorks(w);
 
 /** The questions as they are numbered on the list: what the drawings left open first, then what the agent chose by itself. */
 export function numbered(run: CheckRun): Array<CheckQuestion & { n: number }> {
