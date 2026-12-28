@@ -3,15 +3,15 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * The layer Reality in the bar of a digitized drawing (AIM D-413): the switch between the drawing as it is and the drawing with the layer, and with the
+ * The layer Reality in the bar of a drawing (AIM D-413, every drawing since D-462): the switch between the drawing as it is and the drawing with the layer, and with the
  * layer on a row of tools. The list of the marks stands in the right column in place of Properties (`AimRealitySlot`). Nothing of it shows on a document
- * that is no drawing of a package, or to a reader of a drawing without marks.
+ * the person may not draw a change on, or to a reader of a drawing without marks.
  */
 
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { useTranslation } from '@/i18n';
 import { cn } from '@/lib/utils';
-import { useAimDigitize } from './aimDigitize.js';
+import { useAimPanelStore } from './aimPanelStore.js';
 import { withReality } from './realityLoad.js';
 import { realityShown, useReality } from './realityLayerStore.js';
 
@@ -21,20 +21,20 @@ const SIDE = 'flex h-full items-center px-2 text-2xs whitespace-nowrap transitio
 
 export function AimRealityBar({ docId }: { docId: string }) {
   const { t } = useTranslation();
-  const sheet = useAimDigitize((s) => s.sheets[docId]?.kind === 'sheet');
+  const embedded = useAimPanelStore((s) => s.embedded);
   const layer = useReality((s) => s.layers[docId]);
   const on = useReality((s) => s.on);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!sheet) return;
+    if (!embedded) return;
     let gone = false;
     let unmount: (() => void) | undefined;
     void withReality((m) => { if (!gone) unmount = m.mountDrawing(docId); });
     return () => { gone = true; unmount?.(); };
-  }, [sheet, docId]);
+  }, [embedded, docId]);
 
-  if (!sheet || !realityShown(layer)) return null;
+  if (!embedded || !realityShown(layer)) return null;
   const count = layer.marks.filter((m) => m.document_id === docId).length;
   return (
     <>
@@ -43,7 +43,7 @@ export function AimRealityBar({ docId }: { docId: string }) {
           className={cn(SIDE, on ? 'text-muted-foreground hover:bg-muted' : 'bg-muted font-medium text-foreground')} data-aim-reality-off>
           {t('aimFork.reality.original')}
         </button>
-        <button type="button" aria-pressed={on} title={t('aimFork.reality.hint')} onClick={() => void withReality((m) => m.showLayer())}
+        <button type="button" aria-pressed={on} title={t(layer.package_id ? 'aimFork.reality.hint' : 'aimFork.reality.hintAny')} onClick={() => void withReality((m) => m.showLayer())}
           className={cn(SIDE, on ? 'bg-[#7a2bbf] font-medium text-white' : 'text-muted-foreground hover:bg-muted')} data-aim-reality-on>
           {count > 0 ? t('aimFork.reality.layerCount', { count }) : t('aimFork.reality.layer')}
         </button>

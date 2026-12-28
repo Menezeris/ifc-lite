@@ -6,3 +6,8 @@
 let logic: Promise<typeof import('./realityLayer.js')> | null = null;
 export const withReality = <T>(run: (m: typeof import('./realityLayer.js')) => T | Promise<T>): Promise<T> =>
   (logic ??= import('./realityLayer.js')).then(run);
+
+let change: Promise<typeof import('./realityChange.js')> | null = null;
+/** Making a change from the marks (AIM D-462). */
+export const withChange = <T>(run: (m: typeof import('./realityChange.js')) => T | Promise<T>): Promise<T> =>
+  (change ??= import('./realityChange.js')).then(run);

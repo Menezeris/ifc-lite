@@ -17,7 +17,7 @@ import { idsHostPost } from './idsHost.js';
 import { useModelCheck, withModelCheck } from './aimModelCheckStore.js';
 import { missing, sizeOf, spokenInto } from './realityGeometry.js';
 import { cancelDictation, finishDictation, micOf, startDictation } from './realityDictation.js';
-import { useReality, type RealityDraft, type RealityLayer, type RealityMark, type RealityShape, type RealityTool } from './realityLayerStore.js';
+import { realityShown, useReality, type ChangeOffer, type RealityDraft, type RealityLayer, type RealityMark, type RealityShape, type RealityTool } from './realityLayerStore.js';
 
 const get = () => useReality.getState();
 const set = (patch: Partial<ReturnType<typeof get>>) => useReality.setState(patch);
@@ -32,9 +32,9 @@ let readSeq = 0;
 export async function loadLayer(docId: string): Promise<void> {
   const seq = ++readSeq;
   try {
-    const { layer, dictation } = (await request('reality', { document_id: docId })) as { layer: RealityLayer | null; dictation?: unknown };
+    const { layer, dictation, change } = (await request('reality', { document_id: docId })) as { layer: RealityLayer | null; dictation?: unknown; change?: ChangeOffer };
     const mic = micOf(dictation);
-    set({ mic, ...(mic ? {} : { voice: false }) });
+    set({ offers: { ...get().offers, [docId]: change ?? null }, mic, ...(mic ? {} : { voice: false }) });
     // the answer of an older question must not bring back a mark that is gone; the first answer of a drawing always counts
     if (seq === readSeq || get().layers[docId] === undefined) set({ layers: { ...get().layers, [docId]: layer ?? null } });
   } catch (err) {
@@ -45,21 +45,35 @@ export async function loadLayer(docId: string): Promise<void> {
   }
 }
 
-/** The pane of a digitized drawing is there, or gone. */
+/** The pane of a drawing is there, or gone. */
 export function mountDrawing(docId: string): () => void {
   const { docId: before } = get();
   if (before !== docId) {
     void saveDraft();
-    set({ docId, selected: null, next: null });
+    set({ docId, selected: null, next: null, form: null, made: null });
   }
-  void loadLayer(docId);
+  void loadLayer(docId).then(() => openWanted(docId));
   return () => {
     if (get().docId !== docId) return;
     void saveDraft();
     void saveWords();
-    set({ docId: null, tool: null, voice: false, next: null });
+    set({ docId: null, tool: null, voice: false, next: null, form: null, made: null });
     foldBack();
   };
+}
+
+/** The platform opened the drawing to draw a change on it (AIM D-462): the layer is on as soon as it is read. */
+export async function drawOn(docId: string): Promise<void> {
+  set({ wanted: docId });
+  if (get().docId !== docId) return; // the pane that is coming opens it
+  await loadLayer(docId);
+  openWanted(docId);
+}
+
+function openWanted(docId: string): void {
+  if (get().wanted !== docId || get().docId !== docId) return;
+  set({ wanted: null });
+  if (realityShown(get().layers[docId])) showLayer();
 }
 
 // ---------- the layer on and off ----------
@@ -92,7 +106,7 @@ export function showLayer(): void {
 /** Closing never loses a mark: what cannot be saved yet stays open and says why. */
 export async function hideLayer(): Promise<boolean> {
   if (!(await saveAll()) || !(await saveWords())) return false;
-  set({ on: false, tool: null, voice: false, next: null, selected: null, element: false, nowhere: false });
+  set({ on: false, form: null, made: null, tool: null, voice: false, next: null, selected: null, element: false, nowhere: false });
   foldBack();
   return true;
 }
@@ -100,7 +114,7 @@ export async function hideLayer(): Promise<boolean> {
 export function pickTool(tool: RealityTool | null): void {
   // the sentence being said still belongs to the mark that is open
   if (tool !== null && !(get().hearing?.into === 'draft' ? finishFirst() : mayDraw())) return;
-  set({ tool: get().tool === tool ? null : tool, selected: null });
+  set({ tool: get().tool === tool ? null : tool, selected: null, form: null, made: null });
   uncover();
 }
 
@@ -171,7 +185,7 @@ let opened = 0;
 
 function openDraft(next: NonNullable<ReturnType<typeof get>['next']>): void {
   opened += 1;
-  set({ draft: { ...next, id: null, text: '', size: '' }, next: null, selected: null, error: null, element: false });
+  set({ draft: { ...next, id: null, text: '', size: '' }, form: null, made: null, next: null, selected: null, error: null, element: false });
   openList();
   if (get().voice) void startDictation('draft');
 }
@@ -283,7 +297,7 @@ export async function saveDraft(asked = false): Promise<boolean> {
 }
 
 /** The mark that is open and the one waiting after it. */
-async function saveAll(): Promise<boolean> {
+export async function saveAll(): Promise<boolean> {
   while (get().draft) if (!(await saveDraft())) return false;
   return true;
 }
@@ -299,7 +313,7 @@ export async function saveWords(): Promise<boolean> {
   if (get().hearing?.into === 'words') await finishDictation();
   const { words } = get();
   const layer = docId ? layers[docId] : null;
-  if (words === null || !docId || !layer) return true;
+  if (words === null || !docId || !layer?.package_id) return true;
   const text = words.trim();
   if (text === layer.text) {
     set({ words: null });
@@ -315,7 +329,7 @@ export async function saveWords(): Promise<boolean> {
 export async function useInDigitization(): Promise<void> {
   const { docId, layers } = get();
   const layer = docId ? layers[docId] : null;
-  if (!layer || !(await saveAll()) || !(await saveWords())) return;
+  if (!layer?.package_id || !(await saveAll()) || !(await saveWords())) return;
   try {
     const { opened } = (await request('reality_use', { package_id: layer.package_id })) as { opened: boolean };
     set({ nowhere: !opened });

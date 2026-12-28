@@ -18,9 +18,11 @@
  *  - `proposals` {}: ktoré prvky modelu sú ešte návrhy, podľa GlobalId (AIM D-303, `proposalReview.ts`);
  *  - `walls` {document_id}, `walls_change` {document_id, rev, changes}: steny pôdorysu v metroch plánu a ich oprava
  *    (AIM D-303 krok 3, `roomsEdit.ts`); `walls_change` {document_id, undo: id z `last_save`} vráti posledné uloženie (D-321);
- *  - `reality` {document_id}: vrstva Skutočnosť balíka výkresu (AIM D-413, `realityLayer.ts`; null = nie je to výkres balíka), `reality_save`
+ *  - `reality` {document_id}: vrstva Skutočnosť balíka výkresu (AIM D-413, `realityLayer.ts`; `package_id: null` = výkres mimo balíka, značky čakajú na zmenu; null = niet čo ukázať), `reality_save`
  *    {document_id, mark}, `reality_remove` {document_id, id}, `reality_text` {package_id, text}: jej značky a text pre celú stavbu, `reality_use`
  *    {package_id}: otvorí balík v Digitalizácii výkresov;
+ *  - `change_create` {document_id, marks, elements, text, reason, valid_from} (AIM D-462): zo značiek vznikne téma BCF, `change_open` {id} ju otvorí v Úlohách; čo
+ *    človek smie, hovorí `change` {can_make, day, into} v odpovedi na `reality`. Host správou `REALITY_DRAW {documentId}` zapne vrstvu nad výkresom;
  *  - `dictation_start` {language?}, `dictation_stop` {discard?}: diktovanie do tejto vrstvy (`realityDictation.ts`); počúva host, lebo viewer je rám z inej
  *    adresy. Slová idú po častiach v `DICTATION_TEXT {text, error?}`; či host vie počúvať, hovorí `dictation` v odpovedi na `reality`;
  *    `REALITY_VOICE {state: 'on' | 'off' | null}` = prepínač hlasu tejto vrstvy pri každej zmene (null = niet kam diktovať), host ho prepne správou
@@ -39,6 +41,8 @@ export const PASSPORT_ACTIONS = [
   'check_list', 'check_state', 'check_act', 'check_start', 'check_show', 'check_page',
   // how the building really is, drawn over the drawing (AIM D-413, realityLayer.ts)
   'reality', 'reality_save', 'reality_remove', 'reality_text', 'reality_use', 'dictation_start', 'dictation_stop',
+  // the marks as a change, which is a BCF topic (AIM D-462, realityChange.ts)
+  'change_create', 'change_open',
 ] as const;
 export type PassportAction = (typeof PASSPORT_ACTIONS)[number];
 

@@ -56,7 +56,7 @@ function placementOf(state: State, target: DocIssueTarget): (EntityPlacement & {
 }
 
 /** Obálky všetkých prvkov modelov v IFC metroch (Z hore) s GlobalId, triedou a názvom. */
-function elementBoxes(state: State): EntityBox[] | null {
+export function elementBoxes(state: State): EntityBox[] | null {
   const scene = getGlobalRenderer()?.getScene();
   if (!scene) return null;
   const offset = bcfWorldOffset(state.models, state.geometryResult);
@@ -121,7 +121,7 @@ export function selectedGuids(): string[] {
 }
 
 /** Názov a trieda entity podľa GlobalId z načítaných modelov (prázdne, ak ju model nemá). */
-function describeGuid(state: State, guid: string): { name: string; ifcType: string } {
+export function describeGuid(state: State, guid: string): { name: string; ifcType: string } {
   const ref = resolveGuids(state.models, [guid])[0];
   const store = ref ? state.models.get(ref.modelId)?.ifcDataStore : undefined;
   if (!ref || !store) return { name: '', ifcType: '' };

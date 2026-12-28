@@ -3,8 +3,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * "Čo je v skutočnosti inak" (AIM D-413): the marks of the open drawing by their numbers, the one being written with its words and size, the text for the
- * whole building, and the way to Drawing digitization, where the agent gets them.
+ * "Čo je v skutočnosti inak" (AIM D-413): the marks of the open drawing by their numbers and the one being written with its words and size. From them a
+ * change is made (AIM D-462); a drawing of a package has also the text for the whole building and the way to Drawing digitization, where the agent gets them.
  */
 
 import { useContext, useEffect, useRef } from 'react';
@@ -17,10 +17,12 @@ import { PanelHeader } from '@/components/ui/panel-header';
 import { Textarea } from '@/components/ui/textarea';
 import { PanelHostHeaderContext } from '@/lib/panels/DeferredPanel';
 import { settleDoubt } from './realityDictation.js';
+import { AimRealityChange } from './AimRealityChange.js';
+import { withChange } from './realityLoad.js';
 import { AimRealityDictate } from './AimRealityDictate.js';
 import { hasSize, joined, needsText, sizeOf } from './realityGeometry.js';
 import { changeDraft, changeKind, dropDraft, editMark, hideLayer, marksOf, openDrawing, removeMark, saveDraft, saveWords, select, useInDigitization } from './realityLayer.js';
-import { REALITY_TOOLS, useReality, type RealityDraft, type RealityMark, type RealityTool } from './realityLayerStore.js';
+import { REALITY_TOOLS, useReality, type RealityDraft, type RealityMark, type RealityState, type RealityTool } from './realityLayerStore.js';
 
 const MAX_TEXT = 500;
 const MAX_WORDS = 4000;
@@ -30,22 +32,27 @@ export function AimRealityPanel() {
   const { t } = useTranslation();
   const docId = useReality((s) => s.docId);
   const layer = useReality((s) => (s.docId ? s.layers[s.docId] : null));
-  const { draft, words, busy, error, nowhere, hearing } = useReality();
+  const { draft, words, busy, error, nowhere, hearing, form, made } = useReality();
+  const offer = useReality((s) => (s.docId ? s.offers[s.docId] : null));
   const titled = useContext(PanelHostHeaderContext); // the phone's sheet has its own title and Close
   if (!docId || !layer) return null;
+  if (form) return <AimRealityChange form={form} titled={titled} />;
+  const makes = layer.can_edit && !!offer?.can_make;
   const own = marksOf(layer, docId);
   const fresh = draft && !own.some((m) => m.id === draft.id) ? draft : null;
   return (
     <section className="flex h-full min-h-0 flex-col bg-background text-sm" data-aim-reality-panel aria-label={t('aimFork.reality.title')}>
       {!titled && <PanelHeader icon={<Pencil />} title={t('aimFork.reality.title')} onClose={() => void hideLayer()} />}
       <div className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto p-3">
-        {own.length === 0 && !fresh && <p className="text-muted-foreground">{t(layer.can_edit ? 'aimFork.reality.empty' : 'aimFork.reality.none')}</p>}
+        {made && <Made made={made} />}
+        {offer?.into && !made && <p className="rounded-md bg-active-surface p-2 text-xs" data-aim-reality-into>{t('aimFork.reality.change.into', { ref: offer.into.ref })}</p>}
+        {own.length === 0 && !fresh && !made && <p className="text-muted-foreground">{t(layer.can_edit ? 'aimFork.reality.empty' : 'aimFork.reality.none')}</p>}
         <ol className="grid gap-2">
           {own.map((m) => (draft?.id === m.id ? <Writing key={m.id} draft={draft} n={m.n} /> : <Mark key={m.id} mark={m} canEdit={layer.can_edit} />))}
           {fresh && <Writing draft={fresh} n={Math.max(0, ...own.map((m) => m.n)) + 1} />}
         </ol>
         <Others marks={layer.marks.filter((m) => m.document_id !== docId)} />
-        <div className="mt-1 grid gap-1">
+        {layer.package_id && <div className="mt-1 grid gap-1">
           <label className="grid gap-1 font-medium">
             {t('aimFork.reality.building')}
             {layer.can_edit ? (
@@ -56,7 +63,7 @@ export function AimRealityPanel() {
             <span className="text-xs font-normal text-muted-foreground">{t('aimFork.reality.buildingHint')}</span>
           </label>
           {layer.can_edit && <AimRealityDictate into="words" />}
-        </div>
+        </div>}
       </div>
       {(error || nowhere) && (
         <p role="alert" className="border-t border-border px-3 py-2 text-xs text-destructive">
@@ -65,9 +72,21 @@ export function AimRealityPanel() {
       )}
       <footer className="flex flex-wrap gap-2 border-t border-border p-3">
         <Button variant="outline" className="flex-1" onClick={() => void hideLayer()} data-aim-reality-close>{t('aimFork.reality.close')}</Button>
-        {layer.can_edit && <Button className="flex-1" disabled={busy} onClick={() => void useInDigitization()} data-aim-reality-use>{t('aimFork.reality.use')}</Button>}
+        {layer.can_edit && layer.package_id && <Button variant={makes ? 'outline' : 'default'} className="flex-1" disabled={busy} onClick={() => void useInDigitization()} data-aim-reality-use>{t('aimFork.reality.use')}</Button>}
+        {makes && <Button className="flex-1" disabled={busy || (own.length === 0 && !draft)} onClick={() => void withChange((m) => m.openForm())} data-aim-change-start>{t('aimFork.reality.change.make')}</Button>}
       </footer>
     </section>
+  );
+}
+
+/** The change is a task of the platform now. */
+function Made({ made }: { made: NonNullable<RealityState['made']> }) {
+  const { t } = useTranslation();
+  return (
+    <div role="status" className="grid gap-2 rounded-md border border-[#7a2bbf] p-2" data-aim-change-made={made.id}>
+      {t(made.into ? 'aimFork.reality.change.added' : 'aimFork.reality.change.made', { ref: made.ref })}
+      <Button size="sm" variant="outline" className="justify-self-start" onClick={() => void withChange((m) => m.openMade())}>{t('aimFork.reality.change.open')}</Button>
+    </div>
   );
 }
 

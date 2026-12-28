@@ -11,7 +11,7 @@
 import { request } from './aimDigitize.js';
 import { joined, spokenInto } from './realityGeometry.js';
 import { saveWords } from './realityLayer.js';
-import { DICTATION_LANGUAGES, useReality, type DictationLanguage, type RealityDraft, type SpokenMark } from './realityLayerStore.js';
+import { DICTATION_LANGUAGES, useReality, type DictateInto, type DictationLanguage, type RealityDraft, type SpokenMark } from './realityLayerStore.js';
 
 const get = () => useReality.getState();
 const set = (patch: Partial<ReturnType<typeof get>>) => useReality.setState(patch);
@@ -24,10 +24,10 @@ export const micOf = (offer: unknown): DictationLanguage | null =>
 let turn = 0;
 let ending: Promise<void> | null = null;
 
-export async function startDictation(into: 'draft' | 'words', language?: DictationLanguage): Promise<void> {
+export async function startDictation(into: DictateInto, language?: DictationLanguage): Promise<void> {
   if (get().hearing) await finishDictation();
   const { mic } = get();
-  if (!mic || (into === 'draft' && !get().draft)) return;
+  if (!mic || (into === 'draft' && !get().draft) || (into === 'change' && !get().form)) return;
   const mine = ++turn;
   set({ hearing: { into, text: '', ending: false }, error: null, ...(language ? { mic: language } : {}) });
   try {
@@ -45,6 +45,11 @@ function take(spoken: SpokenMark): void {
   if (hearing.into === 'words') {
     const before = words ?? (docId ? layers[docId]?.text : '') ?? '';
     set({ words: joined(before, spoken.text), wordsBefore: wordsBefore ?? before });
+    return;
+  }
+  if (hearing.into === 'change') {
+    const { form } = get();
+    if (form) set({ form: { ...form, text: joined(form.text, spoken.text), textBefore: form.textBefore ?? form.text } });
     return;
   }
   if (!draft) return;
@@ -100,10 +105,12 @@ export function settleDoubt(denied: boolean): void {
   put({ ...draft, said: { ...draft.said, spoken: denied ? doubt.as : heard } });
 }
 
-export function undoDictation(into: 'draft' | 'words'): void {
-  const { draft, wordsBefore } = get();
+export function undoDictation(into: DictateInto): void {
+  const { draft, form, wordsBefore } = get();
   if (into === 'draft') {
     if (draft?.said) set({ draft: { ...draft, ...draft.said.before, said: undefined }, error: null });
+  } else if (into === 'change') {
+    if (form && form.textBefore !== null) set({ form: { ...form, text: form.textBefore, textBefore: null } });
   } else if (wordsBefore !== null) {
     set({ words: wordsBefore, wordsBefore: null });
     void saveWords();

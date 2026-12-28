@@ -8,7 +8,9 @@
  * ostanú pri zoome karty neskreslené (strana sa zväčšuje rovnomerne).
  */
 
-import { arrowHead, cloudPath, type MarkupShape } from './docMarkup.js';
+import { arrowHead, cloudPath, isRealityMarkup, type MarkupShape } from './docMarkup.js';
+import { REALITY_COLOR, realitySvg } from './realitySvg.js';
+import type { RealityTool } from './realityLayerStore.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const W = 1000;
@@ -29,9 +31,12 @@ export function pageAspect(pageEl: HTMLElement): number {
   return r.width > 0 && r.height > 0 ? r.height / r.width : DEFAULT_ASPECT;
 }
 
-function label(x: number, y: number, text: string, size: number): SVGTextElement {
+/** The colour of the marks of one topic: a change is violet as the layer it was drawn in (AIM D-462), a comment red. */
+export const markupColor = (shapes: readonly MarkupShape[]): string => (isRealityMarkup(shapes) ? REALITY_COLOR : MARKUP_COLOR);
+
+function label(x: number, y: number, text: string, size: number, color: string): SVGTextElement {
   const t = el('text', {
-    x, y, fill: MARKUP_COLOR, stroke: '#fff', 'stroke-width': size / 5, 'paint-order': 'stroke',
+    x, y, fill: color, stroke: '#fff', 'stroke-width': size / 5, 'paint-order': 'stroke',
     'font-size': size, 'font-family': 'system-ui, sans-serif', 'font-weight': 600,
   });
   t.textContent = text;
@@ -39,8 +44,19 @@ function label(x: number, y: number, text: string, size: number): SVGTextElement
 }
 
 /** SVG vrstva so značkami cez celú stranu (rodič = element strany, `position: relative`). */
-export function markupSvg(shapes: readonly MarkupShape[], aspect: number, dashed = false): SVGSVGElement {
+export function markupSvg(shapes: readonly MarkupShape[], aspect: number, dashed = false): SVGElement {
   const H = W * aspect;
+  const color = markupColor(shapes);
+  if (color === REALITY_COLOR) {
+    const size = (mm: number) => (mm >= 1000 ? `${+(mm / 1000).toFixed(3)} m` : `${+(mm / 10).toFixed(1)} cm`).replace('.', ',');
+    const drawn = shapes.filter((s) => s.type !== 'text' && s.type !== 'pin').map((s, i) => ({
+      id: String(i), n: null, kind: s.type as RealityTool, points: s.points, label: [s.size_mm ? size(s.size_mm) : '', s.text ?? ''].filter(Boolean).join(' '),
+    }));
+    const layer = realitySvg(drawn, { width: W, height: H });
+    layer.style.pointerEvents = 'none';
+    for (const s of shapes) if (s.type === 'text' || s.type === 'pin') layer.appendChild(label((s.points[0].x / 100) * W, (s.points[0].y / 100) * H, s.text ?? '', 22, color));
+    return layer;
+  }
   const svg = el('svg', { viewBox: `0 0 ${W} ${+H.toFixed(2)}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
   Object.assign(svg.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' });
   const px = (p: { x: number; y: number }) => ({ x: (p.x / 100) * W, y: (p.y / 100) * H });
@@ -58,7 +74,7 @@ export function markupSvg(shapes: readonly MarkupShape[], aspect: number, dashed
       svg.appendChild(el('polygon', { points: head.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' '), fill: MARKUP_COLOR }));
     } else if (s.type === 'text') {
       const p = px(s.points[0]);
-      svg.appendChild(label(p.x, p.y, s.text ?? '', 22));
+      svg.appendChild(label(p.x, p.y, s.text ?? '', 22, color));
     } else {
       const p = px(s.points[0]);
       // Špendlík: kvapka s hrotom presne v bode.
@@ -67,7 +83,7 @@ export function markupSvg(shapes: readonly MarkupShape[], aspect: number, dashed
         fill: MARKUP_COLOR, stroke: '#fff', 'stroke-width': 2,
       }));
       svg.appendChild(el('circle', { cx: p.x, cy: p.y - 24, r: 4, fill: '#fff' }));
-      if (s.text) svg.appendChild(label(p.x + 16, p.y - 28, s.text, 18));
+      if (s.text) svg.appendChild(label(p.x + 16, p.y - 28, s.text, 18, color));
     }
   }
   return svg;

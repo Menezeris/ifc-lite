@@ -9,16 +9,16 @@ import { useTranslation } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { finishDictation, startDictation, undoDictation } from './realityDictation.js';
-import { DICTATION_LANGUAGES, useReality, type DictationLanguage } from './realityLayerStore.js';
+import { DICTATION_LANGUAGES, useReality, type DictateInto, type DictationLanguage } from './realityLayerStore.js';
 
 /** Languages by their own names, the same in every language of the app. */
 const NAMES: Record<DictationLanguage, string> = { sk: 'Slovenčina', cs: 'Čeština', en: 'English' };
 
-export function AimRealityDictate({ into }: { into: 'draft' | 'words' }) {
+export function AimRealityDictate({ into }: { into: DictateInto }) {
   const { t } = useTranslation();
   const mic = useReality((s) => s.mic);
   const hearing = useReality((s) => (s.hearing?.into === into ? s.hearing : null));
-  const undo = useReality((s) => (into === 'draft' ? !!s.draft?.said : s.wordsBefore !== null));
+  const undo = useReality((s) => (into === 'draft' ? !!s.draft?.said : into === 'change' ? s.form?.textBefore != null : s.wordsBefore !== null));
   if (!mic) return null;
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs font-normal" data-aim-reality-dictate={into}>

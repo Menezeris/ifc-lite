@@ -12,9 +12,13 @@
 
 import type { IssueRegion } from './docIssueModel.js';
 
-export type MarkupType = 'cloud' | 'arrow' | 'text' | 'pin';
+export type MarkupType = 'cloud' | 'arrow' | 'text' | 'pin' | 'cross' | 'line' | 'free' | 'dim' | 'rect' | 'ellipse';
 
-export const MARKUP_TYPES: readonly MarkupType[] = ['cloud', 'arrow', 'text', 'pin'];
+/** The marks of a comment, which the button "Téma BCF" draws. */
+export type CommentMarkup = 'cloud' | 'arrow' | 'text' | 'pin';
+
+/** The last six are the shapes of the layer Reality; a change drawn there is a topic with these marks (AIM D-462). */
+export const MARKUP_TYPES: readonly MarkupType[] = ['cloud', 'arrow', 'text', 'pin', 'cross', 'line', 'free', 'dim', 'rect', 'ellipse'];
 
 /** Bod v % strany (0-100). */
 export interface MarkupPoint {
@@ -30,16 +34,21 @@ export interface MarkupShape {
   type: MarkupType;
   points: MarkupPoint[];
   text?: string;
+  /** The length a dimension or a line says, in millimetres (AIM D-462). */
+  size_mm?: number;
 }
 
 /** Najviac značiek jednej pripomienky (aj strop pre nedôveryhodný vstup z hosta). */
 export const MAX_MARKUP = 20;
 /** Najdlhší text značky. */
-export const MAX_MARKUP_TEXT = 200;
+export const MAX_MARKUP_TEXT = 500;
 /** Ťah kratší než toto (zlomok strany) obláčik ani šípku nevytvorí. */
 export const MIN_MARKUP_DRAG = 0.005;
 
-const POINTS: Record<MarkupType, number> = { cloud: 2, arrow: 2, text: 1, pin: 1 };
+const POINTS: Record<Exclude<MarkupType, 'free'>, number> = { cloud: 2, arrow: 2, text: 1, pin: 1, cross: 2, line: 2, dim: 2, rect: 2, ellipse: 2 };
+const MAX_FREE_POINTS = 400;
+const MAX_SIZE_MM = 1_000_000;
+const fits = (type: MarkupType, count: number) => (type === 'free' ? count >= 2 && count <= MAX_FREE_POINTS : count === POINTS[type]);
 const clamp100 = (v: number) => Math.min(100, Math.max(0, v));
 const round = (v: number) => +v.toFixed(2);
 
@@ -58,17 +67,19 @@ export function normalizeMarkup(raw: unknown): MarkupShape[] {
     if (!item || typeof item !== 'object') continue;
     const s = item as Record<string, unknown>;
     const type = s.type as MarkupType;
-    if (!MARKUP_TYPES.includes(type) || !Array.isArray(s.points) || s.points.length !== POINTS[type]) continue;
+    if (!MARKUP_TYPES.includes(type) || !Array.isArray(s.points) || !fits(type, s.points.length)) continue;
     const points: MarkupPoint[] = [];
     for (const p of s.points as unknown[]) {
       const q = p as Record<string, unknown> | null;
       if (!q || typeof q.x !== 'number' || typeof q.y !== 'number' || !Number.isFinite(q.x) || !Number.isFinite(q.y)) break;
       points.push({ x: round(clamp100(q.x)), y: round(clamp100(q.y)) });
     }
-    if (points.length !== POINTS[type]) continue;
+    if (points.length !== s.points.length) continue;
     const text = cleanText(s.text);
     if (type === 'text' && !text) continue;
-    out.push({ type, points, ...(text && (type === 'text' || type === 'pin') ? { text } : {}) });
+    const size = typeof s.size_mm === 'number' && Number.isInteger(s.size_mm) && s.size_mm >= 1 && s.size_mm <= MAX_SIZE_MM ? s.size_mm : null;
+    if (type === 'dim' && size === null) continue;
+    out.push({ type, points, ...(text ? { text } : {}), ...(size !== null ? { size_mm: size } : {}) });
   }
   return out;
 }
@@ -78,7 +89,7 @@ export function normalizeMarkup(raw: unknown): MarkupShape[] {
  * text a pin sedia na bode pustenia; text bez textu je null.
  */
 export function markupFromDrag(
-  type: MarkupType,
+  type: CommentMarkup,
   page: { left: number; top: number; width: number; height: number },
   a: { x: number; y: number },
   b: { x: number; y: number },
@@ -119,6 +130,38 @@ export function markupBounds(shapes: readonly MarkupShape[], pad = 0.02): IssueR
   const x1 = Math.min(1, Math.max(...xs) + pad);
   const y1 = Math.min(1, Math.max(...ys) + pad);
   return { x: +x0.toFixed(4), y: +y0.toFixed(4), w: +(x1 - x0).toFixed(4), h: +(y1 - y0).toFixed(4) };
+}
+
+/** Marks of a change have the colour of the layer Reality; a cloud or an arrow without words is a comment and stays red (as AIM lib/bcf/markup.ts). */
+export const isRealityMarkup = (shapes: readonly MarkupShape[]): boolean =>
+  shapes.some((s) => s.type !== 'text' && s.type !== 'pin' && ((s.type !== 'cloud' && s.type !== 'arrow') || !!s.text));
+
+/** Longer than this the host writes no marks into the address either. */
+const MAX_MARKS_PARAM = 6000;
+
+/** The marks in the address of a document reference, `[type, [x, y, ...], text, size?]` as base64url (AIM lib/bcf/markup.ts); null = none or too long. */
+export function encodeMarks(shapes: readonly MarkupShape[]): string | null {
+  if (!shapes.length) return null;
+  const rows = shapes.map((s) => [s.type, s.points.flatMap((p) => [p.x, p.y]), s.text ?? '', ...(s.size_mm ? [s.size_mm] : [])]);
+  const raw = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(rows)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return raw.length <= MAX_MARKS_PARAM ? raw : null;
+}
+
+/** Untrusted as everything in a file: each shape is checked. */
+export function decodeMarks(raw: string | null): MarkupShape[] {
+  if (!raw || raw.length > MAX_MARKS_PARAM) return [];
+  try {
+    const bytes = Uint8Array.from(atob(raw.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    const rows: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (!Array.isArray(rows)) return [];
+    return normalizeMarkup(rows.map((row) => {
+      const [type, flat, text, size_mm] = Array.isArray(row) ? row : [];
+      const nums: unknown[] = Array.isArray(flat) ? flat : [];
+      return { type, points: Array.from({ length: nums.length >> 1 }, (_, i) => ({ x: nums[2 * i], y: nums[2 * i + 1] })), text, size_mm };
+    }));
+  } catch {
+    return [];
+  }
 }
 
 /** Obrys obláčika: oblúky po obvode obdĺžnika v smere hodinových ručičiek (vydutie von). */

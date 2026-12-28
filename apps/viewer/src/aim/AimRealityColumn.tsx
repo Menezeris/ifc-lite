@@ -8,7 +8,7 @@ import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
 import { AimRealityPanel } from './AimRealityPanel.js';
 import { useModelCheck } from './aimModelCheckStore.js';
-import { withReality } from './realityLoad.js';
+import { withChange, withReality } from './realityLoad.js';
 import { useReality } from './realityLayerStore.js';
 
 /** The right column while the layer is shown: its list, or the properties of an element clicked meanwhile with the way back on top. */
@@ -17,7 +17,10 @@ export function AimRealityColumn({ children }: { children: ReactNode }) {
   const element = useReality((s) => s.element);
   useEffect(() => {
     const offElement = useViewerStore.subscribe((now, was) => {
-      if (now.selectedEntity && now.selectedEntity !== was.selectedEntity) useReality.setState({ element: true });
+      if (now.selectedEntity === was.selectedEntity && now.selectedEntitiesSet === was.selectedEntitiesSet) return;
+      // while a change is being written the click offers the element for it
+      if (useReality.getState().form) void withChange((m) => m.offerPicked());
+      else if (now.selectedEntity && now.selectedEntity !== was.selectedEntity) useReality.setState({ element: true });
     });
     // the check of a model opened from the ribbon takes the column
     const offCheck = useModelCheck.subscribe((now, was) => {

@@ -15,6 +15,9 @@ import {
   MAX_MARKUP_TEXT,
   arrowHead,
   cloudPath,
+  decodeMarks,
+  encodeMarks,
+  isRealityMarkup,
   markupBounds,
   markupFromDrag,
   normalizeMarkup,
@@ -36,6 +39,22 @@ const SHAPES: MarkupShape[] = [
 ];
 
 describe('značky na PDF (AIM #199)', () => {
+  it('the marks of a change travel in the address of the drawing and are drawn violet (AIM D-462)', () => {
+    const change: MarkupShape[] = [
+      { type: 'cross', points: [{ x: 10, y: 10 }, { x: 20.5, y: 12 }] },
+      { type: 'dim', points: [{ x: 1, y: 1 }, { x: 9, y: 1 }], text: 'šírka', size_mm: 3200 },
+      { type: 'free', points: [{ x: 1, y: 1 }, { x: 2, y: 3 }, { x: 4, y: 5 }] },
+    ];
+    const t = { docId: DOC, page: 2, region: null, markup: change };
+    const url = docIssueReference(HOST, 'pôdorys', t).url!;
+    assert.deepEqual(topicDocTargets(topic('a', { documentReferences: [{ url }] } as never)), [t]);
+    // the same bytes as AIM lib/bcf/markup.ts encodeMarks writes
+    assert.equal(encodeMarks([change[0]!]), Buffer.from('[["cross",[10,10,20.5,12],""]]').toString('base64url'));
+    assert.deepEqual(decodeMarks('###'), []);
+    assert.deepEqual(decodeMarks(Buffer.from('[["pin",[1],""],7]').toString('base64url')), []);
+    assert.deepEqual([change, SHAPES, [{ ...SHAPES[0]!, text: 'x' }]].map(isRealityMarkup), [true, false, true]);
+  });
+
   it('normalizácia z drôtu: zlý typ, počet bodov, nečíslo a text bez textu vypadnú; body sa orežú na 0-100', () => {
     assert.deepEqual(normalizeMarkup(SHAPES), SHAPES);
     assert.deepEqual(normalizeMarkup(null), []);
@@ -47,14 +66,15 @@ describe('značky na PDF (AIM #199)', () => {
       { type: 'pin', points: [{ x: Number.NaN, y: 1 }] },
       { type: 'text', points: [{ x: 1, y: 1 }], text: '   ' },
       { type: 'pin', points: [{ x: -5, y: 120.456 }], text: '  A \n B ' },
-      { type: 'cloud', points: [{ x: 1, y: 1 }, { x: 2, y: 2 }], text: 'obláčik text nenesie' },
+      { type: 'cloud', points: [{ x: 1, y: 1 }, { x: 2, y: 2 }], text: 'linka je inak' },
+      { type: 'dim', points: [{ x: 1, y: 1 }, { x: 2, y: 1 }] },
     ]), [
       { type: 'pin', points: [{ x: 0, y: 100 }], text: 'A B' },
-      { type: 'cloud', points: [{ x: 1, y: 1 }, { x: 2, y: 2 }] },
+      { type: 'cloud', points: [{ x: 1, y: 1 }, { x: 2, y: 2 }], text: 'linka je inak' },
     ]);
     const many = Array.from({ length: MAX_MARKUP + 5 }, () => SHAPES[3]);
     assert.equal(normalizeMarkup(many).length, MAX_MARKUP);
-    const long = normalizeMarkup([{ type: 'text', points: [{ x: 1, y: 1 }], text: 'x'.repeat(500) }]);
+    const long = normalizeMarkup([{ type: 'text', points: [{ x: 1, y: 1 }], text: 'x'.repeat(MAX_MARKUP_TEXT + 100) }]);
     assert.equal(long[0].text!.length, MAX_MARKUP_TEXT);
   });
 

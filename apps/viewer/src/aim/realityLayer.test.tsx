@@ -17,12 +17,13 @@ import { aimForkRealityEn } from '@/i18n/catalogues/aim-fork-reality.en';
 import { startFoldsSidebarPane } from '@/components/viewer/welcome/useEmptyStartFold';
 import { AimRealityBar } from './AimRealityBar.js';
 import { AimRealitySlot } from './AimRealitySlot.js';
-import { handlePassportResult, useAimDigitize } from './aimDigitize.js';
+import { handlePassportResult } from './aimDigitize.js';
+import { useAimPanelStore } from './aimPanelStore.js';
 import { useAimDocLinksStore, pageKey, type DocLink } from './docLinks.js';
 import { hostReply } from './hostReplies.js';
 import { SOURCE } from './bridge-core.js';
 import { setIdsHostPost } from './idsHost.js';
-import { EMPTY_REALITY, useReality, type RealityLayer, type RealityMark, type SpokenMark } from './realityLayerStore.js';
+import { EMPTY_REALITY, useReality, type ChangeOffer, type RealityLayer, type RealityMark, type SpokenMark } from './realityLayerStore.js';
 
 const DOC = '0198a000-0000-7000-8000-0000000000d1';
 const OTHER = '0198a000-0000-7000-8000-0000000000d2';
@@ -36,6 +37,7 @@ let layer: RealityLayer | null;
 let refuse: string | null;
 let ids: number;
 let dictation: unknown;
+let change: ChangeOffer | undefined;
 let said: SpokenMark | null;
 
 const mark = (over: Partial<RealityMark> = {}): RealityMark => ({
@@ -43,10 +45,15 @@ const mark = (over: Partial<RealityMark> = {}): RealityMark => ({
 });
 
 function answer({ action, payload }: Request): unknown {
-  if (action === 'reality') return { layer, dictation };
+  if (action === 'reality') return { layer, dictation, ...(change ? { change } : {}) };
   if (action === 'dictation_start') return { language: payload.language };
   if (action === 'dictation_stop') return { said: payload.discard ? null : said };
   if (!layer) return {};
+  if (action === 'change_create') {
+    const gone = new Set((payload.marks as RealityMark[]).map((m) => m.id));
+    layer = { ...layer, marks: layer.marks.filter((m) => !gone.has(m.id)) };
+    return { id: 't1', ref: '#12', into: !!change?.into };
+  }
   if (action === 'reality_save') {
     const { id, ...m } = payload.mark as Partial<RealityMark>;
     if (id) layer = { ...layer, marks: layer.marks.map((x) => (x.id === id ? { ...x, ...m } : x)) };
@@ -131,7 +138,8 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
     said = null;
     useAimDocLinksStore.setState({ pages: new Map() });
     useReality.setState(EMPTY_REALITY, true);
-    useAimDigitize.setState({ sheets: { [DOC]: { kind: 'sheet', name: '1NP', calibrated: [] } as never, [OTHER]: { kind: 'sheet', name: 'A', calibrated: [] } as never, plain: { kind: 'none' } } });
+    useAimPanelStore.setState({ embedded: true });
+    change = undefined;
     useViewerStore.setState({ selectedEntity: null, sidebarActivePanel: 'properties', startFoldLifted: { left: false, right: false } });
     setIdsHostPost((msg: Record<string, unknown>) => {
       const r = msg as unknown as Request;
@@ -146,14 +154,16 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
     cleanup();
     setIdsHostPost(null);
     useReality.setState(EMPTY_REALITY, true);
-    useAimDigitize.setState({ sheets: {} });
+    useAimPanelStore.setState({ embedded: false });
   });
 
-  it('is there only on a drawing of a package, and to a reader only when something is marked', async () => {
-    const plain = await open('plain');
+  it('is there only in the platform, and to a reader only when something is marked', async () => {
+    useAimPanelStore.setState({ embedded: false });
+    const plain = await open();
     assert.equal(plain.querySelector('[data-aim-reality-switch]'), null);
-    assert.equal(sent.length, 0, 'another document asks the host nothing');
+    assert.equal(sent.length, 0, 'the viewer alone asks nobody');
     cleanup();
+    useAimPanelStore.setState({ embedded: true });
     const ui = await open();
     assert.equal(ui.querySelector('[data-aim-reality-on]')!.textContent, text('layerCount').replace('{count}', '1'));
     assert.ok(ui.querySelector('[data-properties]'), 'the layer is off when a drawing opens');
@@ -530,5 +540,98 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
     assert.equal(told.at(-1), null);
     await set(true);
     assert.equal(useReality.getState().voice, false, 'a closed layer has no voice');
+  });
+
+  describe('a change from the marks (AIM D-462)', () => {
+    const WALL = '2O2Fr$t4X7Zf8NOew3FNr1';
+    const ROOM = '2O2Fr$t4X7Zf8NOew3FNr2';
+    const link = (guid: string, label: string, x: number, w: number): DocLink => ({ x, y: 0.1, w, h: w, label, status: 'unique', targets: [{ guid, ref: label }], area: [[x, 0.1], [x + w, 0.1], [x + w, 0.1 + w]] });
+    beforeEach(() => {
+      change = { can_make: true, day: '2026-12-28', into: null };
+      layer = { package_id: null, text: '', marks: [mark()], can_edit: true };
+      useAimDocLinksStore.setState({ pages: new Map([[pageKey(DOC, 1), [link(WALL, 'W01', 0.1, 0.1), link(ROOM, 'R01', 0.05, 0.5)]]]) });
+    });
+    const need = (ui: ParentNode) => ui.querySelector('[role="alert"]')?.textContent;
+    const box = (ui: ParentNode, guid: string) => ui.querySelector<HTMLInputElement>(`[data-aim-change-element="${guid}"]`)!;
+
+    it('on a drawing of no package there is only the change; the element under the mark is chosen, the reason has to be', async () => {
+      const ui = await on();
+      for (const part of ['words', 'use']) assert.equal(ui.querySelector(`[data-aim-reality-${part}]`), null, part);
+      await click(ui.querySelector('[data-aim-change-start]'));
+      assert.deepEqual([box(ui, WALL).checked, box(ui, ROOM).checked], [true, false]);
+      await submit(ui);
+      assert.equal(need(ui), text('needReason'));
+      await click(ui.querySelector('[data-aim-change-reason="change"]'));
+      assert.equal(ui.querySelector<HTMLInputElement>('[data-aim-change-day]')!.value, '2026-12-28');
+      await click(box(ui, WALL));
+      await submit(ui);
+      assert.equal(need(ui), text('needElement'));
+      assert.equal(of('change_create').length, 0);
+      await click(box(ui, WALL));
+      type(ui.querySelector('[data-aim-change-text]'), 'The partition was moved');
+      await submit(ui);
+      const [sentChange] = of('change_create');
+      assert.deepEqual({ ...sentChange, marks: (sentChange!.marks as RealityMark[]).map((m) => m.id) },
+        { document_id: DOC, marks: ['m1'], elements: [WALL], text: 'The partition was moved', reason: 'change', valid_from: '2026-12-28' });
+      assert.equal(items(ui).length, 0, 'the mark is in the change now');
+      const made = ui.querySelector('[data-aim-change-made]')!;
+      assert.match(made.textContent!, /#12/);
+      await click(made.querySelector('button'));
+      assert.deepEqual(of('change_open'), [{ id: 't1' }]);
+    });
+
+    it('a day belongs only to something that was rebuilt, and a refusal keeps the marks and the words', async () => {
+      const ui = await on();
+      await click(ui.querySelector('[data-aim-change-start]'));
+      await click(ui.querySelector('[data-aim-change-reason="defect"]'));
+      assert.equal(ui.querySelector('[data-aim-change-day]'), null);
+      type(ui.querySelector('[data-aim-change-text]'), 'Too narrow');
+      refuse = 'You may only read.';
+      await submit(ui);
+      assert.equal(need(ui), refuse);
+      assert.equal(ui.querySelector<HTMLTextAreaElement>('[data-aim-change-text]')!.value, 'Too narrow');
+      refuse = null;
+      await submit(ui);
+      assert.equal(of('change_create')[1]!.valid_from, null);
+    });
+
+    it('a drawing of a package keeps the digitization, and a picked mark goes alone', async () => {
+      layer = { package_id: PKG, text: '', marks: [mark(), mark({ id: 'm2', n: 2, text: 'Keep' })], can_edit: true };
+      const ui = await on();
+      assert.ok(ui.querySelector('[data-aim-reality-use]'));
+      await click(items(ui)[1]!.querySelector('button'));
+      await click(ui.querySelector('[data-aim-change-start]'));
+      await click(ui.querySelector('[data-aim-change-reason="unknown"]'));
+      await submit(ui);
+      assert.deepEqual((of('change_create')[0]!.marks as RealityMark[]).map((m) => m.id), ['m2']);
+      assert.equal(items(ui).length, 1);
+    });
+
+    it('who may not make changes has no button for it', async () => {
+      change = { can_make: false, day: null, into: null };
+      layer = { package_id: PKG, text: '', marks: [mark()], can_edit: true };
+      assert.equal((await on()).querySelector('[data-aim-change-start]'), null);
+    });
+
+    it('the platform opens a drawing for a check on site: the layer is on and the drawing goes to that topic', async () => {
+      change = { can_make: true, day: null, into: { id: 't9', ref: '#9' } };
+      hostReply({ source: SOURCE, type: 'REALITY_DRAW', documentId: DOC });
+      await settle();
+      assert.equal(useReality.getState().on, false, 'it waits for the drawing');
+      const ui = await open();
+      await settle();
+      assert.match(ui.querySelector('[data-aim-reality-into]')!.textContent!, /#9/);
+      await click(ui.querySelector('[data-aim-change-start]'));
+      assert.equal(ui.querySelector('[data-aim-change-text]'), null, 'the words are in the check');
+    });
+
+    it('dictates the words of the change', async () => {
+      const ui = await on();
+      await click(ui.querySelector('[data-aim-change-start]'));
+      said = { kind: 'arrow', size_mm: null, text: 'moved by 40 cm', rest: 'moved by 40 cm' };
+      await click(ui.querySelector('[data-aim-reality-dictate="change"] [data-aim-reality-mic]'));
+      await click(ui.querySelector('[data-aim-reality-done]'));
+      assert.equal(ui.querySelector<HTMLTextAreaElement>('[data-aim-change-text]')!.value, 'moved by 40 cm');
+    });
   });
 });

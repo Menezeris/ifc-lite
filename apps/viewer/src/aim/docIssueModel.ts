@@ -11,7 +11,7 @@
  */
 
 import type { BCFDocumentReference, BCFProject, BCFTopic, BCFViewpoint } from '@ifc-lite/bcf';
-import { normalizeMarkup, type MarkupShape } from './docMarkup.js';
+import { decodeMarks, encodeMarks, normalizeMarkup, type MarkupShape } from './docMarkup.js';
 
 /** Oblasť strany v zlomkoch (0-1), počiatok vľavo hore (ako `DocRegion`). */
 export interface IssueRegion {
@@ -25,14 +25,14 @@ export interface DocIssueTarget {
   docId: string;
   page: number;
   region: IssueRegion | null;
-  /** Značky na strane (AIM #199); v URL odkazu nie sú, nesie ich odkaz ako pole `markup`. */
+  /** Značky na strane (AIM #199): pole `markup` odkazu, a v jeho adrese `marks`, aby ich niesol aj súbor .bcfzip (AIM D-462). */
   markup?: MarkupShape[];
 }
 
 /**
  * DocumentReference pripomienky AIM so značkami (AIM #199). `markup` je mimo BCF:
- * export .bcfzip ho nenesie, chat ho pošle hostovi v `bcf_local` a host ho vráti
- * v riadkoch `document_references`.
+ * chat ho pošle hostovi v `bcf_local` a host ho vráti v riadkoch `document_references`;
+ * v súbore .bcfzip sú značky len v adrese odkazu (`marks`).
  */
 export type AimDocumentReference = BCFDocumentReference & { markup?: MarkupShape[] };
 
@@ -64,6 +64,8 @@ export function regionFromDrag(
 export function docIssueUrl(origin: string | null, t: DocIssueTarget): string {
   const q = new URLSearchParams({ page: String(t.page) });
   if (t.region) q.set('region', [t.region.x, t.region.y, t.region.w, t.region.h].map(pct).join('_'));
+  const marks = encodeMarks(normalizeMarkup(t.markup));
+  if (marks) q.set('marks', marks);
   return `${origin ?? ''}/drawing/${t.docId}?${q.toString()}#page=${t.page}`;
 }
 
@@ -86,7 +88,8 @@ export function parseDocIssueUrl(url: string | undefined): DocIssueTarget | null
   const region = ok
     ? { x: clamp01(parts[0] / 100), y: clamp01(parts[1] / 100), w: clamp01(parts[2] / 100), h: clamp01(parts[3] / 100) }
     : null;
-  return { docId: m[1].toLowerCase(), page, region };
+  const markup = decodeMarks(u.searchParams.get('marks'));
+  return { docId: m[1].toLowerCase(), page, region, ...(markup.length ? { markup } : {}) };
 }
 
 /**

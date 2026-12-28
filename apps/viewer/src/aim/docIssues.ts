@@ -26,12 +26,12 @@ import {
   newTopicGuid,
   type DocIssueTarget,
 } from './docIssueModel.js';
-import type { MarkupType } from './docMarkup.js';
-import { markupSvg, pageAspect } from './docMarkupSvg.js';
+import type { CommentMarkup } from './docMarkup.js';
+import { MARKUP_COLOR, markupColor, markupSvg, pageAspect } from './docMarkupSvg.js';
 
 export type DocIssuePhase = 'idle' | 'drawing' | 'entities' | 'form';
 /** Nástroj kreslenia: oblasť (obdĺžnik D-158, hneď otvorí formulár) alebo značka (AIM #199). */
-export type DocIssueTool = 'region' | MarkupType;
+export type DocIssueTool = 'region' | CommentMarkup;
 
 interface DocIssueState {
   phase: DocIssuePhase;
@@ -203,6 +203,7 @@ export function syncIssueLayers(root: HTMLElement, docId: string): void {
     for (const issue of issues) {
       const box = document.createElement('div');
       const r = issue.region ?? { x: 0, y: 0, w: 0.04, h: 0.03 };
+      const color = issue.markup.length ? markupColor(issue.markup) : MARKUP_COLOR;
       box.setAttribute('role', 'button');
       box.tabIndex = 0;
       box.title = `${issue.label} ${issue.title}${issue.saved ? '' : ' (neuložená, ulož v chate)'}`;
@@ -211,7 +212,7 @@ export function syncIssueLayers(root: HTMLElement, docId: string): void {
         position: 'absolute',
         ...highlightStyle(r),
         // So značkami je rámik len tenký obrys klikateľnej plochy: kreslia ich značky.
-        outline: issue.markup.length ? '1px dotted rgba(220, 38, 38, 0.6)' : `2px ${issue.saved ? 'solid' : 'dashed'} #dc2626`,
+        outline: issue.markup.length ? `1px dotted ${color}99` : `2px ${issue.saved ? 'solid' : 'dashed'} ${color}`,
         background: issue.markup.length ? 'transparent' : 'rgba(220, 38, 38, 0.08)',
         pointerEvents: 'auto',
         cursor: 'pointer',
@@ -220,7 +221,7 @@ export function syncIssueLayers(root: HTMLElement, docId: string): void {
       badge.textContent = issue.label;
       Object.assign(badge.style, {
         position: 'absolute', left: '0', top: '0', transform: 'translateY(-100%)',
-        background: '#dc2626', color: '#fff', font: '600 11px/1.4 system-ui, sans-serif', padding: '0 4px', borderRadius: '2px',
+        background: color, color: '#fff', font: '600 11px/1.4 system-ui, sans-serif', padding: '0 4px', borderRadius: '2px',
       });
       box.appendChild(badge);
       const open = () => openIssueTopic(issue.guid);

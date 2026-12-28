@@ -42,6 +42,12 @@ export function hostReply(raw: unknown): boolean {
     void import('./realityLayer.js').then((m) => m.setVoice((raw as { on?: unknown }).on === true)).catch((err) => console.warn('[aim-bridge] REALITY_VOICE_SET failed', err));
     return true;
   }
+  if (typed(raw, 'REALITY_DRAW')) {
+    // The platform opened a drawing to draw a change on it (AIM D-462).
+    const { documentId } = raw as { documentId?: unknown };
+    if (typeof documentId === 'string') void import('./realityLayer.js').then((m) => m.drawOn(documentId)).catch((err) => console.warn('[aim-bridge] REALITY_DRAW failed', err));
+    return true;
+  }
   if (typed(raw, 'MODEL_CHECK_CHANGED')) {
     // Somebody answered on the page of the package (AIM D-405).
     void withModelCheck((m) => m.checkChanged()).catch((err) => console.warn('[aim-bridge] MODEL_CHECK_CHANGED failed', err));
