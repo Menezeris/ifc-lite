@@ -19,6 +19,9 @@ import { handlePhotoCamera, setPhotoCameraPost, usePhotoCamera } from './photoCa
 import { spherePainter } from './photoSphere.js';
 import { handlePhotoLook, keptPose, setPhotoLookPost, startPose, usePhotoLook } from './photoLook.js';
 import { readSiteRecords } from './siteRecordList.js';
+import { closeTab, PHOTO_TAB_ID } from './viewTabsPlan.js';
+import { photoLeft, syncPhoto } from './viewTabsPhoto.js';
+import { useAimViewTabs } from './viewTabsStore.js';
 
 const SHOW = { source: 'aim-bridge' as const };
 const RECORDS = [
@@ -151,6 +154,20 @@ describe('quick look at a photo (AIM D-453)', () => {
     } finally {
       globalThis.createImageBitmap = before;
     }
+  });
+
+  it('closes the photo with its tab, whoever closes it, and the tab with the photo (AIM D-455)', () => {
+    const tabs = () => useAimViewTabs.getState();
+    const hasTab = () => tabs().tabs.some((t) => t.id === PHOTO_TAB_ID);
+    pins().clickPin('new');
+    syncPhoto('Kitchen, 1.10');
+    assert.deepEqual([hasTab(), tabs().activeId, pins().lookId], [true, PHOTO_TAB_ID, 'new']);
+    useAimViewTabs.setState(closeTab({ tabs: tabs().tabs, activeId: tabs().activeId, besideId: tabs().besideId }, PHOTO_TAB_ID));
+    assert.deepEqual([hasTab(), pins().lookId], [false, null]);
+    pins().clickPin('hall');
+    syncPhoto('1.11');
+    photoLeft();
+    assert.deepEqual([hasTab(), pins().lookId], [false, null]);
   });
 
   it('says that the photo cannot be read and asks again', () => {
