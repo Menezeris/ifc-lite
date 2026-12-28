@@ -19,10 +19,13 @@ import { handlePhotoCamera, setPhotoCameraPost, usePhotoCamera } from './photoCa
 import { spherePainter } from './photoSphere.js';
 import { handlePhotoLook, keptPose, setPhotoLookPost, startPose, usePhotoLook } from './photoLook.js';
 import { readSiteRecords } from './siteRecordList.js';
+import { closeTab, PHOTO_TAB_ID } from './viewTabsPlan.js';
+import { photoLeft, syncPhoto } from './viewTabsPhoto.js';
+import { useAimViewTabs } from './viewTabsStore.js';
 
 const SHOW = { source: 'aim-bridge' as const };
 const RECORDS = [
-  { id: 'new', kind: 'photo', name: 'Kitchen', room: '1.10', place: 'k', takenAt: '2026-12-20T08:00:00Z', beside: true, world: { x: 1, y: 1.6, z: 2 }, yaw: 1 },
+  { id: 'new', kind: 'photo', name: 'Kitchen', room: '1.10', place: 'k', takenAt: '2026-12-20T08:00:00Z', beside: true, world: { x: 1, y: 1.6, z: 2 }, yaw: 1, author: 'Jana', text: 'Loose handle', element: 'D1' },
   { id: 'old', kind: 'photo', name: 'Kitchen', room: '1.10', place: 'k', takenAt: '2026-11-28T08:00:00Z', beside: true },
   { id: 'hall', kind: 'pano360', room: '1.11', aligned: true, yaw: 0.5, world: { x: 5, y: 1.6, z: 2 }, takenAt: '2026-12-01T08:00:00Z' },
   { id: 'note', kind: 'note', room: '1.12' },
@@ -96,6 +99,13 @@ describe('quick look at a photo (AIM D-453)', () => {
     render(<Look />);
     const ui = document.body; // jsdom measures no 3D view, so the photo takes the whole viewer
     assert.match(ui.textContent ?? '', /Kitchen, 1\.10/);
+    assert.equal(ui.querySelector('[data-aim-photo-record]'), null, 'the bar has no way to the register');
+    press(ui, 'name');
+    const said = ui.querySelector('[data-aim-photo-details]')?.textContent ?? '';
+    for (const word of ['Loose handle', 'Jana', '1.10', 'D1']) assert.ok(said.includes(word), word);
+    key('Escape');
+    assert.deepEqual([ui.querySelector('[data-aim-photo-details]'), pins().lookId], [null, 'new'], 'Esc closes the details first');
+    press(ui, 'name');
     press(ui, 'record');
     assert.deepEqual([opened, pins().lookId], [[['new', 'record']], null]);
     act(() => pins().clickPin('new'));
@@ -108,6 +118,7 @@ describe('quick look at a photo (AIM D-453)', () => {
   it('shows the photo also while no model is open, and only once when one is', async () => {
     const shown = () => document.body.querySelectorAll('[data-aim-photo-look]').length;
     const settle = () => act(async () => { await new Promise((done) => { setTimeout(done, 20); }); });
+    useViewerStore.setState({ isMobile: true });
     pins().clickPin('hall');
     render(<AimPhotoLookWithoutView />);
     await settle();
@@ -116,6 +127,8 @@ describe('quick look at a photo (AIM D-453)', () => {
     render(<><AimPhotoLookOverView /><AimPhotoLookWithoutView /></>);
     await settle();
     assert.deepEqual([shown(), pins().hasView], [1, true]);
+    act(() => useViewerStore.setState({ isMobile: false }));
+    assert.equal(shown(), 0, 'a wide viewer has the photo in a tab');
     cleanup();
     assert.equal(pins().hasView, false);
   });
@@ -141,6 +154,20 @@ describe('quick look at a photo (AIM D-453)', () => {
     } finally {
       globalThis.createImageBitmap = before;
     }
+  });
+
+  it('closes the photo with its tab, whoever closes it, and the tab with the photo (AIM D-455)', () => {
+    const tabs = () => useAimViewTabs.getState();
+    const hasTab = () => tabs().tabs.some((t) => t.id === PHOTO_TAB_ID);
+    pins().clickPin('new');
+    syncPhoto('Kitchen, 1.10');
+    assert.deepEqual([hasTab(), tabs().activeId, pins().lookId], [true, PHOTO_TAB_ID, 'new']);
+    useAimViewTabs.setState(closeTab({ tabs: tabs().tabs, activeId: tabs().activeId, besideId: tabs().besideId }, PHOTO_TAB_ID));
+    assert.deepEqual([hasTab(), pins().lookId], [false, null]);
+    pins().clickPin('hall');
+    syncPhoto('1.11');
+    photoLeft();
+    assert.deepEqual([hasTab(), pins().lookId], [false, null]);
   });
 
   it('says that the photo cannot be read and asks again', () => {

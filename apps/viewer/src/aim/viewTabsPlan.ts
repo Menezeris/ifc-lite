@@ -15,9 +15,9 @@
  * seba môže byť najviac jedna 3D záložka a druhá je dokument.
  */
 
-import { TAB_3D, isPaneTab, isSceneTab, type ViewTab, type ViewTabsState } from './viewTabsLayout.js';
+import { PHOTO_TAB_ID, TAB_3D, isPaneTab, isSceneTab, type ViewTab, type ViewTabsState } from './viewTabsLayout.js';
 
-export { REQ_TAB, TAB_3D, centerLayout, docCoversScene, initialTabs, isPaneTab, isSceneTab, isTiled, type CenterLayout, type ViewTab, type ViewTabKind, type ViewTabsState } from './viewTabsLayout.js';
+export { PHOTO_TAB_ID, REQ_TAB, TAB_3D, centerLayout, docCoversScene, initialTabs, isPaneTab, isSceneTab, isTiled, type CenterLayout, type ViewTab, type ViewTabKind, type ViewTabsState } from './viewTabsLayout.js';
 
 export const docTabId = (docId: string) => `doc:${docId}`;
 export const viewTabId = (viewId: string) => `view:${viewId}`;
@@ -90,10 +90,25 @@ export function closeTab(s: ViewTabsState, id: string): ViewTabsState {
   const idx = s.tabs.findIndex((t) => t.id === id);
   if (idx < 0 || s.tabs[idx].kind === '3d') return s;
   const tabs = s.tabs.filter((t) => t.id !== id);
+  const { over } = s.tabs[idx];
+  if (over && (id === s.activeId || id === s.besideId) && tabs.some((t) => t.id === over.activeId)) {
+    return { tabs, activeId: over.activeId, besideId: tabs.some((t) => t.id === over.besideId) ? over.besideId : null };
+  }
   if (id === s.besideId) return { ...s, tabs, besideId: null };
   if (id !== s.activeId) return { ...s, tabs };
   const fallback = s.besideId ?? tabs[Math.max(0, idx - 1)]?.id ?? TAB_3D.id;
   return { tabs, activeId: fallback, besideId: null };
+}
+
+/**
+ * The photo looked at (AIM D-455) is a tab of its own. It takes the whole area; beside the 3D view stays only where two views
+ * stood already, there the photo takes the place of the document. Another photo changes only the name.
+ */
+export function openPhotoTab(s: ViewTabsState, label: string): ViewTabsState {
+  if (byId(s, PHOTO_TAB_ID)) return openTab(s, { id: PHOTO_TAB_ID, kind: 'photo', label });
+  const tab: ViewTab = { id: PHOTO_TAB_ID, kind: 'photo', label, over: { activeId: s.activeId, besideId: s.besideId } };
+  const scene = s.besideId === null ? undefined : [s.activeId, s.besideId].find((id) => isSceneTab(byId(s, id)));
+  return { tabs: [...s.tabs, tab], activeId: tab.id, besideId: scene ?? null };
 }
 
 /** Všetky okrem 3D zavreté, aktívna 3D. */

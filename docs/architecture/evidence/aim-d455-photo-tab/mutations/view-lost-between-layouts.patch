@@ -1,0 +1,13 @@
+diff --git a/apps/viewer/src/aim/cameraKeep.ts b/apps/viewer/src/aim/cameraKeep.ts
+index 80e763e1a..247a5d519 100644
+--- a/apps/viewer/src/aim/cameraKeep.ts
++++ b/apps/viewer/src/aim/cameraKeep.ts
+@@ -58,7 +58,7 @@ export function keepCameraAcrossLayouts(): () => void {
+   const leave = useViewerStore.subscribe((now, before) => {
+     if (now.isMobile === before.isMobile) return;
+     const kept = before.models.size > 0 ? before.cameraCallbacks.getViewpoint?.() : null;
+-    if (false as boolean) giveTo(kept!, before.cameraCallbacks);
++    if (kept) giveTo(kept, before.cameraCallbacks);
+   });
+   return () => {
+     leave();

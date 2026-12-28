@@ -1,0 +1,14 @@
+diff --git a/apps/viewer/src/aim/photoCamera.ts b/apps/viewer/src/aim/photoCamera.ts
+index a34e6cf4a..7d94c2324 100644
+--- a/apps/viewer/src/aim/photoCamera.ts
++++ b/apps/viewer/src/aim/photoCamera.ts
+@@ -157,7 +157,8 @@ export function endPhotoCamera(): void {
+ 
+ /** The room of the photo left the scene: there is nothing to turn with, but the photo stays open in the host. */
+ export function dropPhotoCamera(): void {
+-  endPhotoCamera();
++  leavePhotoPlace();
++  usePhotoCamera.setState({ camera: null, away: false });
+ }
+ 
+ /** The user moved the 3D view elsewhere: the photo does not pull it back. */

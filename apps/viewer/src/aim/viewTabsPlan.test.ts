@@ -7,7 +7,7 @@ import assert from 'node:assert';
 
 import {
   activateTab, besidePair, besideRefusal, centerLayout, closeAll, closeTab, describeTabs, docCoversScene, initialTabs,
-  isSceneTab, isTiled, openTab, REQ_TAB, resolveTabRef, setBeside, syncDocTabs, type ViewTab,
+  isSceneTab, isTiled, openPhotoTab, openTab, PHOTO_TAB_ID, REQ_TAB, resolveTabRef, setBeside, syncDocTabs, type ViewTab,
 } from './viewTabsPlan.js';
 import { documentLayout, isTabsMessage } from './tabs-protocol.js';
 
@@ -84,13 +84,31 @@ describe('záložky viewera (AIM D-132, od D-161 len 3D a dokumenty)', () => {
     assert.strictEqual(s.besideId, null);
   });
 
+  it('a photo (AIM D-455) is a tab of its own: whole area, or beside 3D where two views stood, and closing it brings back what was there', () => {
+    const plan = syncDocTabs(initialTabs(), [doc('D1')], { docId: 'D1', beside: false });
+    const whole = openPhotoTab(plan, 'Foto: Kitchen');
+    assert.deepStrictEqual([whole.activeId, whole.besideId, centerLayout(whole).photo, centerLayout(whole).collapse3d], [PHOTO_TAB_ID, null, true, true]);
+    assert.strictEqual(isSceneTab(whole.tabs.at(-1)), false);
+    assert.strictEqual(closeTab(whole, PHOTO_TAB_ID).activeId, 'doc:D1');
+    const pair = setBeside(activateTab(plan, '3d'), 'doc:D1');
+    const beside = openPhotoTab(pair, 'Foto: Kitchen');
+    assert.deepStrictEqual([beside.activeId, beside.besideId], [PHOTO_TAB_ID, '3d']);
+    const next = openPhotoTab(beside, 'Foto: Hall');
+    assert.deepStrictEqual([next.tabs.length, next.tabs.at(-1)?.label, next.besideId], [3, 'Foto: Hall', '3d']);
+    const back = closeTab(next, PHOTO_TAB_ID);
+    assert.deepStrictEqual([back.activeId, back.besideId], ['3d', 'doc:D1']);
+    // Whoever has gone to another tab meanwhile stays there; a document closed meanwhile does not come back.
+    assert.strictEqual(closeTab(activateTab(whole, '3d'), PHOTO_TAB_ID).activeId, '3d');
+    assert.deepStrictEqual([closeTab(closeTab(next, 'doc:D1'), PHOTO_TAB_ID).besideId], [null]);
+  });
+
   it('rozloženie: dokument sám = 3D zbalená, vedľa = oba, 3D sama = žiadny panel dokumentu', () => {
     let s = syncDocTabs(initialTabs(), [doc('D1')], { docId: 'D1', beside: false });
-    assert.deepStrictEqual(centerLayout(s), { collapse3d: true, docPane: true, docId: 'D1', library: false });
+    assert.deepStrictEqual(centerLayout(s), { collapse3d: true, docPane: true, docId: 'D1', library: false, photo: false });
     s = setBeside(activateTab(s, '3d'), 'doc:D1');
-    assert.deepStrictEqual(centerLayout(s), { collapse3d: false, docPane: true, docId: 'D1', library: false });
-    assert.deepStrictEqual(centerLayout(setBeside(s, null)), { collapse3d: false, docPane: false, docId: null, library: false });
-    assert.deepStrictEqual(centerLayout(s, true), { collapse3d: false, docPane: false, docId: null, library: false });
+    assert.deepStrictEqual(centerLayout(s), { collapse3d: false, docPane: true, docId: 'D1', library: false, photo: false });
+    assert.deepStrictEqual(centerLayout(setBeside(s, null)), { collapse3d: false, docPane: false, docId: null, library: false, photo: false });
+    assert.deepStrictEqual(centerLayout(s, true), { collapse3d: false, docPane: false, docId: null, library: false, photo: false });
     // Dlaždice platia len mimo mobilu: obe miesta stredu plochy berú `isTiled` (D-157, D-182).
     assert.equal(isTiled('split_h', false), true);
     assert.equal(isTiled('split_h', true), false);
@@ -99,12 +117,12 @@ describe('záložky viewera (AIM D-132, od D-161 len 3D a dokumenty)', () => {
 
   it('knižnica požiadaviek (D-182): karta na celú plochu alebo vedľa 3D, nie vedľa dokumentu; zatvára sa ako dokument', () => {
     let s = openTab(initialTabs(), REQ_TAB);
-    assert.deepStrictEqual(centerLayout(s), { collapse3d: true, docPane: true, docId: null, library: true });
+    assert.deepStrictEqual(centerLayout(s), { collapse3d: true, docPane: true, docId: null, library: true, photo: false });
     s = setBeside(activateTab(s, '3d'), 'req');
     assert.deepStrictEqual([s.activeId, s.besideId], ['3d', 'req']);
-    assert.deepStrictEqual(centerLayout(s), { collapse3d: false, docPane: true, docId: null, library: true });
+    assert.deepStrictEqual(centerLayout(s), { collapse3d: false, docPane: true, docId: null, library: true, photo: false });
     s = syncDocTabs(setBeside(s, null), [doc('D1')], { docId: 'D1', beside: false });
-    assert.deepStrictEqual(centerLayout(s), { collapse3d: true, docPane: true, docId: 'D1', library: false });
+    assert.deepStrictEqual(centerLayout(s), { collapse3d: true, docPane: true, docId: 'D1', library: false, photo: false });
     assert.strictEqual(besidePair(s, 'doc:D1', 'req'), null);
     assert.ok(besideRefusal(s, 'doc:D1', 'req'));
     // synchronizácia kariet dokumentov knižnicu nezatvorí, zatvorenie áno

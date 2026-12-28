@@ -1,0 +1,13 @@
+diff --git a/apps/viewer/src/aim/viewTabsPlan.ts b/apps/viewer/src/aim/viewTabsPlan.ts
+index 3dc8385d5..52d0ab7bc 100644
+--- a/apps/viewer/src/aim/viewTabsPlan.ts
++++ b/apps/viewer/src/aim/viewTabsPlan.ts
+@@ -108,7 +108,7 @@ export function openPhotoTab(s: ViewTabsState, label: string): ViewTabsState {
+   if (byId(s, PHOTO_TAB_ID)) return openTab(s, { id: PHOTO_TAB_ID, kind: 'photo', label });
+   const tab: ViewTab = { id: PHOTO_TAB_ID, kind: 'photo', label, over: { activeId: s.activeId, besideId: s.besideId } };
+   const scene = s.besideId === null ? undefined : [s.activeId, s.besideId].find((id) => isSceneTab(byId(s, id)));
+-  return { tabs: [...s.tabs, tab], activeId: tab.id, besideId: null };
++  return { tabs: [...s.tabs, tab], activeId: tab.id, besideId: scene ?? null };
+ }
+ 
+ /** Všetky okrem 3D zavreté, aktívna 3D. */

@@ -36,6 +36,15 @@ function resizePanelPct(panel: PanelImperativeHandle, size: string): void {
 export function useAimCenterPanes(isMobile: boolean) {
   // AIM #211: kalibračný pohľad zhora sa po zmene veľkosti plochy (stĺpec vlastností) znova vyplní.
   useAimPlanRefit(isMobile);
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    let left = false;
+    void import('./cameraKeep.js').then((m) => { if (!left) stop = m.keepCameraAcrossLayouts(); });
+    return () => {
+      left = true;
+      stop?.();
+    };
+  }, []);
   // D-161: zámok kamery trvá len počas kalibrácie podkladu (D-072).
   const { exitDrawingView } = useFloorplanView();
   useAimCalibrationExit(exitDrawingView);
@@ -73,7 +82,7 @@ export function useAimCenterPanes(isMobile: boolean) {
   // D-182: záložka knižnice požiadaviek používa ten istý panel.
   // Na mobile záložky nie sú (prekrytie D-075 je len pre dokumenty).
   const docCount = useViewerStore((s) => s.docTabs.length);
-  const docPaneOpen = docCount > 0 || (!isMobile && tabs.some((t) => t.kind === 'req'));
+  const docPaneOpen = docCount > 0 || (!isMobile && tabs.some((t) => t.kind === 'req' || t.kind === 'photo'));
   // AIM D-259: na mobile dokument prekrýva 3D, kým si 3D nevyžiada host (`VIEW_TABS activate`) alebo používateľ.
   const mobileScene = useAimViewTabs((s) => s.mobileScene);
   const mobileDocOnTop = isMobile && docCoversScene(docCount, mobileScene);

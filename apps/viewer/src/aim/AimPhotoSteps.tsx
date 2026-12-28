@@ -27,8 +27,16 @@ export function usePhotoSteps(openId: string | undefined, linked: boolean): Phot
 
 const dateOf = (record: SiteRecord, locale: string) => (record.takenAt ? new Date(record.takenAt).toLocaleDateString(locale) : null);
 
-/** `plainArrows` = the photo does not turn, so the arrows alone change the date. */
-export function AimPhotoSteps({ steps, onGo, plainArrows = false }: { steps: PhotoSteps; onGo: (record: SiteRecord) => void; plainArrows?: boolean }) {
+interface StepsProps {
+  steps: PhotoSteps;
+  onGo: (record: SiteRecord) => void;
+  /** The photo does not turn, so the arrows alone change the date. */
+  plainArrows?: boolean;
+  /** False while the keys belong to the view beside it. */
+  listens?: () => boolean;
+}
+
+export function AimPhotoSteps({ steps, onGo, plainArrows = false, listens }: StepsProps) {
   const { t, locale } = useTranslation();
   const [open, setOpen] = useState(false);
   const { dates, date, places, place } = steps;
@@ -43,7 +51,7 @@ export function AimPhotoSteps({ steps, onGo, plainArrows = false }: { steps: Pho
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || listens?.() === false) return;
       if (e.target instanceof Element && e.target.closest(TYPING)) return;
       const sideways = e.shiftKey || plainArrows;
       const goes: Record<string, SiteRecord | undefined> = {
