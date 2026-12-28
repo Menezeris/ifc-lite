@@ -12,6 +12,13 @@ import { create } from 'zustand';
 
 export const REALITY_TOOLS = ['cross', 'line', 'free', 'dim', 'arrow'] as const;
 export type RealityTool = (typeof REALITY_TOOLS)[number];
+/** `say` = point at a place and say what is there; the kind of the mark comes from the words. */
+export type RealityPick = RealityTool | 'say';
+
+export const DICTATION_LANGUAGES = ['sk', 'cs', 'en'] as const;
+export type DictationLanguage = (typeof DICTATION_LANGUAGES)[number];
+/** What the host understood of dictated words (AIM lib/voice/spoken-size.ts): `rest` = the words without the size. */
+export interface SpokenMark { kind: Exclude<RealityTool, 'free'>; size_mm: number | null; text: string; rest: string }
 
 /** A point in % of the page as it is shown, origin top left. */
 export interface RealityPoint { x: number; y: number }
@@ -32,16 +39,25 @@ export interface RealityMark extends RealityShape {
 export interface RealityLayer { package_id: string; text: string; marks: RealityMark[]; can_edit: boolean }
 
 /** A mark being written; `id` null = a new one, `size` as it was typed. */
-export interface RealityDraft extends RealityShape { id: string | null; document_id: string; text: string; size: string }
+export interface RealityDraft extends RealityShape {
+  id: string | null;
+  document_id: string;
+  text: string;
+  size: string;
+  /** Pointed at with `say`: the shape for each kind the words may mean. */
+  shapes?: Partial<Record<RealityTool, RealityPoint[]>>;
+  /** The last dictation and what the fields held before it, until something is typed over it. */
+  said?: { spoken: SpokenMark; before: { text: string; size: string } };
+}
 
-export type RealityError = { key: 'needText' | 'needSize' } | { message: string };
+export type RealityError = { key: 'needText' | 'needSize' | 'micRefused' | 'micFailed' } | { message: string };
 
 export interface RealityState {
   /** The layer is shown; it stays on when another drawing comes to the front. */
   on: boolean;
   /** The drawing whose pane is mounted; without one the right column is Properties again. */
   docId: string | null;
-  tool: RealityTool | null;
+  tool: RealityPick | null;
   /** By document; null = no drawing of a package, or a host without the layer. */
   layers: Record<string, RealityLayer | null>;
   draft: RealityDraft | null;
@@ -50,6 +66,12 @@ export interface RealityState {
   element: boolean;
   /** The text for the whole building while it is written. */
   words: string | null;
+  /** The language the host listens in; null = no dictation (an older host, or a browser that does not transcribe speech). */
+  mic: DictationLanguage | null;
+  /** Being dictated into the mark or into the text for the whole building, with the words heard so far. */
+  hearing: { into: 'draft' | 'words'; text: string; ending: boolean } | null;
+  /** The text for the whole building before the last dictation into it. */
+  wordsBefore: string | null;
   busy: boolean;
   error: RealityError | null;
   /** The host has no page to open the package in. */
@@ -57,7 +79,7 @@ export interface RealityState {
 }
 
 export const EMPTY_REALITY: RealityState = {
-  on: false, docId: null, tool: null, layers: {}, draft: null, selected: null, element: false, words: null, busy: false, error: null, nowhere: false,
+  on: false, docId: null, tool: null, layers: {}, draft: null, selected: null, element: false, words: null, mic: null, hearing: null, wordsBefore: null, busy: false, error: null, nowhere: false,
 };
 
 export const useReality = create<RealityState>()(() => EMPTY_REALITY);

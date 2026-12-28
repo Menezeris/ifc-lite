@@ -13,8 +13,9 @@ import { liftStartFold } from '@/components/viewer/welcome/useEmptyStartFold';
 import { mobilePanelHost } from '@/lib/layout/form-factor';
 import { request } from './aimDigitize.js';
 import { useModelCheck, withModelCheck } from './aimModelCheckStore.js';
-import { missing, sizeOf } from './realityGeometry.js';
-import { useReality, type RealityDraft, type RealityLayer, type RealityMark, type RealityShape, type RealityTool } from './realityLayerStore.js';
+import { missing, sizeOf, spokenInto } from './realityGeometry.js';
+import { cancelDictation, finishDictation, micOf, startDictation } from './realityDictation.js';
+import { useReality, type RealityDraft, type RealityLayer, type RealityMark, type RealityPick, type RealityShape, type RealityTool } from './realityLayerStore.js';
 
 const get = () => useReality.getState();
 const set = (patch: Partial<ReturnType<typeof get>>) => useReality.setState(patch);
@@ -29,7 +30,8 @@ let readSeq = 0;
 export async function loadLayer(docId: string): Promise<void> {
   const seq = ++readSeq;
   try {
-    const { layer } = (await request('reality', { document_id: docId })) as { layer: RealityLayer | null };
+    const { layer, dictation } = (await request('reality', { document_id: docId })) as { layer: RealityLayer | null; dictation?: unknown };
+    set({ mic: micOf(dictation) });
     // the answer of an older question must not bring back a mark that is gone; the first answer of a drawing always counts
     if (seq === readSeq || get().layers[docId] === undefined) set({ layers: { ...get().layers, [docId]: layer ?? null } });
   } catch (err) {
@@ -92,7 +94,7 @@ export async function hideLayer(): Promise<boolean> {
   return true;
 }
 
-export function pickTool(tool: RealityTool | null): void {
+export function pickTool(tool: RealityPick | null): void {
   if (tool !== null && !mayDraw()) return;
   set({ tool: get().tool === tool ? null : tool, selected: null });
   uncover();
@@ -100,6 +102,11 @@ export function pickTool(tool: RealityTool | null): void {
 
 /** Before the next drawing: the mark being written is saved, or it says what it still needs. */
 export function mayDraw(): boolean {
+  if (get().hearing?.into === 'draft') {
+    // the sentence belongs to the mark being written, so it is finished and shown first
+    void finishDictation();
+    return false;
+  }
   const { draft } = get();
   const need = draft && missing(draft);
   if (need) {
@@ -116,6 +123,14 @@ export function drawn(docId: string, shape: RealityShape): void {
   openList();
 }
 
+/** Pointed at with `say`: the mark opens and listens; until the words say what it is, it is an arrow to a tapped place or a line where it was dragged. */
+export function pointed(docId: string, page: number, shapes: NonNullable<RealityDraft['shapes']>): void {
+  const kind = shapes.line ? 'line' : 'arrow';
+  drawn(docId, { page, kind, points: shapes[kind]! });
+  set({ draft: { ...get().draft!, shapes } });
+  void startDictation('draft');
+}
+
 export function select(id: string | null): void {
   set({ selected: id, element: false });
   if (id) openList();
@@ -129,10 +144,20 @@ export function editMark(mark: RealityMark): void {
 
 export function changeDraft(change: Partial<Pick<RealityDraft, 'text' | 'size'>>): void {
   const { draft } = get();
-  if (draft) set({ draft: { ...draft, ...change }, error: null });
+  if (draft) set({ draft: { ...draft, ...change, said: undefined }, error: null });
 }
 
-export const dropDraft = () => set({ draft: null, error: null });
+/** Another meaning of the same place, with the words read for it. */
+export function changeKind(kind: RealityTool): void {
+  const { draft } = get();
+  const points = draft?.shapes?.[kind];
+  if (draft && points) set({ draft: spokenInto({ ...draft, kind, points }), error: null });
+}
+
+export function dropDraft(): void {
+  if (get().hearing?.into === 'draft') cancelDictation();
+  set({ draft: null, error: null });
+}
 
 // ---------- writing ----------
 
@@ -160,6 +185,7 @@ function write(docId: string, work: () => Promise<unknown>): Promise<boolean> {
 
 /** True when there is nothing left to save. */
 export async function saveDraft(): Promise<boolean> {
+  if (get().hearing?.into === 'draft') await finishDictation();
   const { draft, layers } = get();
   if (!draft) return true;
   const need = missing(draft);
@@ -181,8 +207,13 @@ export async function saveDraft(): Promise<boolean> {
     set({ layers: { ...layers, [document_id]: { ...layer, marks: old ? layer.marks.map((m) => (m === old ? now : m)) : [...layer.marks, now] } } });
   }
   set({ draft: null, error: null });
+  // on a phone the next place can be pointed at right away; the list comes back when the mark could not be saved
+  if (get().tool) uncover();
   const ok = await write(document_id, () => request('reality_save', { document_id, mark }));
-  if (!ok && !get().draft) set({ draft });
+  if (!ok && !get().draft) {
+    set({ draft });
+    if (get().tool) openList();
+  }
   return ok;
 }
 
@@ -193,7 +224,9 @@ export async function removeMark(mark: RealityMark): Promise<boolean> {
 }
 
 export async function saveWords(): Promise<boolean> {
-  const { words, docId, layers } = get();
+  const { docId, layers } = get();
+  if (get().hearing?.into === 'words') await finishDictation();
+  const { words } = get();
   const layer = docId ? layers[docId] : null;
   if (words === null || !docId || !layer) return true;
   const text = words.trim();

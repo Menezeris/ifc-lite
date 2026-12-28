@@ -4,7 +4,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isClosed, MAX_POINTS, missing, shapeFromPath, sizeOf, thinned } from './realityGeometry.js';
+import { isClosed, MAX_POINTS, missing, shapeFromPath, shapesFromPath, sizeOf, thinned } from './realityGeometry.js';
 
 const PAGE = { left: 100, top: 50, width: 1000, height: 500 };
 
@@ -42,10 +42,23 @@ describe('shapes of the layer Reality (AIM D-413)', () => {
   });
 
   it('reads a size as people write it and says what is missing', () => {
-    assert.deepEqual(['2 100', '900mm', '', '2,1', '0', '-5', '99999999'].map(sizeOf), [2100, 900, null, undefined, undefined, undefined, undefined]);
+    assert.deepEqual(['2 100', '900mm', '', '0', '-5', '99999999', '2,1,3', 'dva', '1001 m'].map(sizeOf), [2100, 900, null, ...Array(6).fill(undefined)]);
+    assert.deepEqual(['2,91', '0.9', '90 cm', '12,5 cm', '3 M', '1 m 20', '1 m 5 cm', '2.910', '100,4 mm'].map(sizeOf), [2910, 900, 900, 125, 3000, 1200, 1050, 2910, 100]);
     assert.equal(missing({ kind: 'dim', text: '', size: '' }), 'needSize');
     assert.equal(missing({ kind: 'line', text: '', size: 'x' }), 'needSize');
     assert.equal(missing({ kind: 'arrow', text: ' ', size: '' }), 'needText');
     assert.equal(missing({ kind: 'cross', text: '', size: '' }), null);
+  });
+
+  it('a pointed place has a shape for every kind it can be: a drag for all of them, a tap an arrow or the element there', () => {
+    const drag = shapesFromPath(PAGE, [{ x: 200, y: 150 }, { x: 600, y: 152 }], null)!;
+    assert.deepEqual(drag.line, [{ x: 10, y: 20 }, { x: 50, y: 20 }]);
+    assert.deepEqual(drag.dim, drag.line);
+    assert.deepEqual(drag.arrow, [{ x: 10, y: 20 }, { x: 50, y: 20.4 }]);
+    assert.deepEqual(drag.cross, [{ x: 10, y: 18.6 }, { x: 50, y: 21.8 }]);
+    const tap = [{ x: 300, y: 450 }, { x: 301, y: 450 }];
+    assert.deepEqual(shapesFromPath(PAGE, tap, null), { arrow: [{ x: 26, y: 74 }, { x: 20, y: 80 }] });
+    assert.deepEqual(shapesFromPath(PAGE, tap, { left: 0.1, top: 0.7, width: 0.2, height: 0.15 })!.cross, [{ x: 10, y: 70 }, { x: 30, y: 85 }]);
+    assert.equal(shapesFromPath(PAGE, [], null), null);
   });
 });
