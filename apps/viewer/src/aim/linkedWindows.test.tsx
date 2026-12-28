@@ -45,7 +45,7 @@ it('AIM D-434: tells the host at the start and at every change whether there are
 
 it('AIM D-434: a selected element links to its row in the register, only when the host opens it', () => {
   setHostActionPost((m) => sent.push(m));
-  act(() => useAimPanelStore.setState({ embedded: true, panel: { status: 'ready', data: {} as never } }));
+  act(() => useAimPanelStore.setState({ embedded: true, panel: { status: 'ready', guid: 'G1', data: {} as never } }));
   render(<AimInspectorTabs />);
   assert.equal(document.querySelectorAll('[data-aim-element-register]').length, 0);
   act(() => setHostActions([], false, ['register_database']));
