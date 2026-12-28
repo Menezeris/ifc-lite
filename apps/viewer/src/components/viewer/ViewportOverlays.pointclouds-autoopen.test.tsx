@@ -23,6 +23,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useViewerStore } from '@/store';
+import { setAimUiProfileForTest } from '@/aim/aimUiProfile'; // AIM-FORK
 import { ViewportOverlays } from './ViewportOverlays';
 
 const mounted: Array<{ root: Root; container: HTMLElement }> = [];
@@ -87,5 +88,18 @@ describe('ViewportOverlays — auto-open the Point Clouds panel (#5507)', () => 
     act(() => { useViewerStore.getState().setPointCloudAssetCount(0); });
     act(() => { useViewerStore.getState().setPointCloudAssetCount(1); });
     assert.equal(useViewerStore.getState().sidebarActivePanel, 'pointclouds');
+  });
+
+  // AIM-FORK: in AIM a scan is a layer over the model, its panel would cover the narrow view (AIM D-345)
+  it('leaves the panel closed in the AIM profile', () => {
+    setAimUiProfileForTest(true);
+    try {
+      useViewerStore.setState({ pointCloudAssetCount: 0 });
+      render();
+      act(() => { useViewerStore.getState().setPointCloudAssetCount(1); });
+      assert.notEqual(useViewerStore.getState().sidebarActivePanel, 'pointclouds');
+    } finally {
+      setAimUiProfileForTest(null);
+    }
   });
 });

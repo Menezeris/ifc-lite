@@ -7,6 +7,7 @@ import { aimForkDe } from './de/aim-fork'; // AIM-FORK: this line, fork-only str
 import { aimForkWallsDe } from './de/aim-fork-walls'; // AIM-FORK: this line, wall editor strings (catalogues/aim-fork-walls.en.ts)
 import { aimForkCheckDe } from './de/aim-fork-check'; // AIM-FORK: this line, check of the agent's model (catalogues/aim-fork-check.en.ts)
 import { aimForkRealityDe } from './de/aim-fork-reality'; // AIM-FORK: this line, the layer Reality (catalogues/aim-fork-reality.en.ts)
+import { aimForkScansDe } from './de/aim-fork-scans'; // AIM-FORK: this line, LiDAR scans over the model (catalogues/aim-fork-scans.en.ts)
 import { activityTrayDe } from './de/activity-tray';
 import { aiReportsDe } from './de/ai-reports';
 import { alignmentSectionDe } from './de/alignment-section';
@@ -349,4 +350,5 @@ export default {
   ...aimForkWallsDe, // AIM-FORK: this line
   ...aimForkCheckDe, // AIM-FORK: this line
   ...aimForkRealityDe, // AIM-FORK: this line
+  ...aimForkScansDe, // AIM-FORK: this line
 } satisfies Catalogue;

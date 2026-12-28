@@ -8,6 +8,7 @@
  *   there and runs every change through one runner. While a change runs, MODELS_LOADED comes from its end
  *   (`onSettled`, also for an empty or unchanged list), not from the bridge's model-count latch, which
  *   the bridge holds like during the autoload.
+ * - `SCANS_LOAD`, `SCAN_SHOW`, `SCAN_SAVED`: LiDAR scans beside the models (AIM D-345, `scansRunner.ts`, lazy).
  * - `VISIBLE_WATCH`: the host follows what is visible in 3D (AIM D-424, `visibleWatch.ts`, loaded lazily).
  * - `HOST_ACTIONS`: the actions the host handles, for the AIM ribbon group "Models" (`aimHostActions.ts`).
  */
@@ -25,6 +26,7 @@ import { handleSiteNotePick } from './siteNotePlace.js';
 let modelsSet: Promise<typeof import('./modelsSet.js')> | null = null;
 const loadModelsSet = () => (modelsSet ??= import('./modelsSet.js'));
 
+let scans: Promise<typeof import('./scansRunner.js')> | null = null;
 let visible: Promise<typeof import('./visibleWatchBridge.js')> | null = null;
 const loadVisible = () => (visible ??= import('./visibleWatchBridge.js'));
 
@@ -82,6 +84,12 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
       void loadVisible().then((m) => m.runVisibleWatch(data, bridge.post)).catch((err: unknown) => console.warn('[aim-bridge] VISIBLE_WATCH failed', err));
       return true;
     }
+    if (typed(data, 'SCANS_LOAD') || typed(data, 'SCAN_SHOW') || typed(data, 'SCAN_SAVED')) {
+      (scans ??= import('./scansRunner.js'))
+        .then((m) => m.handleScansMessage(data as { type?: unknown }, { models, post: bridge.post }))
+        .catch((err: unknown) => console.warn('[aim-bridge] scans failed', err));
+      return true;
+    }
     if (!typed(data, 'MODELS_SET')) return false;
     // The initial autoload owns the scene until it ends; onComplete fires at once when it already ended.
     if (bridge.autoload.active) bridge.autoload.onComplete(() => run(data));
@@ -96,6 +104,7 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
       void visible?.then((m) => m.stopVisibleWatch());
       announceModelCheck(false);
       setAimEditAllowed(false);
+      void scans?.then((m) => m.stopScans());
       setSavableVersions([]);
     },
   };
