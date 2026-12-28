@@ -141,8 +141,8 @@ export type InboundMessage =
   | { source: typeof SOURCE; type: 'FOCUS'; guids: string[]; /** false = bez rámovania kamery (detail overenia výmer má vlastný pohľad, D-185 UI) */ frame?: boolean }
   // Výber ako klik myšou (D-082 v AIM repe): selekcia, panel a kamera; ENTITY_SELECTED sa echuje hostovi.
   // `panel` (D-113): sekcia a zvýraznená vlastnosť (validuje lenivý SELECT); `guids` = viac prvkov (#217);
-  // `visible: true` bez `guid` = všetky práve viditeľné prvky (#315).
-  | { source: typeof SOURCE; type: 'SELECT'; guid?: string; guids?: string[]; visible?: boolean; panel?: unknown }
+  // `visible: true` bez `guid` = všetky práve viditeľné prvky (#315); `at` = podľa miesta na obrazovke (D-422, selectAtPlan.ts).
+  | { source: typeof SOURCE; type: 'SELECT'; guid?: string; guids?: string[]; visible?: boolean; at?: unknown; panel?: unknown }
   | { source: typeof SOURCE; type: 'HIGHLIGHT_FILTER'; guids: string[] }
   | { source: typeof SOURCE; type: 'CLEAR_FILTER' }
   // AI dock viewer ops (D-066 in the AIM repo) — colorize/visibility over
@@ -167,7 +167,7 @@ export type InboundMessage =
   // host owns the iframe src, and changing it reloads the whole viewer).
   | { source: typeof SOURCE; type: 'DOCUMENT_OPEN'; documentId: string; page?: number; region?: unknown; highlights?: unknown; digitize?: unknown } // region: D-117, highlights: D-123, docRegion.ts; digitize: D-321, sheetPlace.ts
   // Capture pins (D-073) after MODELS_LOADED; D-284 `show: true` = the host filters photos by time, pins turn on.
-  | { source: typeof SOURCE; type: 'CAPTURES_LOAD'; captures: CapturePinWire[]; show?: boolean }
+  | { source: typeof SOURCE; type: 'CAPTURES_LOAD'; captures: CapturePinWire[]; show?: boolean; panoramas?: unknown /* readPanoramas, AIM D-421 */ }
   // AIM tree decorations (D-077): per-GUID badge counts for HierarchyPanel,
   // pushed by the host after MODELS_LOADED (same timing slot as the loads above).
   | { source: typeof SOURCE; type: 'AIM_TREE_DECORATIONS'; decorations: Record<string, AimTreeDecoration> };
@@ -297,7 +297,7 @@ export function isInboundMessage(data: unknown): data is InboundMessage {
     guids?: unknown;
     selector?: unknown;
     color?: unknown;
-    guid?: unknown; visible?: unknown;
+    guid?: unknown; visible?: unknown; at?: unknown;
     data?: unknown;
     reason?: unknown;
     drawings?: unknown;
@@ -312,7 +312,7 @@ export function isInboundMessage(data: unknown): data is InboundMessage {
     case 'FOCUS':
     case 'HIGHLIGHT_FILTER':
       return isStringArray(msg.guids);
-    case 'SELECT':
+    case 'SELECT': if (msg.at !== undefined) return !!msg.at && typeof msg.at === 'object' && [msg.guid, msg.guids, msg.visible].every((v) => v === undefined);
       return msg.visible !== undefined ? msg.visible === true && msg.guid === undefined && msg.guids === undefined : typeof msg.guid === 'string' && msg.guid.length > 0 && (msg.guids === undefined || isStringArray(msg.guids));
     case 'CLEAR_FILTER':
     case 'SHOW_ALL':

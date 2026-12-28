@@ -22,6 +22,8 @@ import { selectPanel } from './aimPanelViewPlan.js';
 import { useAimFocusRoomsStore } from './aimFocusRoomsStore.js';
 import { addGlobalIdsToSelection } from './aimMultiSelect.js';
 import { getVisibleBasketEntityRefsFromStore } from '../store/basketVisibleSet.js';
+import { findAt } from './selectAt.js';
+import { parseSelectAt } from './selectAtPlan.js';
 import { isClickGesture, isDismissKey, isSceneTarget } from './focus-dismiss.js';
 
 /** Funkcie z modulov vstupného balíka - lenivý modul ich neimportuje (pravidlo balíka forku). */
@@ -167,6 +169,22 @@ export function runVisibilityCommand(
       const panel = selectPanel(msg.panel);
       if (panel === null) {
         d.noteIssue('SELECT: neplatný panel (section properties|quantities, focus pset + property)');
+        return true;
+      }
+      if (msg.at !== undefined) {
+        const at = parseSelectAt(msg.at);
+        if (!at) {
+          d.noteIssue('SELECT: neplatné at (place bottom|top|left|right|center, types, nth)');
+          return true;
+        }
+        d.track(findAt(at).then((found) => {
+          if ('issue' in found) return d.noteIssue(found.issue);
+          // Kamera ostáva ako pri kliku: ďalší pokyn ("a ten vedľa") platí na ten istý pohľad.
+          clearFocus(bim);
+          d.selectPickedGlobalId(toGlobalIdFromModels(useViewerStore.getState().models, found.ref.modelId, found.ref.expressId));
+          if (!keepSceneForHostSelect(Boolean(panel))) useViewerStore.getState().openPanelInHome('properties', 'programmatic');
+          if (panel) return applyPanelView(panel, found.ref, d.noteIssue);
+        }));
         return true;
       }
       const state = useViewerStore.getState();

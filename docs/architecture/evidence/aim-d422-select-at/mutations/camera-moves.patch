@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/visibility-commands.ts a/apps/viewer/src/aim/visibility-commands.ts
+index c6d46e48..17d6c2ea 100644
+--- b/apps/viewer/src/aim/visibility-commands.ts
++++ a/apps/viewer/src/aim/visibility-commands.ts
+@@ -180,7 +180,7 @@ export function runVisibilityCommand(
+         d.track(findAt(at).then((found) => {
+           if ('issue' in found) return d.noteIssue(found.issue);
+           // Kamera ostáva ako pri kliku: ďalší pokyn ("a ten vedľa") platí na ten istý pohľad.
+-          clearFocus(bim); d.track(frameRefs(bim, [found.ref], 'SELECT', d.noteIssue));
++          clearFocus(bim);
+           d.selectPickedGlobalId(toGlobalIdFromModels(useViewerStore.getState().models, found.ref.modelId, found.ref.expressId));
+           if (!keepSceneForHostSelect(Boolean(panel))) useViewerStore.getState().openPanelInHome('properties', 'programmatic');
+           if (panel) return applyPanelView(panel, found.ref, d.noteIssue);

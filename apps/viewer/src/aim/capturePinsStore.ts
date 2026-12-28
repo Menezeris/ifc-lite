@@ -16,10 +16,14 @@
 import { create } from 'zustand';
 
 import type { CapturePinWire } from './bridge-protocol.js';
+import { readPanoramas, type Panorama } from './panoramaList.js';
 
 interface CapturePinsState {
   /** Capture points to billboard (world coords in the viewer Y-up frame). */
   pins: CapturePinWire[];
+  /** Every 360 photo the host can open (AIM D-421); a pin is a place, so a newer flat photo there would hide one. */
+  panoramas: Panorama[];
+  setPanoramas: (raw: unknown) => void;
   /** Currently highlighted pin id (hover/selection), or null. */
   selectedId: string | null;
   /** All pins shown in 3D and on plans (AIM D-278): off by default, the AIM ribbon toggles it; the selected pin always shows. */
@@ -36,6 +40,8 @@ interface CapturePinsState {
 
 export const useCapturePinsStore = create<CapturePinsState>((set, get) => ({
   pins: [],
+  panoramas: [],
+  setPanoramas: (raw) => set({ panoramas: readPanoramas(raw) }),
   selectedId: null,
   visible: false,
   emitClick: null,

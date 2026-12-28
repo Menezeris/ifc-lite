@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimRegisterList.ts a/apps/viewer/src/aim/aimRegisterList.ts
+index dd649482a..3e4471b52 100644
+--- b/apps/viewer/src/aim/aimRegisterList.ts
++++ a/apps/viewer/src/aim/aimRegisterList.ts
+@@ -97,7 +97,7 @@ function registerListOf(def: ListDefinition, models: readonly EvaluatorModel[]):
+     name: short(def.name), classes, groups: def.groups ?? [],
+     ...(guids ? { guids } : {}),
+     ...(def.modelTagScope ? { models: { op: def.modelTagScope.op, tagIds: [...def.modelTagScope.tagIds] } } : {}),
+-    unreadable: (def.legacyConditions?.length ?? 0) + scopes.length - known.length,
++    unreadable: (def.unreadableConditions?.length ?? 0) + (def.legacyConditions?.length ?? 0) + scopes.length - known.length,
+     columns: def.columns.map(({ id, source, psetName, propertyName }) => ({ id, source, ...(psetName ? { set: psetName } : {}), name: propertyName ?? '' })),
+     ...(sortBy ? { sort: { id: sortBy.columnId, dir: sortBy.direction } } : {}),
+     by, sums: [...(grouping?.sumColumnIds ?? [])],

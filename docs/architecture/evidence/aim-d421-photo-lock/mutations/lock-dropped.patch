@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/photoCamera.ts a/apps/viewer/src/aim/photoCamera.ts
+index f50e76def..35c5392af 100644
+--- b/apps/viewer/src/aim/photoCamera.ts
++++ a/apps/viewer/src/aim/photoCamera.ts
+@@ -110,7 +110,7 @@ export function parsePhotoCamera(data: unknown): { camera: PhotoCameraRequest |
+       ...(finite(c.height) && c.height > 0 ? { height: c.height } : {}),
+       ...(typeof c.label === 'string' && c.label ? { label: c.label.slice(0, 200) } : {}),
+       ...(typeof c.cross === 'boolean' ? { cross: c.cross } : {}),
+-      ...(typeof c.locked === 'boolean' ? {} : {}),
++      ...(typeof c.locked === 'boolean' ? { locked: c.locked } : {}),
+     },
+   };
+ }

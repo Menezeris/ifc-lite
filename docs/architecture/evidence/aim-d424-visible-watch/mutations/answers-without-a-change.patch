@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/visibleWatch.ts a/apps/viewer/src/aim/visibleWatch.ts
+index 88b64571f..9d6835794 100644
+--- b/apps/viewer/src/aim/visibleWatch.ts
++++ a/apps/viewer/src/aim/visibleWatch.ts
+@@ -85,6 +85,7 @@ export function createVisibleWatch<S>(deps: VisibleWatchDeps<S>): VisibleWatch {
+     const state = deps.getState();
+     if (deps.busy(state)) return; // the end of the stream is a store change too
+     const key = `${current.ownIsolation}:${deps.fingerprint(state)}`;
++    if (key === told) return;
+     told = key;
+     deps.post(deps.read(state, current.ownIsolation));
+   };

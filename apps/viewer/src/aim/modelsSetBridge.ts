@@ -8,6 +8,7 @@
  *   there and runs every change through one runner. While a change runs, MODELS_LOADED comes from its end
  *   (`onSettled`, also for an empty or unchanged list), not from the bridge's model-count latch, which
  *   the bridge holds like during the autoload.
+ * - `VISIBLE_WATCH`: the host follows what is visible in 3D (AIM D-424, `visibleWatch.ts`, loaded lazily).
  * - `HOST_ACTIONS`: the actions the host handles, for the AIM ribbon group "Models" (`aimHostActions.ts`).
  */
 
@@ -24,6 +25,9 @@ import { handleSiteNotePick } from './siteNotePlace.js';
 let modelsSet: Promise<typeof import('./modelsSet.js')> | null = null;
 const loadModelsSet = () => (modelsSet ??= import('./modelsSet.js'));
 
+let visible: Promise<typeof import('./visibleWatchBridge.js')> | null = null;
+const loadVisible = () => (visible ??= import('./visibleWatchBridge.js'));
+
 export interface ModelsSetBridge {
   autoload: AutoloadLatch;
   /** Stable forwarders to the latest federation hooks (AimBridgeMount). */
@@ -34,7 +38,7 @@ export interface ModelsSetBridge {
 }
 
 export interface ModelsSetHandler {
-  /** true = the message was MODELS_SET or HOST_ACTIONS and is handled. */
+  /** true = the message was one of the above and is handled. */
   handle: (data: unknown) => boolean;
   dispose: () => void;
 }
@@ -74,6 +78,10 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
       announceModelCheck(announcesModelCheck(data)); // AIM D-405
       return true;
     }
+    if (typed(data, 'VISIBLE_WATCH')) {
+      void loadVisible().then((m) => m.runVisibleWatch(data, bridge.post)).catch((err: unknown) => console.warn('[aim-bridge] VISIBLE_WATCH failed', err));
+      return true;
+    }
     if (!typed(data, 'MODELS_SET')) return false;
     // The initial autoload owns the scene until it ends; onComplete fires at once when it already ended.
     if (bridge.autoload.active) bridge.autoload.onComplete(() => run(data));
@@ -85,6 +93,7 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
     handle,
     dispose: () => {
       setHostActionPost(null);
+      void visible?.then((m) => m.stopVisibleWatch());
       announceModelCheck(false);
       setAimEditAllowed(false);
       setSavableVersions([]);

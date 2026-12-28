@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/visibleWatch.ts a/apps/viewer/src/aim/visibleWatch.ts
+index 91dd38b86..9d6835794 100644
+--- b/apps/viewer/src/aim/visibleWatch.ts
++++ a/apps/viewer/src/aim/visibleWatch.ts
+@@ -100,6 +100,7 @@ export function createVisibleWatch<S>(deps: VisibleWatchDeps<S>): VisibleWatch {
+ 
+   return {
+     set: (message) => {
++      if (!message.active) return stop();
+       // Asked again with the same setting = the host lost the answer (it was reloaded): tell it once more.
+       if (current?.ownIsolation === message.ownIsolation) told = null;
+       current = message;

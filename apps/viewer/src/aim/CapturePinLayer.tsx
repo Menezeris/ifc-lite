@@ -65,7 +65,7 @@ interface ProjectedPin {
 const AGE_DOT = { fresh: 'bg-emerald-500', older: 'bg-amber-500', old: 'bg-slate-400' } as const;
 
 export function CapturePinLayer() {
-  const linkedPhoto = usePhotoCamera((s) => s.camera !== null);
+  const linkedPhoto = usePhotoCamera((s) => s.camera !== null && !s.away);
   const { pins: placed, lost } = usePinPlacement();
   const placedRef = useRef(placed);
   placedRef.current = placed;

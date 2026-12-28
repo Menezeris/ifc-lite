@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   HOST_ACTIONS, announcedRegister, announcesDigitization, announcesElementHistory, announcesQrLabel, announcesQuickRecord, announcesRecordsGallery, hostActionMessage, isHostAction, parseHostActions, sendHostAction,
-  sendDigitization, sendElementHistory, sendQrLabel, sendQuickRecord, sendRecordsGallery, sendRegisterAction, sendRegisterList, setHostActionPost, setHostActions, useAimHostActions,
+  sendDigitization, sendElementHistory, sendQrLabel, sendQuickRecord, sendRecordsGallery, sendRegisterAction, sendRegisterLists, setHostActionPost, setHostActions, useAimHostActions,
   type HostActionMessage,
 } from './aimHostActions.js';
 import { SOURCE } from './bridge-core.js';
@@ -108,13 +108,14 @@ describe('register beside the model (AIM D-291 point 15)', () => {
     setHostActions([], false, ['register_database']);
     assert.strictEqual(sendRegisterAction('register_files'), false);
     assert.strictEqual(sendRegisterAction('register_database'), true);
-    const list = { name: 'Dvere', classes: ['IfcDoor'], groups: [], columns: [] };
-    assert.strictEqual(sendRegisterList(list), false);
+    const lists = { lists: [{ name: 'Dvere', classes: ['IfcDoor'], groups: [], unreadable: 0, columns: [], by: [], sums: [] }], definitions: [] };
+    assert.strictEqual(sendRegisterLists('register_list', lists), false);
     setHostActions([], false, ['register_list']);
-    assert.strictEqual(sendRegisterList(list), true);
+    assert.strictEqual(sendRegisterLists('register_list', lists), true);
+    assert.strictEqual(sendRegisterLists('register_lists', lists), false);
     assert.deepStrictEqual(sent, [
       { source: SOURCE, type: 'HOST_ACTION', action: 'register_database' },
-      { source: SOURCE, type: 'HOST_ACTION', action: 'register_list', list },
+      { source: SOURCE, type: 'HOST_ACTION', action: 'register_list', lists },
     ]);
     setHostActionPost(null);
     assert.deepStrictEqual(useAimHostActions.getState().register, []);

@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/aimRegisterList.ts a/apps/viewer/src/aim/aimRegisterList.ts
+index fc12f8d33..3e4471b52 100644
+--- b/apps/viewer/src/aim/aimRegisterList.ts
++++ a/apps/viewer/src/aim/aimRegisterList.ts
+@@ -147,6 +147,7 @@ function namedBy(lists: readonly RegisterList[], all: readonly RegisterDefinitio
+       const isNamed = text.includes(JSON.stringify(item.id)) || (item.kind === 'grouping' && text.includes(JSON.stringify(item.name)));
+       if (named.has(item) || !isNamed) continue;
+       named.add(item);
++      if (item.kind === 'grouping') look(JSON.stringify(item.members));
+     }
+   };
+   look(JSON.stringify(lists));

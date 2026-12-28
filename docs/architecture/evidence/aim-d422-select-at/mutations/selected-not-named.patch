@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/selectionSummary.ts a/apps/viewer/src/aim/selectionSummary.ts
+index e61fbe13..8b9d3ab5 100644
+--- b/apps/viewer/src/aim/selectionSummary.ts
++++ a/apps/viewer/src/aim/selectionSummary.ts
+@@ -58,7 +58,7 @@ export interface ViewerSelectionReply {
+ /** Selection in the state after a command: a single element says who it is, so the host need not ask again (AIM D-422). */
+ export function appliedSelection(selection: Pick<ViewerSelectionReply, 'count' | 'items'>): { selection_count: number; selected?: SelectionItem } {
+   const [item] = selection.items;
+-  return { selection_count: selection.count, ...(selection.count > 5 && item ? { selected: item } : {}) };
++  return { selection_count: selection.count, ...(selection.count === 1 && item ? { selected: item } : {}) };
+ }
+ 
+ const UNKNOWN = '(neznáme)';

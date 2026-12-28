@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/aimRegisterList.ts a/apps/viewer/src/aim/aimRegisterList.ts
+index 0bb976f95..3e4471b52 100644
+--- b/apps/viewer/src/aim/aimRegisterList.ts
++++ a/apps/viewer/src/aim/aimRegisterList.ts
+@@ -161,6 +161,6 @@ export function registerListsOf(defs: readonly ListDefinition[], state: Register
+   const definitions = definitionsOf(state, models);
+   const named = namedBy(lists, definitions);
+   const ready = new Set(state.savedLenses.filter((lens) => lens.builtin).map((lens) => lens.id));
+-  const own = definitions.filter((item) => !ready.has(item.id));
++  const own = all ? definitions.filter((item) => !ready.has(item.id)) : [];
+   return { lists, definitions: [...new Set([...named, ...own])].slice(0, MAX_DEFINITIONS) };
+ }

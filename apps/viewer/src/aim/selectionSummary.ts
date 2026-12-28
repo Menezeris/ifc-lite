@@ -55,6 +55,12 @@ export interface ViewerSelectionReply {
   };
 }
 
+/** Selection in the state after a command: a single element says who it is, so the host need not ask again (AIM D-422). */
+export function appliedSelection(selection: Pick<ViewerSelectionReply, 'count' | 'items'>): { selection_count: number; selected?: SelectionItem } {
+  const [item] = selection.items;
+  return { selection_count: selection.count, ...(selection.count === 1 && item ? { selected: item } : {}) };
+}
+
 const UNKNOWN = '(neznáme)';
 const NO_PARENT = '(bez zostavy)';
 const OTHER = '(ostatné)';

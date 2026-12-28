@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimRegisterList.ts a/apps/viewer/src/aim/aimRegisterList.ts
+index 2e0812942..3e4471b52 100644
+--- b/apps/viewer/src/aim/aimRegisterList.ts
++++ a/apps/viewer/src/aim/aimRegisterList.ts
+@@ -109,7 +109,7 @@ function groupingOf(lens: Lens, models: readonly EvaluatorModel[]): RegisterDefi
+   const guids = lens.capturedScope ? capturedGuids(lens.capturedScope, models) : undefined;
+   if (guids === null) return null;
+   const members = lens.rules.flatMap((rule) =>
+-    rule.groups ? [{ name: short(rule.name), groups: rule.groups }] : []);
++    rule.enabled && !rule.unreadableLegacy && rule.groups ? [{ name: short(rule.name), groups: rule.groups }] : []);
+   return { kind: 'grouping', id: lens.id, name: short(lens.name), ...(guids ? { guids } : {}), members };
+ }
+ 

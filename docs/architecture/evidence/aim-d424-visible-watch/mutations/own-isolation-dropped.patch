@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/visibleWatch.ts a/apps/viewer/src/aim/visibleWatch.ts
+index 6d7c2ffa9..9d6835794 100644
+--- b/apps/viewer/src/aim/visibleWatch.ts
++++ a/apps/viewer/src/aim/visibleWatch.ts
+@@ -21,7 +21,7 @@ export interface VisibleWatchMessage { active: boolean; ownIsolation: boolean }
+ export function readVisibleWatch(data: unknown): VisibleWatchMessage | null {
+   const msg = data as { active?: unknown; ownIsolation?: unknown } | null;
+   if (typeof msg?.active !== 'boolean' || !['undefined', 'boolean'].includes(typeof msg.ownIsolation)) return null;
+-  return { active: msg.active, ownIsolation: false };
++  return { active: msg.active, ownIsolation: msg.ownIsolation === true };
+ }
+ 
+ /** Minimal view of a loaded model (FederatedModel satisfies it). */

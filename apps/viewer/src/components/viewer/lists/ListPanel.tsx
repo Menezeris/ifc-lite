@@ -35,7 +35,7 @@ import { ListLibrary } from './ListLibrary';
 import { useTranslation } from '@/i18n/useTranslation';
 import { formatLocaleCount } from './formatLocaleCount';
 // >>> AIM-FORK: open_list run=true spustí tabuľku po otvorení (D-148)
-import { useAimListAutoRun } from '@/aim/aimListRun';
+import { useAimListAutoRun } from '@/aim/aimListRun'; import { AimListsToRegister } from '@/aim/AimOpenInRegister';
 // <<< AIM-FORK
 
 type PanelView = 'library' | 'builder' | 'results';
@@ -269,6 +269,7 @@ export function ListPanel() {
       {listError && <ListErrorBox message={listError} onDismiss={() => setListError(null)} />}
 
       {/* Content */}
+      {/* >>> AIM-FORK: the saved lists to the register's Database part (D-424) */}{view === 'library' && <AimListsToRegister />}{/* <<< AIM-FORK */}
       {view === 'library' && (
         <ListLibrary
           definitions={listDefinitions}

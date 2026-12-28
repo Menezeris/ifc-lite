@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/selectAtPlan.ts a/apps/viewer/src/aim/selectAtPlan.ts
+index 9f311589..27be8ecd 100644
+--- b/apps/viewer/src/aim/selectAtPlan.ts
++++ a/apps/viewer/src/aim/selectAtPlan.ts
+@@ -46,7 +46,7 @@ export interface ScreenPoint {
+ /** Seen elements ordered from the asked edge (or the centre) of a view `width` x `height`. */
+ export function orderByPlace(points: readonly ScreenPoint[], place: ScreenPlace, width: number, height: number): ScreenPoint[] {
+   const key: Record<ScreenPlace, (p: ScreenPoint) => number> = {
+-    bottom: (p) => p.y,
++    bottom: (p) => -p.y,
+     top: (p) => p.y,
+     left: (p) => p.x,
+     right: (p) => -p.x,

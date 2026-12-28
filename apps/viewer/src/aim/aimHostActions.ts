@@ -11,6 +11,7 @@
 
 import { create } from 'zustand';
 import { SOURCE } from './bridge-core.js';
+import type { RegisterLists } from './aimRegisterList.js';
 
 export const HOST_ACTIONS = ['models', 'import', 'versions', 'load_last'] as const;
 
@@ -20,8 +21,8 @@ export interface HostActionMessage {
   source: typeof SOURCE;
   type: 'HOST_ACTION';
   action: HostAction | typeof RECORDS_GALLERY_ACTION | typeof DIGITIZATION_ACTION | typeof QR_LABEL_ACTION | typeof ELEMENT_HISTORY_ACTION | typeof QUICK_RECORD_ACTION | RegisterAction;
-  /** Only with `register_list`: the shown list for the register's Database part. */
-  list?: RegisterList;
+  /** Only with `register_list` and `register_lists`: the lists for the register's Database part. */
+  lists?: RegisterLists;
 }
 
 /**
@@ -61,19 +62,11 @@ export const QUICK_RECORD_ACTION = 'quick_record';
 /**
  * AIM D-291 point 15 (viewer plan, 16 Dec): the shell's information register beside the model. `register_database`
  * opens its Database part for the selection (all of it without one), `register_files` its Files part bound to the
- * selected element, `register_list` the shown list's conditions in the Database part, where it can be saved for the
- * project. The host reads the selection itself; announced only inside the shell.
+ * selected element, `register_list` the shown list in the Database part, `register_lists` all the saved ones to choose
+ * from (AIM D-424). The host reads the selection itself; announced only inside the shell.
  */
-export const REGISTER_ACTIONS = ['register_database', 'register_files', 'register_list'] as const;
+export const REGISTER_ACTIONS = ['register_database', 'register_files', 'register_list', 'register_lists'] as const;
 export type RegisterAction = (typeof REGISTER_ACTIONS)[number];
-
-/** A list for the register: its name, the classes of its scope, its rule groups and its property columns. */
-export interface RegisterList {
-  name: string;
-  classes: string[];
-  groups: unknown[];
-  columns: Array<{ pset: string; name: string }>;
-}
 
 /** Host -> viewer: the actions this host handles. */
 export interface HostActionsMessage {
@@ -201,16 +194,16 @@ export function announcedRegister(data: unknown): RegisterAction[] {
 }
 
 /** Opens the register's Database or Files part beside the model; false when the host did not announce it. */
-export function sendRegisterAction(action: Exclude<RegisterAction, 'register_list'>): boolean {
+export function sendRegisterAction(action: Exclude<RegisterAction, 'register_list' | 'register_lists'>): boolean {
   if (!post || !useAimHostActions.getState().register.includes(action)) return false;
   post({ source: SOURCE, type: 'HOST_ACTION', action });
   return true;
 }
 
-/** Opens a list's conditions in the register's Database part; false when the host did not announce it. */
-export function sendRegisterList(list: RegisterList): boolean {
-  if (!post || !useAimHostActions.getState().register.includes('register_list')) return false;
-  post({ source: SOURCE, type: 'HOST_ACTION', action: 'register_list', list });
+/** Sends lists to the register's Database part, one to open or all to choose from; false when the host did not announce it. */
+export function sendRegisterLists(action: 'register_list' | 'register_lists', lists: RegisterLists): boolean {
+  if (!post || !useAimHostActions.getState().register.includes(action)) return false;
+  post({ source: SOURCE, type: 'HOST_ACTION', action, lists });
   return true;
 }
 
