@@ -91,7 +91,9 @@ describe('SELECT of another window of the platform (AIM D-434)', () => {
     const issues: string[] = [];
     const none = { ...deps, resolveGuids: () => [], noteIssue: (issue: string) => { issues.push(issue); } };
     runVisibilityCommand(msg({ type: 'SELECT', guid: GUIDS[0] }), bim([]), deps);
+    assert.notEqual(useViewerStore.getState().selectedEntityId, null);
     runVisibilityCommand(msg({ type: 'SELECT', guid: 'other', still: true }), bim([]), none);
+    assert.equal(useViewerStore.getState().selectedEntityId, null);
     assert.equal(useViewerStore.getState().selectedEntityIds.size, 0);
     assert.deepEqual(issues, []);
   });

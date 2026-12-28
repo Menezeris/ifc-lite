@@ -6,7 +6,7 @@
 import '@/test/setup-dom.js';
 import { afterEach, beforeEach, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { cleanup, render } from '@/test/render.js';
 import { AimInspectorTabs } from './AimInspectorTabs';
 import { setHostActionPost, setHostActions } from './aimHostActions';
@@ -28,21 +28,26 @@ afterEach(() => {
 });
 
 it('AIM D-434: tells the host at the start and at every change whether there are unsaved edits', () => {
-  function Edits({ unsaved }: { unsaved: boolean }) {
+  let edit = (_unsaved: boolean) => undefined as void;
+  function Edits() {
+    const [unsaved, setUnsaved] = useState(false);
+    edit = setUnsaved;
     useAimUnsavedEdits(unsaved);
     return null;
   }
   const said = (unsaved: boolean) => ({ source: 'aim-bridge', type: 'UNSAVED_EDITS', unsaved });
-  render(<Edits unsaved={false} />);
-  render(<Edits unsaved />);
-  assert.deepEqual(sent, [said(false), said(true)]);
+  render(<Edits />);
+  assert.deepEqual(sent, [said(false)]);
+  act(() => edit(true));
+  act(() => edit(false));
+  assert.deepEqual(sent, [said(false), said(true), said(false)]);
 });
 
 it('AIM D-434: a selected element links to its row in the register, only when the host opens it', () => {
   setHostActionPost((m) => sent.push(m));
   act(() => useAimPanelStore.setState({ embedded: true, panel: { status: 'ready', data: {} as never } }));
   render(<AimInspectorTabs />);
-  assert.equal(document.querySelector('[data-aim-element-register]'), null);
+  assert.equal(document.querySelectorAll('[data-aim-element-register]').length, 0);
   act(() => setHostActions([], false, ['register_database']));
   act(() => document.querySelector<HTMLButtonElement>('[data-aim-element-register]')!.click());
   assert.deepEqual(sent, [{ source: 'aim-bridge', type: 'HOST_ACTION', action: 'register_database' }]);
