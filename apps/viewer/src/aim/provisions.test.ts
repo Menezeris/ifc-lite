@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
 import { useViewerStore } from '../store/index.js';
-import { hasProvisions, revealTypes, showProvisions } from './provisions.js';
+import { getPersistedTypeVisibility } from '../store/constants.js';
+import { isProvisionRow, provisionAppearance, provisionsStartOff, revealProvisionRow, revealTypes, showProvisions } from './provisions.js';
 
 const shown = () => useViewerStore.getState().typeVisibility;
 
@@ -34,10 +35,33 @@ describe('the layer of proposed provisions (AIM D-411)', () => {
     assert.deepEqual([shown().virtualElements, shown().spaces], [true, true]);
   });
 
-  it('exists only where a loaded model has provisions', () => {
-    const store = (ids: number[]) => ({ entityIndex: { byType: new Map([['IFCVIRTUALELEMENT', ids]]) } }) as never;
-    assert.equal(hasProvisions({ models: new Map(), ifcDataStore: null }), false);
-    assert.equal(hasProvisions({ models: new Map([['a', { ifcDataStore: store([]) } as never]]), ifcDataStore: null }), false);
-    assert.equal(hasProvisions({ models: new Map([['a', { ifcDataStore: store([5]) } as never]]), ifcDataStore: null }), true);
+  it('is no longer lent once a person switched it off and on by the class menu', () => {
+    revealTypes(['IfcVirtualElement']);
+    useViewerStore.getState().toggleTypeVisibility('virtualElements');
+    useViewerStore.getState().toggleTypeVisibility('virtualElements');
+    revealTypes(['IfcWall']);
+    assert.equal(shown().virtualElements, true);
+  });
+
+  it('starts off also after a visit that left it on, and the next model does not bring it back', () => {
+    useViewerStore.getState().toggleTypeVisibility('virtualElements');
+    provisionsStartOff();
+    assert.equal(shown().virtualElements, false);
+    assert.equal(getPersistedTypeVisibility().virtualElements, false);
+  });
+
+  it('a row of the tree says hidden while the class is off, and its eye switches the class on (AIM D-444)', () => {
+    const row = { type: 'element' as const, ifcType: 'IfcVirtualElement' };
+    const wall = { type: 'element' as const, ifcType: 'IfcWall' };
+    const drawn = { nodeHidden: false, visibilityAction: 'hide' as const, outsideIsolation: false };
+    assert.deepEqual(provisionAppearance(row, drawn, false), { nodeHidden: true, visibilityAction: 'show', outsideIsolation: false });
+    assert.equal(provisionAppearance(row, drawn, true), drawn);
+    assert.equal(provisionAppearance(wall, drawn, false), drawn);
+    assert.equal(isProvisionRow({ type: 'IfcBuildingStorey', ifcType: 'IfcVirtualElement' }), false);
+    assert.equal(revealProvisionRow(wall), false);
+    assert.equal(shown().virtualElements, false);
+    assert.equal(revealProvisionRow(row), true);
+    assert.equal(shown().virtualElements, true);
+    assert.equal(revealProvisionRow(row), false);
   });
 });

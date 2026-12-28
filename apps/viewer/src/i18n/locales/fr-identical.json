@@ -7,6 +7,18 @@
     "value": "×{count}",
     "reason": "Runtime count with a multiplication sign; no English prose."
   },
+  "aimFork.check.discipline.ARS": {
+    "value": "Architecture",
+    "reason": "French uses the same word for this discipline."
+  },
+  "aimFork.check.discipline.STA": {
+    "value": "Structure",
+    "reason": "French uses the same word for this discipline."
+  },
+  "aimFork.check.discipline.VZT": {
+    "value": "Ventilation",
+    "reason": "French uses the same word for this discipline."
+  },
   "aimFork.check.field.type": {
     "value": "type",
     "reason": "The same word is used in French; a translation would change nothing."

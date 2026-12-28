@@ -23,6 +23,8 @@ import { rememberModelUrl, forgetModelUrl } from './modelUrls.js';
 import { AimModelCheckSlot, AimCheckRemarkSlot, useCheckButton } from './AimModelCheckSlot.js';
 import { DocumentsRibbonTab } from './DocumentsRibbonTab.js';
 import { useAimHostActions } from './aimHostActions.js';
+import { AimAgentDrawing } from './AimAgentDrawing.js';
+import { useAimDigitize } from './aimDigitize.js';
 import { useReality, EMPTY_REALITY } from './realityLayerStore.js';
 import { AimModelCheckPanel } from './AimModelCheckPanel.js';
 import { AimCheckRemark, AimCheckRemarkMany } from './AimCheckRemark.js';
@@ -405,6 +407,41 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
     act(() => { useReality.setState(EMPTY_REALITY, true); useViewerStore.setState({ viewerDocuments: new Map(), activeDocTabId: null }); });
   });
 
+  it('leads from the remarks to drawing the reality, into the open drawing or the picked one (AIM D-444)', async () => {
+    const drawing = (id: string) => [id, { documentId: id, name: `${id}.pdf` }] as const;
+    useViewerStore.setState({ viewerDocuments: new Map([drawing('doc'), drawing('doc2')]) as never });
+    list = [waiting({ status: 'approved', open: 0, left: 0 })];
+    runs = [approvedRun({ documents: [{ id: 'doc', name: 'Section A' }, { id: 'doc2', name: 'Plan 1' }, { id: 'gone', name: 'Not here' }] })];
+    reality = {};
+    await act(() => checkChanged());
+    const ui = render(<AimModelCheckPanel />);
+    await act(() => openCheck());
+    await settle();
+    act(() => useViewerStore.setState({ activeDocTabId: 'doc2' }));
+    const pick = ui.querySelector<HTMLSelectElement>('[data-aim-check-draw] select')!;
+    assert.deepEqual([pick.value, [...pick.options].map((o) => o.value)], ['doc2', ['doc', 'doc2']]);
+    act(() => { pick.value = 'doc'; pick.dispatchEvent(new Event('change', { bubbles: true })); });
+    await click(ui.querySelector('[data-aim-check-draw-open]'));
+    assert.deepEqual([useReality.getState().on, useViewerStore.getState().activeDocTabId], [true, 'doc']);
+    act(() => { useReality.setState(EMPTY_REALITY, true); useViewerStore.setState({ viewerDocuments: new Map(), activeDocTabId: null }); });
+  });
+
+  it('over a drawing of the agent the ribbon has the way to the others, the layer Reality and where the model stands (AIM D-444)', async () => {
+    const siblings = [{ id: 'doc', name: 'Plan 1' }, { id: 'doc2', name: 'Section A' }].map((s) => ({ ...s, type: 'plan', sort: 0, proposed: 0 }));
+    list = [waiting({ status: 'approved', open: 0, left: 0, approved_at: '2026-12-27T12:00:00Z' })];
+    await act(() => checkChanged());
+    act(() => {
+      useAimDigitize.setState({ sheets: { doc: { kind: 'sheet', name: 'Plan 1', calibrated: [], agent: PKG, siblings: siblings as never } } });
+      useReality.setState({ layers: { doc: { package_id: PKG, text: '', marks: [], can_edit: true } } });
+    });
+    const ui = render(<AimAgentDrawing docId="doc" packageId={PKG} />);
+    assert.equal(ui.querySelector<HTMLSelectElement>('[data-aim-digitize-sheet-pick]')!.value, 'doc');
+    assert.ok(ui.querySelector('[data-aim-agent-state="approved"]')!.textContent!.includes(day('2026-12-27T12:00:00Z')));
+    await click(ui.querySelector('[data-aim-agent-reality]'));
+    assert.equal(useReality.getState().on, true);
+    act(() => { useReality.setState(EMPTY_REALITY, true); useAimDigitize.setState({ sheets: {} }); });
+  });
+
   it('lists the runs of the project, the finished ones greyed, and leads each back to where it stands (AIM D-419)', async () => {
     page = true;
     const first = waiting({ id: '0198a000-0000-7000-8000-0000000000b4', package_id: '0198a000-0000-7000-8000-0000000000a4', package: 'Building D', model: 'PASSPORT_04', status: 'running', open: 0 });
@@ -464,15 +501,16 @@ describe('the check of the agent model in the viewer (AIM D-405)', () => {
   });
 
   it('lets one be picked when more models wait and none is in the scene', async () => {
-    const other = waiting({ id: '0198a000-0000-7000-8000-0000000000b2', package_id: '0198a000-0000-7000-8000-0000000000a2', package: 'Building B' });
+    const other = waiting({ id: '0198a000-0000-7000-8000-0000000000b2', package_id: '0198a000-0000-7000-8000-0000000000a2', package: 'Building B VZT', discipline: 'VZT', beside: 'PASSPORT_02' });
     list = [waiting({ id: '0198a000-0000-7000-8000-0000000000b3' }), other];
     await act(() => checkChanged());
     const ui = render(<AimModelCheckPanel />);
     act(() => toggleCheck());
     await settle();
     assert.equal(ui.querySelectorAll('[data-aim-check-package]').length, 2);
+    assert.deepEqual([...ui.querySelectorAll('[data-aim-check-name]')].map((n) => n.textContent), [`${text('discipline.ARS')} Building A`, `${text('discipline.VZT')} Building B`], 'a model by its discipline, the package behind it (AIM D-444)');
     await click(ui.querySelector(`[data-aim-check-package="${other.package_id}"]`));
-    assert.deepEqual(of('check_show'), [{ model: `draft.${other.id}`, guids: [] }]);
+    assert.deepEqual(of('check_show'), [{ model: `draft.${other.id}`, guids: [], beside: 'PASSPORT_02' }]);
     assert.equal(useModelCheck.getState().packageId, other.package_id);
   });
 

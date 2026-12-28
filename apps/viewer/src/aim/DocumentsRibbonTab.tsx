@@ -14,14 +14,13 @@
  *   · (Documents and the requirements library left the tab on 12 Dec: the platform shell around the
  *     viewer opens both, so the viewer does not offer a second entry point)
  *   · (the 3D | 2D | Split switch moved to the view tab bar above the center, AIM D-132)
- *   · AIM vrstvy: the AIM derivations layer (D-089, DerivationsRibbonGroup.tsx), one
- *     menu with the relations eye and one eye per rule (AIM 16 Dec 2026; the rules
- *     panel in the rail and the GitHub "Prepočítať" link left the tab)
+ *   · (AIM vrstvy, what of the derived relations is shown, stands with them in Properties: DerivationsMenu.tsx, AIM D-444)
  *   · ICDD export/check (D-181): left out in the AIM profile (`?ui=aim`), the
  *     platform has its own ICDD page
  *   · Digitalizácia: the mode switch and, while it is on, the review and drawing tools of the drawing (D-292,
- *     Samuel 17 Dec; AimDigitizeControls, moved here from the drawing tab bar)
- *   · Overovanie: model-wide verification checks (D-185 UI, AimVerifyRibbonGroup.tsx)
+ *     Samuel 17 Dec; AimDigitizeControls, moved here from the drawing tab bar). Only on a drawing of a package begun
+ *     by hand; where the agent builds the model it is the drawing and the state of the model (AIM D-444, AimAgentDrawing)
+ *   · (Overovanie is on the tab Analyze beside the validation of data: AimVerifyAnalyze.tsx, AIM D-444)
  *   · Models: host model tools, only the actions the host announced (AIM D-236, AimModelsRibbonGroup.tsx)
  *
  * Nothing new and nothing moved out from under anyone: every button drives
@@ -37,7 +36,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { Boxes, Camera, ClipboardCheck, ScanLine, FileUp, History, ListChecks, Map as MapIcon, Network, Package, QrCode, RotateCcw, Ruler, SquareDashed } from 'lucide-react';
+import { Boxes, Camera, ClipboardCheck, ScanLine, FileUp, History, ListChecks, Map as MapIcon, Package, QrCode, RotateCcw } from 'lucide-react';
 import { useViewerStore } from '@/store';
 import { useCapturePinsStore } from './capturePinsStore';
 import {
@@ -47,31 +46,26 @@ import {
 } from '@/components/viewer/ribbon/primitives';
 import { RibbonCommandLargeButton } from '@/components/viewer/ribbon/command-button';
 import type { SurfaceCommandContext } from '@/components/viewer/surface-commands';
-import { useAimDerivationsStore } from './aimDerivationsStore';
 import { isAimUiProfile } from './aimUiProfile';
-import type { DerivationsRibbonUi } from './DerivationsRibbonGroup';
 import type { IcddRibbonUi } from './AimIcddRibbonGroup';
-import type { VerifyRibbonUi } from './AimVerifyRibbonGroup';
 import type { ModelsRibbonUi } from './AimModelsRibbonGroup';
 import type { UnderlaysMenuUi } from './AimUnderlaysMenu';
 import { sendDigitization, sendHostAction, sendQrLabel, sendQuickRecord, useAimHostActions } from './aimHostActions';
-import { toggleDigitize, useAimDigitize } from './aimDigitize.js';
+import { agentPackageOf, toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { useTranslation } from '@/i18n';
 import { checkLabel, useCheckButton } from './AimModelCheckSlot';
 import { withModelCheck } from './aimModelCheckStore.js';
-import { useAimVerify } from './aimVerifyStore';
 import { requestIcddCheck, requestIcddExport, useAimIcdd } from './aimIcddStore';
 import { isBusy } from './icddPlan';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
-// Lazy: the Derivations group (D-089) loads when the AIM tab is first opened.
-// It gets the entry-chunk primitives and icons from here, not by import.
-const DerivationsRibbonGroup = lazy(() =>
-  import('./DerivationsRibbonGroup').then((m) => ({ default: m.DerivationsRibbonGroup })),
-);
 // Lazy: the controls of Digitalizácia (D-292, Samuel 17 Dec: its own group here, not in the drawing tab bar).
 const AimDigitizeControls = lazy(() =>
   import('./AimDigitizeBar').then((m) => ({ default: m.AimDigitizeControls })),
+);
+// Lazy: a drawing of a package the agent builds has no tools by hand (AIM D-444).
+const AimAgentDrawing = lazy(() =>
+  import('./AimAgentDrawing').then((m) => ({ default: m.AimAgentDrawing })),
 );
 // Lazy: the ICDD group (D-181) with its menu primitives from the entry chunk.
 const AimIcddRibbonGroup = lazy(() =>
@@ -83,11 +77,6 @@ const ICDD_UI: IcddRibbonUi = {
   menu: { Menu: DropdownMenu, Trigger: DropdownMenuTrigger, Content: DropdownMenuContent, Item: DropdownMenuItem } as IcddRibbonUi['menu'],
   icon: Package,
 };
-// Lazy: the Overovanie group (D-185 UI), same menu primitives as ICDD.
-const AimVerifyRibbonGroup = lazy(() =>
-  import('./AimVerifyRibbonGroup').then((m) => ({ default: m.AimVerifyRibbonGroup })),
-);
-const VERIFY_UI: VerifyRibbonUi = { ...ICDD_UI, icon: Ruler };
 // Lazy: the Models group (AIM D-236), shown once the host announced its actions.
 const AimModelsRibbonGroup = lazy(() =>
   import('./AimModelsRibbonGroup').then((m) => ({ default: m.AimModelsRibbonGroup })),
@@ -105,21 +94,6 @@ const MODELS_UI: ModelsRibbonUi = {
   Button: RibbonContentLargeButton,
   icons: { models: Boxes, import: FileUp, versions: History, load_last: RotateCcw },
 };
-const DERIVATIONS_UI: DerivationsRibbonUi = {
-  Group: RibbonGroup,
-  Button: RibbonContentLargeButton,
-  menu: {
-    Menu: DropdownMenu,
-    Trigger: DropdownMenuTrigger,
-    Content: DropdownMenuContent,
-    CheckboxItem: DropdownMenuCheckboxItem,
-    Label: DropdownMenuLabel,
-    Separator: DropdownMenuSeparator,
-  } as DerivationsRibbonUi['menu'],
-  icon: Network,
-  provisionsIcon: SquareDashed,
-};
-
 const UNDERLAYS_UI: UnderlaysMenuUi = {
   Group: RibbonGroup,
   Button: RibbonContentLargeButton,
@@ -164,12 +138,10 @@ export function DocumentsRibbonTab() {
   const quickRecord = useAimHostActions((st) => st.quickRecord);
   const digitizeOn = useAimDigitize((st) => st.activeDoc !== null);
   const digitizeSheet = useAimDigitize((st) => st.activeDoc ?? st.lastSheet);
+  const frontDoc = useViewerStore((s) => s.activeDocTabId);
+  const agentPackage = useAimDigitize((st) => (frontDoc ? agentPackageOf(st.sheets[frontDoc]) : null));
   const hasRecords = useCapturePinsStore((st) => st.records.length > 0);
   const icddBusy = useAimIcdd((st) => isBusy(st.run));
-  const verifyBusy = useAimVerify((st) => (st.runAll?.busy ? st.runAll.check : null));
-  const derivationsLayer = useAimDerivationsStore((s) => s.layer);
-  const relationsVisible = useAimDerivationsStore((s) => s.relationsVisible);
-  const hiddenRuleIds = useAimDerivationsStore((s) => s.hiddenRuleIds);
   // The library buttons run the same registered `panel:*` commands as the
   // command palette (surface-commands-panels.ts), so ribbon and palette share
   // one label and one action.
@@ -232,7 +204,7 @@ export function DocumentsRibbonTab() {
         </>
       )}
 
-      {!digitizeSheet && (digitizationAnnounced || check) && (
+      {!digitizeSheet && (digitizationAnnounced || check || agentPackage) && (
         <>
           {/* Samuel 23 Dec: with the passport model in the scene, its package of drawings is one click away. */}
           <RibbonGroup label={t('aimFork.digitize.group')}>
@@ -246,6 +218,11 @@ export function DocumentsRibbonTab() {
               onClick={() => sendDigitization()}
             />}
             {checkButton}
+            {frontDoc && agentPackage && (
+              <Suspense fallback={null}>
+                <AimAgentDrawing docId={frontDoc} packageId={agentPackage} />
+              </Suspense>
+            )}
           </RibbonGroup>
 
           <RibbonGroupDivider />
@@ -258,7 +235,7 @@ export function DocumentsRibbonTab() {
           <RibbonGroup label={t('aimFork.digitize.group')}>
             <RibbonContentLargeButton
               icon={ScanLine}
-              contentLabel={t('aimFork.digitize.mode')}
+              contentLabel={t('aimFork.digitize.byHand')}
               contentSource="extension"
               contentId="aim-digitize-mode"
               data-ribbon-extension="aim-digitize-mode"
@@ -305,19 +282,6 @@ export function DocumentsRibbonTab() {
         )}
       </RibbonGroup>
 
-      <RibbonGroupDivider />
-
-      <Suspense fallback={null}>
-        <DerivationsRibbonGroup
-          ui={DERIVATIONS_UI}
-          layer={derivationsLayer}
-          relationsVisible={relationsVisible}
-          hiddenRuleIds={hiddenRuleIds}
-          onToggleRelations={() => useAimDerivationsStore.getState().toggleRelationsVisible()}
-          onToggleRule={(ruleId) => useAimDerivationsStore.getState().toggleRuleVisible(ruleId)}
-        />
-      </Suspense>
-
       {!isAimUiProfile() && (
         <>
           <RibbonGroupDivider />
@@ -334,15 +298,6 @@ export function DocumentsRibbonTab() {
         </>
       )}
 
-      <RibbonGroupDivider />
-
-      <Suspense fallback={null}>
-        <AimVerifyRibbonGroup
-          ui={VERIFY_UI}
-          hostAvailable={icddHostReady}
-          busyCheck={verifyBusy}
-        />
-      </Suspense>
     </>
   );
 }

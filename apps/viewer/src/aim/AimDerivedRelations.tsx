@@ -7,8 +7,8 @@
  * of the selected element from `AimPanelData.derivedRelations`, shown as one
  * group next to the file's own IfcRel records. An AIM badge stands where the
  * file rows show the entity number: these relations live in the AIM database,
- * not in the IFC file. The eye toggles (global in the AIM ribbon tab, per rule
- * in the AIM layers panel) filter the list locally.
+ * not in the IFC file. The menu in the heading (DerivationsMenu.tsx) filters the
+ * list locally, all of them or by rule.
  *
  * Mounted by AIM-FORK lines in RelationshipsCard (`useAimDerivedRelationCount`
  * folds the rows into the card count so the card also shows when the file
@@ -25,6 +25,12 @@ import { derivedRelationsOf, type DerivedRelationWire } from './derivations-prot
 import { useAimPanelStore } from './aimPanelStore';
 import { useAimDerivationsStore } from './aimDerivationsStore';
 import { visibleDerivedRelations } from './derivations';
+import type { DerivationsMenuUi } from './DerivationsMenu';
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+
+const MENU_UI = {
+  Menu: DropdownMenu, Trigger: DropdownMenuTrigger, Content: DropdownMenuContent, CheckboxItem: DropdownMenuCheckboxItem, Label: DropdownMenuLabel, Separator: DropdownMenuSeparator,
+} as DerivationsMenuUi;
 
 interface LazyBodyProps {
   relations: DerivedRelationWire[];
@@ -33,7 +39,7 @@ interface LazyBodyProps {
 
 /** Telo skupiny aj s resolveGuids lenivo: bridge-protocol.ts tak nie je v eager balíku. */
 const AimDerivedRelationsBody = lazy(() =>
-  Promise.all([import('./AimDerivedRelationsBody'), import('./bridge-protocol')]).then(([m, { resolveGuids }]) => ({
+  Promise.all([import('./AimDerivedRelationsBody'), import('./bridge-protocol'), import('./DerivationsMenu')]).then(([m, { resolveGuids }, { DerivationsMenu }]) => ({
     default: function AimDerivedRelationsLazyBody({ relations, more }: LazyBodyProps) {
       const models = useViewerStore((s) => s.models);
       const selectableGuids = useMemo(() => {
@@ -43,7 +49,7 @@ const AimDerivedRelationsBody = lazy(() =>
         }
         return guids;
       }, [relations, models]);
-      return <m.AimDerivedRelationsBody relations={relations} more={more} selectableGuids={selectableGuids} onSelectGuid={(guid) => selectByGuid(guid, resolveGuids)} />;
+      return <m.AimDerivedRelationsBody relations={relations} more={more} selectableGuids={selectableGuids} menu={<DerivationsMenu ui={MENU_UI} />} onSelectGuid={(guid) => selectByGuid(guid, resolveGuids)} />;
     },
   })),
 );
@@ -60,14 +66,13 @@ function useAimDerivedRelations() {
     const relations = visibleDerivedRelations(all.relations, { relationsVisible, hiddenRuleIds });
     // Rows the host cut off by its cap; unknown per rule, so only while nothing is filtered.
     const more = relationsVisible && hiddenRuleIds.length === 0 ? all.total - all.relations.length : 0;
-    return { relations, more };
+    return { relations, more, total: Math.max(all.total, all.relations.length) };
   }, [panel, relationsVisible, hiddenRuleIds]);
 }
 
-/** Row count the AIM group adds to the Relationship records card. */
+/** Rows the AIM group adds to the Relationship records card, also the hidden ones: the switch that shows them again is in the group (AIM D-444). */
 export function useAimDerivedRelationCount(): number {
-  const { relations, more } = useAimDerivedRelations();
-  return relations.length + more;
+  return useAimDerivedRelations().total;
 }
 
 /** Select the other end like a viewport click (the same path AimBridge SELECT takes). */
@@ -82,8 +87,8 @@ function selectByGuid(guid: string, resolveGuids: typeof ResolveGuids): void {
 
 /** The AIM group inside Relationship records; null when there is nothing to show. */
 export function AimDerivedRelations() {
-  const { relations, more } = useAimDerivedRelations();
-  if (relations.length === 0 && more <= 0) return null;
+  const { relations, more, total } = useAimDerivedRelations();
+  if (total === 0) return null;
   return (
     <Suspense fallback={null}>
       <AimDerivedRelationsBody relations={relations} more={more} />

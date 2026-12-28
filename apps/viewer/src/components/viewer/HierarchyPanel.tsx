@@ -18,7 +18,7 @@ import { useIfcFederation } from '@/hooks/useIfcFederation';
 import { useEntityListMultiSelect } from '@/hooks/useEntityListMultiSelect';
 import { Rule, activeGroupRules, type FilterRule } from '@ifc-lite/rules';
 // >>> AIM-FORK: AIM dekorácie stromu (D-077); AIM vrstvy sú vlastný panel (D-104)
-import { useAimDecorationsStore, guidForEntity, type AimTreeDecoration } from '@/aim/hierarchyPanel';
+import { provisionAppearance, revealProvisionRow, useAimDecorationFor } from '@/aim/hierarchyPanel';
 // <<< AIM-FORK
 import { toast } from '@/components/ui/toast';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -98,6 +98,7 @@ export function HierarchyPanel() {
   // Explicit group isolation reveals hidden-by-default spaces and zones.
 
   const hiddenEntities = useViewerStore((s) => s.hiddenEntities);
+  const provisionsOn = useViewerStore((s) => s.typeVisibility.virtualElements); // AIM-FORK (D-444): rows of provisions follow their class
   const hideEntities = useViewerStore((s) => s.hideEntities);
   const showEntities = useViewerStore((s) => s.showEntities);
   const clearSelection = useViewerStore((s) => s.clearSelection);
@@ -213,6 +214,7 @@ export function HierarchyPanel() {
   // Toggle visibility for a node
   const handleVisibilityToggle = useCallback((node: TreeNode) => {
     const elements = getNodeElements(node);
+    if (revealProvisionRow(node)) { showEntities([...elements]); return; } // AIM-FORK (D-444)
     const { visibilityAction } = hierarchyNodeVisibility(node, elements, hiddenEntities, planModels);
     const targets = planModels ? hierarchyToggleTargets(node, elements, visibilityAction, planModels) : [...elements];
     if (targets.length === 0) return;
@@ -350,12 +352,14 @@ export function HierarchyPanel() {
     if (action === 'isolate') {
       const elements = getNodeElements(node);
       if (elements.length === 0) return;
+      revealProvisionRow(node); // AIM-FORK (D-444)
       revealMembershipSpatialTypes(node, elements, useViewerStore.getState(), resolveEntityRef);
       isolateEntities(elements);
       return;
     }
 
     if (action !== 'filter') return;
+    revealProvisionRow(node); // AIM-FORK (D-444)
     if (node.type === 'type-group') {
       const className = node.ifcType ?? node.name;
       setClassFilter(getNodeElements(node), className);
@@ -395,7 +399,8 @@ export function HierarchyPanel() {
     const isSelected = rows.length > 0 && rows.every(({ globalId }) =>
       selectedEntityId === globalId || selectedEntityIds.has(globalId));
 
-    const appearance = hierarchyNodeAppearance(node, getNodeElements(node), hiddenEntities, viewportIsolation, spatialSubtreeOf, planModels);
+    const appearance = provisionAppearance(node, // AIM-FORK (D-444): the wrapper
+      hierarchyNodeAppearance(node, getNodeElements(node), hiddenEntities, viewportIsolation, spatialSubtreeOf, planModels), provisionsOn);
 
     // Model visibility for model-header nodes
     let modelVisible: boolean | undefined;
@@ -405,20 +410,10 @@ export function HierarchyPanel() {
     }
 
     return { isSelected, ...appearance, modelVisible };
-  }, [selectedEntityId, selectedEntityIds, hiddenEntities, viewportIsolation, getNodeElements, models, planModels, spatialSubtreeOf]);
+  }, [selectedEntityId, selectedEntityIds, hiddenEntities, provisionsOn, viewportIsolation, getNodeElements, models, planModels, spatialSubtreeOf]);
 
   // >>> AIM-FORK: AIM dekorácie stromu (D-077): riadok -> GlobalId (O(1)) -> badge, len ak host poslal dekorácie.
-  const aimDecorations = useAimDecorationsStore((s) => s.decorations);
-  const aimHasDecorations = useAimDecorationsStore((s) => s.hasDecorations);
-  const aimDecorationFor = useCallback((node: TreeNode): AimTreeDecoration | undefined => {
-    if (!aimHasDecorations) return undefined;
-    if (node.type !== 'element' && node.type !== 'IfcSpace' && node.type !== 'group-member') return undefined;
-    const modelId = node.modelIds[0];
-    const expressId = node.expressIds[0];
-    if (!modelId || modelId === 'legacy' || expressId === undefined) return undefined;
-    const guid = guidForEntity(models, { modelId, expressId });
-    return guid ? aimDecorations[guid] : undefined;
-  }, [aimHasDecorations, aimDecorations, models]);
+  const aimDecorationFor = useAimDecorationFor(models);
   // <<< AIM-FORK
 
   // Every branch carries the tour anchor: the welcome tour's "Browse the

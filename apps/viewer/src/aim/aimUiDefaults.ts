@@ -12,6 +12,7 @@ import type { ViewerBootstrapOptions } from '@/bootstrap';
 import { useViewerStore } from '@/store';
 import { RIBBON_CONTEXTUAL_TABS_STORAGE_KEY } from '@/store/constants';
 import { aimFeatureSelection, isAimUiProfile } from './aimUiProfile';
+import { provisionsStartOff } from './provisions.js';
 
 /** `mountViewer` options: the AIM feature selection, nothing outside the profile. */
 export function aimViewerOptions(): ViewerBootstrapOptions {
@@ -32,7 +33,6 @@ export function applyAimUiDefaults(): void {
   } catch {
     stored = null;
   }
-  // the layer of proposed provisions always starts off (AIM D-411): earlier versions stored it on when one was only shown
-  useViewerStore.setState((s) => ({ typeVisibility: { ...s.typeVisibility, virtualElements: false } }));
+  provisionsStartOff(); // no box over the model at the start (AIM D-411, D-444)
   if (stored === null) useViewerStore.setState({ ribbonContextualTabs: false });
 }

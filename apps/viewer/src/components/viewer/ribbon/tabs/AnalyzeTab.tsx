@@ -19,6 +19,7 @@ import {
   RibbonSmallStack,
 } from '../primitives';
 import { RibbonCommandLargeButton } from '../command-button';
+import { AimVerifyAnalyze } from '@/aim/AimVerifyAnalyze'; // AIM-FORK (D-444)
 
 interface FeaturedPanel {
   id: WorkspacePanelId;
@@ -101,6 +102,7 @@ export function AnalyzeTab() {
                 />
               ))}
             </RibbonGroup>
+            {panels.some((p) => p.id === 'validation') && <AimVerifyAnalyze />}{/* AIM-FORK (D-444): beside the validation */}
           </div>
         );
       })}

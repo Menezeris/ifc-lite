@@ -24,7 +24,7 @@ export function AimSheetWallsBar({ docId }: { docId: string }) {
   const { t } = useTranslation();
   const traced = useAimDigitize((s) => {
     const known = s.sheets[docId];
-    if (known?.kind !== 'sheet' || known.calibrated.length === 0) return false;
+    if (known?.kind !== 'sheet' || known.agent || known.calibrated.length === 0) return false;
     return s.activeDoc !== docId || !s.meta || drawsOn(s.meta.sheetType);
   });
   const here = useRoomsEdit((s) => s.target?.view === 'sheet' && s.target.documentId === docId);

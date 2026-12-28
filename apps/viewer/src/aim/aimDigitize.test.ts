@@ -6,7 +6,7 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { SOURCE } from './bridge-core.js';
 import { setIdsHostPost } from './idsHost.js';
-import { activateIfSheet, decide, decideMany, handlePassportResult, probeSheet, setActive, step, stopDigitize, tickWip, toggleDigitize, useAimDigitize, wipPhaseOf } from './aimDigitize.js';
+import { activateIfSheet, agentPackageOf, decide, decideMany, handlePassportResult, openSheetFromHost, probeSheet, setActive, step, stopDigitize, tickWip, toggleDigitize, useAimDigitize, wipPhaseOf } from './aimDigitize.js';
 
 const DOC = 'd1';
 const cand = (id: string, confidence: number) => ({
@@ -132,5 +132,24 @@ describe('lišta Digitalizácia (AIM D-292 F1)', () => {
     toggleDigitize('b');
     activateIfSheet('b');
     assert.equal(useAimDigitize.getState().activeDoc, null);
+  });
+
+  it('a drawing of a package the agent builds has no digitizing by hand, and takes it off the ribbon (AIM D-444)', async () => {
+    const sent = host((action, p) => ({ ok: true, data: action === 'sheet' ? { sheet: { name: 'S' }, ...(p.document_id === 'agent' ? { agent_package: 'pkg' } : {}) } : { candidates: [] } }));
+    const doc = () => [useAimDigitize.getState().activeDoc, useAimDigitize.getState().lastSheet];
+    await probeSheet('agent');
+    assert.equal(agentPackageOf(useAimDigitize.getState().sheets.agent), 'pkg');
+    assert.deepEqual(doc(), [null, null]);
+    await openSheetFromHost('agent');
+    toggleDigitize('agent');
+    assert.deepEqual(doc(), [null, null]);
+    assert.equal(sent.some((s) => s.action === 'layers' || s.action === 'wip'), false, 'no proposals are read for it');
+    await probeSheet('hand');
+    assert.equal(agentPackageOf(useAimDigitize.getState().sheets.hand), null);
+    assert.deepEqual(doc(), ['hand', 'hand']);
+    activateIfSheet('agent');
+    assert.deepEqual(doc(), [null, null]);
+    activateIfSheet('hand');
+    assert.deepEqual(doc(), ['hand', 'hand']);
   });
 });
