@@ -7,8 +7,8 @@
  * fork's own ribbon tab, gathering the AIM-layer surfaces that upstream's
  * five tabs have no home for:
  *
- *   · Register: the QR label (AIM D-323). Databáza and Súbory left the tab with AIM D-434: every window of the platform
- *     has the menu with both, and the selected element links to its rows ("V registri", AimInspectorTabs.tsx)
+ *   · (Databáza and Súbory left the tab with AIM D-434, the QR label and the Quick record with AIM D-461: every window of
+ *     the platform has the menu with all of them, and the selected element links to its rows, AimInspectorTabs.tsx)
  *   · Underlays  — georeferenced PDF drawing underlays (D-072); in the AIM profile one "Podklady" menu
  *     with the drawings by storey, their 3D eyes and "Umiestniť do modelu" (AimUnderlaysMenu.tsx, AIM 18 Dec)
  *   · Scans: LiDAR scans of the project over the models, on/off and the two-point alignment (AIM D-345), only when
@@ -38,7 +38,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { Boxes, Camera, ClipboardCheck, ScanLine, FileUp, History, ListChecks, Map as MapIcon, Package, QrCode, RotateCcw, Scan } from 'lucide-react';
+import { Boxes, ClipboardCheck, ScanLine, FileUp, History, ListChecks, Map as MapIcon, Package, RotateCcw, Scan } from 'lucide-react';
 import { useViewerStore } from '@/store';
 import { useCapturePinsStore } from './capturePinsStore';
 import {
@@ -52,11 +52,11 @@ import { isAimUiProfile } from './aimUiProfile';
 import type { IcddRibbonUi } from './AimIcddRibbonGroup';
 import type { ModelsRibbonUi } from './AimModelsRibbonGroup';
 import type { UnderlaysMenuUi } from './AimUnderlaysMenu';
-import { sendDigitization, sendHostAction, sendQrLabel, sendQuickRecord, useAimHostActions } from './aimHostActions';
+import { sendDigitization, sendHostAction, useAimHostActions } from './aimHostActions';
 import { agentPackageOf, toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { useTranslation } from '@/i18n';
 import { useAimScans } from './aimScans';
-import { checkLabel, useCheckButton } from './AimModelCheckSlot';
+import { checkLabel, useCheckButton, useCheckHint } from './AimModelCheckSlot';
 import { withModelCheck } from './aimModelCheckStore.js';
 import { requestIcddCheck, requestIcddExport, useAimIcdd } from './aimIcddStore';
 import { isBusy } from './icddPlan';
@@ -126,12 +126,12 @@ export function DocumentsRibbonTab() {
 
   const icddHostReady = useAimIcdd((st) => st.hostReady);
   const hostActions = useAimHostActions((st) => st.actions);
-  const qrLabel = useAimHostActions((st) => st.qrLabel);
   const digitizationAnnounced = useAimHostActions((st) => st.digitization);
   const { t } = useTranslation();
   const hasScans = useAimScans((st) => st.scans.length > 0);
   // AIM D-405, D-419: the runs of the drawing agent, always there; with a model begun by steps and no run the button of the steps is the way
   const found = useCheckButton();
+  const checkHint = useCheckHint();
   const check = found && (found.runs || found.active || !digitizationAnnounced) ? found : null;
   const checkButton = check && (
     <RibbonContentLargeButton
@@ -140,12 +140,11 @@ export function DocumentsRibbonTab() {
       contentSource="extension"
       contentId="aim-model-check"
       data-ribbon-extension="aim-model-check"
-      tooltip={t('aimFork.check.buttonHint')}
+      tooltip={checkHint}
       active={check.active}
       onClick={() => void withModelCheck((m) => m.toggleCheck())}
     />
   );
-  const quickRecord = useAimHostActions((st) => st.quickRecord);
   const digitizeOn = useAimDigitize((st) => st.activeDoc !== null);
   const digitizeSheet = useAimDigitize((st) => st.activeDoc ?? st.lastSheet);
   const frontDoc = useViewerStore((s) => s.activeDocTabId);
@@ -161,25 +160,6 @@ export function DocumentsRibbonTab() {
 
   return (
     <>
-      {qrLabel && (
-        <>
-          {/* AIM D-434: the register's Databáza and Súbory are in the menu of every window; the selected element links to its rows. */}
-          <RibbonGroup label={t('aimFork.register.group')}>
-            <RibbonContentLargeButton
-              icon={QrCode}
-              contentLabel={t('aimFork.qrLabel.label')}
-              contentSource="extension"
-              contentId="aim-qr-label"
-              data-ribbon-extension="aim-qr-label"
-              tooltip={t('aimFork.qrLabel.hint')}
-              onClick={() => sendQrLabel()}
-            />
-          </RibbonGroup>
-
-          <RibbonGroupDivider />
-        </>
-      )}
-
       {hostActions.length > 0 && (
         <>
           <Suspense fallback={null}>
@@ -190,24 +170,13 @@ export function DocumentsRibbonTab() {
         </>
       )}
 
-      {(quickRecord || hasRecords) && (
+      {hasRecords && (
         <>
-          {/* AIM D-404: the platform's Quick record for the selection; what is recorded, its list and pins, beside it (D-448). */}
+          {/* AIM D-448: the list of what is recorded and its pins. The Quick record and the QR scanner are in the platform's menu (D-461). */}
           <RibbonGroup label={t('aimFork.quickRecord.group')}>
-            {quickRecord && <RibbonContentLargeButton
-              icon={Camera}
-              contentLabel={t('aimFork.quickRecord.label')}
-              contentSource="extension"
-              contentId="aim-quick-record"
-              data-ribbon-extension="aim-quick-record"
-              tooltip={t('aimFork.quickRecord.hint')}
-              onClick={() => sendQuickRecord()}
-            />}
-            {hasRecords && (
-              <Suspense fallback={null}>
-                <AimSiteRecordsMenu ui={UNDERLAYS_UI} />
-              </Suspense>
-            )}
+            <Suspense fallback={null}>
+              <AimSiteRecordsMenu ui={UNDERLAYS_UI} />
+            </Suspense>
           </RibbonGroup>
 
           <RibbonGroupDivider />

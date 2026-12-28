@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimPanelsStart.ts a/apps/viewer/src/aim/aimPanelsStart.ts
+index 06723dc5..5876bf51 100644
+--- b/apps/viewer/src/aim/aimPanelsStart.ts
++++ a/apps/viewer/src/aim/aimPanelsStart.ts
+@@ -40,7 +40,7 @@ export function startPanelsClosed(): () => void {
+ 
+   return useViewerStore.subscribe((state, prev) => {
+     // On a phone and in a narrow frame the tree is a sheet that covers the scene: what closes it there is no choice.
+-    if (state.leftPanelCollapsed === prev.leftPanelCollapsed) return;
++    if (state.isMobile || state.leftPanelCollapsed === prev.leftPanelCollapsed) return;
+     keep(AIM_HIERARCHY_KEY, state.leftPanelCollapsed ? 'closed' : 'open');
+   });
+ }

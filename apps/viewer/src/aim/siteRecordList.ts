@@ -25,9 +25,16 @@ export interface SiteRecord {
   /** The direction of the photo, of a 360 photo its middle column: radians, 0 = IFC +Y, counter-clockwise. */
   yaw?: number;
   pitch?: number;
+  /** What its details say (AIM D-455); an older host sends none. */
+  author?: string;
+  text?: string;
+  element?: string;
   /** The host can open it beside the model. */
   beside: boolean;
 }
+
+/** The name of the photo and its room, as its tab and its bar say them. */
+export const photoTitle = (record: SiteRecord | undefined) => [record?.name, record?.room].filter(Boolean).join(', ');
 
 const KINDS: readonly unknown[] = ['photo', 'pano360', 'note'] satisfies SiteRecordKind[];
 const number = (v: unknown) => (Number.isFinite(v) ? (v as number) : undefined);
@@ -46,6 +53,7 @@ export function readSiteRecords(raw: unknown): SiteRecord[] {
       id, kind: r.kind as SiteRecordKind, personal: r.personal === true, name: text(r.name), room: text(r.room), takenAt: text(r.takenAt),
       aligned: r.aligned === true, world, anchorGuid: text(r.anchorGuid), level: number(r.level),
       place: text(r.place), yaw: number(r.yaw), pitch: number(r.pitch), beside: r.beside === true,
+      author: text(r.author), text: text(r.text), element: text(r.element),
     }];
   });
 }

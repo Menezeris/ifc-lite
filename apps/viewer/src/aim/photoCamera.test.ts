@@ -6,7 +6,7 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { MeshData } from '@ifc-lite/geometry';
 
-import { PHOTO_FOV_MAX, PHOTO_PITCH_LIMIT, dragPose, endPhotoCamera, handlePhotoCamera, leavePhotoPlace, limitPose, modelFov, parsePhotoCamera, setPhotoCameraPost, targetOf, usePhotoCamera } from './photoCamera.js';
+import { PHOTO_FOV_MAX, PHOTO_PITCH_LIMIT, dragPose, dropPhotoCamera, endPhotoCamera, handlePhotoCamera, leavePhotoPlace, limitPose, modelFov, parsePhotoCamera, setPhotoCameraPost, targetOf, usePhotoCamera } from './photoCamera.js';
 import { cornersOnly, insideOutline, landmarksInScene, openingOf, openingsOf, roomOf, standInside } from './photoLandmarks.js';
 import { viewerDirection } from './siteNoteGeometry.js';
 import { cameraYaw } from './siteNotePlace.js';
@@ -113,6 +113,15 @@ describe('leaving the photo from the 3D view', () => {
     handlePhotoCamera({ ...linked, camera: { ...linked.camera, cross: true, locked: false } });
     const { away, camera } = usePhotoCamera.getState();
     assert.deepEqual([away, camera?.cross, camera?.locked], [false, true, false]);
+  });
+
+  it('lets the model go without closing the photo when its room has left the scene (AIM D-455)', () => {
+    const sent: unknown[] = [];
+    setPhotoCameraPost((m) => sent.push(m));
+    handlePhotoCamera(linked);
+    dropPhotoCamera();
+    assert.equal(usePhotoCamera.getState().camera, null);
+    assert.deepEqual(sent, [{ source: 'aim-bridge', type: 'PHOTO_AWAY' }]);
   });
 
   it('shows no name the host did not send as text', () => {

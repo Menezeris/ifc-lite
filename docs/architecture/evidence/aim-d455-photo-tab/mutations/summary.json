@@ -1,0 +1,86 @@
+{
+  "closed-tab-keeps-photo": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/photoLook.test.tsx; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "6f75757ff6abff0ff0a4276b43cc37fe6fbb5f0b",
+    "production": [
+      "apps/viewer/src/aim/viewTabsPhoto.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/photoLook.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "details-not-read": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/photoLook.test.tsx; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "6f75757ff6abff0ff0a4276b43cc37fe6fbb5f0b",
+    "production": [
+      "apps/viewer/src/aim/siteRecordList.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/photoLook.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "no-way-back-to-what-stood-there": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/viewTabsPlan.test.ts; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "6f75757ff6abff0ff0a4276b43cc37fe6fbb5f0b",
+    "production": [
+      "apps/viewer/src/aim/viewTabsPlan.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/viewTabsPlan.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "photo-drops-the-model-beside": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/viewTabsPlan.test.ts; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "6f75757ff6abff0ff0a4276b43cc37fe6fbb5f0b",
+    "production": [
+      "apps/viewer/src/aim/viewTabsPlan.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/viewTabsPlan.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "room-gone-ends-photo": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/photoCamera.test.ts; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "6f75757ff6abff0ff0a4276b43cc37fe6fbb5f0b",
+    "production": [
+      "apps/viewer/src/aim/photoCamera.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/photoCamera.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "view-lost-between-layouts": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/cameraKeep.test.ts; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "6f75757ff6abff0ff0a4276b43cc37fe6fbb5f0b",
+    "production": [
+      "apps/viewer/src/aim/cameraKeep.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/cameraKeep.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}

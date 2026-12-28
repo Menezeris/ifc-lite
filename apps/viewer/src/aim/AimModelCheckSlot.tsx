@@ -10,7 +10,8 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { ArrowLeft, ClipboardCheck } from 'lucide-react';
 import { useTranslation } from '@/i18n';
-import { checkCount, checkRests, checkShown, checkWorks, numbered, useModelCheck, withModelCheck } from './aimModelCheckStore.js';
+import { checkCount, checkRests, checkShown, checkWorks, numbered, useModelCheck, withModelCheck, type CheckWaiting } from './aimModelCheckStore.js';
+import { modelTitle } from './aimModelName.js';
 
 const AimModelCheckPanel = lazy(() => import('./AimModelCheckPanel.js').then((m) => ({ default: m.AimModelCheckPanel })));
 const AimCheckRemark = lazy(() => import('./AimCheckRemark.js').then((m) => ({ default: m.AimCheckRemark })));
@@ -80,13 +81,32 @@ export function checkLabel(t: ReturnType<typeof useTranslation>['t'], { open, wo
   return open > 0 ? `${t('aimFork.check.button')} (${open})` : t('aimFork.check.button');
 }
 
-/** What the ribbon button says; null = the host has nothing behind it. `runs` = the agent has a run in the project, without one it leads to the page (AIM D-419). */
+/** What the number on the button counts and of which model, for the pointer over it (AIM D-458). */
+export function useCheckHint(): string {
+  const { t } = useTranslation();
+  const waits = useModelCheck((s) => s.waits);
+  const current = useModelCheck((s) => s.current);
+  const shown = checkShown(waits);
+  const chosen = shown.find((w) => w.package_id === current);
+  const counted = (w: CheckWaiting) => `${modelTitle(t, w)} - ${checkWorks(w) ? t('aimFork.check.statusWorks') : t(w.status === 'approved' ? 'aimFork.check.openLeft' : 'aimFork.check.statusOpen', { count: checkCount(w) })}`;
+  const others = shown.filter((w) => w !== chosen && (checkWorks(w) || checkCount(w) > 0)).map(counted).join('; ');
+  return [
+    chosen || others ? `${t('aimFork.check.title')}.` : `${t('aimFork.check.buttonHint')}.`,
+    chosen ? `${t('aimFork.check.hintChosen')} ${counted(chosen).replace(/\.$/u, '')}.` : '',
+    others ? `${t(chosen ? 'aimFork.check.hintOthers' : 'aimFork.check.hintSum')} ${others.replace(/\.$/u, '')}.` : '',
+  ].filter(Boolean).join(' ');
+}
+
+/** What the ribbon button says: of the chosen model, without one of all together (AIM D-458); null = the host has nothing behind it. `runs` = the agent has a run in the project, without one it leads to the page (AIM D-419). */
 export function useCheckButton(): { open: number; works: boolean; active: boolean; runs: boolean } | null {
   const waits = useModelCheck((s) => s.waits);
   const active = useModelCheck((s) => s.open);
   const page = useModelCheck((s) => s.page);
+  const current = useModelCheck((s) => s.current);
   const shown = checkShown(waits);
   if (shown.length === 0 && !active && !page) return null;
-  const busy = shown.filter((w) => !checkRests(w));
-  return { open: shown.filter((w) => !checkWorks(w)).reduce((sum, w) => sum + checkCount(w), 0), works: busy.length > 0 && busy.every(checkWorks), active, runs: waits.length > 0 };
+  const chosen = shown.filter((w) => w.package_id === current);
+  const told = chosen.length > 0 ? chosen : shown;
+  const busy = told.filter((w) => !checkRests(w));
+  return { open: told.filter((w) => !checkWorks(w)).reduce((sum, w) => sum + checkCount(w), 0), works: busy.length > 0 && busy.every(checkWorks), active, runs: waits.length > 0 };
 }

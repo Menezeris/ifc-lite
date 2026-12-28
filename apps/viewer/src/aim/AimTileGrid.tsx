@@ -23,6 +23,7 @@ import { activate, putTile, resizeTiles, showViewLive } from './viewTabsApply.js
 import { viewTabId } from './viewTabsPlan.js';
 import { shotOf } from './tileShots.js';
 import { consumeOwn } from './viewTilesScene.js';
+import { AimPhotoTab } from './AimPhotoLook.js';
 import { AimPlanPositionToggle } from './AimPlanPositionToggle.js';
 
 const pct = (v: number) => `${Math.round(v * 1e4) / 100}%`;
@@ -64,6 +65,10 @@ export function AimTileGrid() {
             <div className={cn('min-h-0 flex-1', !isLive && 'pointer-events-auto bg-background')}>
               {!tab ? (
                 <p className="flex h-full items-center justify-center text-xs text-muted-foreground">Vyber záložku v hlavičke dlaždice</p>
+              ) : tab.kind === 'photo' ? (
+                <div className="h-full" onPointerDownCapture={() => { if (useAimViewTabs.getState().activeId !== tab.id) activate(tab.id); }}>
+                  <AimPhotoTab />
+                </div>
               ) : tab.kind === 'doc' ? (
                 <DocTile tab={tab} />
               ) : isLive ? null : (

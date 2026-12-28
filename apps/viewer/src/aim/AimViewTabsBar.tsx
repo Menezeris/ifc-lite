@@ -14,20 +14,23 @@
 
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BookCheck, Box, ChevronDown, FileText, X } from 'lucide-react';
+import { BookCheck, Box, ChevronDown, FileText, Image as ImageIcon, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useViewerStore } from '@/store';
 import type { ViewTabKind } from './viewTabsPlan.js';
+import { useCapturePinsStore } from './capturePinsStore.js';
 import { useAimViewTabs } from './viewTabsStore.js';
 import { activate, close, setLayout, syncDocs, syncViews } from './viewTabsApply.js';
+import { syncPhoto } from './viewTabsPhoto.js';
 import { TILE_LAYOUTS, isTileLayout } from './viewTilesPlan.js';
 import { useTranslation } from '@/i18n';
 import { docTabWidth, fitTabs } from './viewTabsFit.js';
+import { photoTitle } from './siteRecordList.js';
 import { AimDocTabActions, docTabActionCount } from './AimDocTabActions.js';
 
 const AimTileGrid = lazy(() => import('./AimTileGrid.js').then((m) => ({ default: m.AimTileGrid })));
 
-const ICON: Record<ViewTabKind, typeof Box> = { '3d': Box, doc: FileText, view: Box, req: BookCheck };
+const ICON: Record<ViewTabKind, typeof Box> = { '3d': Box, doc: FileText, view: Box, req: BookCheck, photo: ImageIcon };
 const SELECT = 'h-6 max-w-40 rounded border bg-background px-1 text-2xs text-muted-foreground';
 /** Miesto jednej záložky a tlačidla zoznamu pri preteku (px), #240. */
 const SLOT_PX = 128;
@@ -55,6 +58,14 @@ export function AimViewTabsBar() {
   useEffect(() => {
     if (!isMobile) syncViews(basketViews.map((v) => ({ id: v.id, name: v.name })));
   }, [basketViews, isMobile]);
+
+  // The photo looked at (D-455): a tab as a document, so the 3D view can stand beside it.
+  const lookId = useCapturePinsStore((s) => s.lookId);
+  const photoName = useCapturePinsStore((s) => photoTitle(s.records.find((r) => r.id === s.lookId)));
+  const photoLabel = photoName ? t('aimFork.photoLook.tab', { name: photoName }) : t('aimFork.photoLook.photo');
+  useEffect(() => {
+    if (!isMobile) syncPhoto(lookId ? photoLabel : null);
+  }, [lookId, photoLabel, isMobile]);
 
   const allTabs = useAimViewTabs((s) => s.tabs);
   // Záložky pohľadov žijú len v dlaždiciach (hlavička dlaždice), v lište ich nie je.
@@ -87,7 +98,7 @@ export function AimViewTabsBar() {
   // A document tab is as wide as its name plus its drawing actions (Samuel 16 Dec: the full name readable).
   const underlayDrawings = useViewerStore((s) => s.underlayDrawings);
   const widths = useMemo(
-    () => tabs.map((t) => (t.kind === 'doc' ? docTabWidth(t.label, docTabActionCount(t.docId ? underlayDrawings.get(t.docId)?.placement : null)) : SLOT_PX)),
+    () => tabs.map((t) => (t.kind === 'doc' ? docTabWidth(t.label, docTabActionCount(t.docId ? underlayDrawings.get(t.docId)?.placement : null)) : t.kind === 'photo' ? docTabWidth(t.label, 0) : SLOT_PX)),
     [tabs, underlayDrawings],
   );
   const fit = useMemo(

@@ -1,0 +1,13 @@
+diff --git a/apps/viewer/src/aim/viewTabsPhoto.ts b/apps/viewer/src/aim/viewTabsPhoto.ts
+index 6dcd6a1e6..164ae5671 100644
+--- a/apps/viewer/src/aim/viewTabsPhoto.ts
++++ b/apps/viewer/src/aim/viewTabsPhoto.ts
+@@ -14,7 +14,7 @@ const holdsPhoto = (s: { tabs: readonly { id: string }[] }) => s.tabs.some((t) =
+ 
+ // Whoever closes the tab, its cross, "close all" or the host, closes the photo.
+ useAimViewTabs.subscribe((now, before) => {
+-  if (false as boolean) useCapturePinsStore.getState().closeLook();
++  if (holdsPhoto(before) && !holdsPhoto(now)) useCapturePinsStore.getState().closeLook();
+ });
+ 
+ /** The photo looked at -> its tab (AIM D-455); the bar calls it for every other photo, null = closed. */

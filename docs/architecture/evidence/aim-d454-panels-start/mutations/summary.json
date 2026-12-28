@@ -1,0 +1,44 @@
+{
+  "column-closed-every-time": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimPanelsStart.test.ts; that file has a green, attributable baseline.",
+    "base": "4b6c24fa10535cf08e33290ec01ab71fd7e086bd",
+    "head": "e50f81083a72d4d72dba41175d5d2769e0b8f375",
+    "production": [
+      "apps/viewer/src/aim/aimPanelsStart.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimPanelsStart.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "hierarchy-starts-open": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimPanelsStart.test.ts; that file has a green, attributable baseline.",
+    "base": "4b6c24fa10535cf08e33290ec01ab71fd7e086bd",
+    "head": "e50f81083a72d4d72dba41175d5d2769e0b8f375",
+    "production": [
+      "apps/viewer/src/aim/aimPanelsStart.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimPanelsStart.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "narrow-frame-is-a-choice": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimPanelsStart.test.ts; that file has a green, attributable baseline.",
+    "base": "4b6c24fa10535cf08e33290ec01ab71fd7e086bd",
+    "head": "e50f81083a72d4d72dba41175d5d2769e0b8f375",
+    "production": [
+      "apps/viewer/src/aim/aimPanelsStart.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimPanelsStart.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}

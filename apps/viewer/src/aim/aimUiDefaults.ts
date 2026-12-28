@@ -12,6 +12,7 @@ import type { ViewerBootstrapOptions } from '@/bootstrap';
 import { useViewerStore } from '@/store';
 import { RIBBON_CONTEXTUAL_TABS_STORAGE_KEY } from '@/store/constants';
 import { aimFeatureSelection, isAimUiProfile } from './aimUiProfile';
+import { startPanelsClosed } from './aimPanelsStart.js';
 import { provisionsStartOff } from './provisions.js';
 
 /** `mountViewer` options: the AIM feature selection, nothing outside the profile. */
@@ -34,5 +35,6 @@ export function applyAimUiDefaults(): void {
     stored = null;
   }
   provisionsStartOff(); // no box over the model at the start (AIM D-411, D-444)
+  startPanelsClosed(); // no side panel opens by itself (AIM D-454)
   if (stored === null) useViewerStore.setState({ ribbonContextualTabs: false });
 }
