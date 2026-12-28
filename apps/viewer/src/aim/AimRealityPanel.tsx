@@ -16,8 +16,9 @@ import { Input } from '@/components/ui/input';
 import { PanelHeader } from '@/components/ui/panel-header';
 import { Textarea } from '@/components/ui/textarea';
 import { PanelHostHeaderContext } from '@/lib/panels/DeferredPanel';
+import { settleDoubt } from './realityDictation.js';
 import { AimRealityDictate } from './AimRealityDictate.js';
-import { joined, sizeOf } from './realityGeometry.js';
+import { hasSize, joined, needsText, sizeOf } from './realityGeometry.js';
 import { changeDraft, changeKind, dropDraft, editMark, hideLayer, marksOf, openDrawing, removeMark, saveDraft, saveWords, select, useInDigitization } from './realityLayer.js';
 import { REALITY_TOOLS, useReality, type RealityDraft, type RealityMark, type RealityTool } from './realityLayerStore.js';
 
@@ -131,21 +132,23 @@ function Writing({ draft, n }: { draft: RealityDraft; n: number }) {
   const need = useReality((s) => (s.error && 'key' in s.error ? s.error.key : null));
   const first = useRef<HTMLInputElement>(null);
   const { id, points } = draft;
-  const pointed = !!draft.shapes; // it listens, a keyboard of a phone would only cover it
-  useEffect(() => { if (!pointed) first.current?.focus(); }, [id, points, pointed]);
+  // while it listens a keyboard of a phone would only cover it; on a computer the words are ready to be corrected right after
+  const listens = !!hearing;
+  const doubt = draft.said?.spoken.doubt;
+  useEffect(() => { if (!listens && !(draft.said && matchMedia('(pointer: coarse)').matches)) first.current?.focus(); }, [id, points, listens]); // eslint-disable-line react-hooks/exhaustive-deps
   const mm = sizeOf(draft.size);
   const dim = draft.kind === 'dim';
-  const size = draft.kind === 'dim' || draft.kind === 'line' || draft.kind === 'free';
+  const size = hasSize(draft.kind);
   const words = (
     <label key="text" className="grid gap-1 text-xs font-medium">
-      {t(draft.kind === 'arrow' ? 'aimFork.reality.text' : 'aimFork.reality.textOptional')}
+      {t(needsText(draft.kind) ? 'aimFork.reality.text' : 'aimFork.reality.textOptional')}
       <Input ref={dim ? undefined : first} value={hearing ? joined(draft.text, hearing.text) : draft.text} readOnly={!!hearing} maxLength={MAX_TEXT} aria-invalid={need === 'needText'} placeholder={t(`aimFork.reality.example.${draft.kind}`)}
         className="font-normal" onChange={(e) => changeDraft({ text: e.target.value })} data-aim-reality-text />
     </label>
   );
   return (
     <li className="rounded-md border border-[#7a2bbf] p-2" data-aim-reality-writing>
-      <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); void saveDraft(); }}
+      <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); void saveDraft(true); }}
         onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); dropDraft(); } }}>
         <span className="flex items-center gap-2 text-xs text-muted-foreground"><Badge n={n} /><Kind draft={draft} /></span>
         {!dim && words}
@@ -158,6 +161,15 @@ function Writing({ draft, n }: { draft: RealityDraft; n: number }) {
           </label>
         )}
         {dim && words}
+        {doubt && (
+          <div role="alert" className="grid gap-1.5 rounded-md border border-amber-500 bg-amber-50 p-2 text-xs text-amber-950" data-aim-reality-doubt>
+            {t('aimFork.reality.doubt', { heard: doubt.heard, meant: doubt.meant })}
+            <span className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" onClick={() => settleDoubt(true)} data-aim-reality-denied>{t('aimFork.reality.doubtYes', { meant: doubt.meant })}</Button>
+              <Button type="button" size="sm" variant="outline" className="bg-white text-amber-950" onClick={() => settleDoubt(false)} data-aim-reality-heard>{t('aimFork.reality.doubtNo', { heard: doubt.heard })}</Button>
+            </span>
+          </div>
+        )}
         <AimRealityDictate into="draft" />
         <div className="flex gap-2">
           <Button type="submit" size="sm" data-aim-reality-save>{t('aimFork.reality.save')}</Button>

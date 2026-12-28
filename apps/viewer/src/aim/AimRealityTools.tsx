@@ -5,20 +5,22 @@
 /** The tools of the layer Reality (AIM D-413), a row of their own under the bar of the drawing, and the layer on its pages. */
 
 import { useEffect } from 'react';
-import { ArrowUpRight, Mic, Minus, Pencil, Ruler, X, type LucideIcon } from 'lucide-react';
+import { ArrowUpRight, Circle, Cloud, Mic, Minus, Pencil, Ruler, Square, X, type LucideIcon } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { DOC_ICON, docButtonClass } from './docToolbar.js';
 import { attachReality } from './realityDraw.js';
-import { pickTool } from './realityLayer.js';
-import { REALITY_TOOLS, useReality, type RealityPick } from './realityLayerStore.js';
+import { pickTool, setVoice } from './realityLayer.js';
+import { REALITY_TOOLS, useReality, type RealityTool } from './realityLayerStore.js';
 
-const ICON: Record<RealityPick, LucideIcon> = { say: Mic, cross: X, line: Minus, free: Pencil, dim: Ruler, arrow: ArrowUpRight };
+const ICON: Record<RealityTool, LucideIcon> = { cross: X, line: Minus, free: Pencil, dim: Ruler, arrow: ArrowUpRight, rect: Square, ellipse: Circle, cloud: Cloud };
+const PRESSED = 'border-[#7a2bbf] bg-[#7a2bbf] text-white hover:bg-[#7a2bbf] hover:text-white';
 
 export function AimRealityTools({ docId, pane, canEdit }: { docId: string; pane: () => HTMLElement | null; canEdit: boolean }) {
   const { t, locale } = useTranslation();
   const tool = useReality((s) => s.tool);
   const mic = useReality((s) => s.mic !== null);
+  const voice = useReality((s) => s.voice);
   useEffect(() => {
     const root = pane();
     return root ? attachReality(root, docId, locale) : undefined;
@@ -26,19 +28,31 @@ export function AimRealityTools({ docId, pane, canEdit }: { docId: string; pane:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId, locale]);
   if (!canEdit) return null;
+  const own = tool && t(`aimFork.reality.toolHint.${tool}`);
+  const hint = own ? (voice ? `${own} ${t('aimFork.reality.voiceWith')}` : own) : t(voice ? 'aimFork.reality.voiceAlone' : 'aimFork.reality.unchanged');
   return (
     <div role="toolbar" aria-label={t('aimFork.reality.tools')} className="flex basis-full flex-wrap items-center gap-1 border-t border-border px-2 py-0.5" data-aim-reality-tools>
-      {([...(mic ? ['say'] as const : []), ...REALITY_TOOLS]).map((id) => {
+      {mic && (
+        <>
+          <button type="button" aria-pressed={voice} title={t('aimFork.reality.voiceTitle')} onClick={() => setVoice(!voice)} data-aim-reality-voice
+            className={cn(docButtonClass('idle'), voice && PRESSED)}>
+            <Mic className={DOC_ICON} aria-hidden />
+            {t(voice ? 'aimFork.reality.voiceOn' : 'aimFork.reality.voice')}
+          </button>
+          <span aria-hidden className="mx-0.5 h-5 w-px bg-border" />
+        </>
+      )}
+      {REALITY_TOOLS.map((id) => {
         const Icon = ICON[id];
         return (
           <button key={id} type="button" aria-pressed={tool === id} title={t(`aimFork.reality.toolHint.${id}`)} onClick={() => pickTool(id)} data-aim-reality-tool={id}
-            className={cn(docButtonClass('idle'), tool === id && 'border-[#7a2bbf] bg-[#7a2bbf] text-white hover:bg-[#7a2bbf] hover:text-white')}>
+            className={cn(docButtonClass('idle'), tool === id && PRESSED)}>
             <Icon className={DOC_ICON} aria-hidden />
             {t(`aimFork.reality.tool.${id}`)}
           </button>
         );
       })}
-      <span className="px-1 text-2xs text-muted-foreground">{t(tool ? `aimFork.reality.toolHint.${tool}` : 'aimFork.reality.unchanged')}</span>
+      <span className="px-1 text-2xs text-muted-foreground">{hint}</span>
     </div>
   );
 }

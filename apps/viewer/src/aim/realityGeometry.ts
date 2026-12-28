@@ -23,6 +23,13 @@ const CROSS_PX = 16;
 /** The tail of an arrow to a tapped place, in % of the page. */
 const TAIL = 6;
 
+/** Kinds given by two opposite corners of their box. */
+export const isBox = (kind: RealityTool): boolean => kind === 'cross' || kind === 'rect' || kind === 'ellipse' || kind === 'cloud';
+/** Kinds with a field for one length; the size of the others is in their words. */
+export const hasSize = (kind: RealityTool): boolean => kind === 'line' || kind === 'free' || kind === 'dim';
+/** Sides of a drawn ellipse closer than this are meant as a circle. */
+const ROUND = 0.15;
+
 const percent = (v: number) => +Math.min(100, Math.max(0, v)).toFixed(3);
 const inPage = (page: Box, p: Px): RealityPoint => ({ x: percent(((p.x - page.left) / page.width) * 100), y: percent(((p.y - page.top) / page.height) * 100) });
 
@@ -30,6 +37,12 @@ function straight(a: Px, b: Px): Px {
   const angle = Math.abs((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI) % 180;
   if (Math.min(angle, 180 - angle) <= SNAP_DEG) return { x: b.x, y: a.y };
   return Math.abs(angle - 90) <= SNAP_DEG ? { x: a.x, y: b.y } : b;
+}
+
+function round(a: Px, b: Px): Px {
+  const [w, h] = [Math.abs(b.x - a.x), Math.abs(b.y - a.y)];
+  const side = (w + h) / 2;
+  return Math.abs(w - h) > ROUND * side ? b : { x: a.x + Math.sign(b.x - a.x) * side, y: a.y + Math.sign(b.y - a.y) * side };
 }
 
 /** At most `max` of the points, evenly, with both ends. */
@@ -51,9 +64,10 @@ export function shapeFromPath(kind: RealityTool, page: Box, path: readonly Px[])
     return closed ? [...points, points[0]!] : points;
   }
   if (Math.hypot(b.x - a.x, b.y - a.y) < MIN_DRAG) return null;
-  if (kind === 'cross') {
+  if (isBox(kind)) {
     if (Math.min(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) < MIN_DRAG) return null;
-    return [inPage(page, { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) }), inPage(page, { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) })];
+    const end = kind === 'ellipse' ? round(a, b) : b;
+    return [inPage(page, { x: Math.min(a.x, end.x), y: Math.min(a.y, end.y) }), inPage(page, { x: Math.max(a.x, end.x), y: Math.max(a.y, end.y) })];
   }
   return [inPage(page, a), inPage(page, kind === 'arrow' ? b : straight(a, b))];
 }
@@ -72,7 +86,8 @@ export function shapesFromPath(page: Box, path: readonly Px[], element: Box | nu
     // along a wall there is no box to cross out, so it gets the thickness a pen would give it
     const [x, y] = [CROSS_PX - Math.abs(b.x - a.x), CROSS_PX - Math.abs(b.y - a.y)].map((v) => Math.max(0, v) / 2) as [number, number];
     const box = [{ x: Math.min(a.x, b.x) - x, y: Math.min(a.y, b.y) - y }, { x: Math.max(a.x, b.x) + x, y: Math.max(a.y, b.y) + y }];
-    return { line, dim: line, arrow: [inPage(page, a), inPage(page, b)], cross: box.map((p) => inPage(page, p)) };
+    const corners = box.map((p) => inPage(page, p));
+    return { line, dim: line, arrow: [inPage(page, a), inPage(page, b)], cross: corners, rect: corners, ellipse: corners, cloud: corners };
   }
   const tip = inPage(page, a);
   const arrow = [{ x: percent(tip.x + (tip.x > 50 ? -TAIL : TAIL)), y: percent(tip.y + (tip.y > 50 ? -TAIL : TAIL)) }, tip];
@@ -102,16 +117,18 @@ export function sizeOf(typed: string): number | null | undefined {
 export function spokenInto(draft: RealityDraft): RealityDraft {
   if (!draft.said) return draft;
   const { spoken, before } = draft.said;
-  const sized = spoken.size_mm !== null && draft.kind !== 'cross' && draft.kind !== 'arrow';
+  const sized = spoken.size_mm !== null && hasSize(draft.kind);
   const words = sized ? spoken.rest : spoken.text;
   return { ...draft, text: joined(before.text, words), size: sized ? String(spoken.size_mm) : before.size };
 }
 
+export const needsText = (kind: RealityTool): boolean => kind === 'arrow' || kind === 'cloud';
+
 export const joined = (before: string, words: string): string => [before.trim(), words].filter(Boolean).join(' ');
 
-/** What a mark needs before it says something: an arrow its text, a dimension its size. */
+/** What a mark needs before it says something: an arrow and a cloud their text, a dimension its size. */
 export function missing(d: Pick<RealityDraft, 'kind' | 'text' | 'size'>): 'needText' | 'needSize' | null {
   const size = sizeOf(d.size);
   if (size === undefined || (d.kind === 'dim' && size === null)) return 'needSize';
-  return d.kind === 'arrow' && !d.text.trim() ? 'needText' : null;
+  return needsText(d.kind) && !d.text.trim() ? 'needText' : null;
 }

@@ -11,7 +11,7 @@
 import { request } from './aimDigitize.js';
 import { joined, spokenInto } from './realityGeometry.js';
 import { saveWords } from './realityLayer.js';
-import { DICTATION_LANGUAGES, useReality, type DictationLanguage, type SpokenMark } from './realityLayerStore.js';
+import { DICTATION_LANGUAGES, useReality, type DictationLanguage, type RealityDraft, type SpokenMark } from './realityLayerStore.js';
 
 const get = () => useReality.getState();
 const set = (patch: Partial<ReturnType<typeof get>>) => useReality.setState(patch);
@@ -34,7 +34,7 @@ export async function startDictation(into: 'draft' | 'words', language?: Dictati
     await request('dictation_start', { language: language ?? mic });
   } catch (err) {
     console.warn('[aim-bridge] dictation failed', err);
-    if (mine === turn) set({ hearing: null, error: { key: 'micFailed' } });
+    if (mine === turn) set({ hearing: null, voice: false, error: { key: 'micFailed' } });
   }
 }
 
@@ -48,10 +48,13 @@ function take(spoken: SpokenMark): void {
     return;
   }
   if (!draft) return;
-  const said = { spoken, before: { text: draft.text, size: draft.size } };
-  // the words choose the kind only for a place that was pointed at; what a tapped place cannot be is said in words by its arrow
-  const kind = draft.shapes ? (draft.shapes[spoken.kind] ? spoken.kind : 'arrow') : draft.kind;
-  set({ draft: spokenInto({ ...draft, said, kind, points: draft.shapes?.[kind] ?? draft.points }), error: null });
+  put({ ...draft, said: { spoken, before: { text: draft.text, size: draft.size } } });
+}
+
+/** The words choose the kind only for a place that was pointed at; what a tapped place cannot be is said in words by its arrow. */
+function put(draft: RealityDraft & { said: NonNullable<RealityDraft['said']> }): void {
+  const kind = draft.shapes ? (draft.shapes[draft.said.spoken.kind] ? draft.said.spoken.kind : 'arrow') : draft.kind;
+  set({ draft: spokenInto({ ...draft, kind, points: draft.shapes?.[kind] ?? draft.points }), error: null });
 }
 
 /** The words as they are, when nobody read them. */
@@ -88,6 +91,15 @@ export function cancelDictation(): void {
   void request('dictation_stop', { discard: true }).catch((err) => console.warn('[aim-bridge] dictation failed', err));
 }
 
+/** The answer to a doubt about the words: the sentence with the denial, or the one that was heard. */
+export function settleDoubt(denied: boolean): void {
+  const { draft } = get();
+  const doubt = draft?.said?.spoken.doubt;
+  if (!draft?.said || !doubt) return;
+  const { doubt: _asked, ...heard } = draft.said.spoken;
+  put({ ...draft, said: { ...draft.said, spoken: denied ? doubt.as : heard } });
+}
+
 export function undoDictation(into: 'draft' | 'words'): void {
   const { draft, wordsBefore } = get();
   if (into === 'draft') {
@@ -105,9 +117,11 @@ export function handleDictationText(raw: unknown): void {
   if (!hearing || typeof text !== 'string') return;
   set({ hearing: { ...hearing, text } });
   if (error === undefined) return;
-  if (error === 'idle') return void finishDictation();
+  // another page of the platform listens now, so the voice here is off and what was heard stays
+  if (error === 'taken') set({ voice: false });
+  if (error === 'idle' || error === 'taken') return void finishDictation();
   // the host has already let the microphone go; what it heard stays
   turn += 1;
   take(plain(text));
-  set({ error: { key: error === 'not-allowed' || error === 'service-not-allowed' ? 'micRefused' : 'micFailed' } });
+  set({ voice: false, error: { key: error === 'not-allowed' || error === 'service-not-allowed' ? 'micRefused' : 'micFailed' } });
 }

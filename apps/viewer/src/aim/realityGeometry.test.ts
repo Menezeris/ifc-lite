@@ -16,6 +16,15 @@ describe('shapes of the layer Reality (AIM D-413)', () => {
     assert.equal(shapeFromPath('cross', PAGE, [{ x: 200, y: 150 }, { x: 400, y: 152 }]), null);
   });
 
+  it('a rectangle, an ellipse and a cloud are boxes too, and a nearly round ellipse is a circle on the screen (AIM D-456)', () => {
+    const path = [{ x: 400, y: 350 }, { x: 200, y: 150 }];
+    for (const kind of ['rect', 'cloud', 'ellipse'] as const) assert.deepEqual(shapeFromPath(kind, PAGE, path), [{ x: 10, y: 20 }, { x: 30, y: 60 }], kind);
+    assert.deepEqual(shapeFromPath('ellipse', PAGE, [{ x: 200, y: 150 }, { x: 410, y: 340 }]), [{ x: 10, y: 20 }, { x: 30, y: 60 }]);
+    assert.deepEqual(shapeFromPath('ellipse', PAGE, [{ x: 200, y: 150 }, { x: 600, y: 350 }]), [{ x: 10, y: 20 }, { x: 50, y: 60 }]);
+    assert.equal(missing({ kind: 'cloud', text: ' ', size: '' }), 'needText');
+    assert.equal(missing({ kind: 'rect', text: '', size: '' }), null);
+  });
+
   it('a line nearly along the page is made straight, an arrow keeps its tip', () => {
     const path = [{ x: 200, y: 150 }, { x: 600, y: 160 }];
     assert.deepEqual(shapeFromPath('line', PAGE, path), [{ x: 10, y: 20 }, { x: 50, y: 20 }]);

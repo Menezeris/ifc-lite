@@ -12,10 +12,12 @@ import { useViewerStore } from '@/store';
 import { liftStartFold } from '@/components/viewer/welcome/useEmptyStartFold';
 import { mobilePanelHost } from '@/lib/layout/form-factor';
 import { request } from './aimDigitize.js';
+import { SOURCE } from './bridge-core.js';
+import { idsHostPost } from './idsHost.js';
 import { useModelCheck, withModelCheck } from './aimModelCheckStore.js';
 import { missing, sizeOf, spokenInto } from './realityGeometry.js';
 import { cancelDictation, finishDictation, micOf, startDictation } from './realityDictation.js';
-import { useReality, type RealityDraft, type RealityLayer, type RealityMark, type RealityPick, type RealityShape, type RealityTool } from './realityLayerStore.js';
+import { useReality, type RealityDraft, type RealityLayer, type RealityMark, type RealityShape, type RealityTool } from './realityLayerStore.js';
 
 const get = () => useReality.getState();
 const set = (patch: Partial<ReturnType<typeof get>>) => useReality.setState(patch);
@@ -31,7 +33,8 @@ export async function loadLayer(docId: string): Promise<void> {
   const seq = ++readSeq;
   try {
     const { layer, dictation } = (await request('reality', { document_id: docId })) as { layer: RealityLayer | null; dictation?: unknown };
-    set({ mic: micOf(dictation) });
+    const mic = micOf(dictation);
+    set({ mic, ...(mic ? {} : { voice: false }) });
     // the answer of an older question must not bring back a mark that is gone; the first answer of a drawing always counts
     if (seq === readSeq || get().layers[docId] === undefined) set({ layers: { ...get().layers, [docId]: layer ?? null } });
   } catch (err) {
@@ -47,14 +50,14 @@ export function mountDrawing(docId: string): () => void {
   const { docId: before } = get();
   if (before !== docId) {
     void saveDraft();
-    set({ docId, selected: null });
+    set({ docId, selected: null, next: null });
   }
   void loadLayer(docId);
   return () => {
     if (get().docId !== docId) return;
     void saveDraft();
     void saveWords();
-    set({ docId: null, tool: null });
+    set({ docId: null, tool: null, voice: false, next: null });
     foldBack();
   };
 }
@@ -88,17 +91,49 @@ export function showLayer(): void {
 
 /** Closing never loses a mark: what cannot be saved yet stays open and says why. */
 export async function hideLayer(): Promise<boolean> {
-  if (!(await saveDraft()) || !(await saveWords())) return false;
-  set({ on: false, tool: null, selected: null, element: false, nowhere: false });
+  if (!(await saveAll()) || !(await saveWords())) return false;
+  set({ on: false, tool: null, voice: false, next: null, selected: null, element: false, nowhere: false });
   foldBack();
   return true;
 }
 
-export function pickTool(tool: RealityPick | null): void {
-  if (tool !== null && !mayDraw()) return;
+export function pickTool(tool: RealityTool | null): void {
+  // the sentence being said still belongs to the mark that is open
+  if (tool !== null && !(get().hearing?.into === 'draft' ? finishFirst() : mayDraw())) return;
   set({ tool: get().tool === tool ? null : tool, selected: null });
   uncover();
 }
+
+/** The voice on or off beside the picked tool. A mark that is open and has no words yet is listened to at once. */
+export function setVoice(on: boolean): void {
+  if (voiceState() === null || get().voice === on) return;
+  set({ voice: on, selected: null });
+  const { draft, hearing } = get();
+  if (!on) {
+    if (hearing?.into === 'draft') void finishDictation();
+  } else if (draft && !draft.text.trim() && !hearing) void startDictation('draft');
+  else uncover();
+}
+
+/** What the microphone in the top bar of the platform is told (AIM D-457); null = there is nothing to dictate into. */
+function voiceState(): 'on' | 'off' | null {
+  const { on, docId, layers, mic, voice } = get();
+  if (!on || !docId || !mic || !layers[docId]?.can_edit) return null;
+  return voice ? 'on' : 'off';
+}
+
+let told: ReturnType<typeof voiceState> = null;
+useReality.subscribe(() => {
+  const state = voiceState();
+  if (state === told) return;
+  told = state;
+  idsHostPost()?.({ source: SOURCE, type: 'REALITY_VOICE', state });
+});
+
+const finishFirst = () => {
+  void finishDictation();
+  return true;
+};
 
 /** Before the next drawing: the mark being written is saved, or it says what it still needs. */
 export function mayDraw(): boolean {
@@ -107,28 +142,57 @@ export function mayDraw(): boolean {
     void finishDictation();
     return false;
   }
-  const { draft } = get();
-  const need = draft && missing(draft);
-  if (need) {
-    set({ error: { key: need }, element: false });
-    openList();
-    return false;
-  }
+  if (held()) return false;
   void saveDraft();
   return true;
 }
 
-export function drawn(docId: string, shape: RealityShape): void {
-  set({ draft: { ...shape, id: null, document_id: docId, text: '', size: '' }, selected: null, error: null, element: false });
-  openList();
+/** A new stroke. While a sentence is being said it ends that sentence; what was drawn waits until the mark before it is saved. */
+export function mayStroke(): boolean {
+  if (get().next) {
+    held(); // one more already waits, the list says for what
+    return false;
+  }
+  return get().hearing?.into === 'draft' ? finishFirst() : mayDraw();
 }
 
-/** Pointed at with `say`: the mark opens and listens; until the words say what it is, it is an arrow to a tapped place or a line where it was dragged. */
+/** The mark that is open cannot be saved by itself: something is missing, or its words need an answer. */
+function held(): boolean {
+  const { draft } = get();
+  const need = draft && missing(draft);
+  if (!need && !draft?.said?.spoken.doubt) return false;
+  set({ error: need ? { key: need } : null, element: false });
+  openList();
+  return true;
+}
+
+/** How many marks were opened: a save that waited for the end of a sentence must not take the next one. */
+let opened = 0;
+
+function openDraft(next: NonNullable<ReturnType<typeof get>['next']>): void {
+  opened += 1;
+  set({ draft: { ...next, id: null, text: '', size: '' }, next: null, selected: null, error: null, element: false });
+  openList();
+  if (get().voice) void startDictation('draft');
+}
+
+const openNext = () => {
+  const { next } = get();
+  if (next) openDraft(next);
+  return next !== null;
+};
+
+export function drawn(docId: string, shape: RealityShape, shapes?: RealityDraft['shapes']): void {
+  const next = { ...shape, document_id: docId, ...(shapes ? { shapes } : {}) };
+  if (!get().draft) return openDraft(next);
+  set({ next });
+  void saveDraft();
+}
+
+/** Pointed at with the voice alone: until the words say what it is, it is an arrow to a tapped place or a line where it was dragged. */
 export function pointed(docId: string, page: number, shapes: NonNullable<RealityDraft['shapes']>): void {
   const kind = shapes.line ? 'line' : 'arrow';
-  drawn(docId, { page, kind, points: shapes[kind]! });
-  set({ draft: { ...get().draft!, shapes } });
-  void startDictation('draft');
+  drawn(docId, { page, kind, points: shapes[kind]! }, shapes);
 }
 
 export function select(id: string | null): void {
@@ -139,6 +203,7 @@ export function select(id: string | null): void {
 export function editMark(mark: RealityMark): void {
   if (!mayDraw()) return;
   const { page, kind, points, document_id, id, text, size_mm } = mark;
+  opened += 1;
   set({ draft: { page, kind, points, document_id, id, text, size: size_mm === null ? '' : String(size_mm) }, selected: id });
 }
 
@@ -157,6 +222,7 @@ export function changeKind(kind: RealityTool): void {
 export function dropDraft(): void {
   if (get().hearing?.into === 'draft') cancelDictation();
   set({ draft: null, error: null });
+  openNext();
 }
 
 // ---------- writing ----------
@@ -183,16 +249,15 @@ function write(docId: string, work: () => Promise<unknown>): Promise<boolean> {
   return mine;
 }
 
-/** True when there is nothing left to save. */
-export async function saveDraft(): Promise<boolean> {
-  if (get().hearing?.into === 'draft') await finishDictation();
+/** True when there is nothing left to save. `asked` = the person pressed Save and saw the words, so a doubt about them does not hold the mark. */
+export async function saveDraft(asked = false): Promise<boolean> {
+  const mine = opened;
+  const heard = get().hearing?.into === 'draft';
+  if (heard) await finishDictation();
   const { draft, layers } = get();
-  if (!draft) return true;
-  const need = missing(draft);
-  if (need) {
-    set({ error: { key: need } });
-    return false;
-  }
+  if (!draft || mine !== opened) return true;
+  if ((!asked || heard) && draft.said?.spoken.doubt) return !held();
+  if (missing(draft)) return !held();
   const layer = layers[draft.document_id];
   const text = draft.text.trim();
   const { id, document_id, page, kind, points } = draft;
@@ -208,13 +273,19 @@ export async function saveDraft(): Promise<boolean> {
   }
   set({ draft: null, error: null });
   // on a phone the next place can be pointed at right away; the list comes back when the mark could not be saved
-  if (get().tool) uncover();
+  if (!openNext() && (get().tool || get().voice)) uncover();
   const ok = await write(document_id, () => request('reality_save', { document_id, mark }));
   if (!ok && !get().draft) {
     set({ draft });
-    if (get().tool) openList();
+    if (get().tool || get().voice) openList();
   }
   return ok;
+}
+
+/** The mark that is open and the one waiting after it. */
+async function saveAll(): Promise<boolean> {
+  while (get().draft) if (!(await saveDraft())) return false;
+  return true;
 }
 
 export async function removeMark(mark: RealityMark): Promise<boolean> {
@@ -244,7 +315,7 @@ export async function saveWords(): Promise<boolean> {
 export async function useInDigitization(): Promise<void> {
   const { docId, layers } = get();
   const layer = docId ? layers[docId] : null;
-  if (!layer || !(await saveDraft()) || !(await saveWords())) return;
+  if (!layer || !(await saveAll()) || !(await saveWords())) return;
   try {
     const { opened } = (await request('reality_use', { package_id: layer.package_id })) as { opened: boolean };
     set({ nowhere: !opened });

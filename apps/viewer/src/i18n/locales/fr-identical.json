@@ -2303,6 +2303,14 @@
     "value": "Photo",
     "reason": "French noun identical to English."
   },
+  "aimFork.reality.kind.rect": {
+    "value": "rectangle",
+    "reason": "French noun identical to English."
+  },
+  "aimFork.reality.tool.rect": {
+    "value": "Rectangle",
+    "reason": "French noun identical to English."
+  },
   "aimFork.records.documents": {
     "value": "Documents",
     "reason": "French noun for documents is spelled the same as the English word."

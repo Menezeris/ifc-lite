@@ -37,6 +37,11 @@ export function hostReply(raw: unknown): boolean {
     void import('./realityDictation.js').then((m) => m.handleDictationText(raw)).catch((err) => console.warn('[aim-bridge] DICTATION_TEXT failed', err));
     return true;
   }
+  if (typed(raw, 'REALITY_VOICE_SET')) {
+    // The microphone in the top bar of the platform is the switch of the voice in that layer (AIM D-456, D-457).
+    void import('./realityLayer.js').then((m) => m.setVoice((raw as { on?: unknown }).on === true)).catch((err) => console.warn('[aim-bridge] REALITY_VOICE_SET failed', err));
+    return true;
+  }
   if (typed(raw, 'MODEL_CHECK_CHANGED')) {
     // Somebody answered on the page of the package (AIM D-405).
     void withModelCheck((m) => m.checkChanged()).catch((err) => console.warn('[aim-bridge] MODEL_CHECK_CHANGED failed', err));

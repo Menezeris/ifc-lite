@@ -18,6 +18,8 @@ const RADIUS = 10;
 const FONT = 13;
 const TICK = 7;
 const HEAD = 14;
+/** The width of one arc of a cloud. */
+const ARC = 18;
 
 export interface DrawnMark { id: string; n: number | null; kind: RealityTool; points: RealityPoint[]; label: string; selected?: boolean }
 
@@ -39,6 +41,20 @@ export function realitySvg(marks: readonly DrawnMark[], page: { width: number; h
   return svg;
 }
 
+/** Arcs around a box, clockwise, each bulging outwards. */
+function cloud(x0: number, y0: number, x1: number, y1: number, wide: number): string {
+  const corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]] as const;
+  let d = `M${x0.toFixed(2)} ${y0.toFixed(2)}`;
+  for (let i = 0; i < 4; i += 1) {
+    const [[ax, ay], [bx, by]] = [corners[i]!, corners[i + 1]!];
+    const side = Math.hypot(bx - ax, by - ay);
+    const n = Math.max(1, Math.round(side / wide));
+    const r = (side / n) * 0.55;
+    for (let k = 1; k <= n; k += 1) d += `A${r.toFixed(2)} ${r.toFixed(2)} 0 0 1 ${(ax + ((bx - ax) * k) / n).toFixed(2)} ${(ay + ((by - ay) * k) / n).toFixed(2)}`;
+  }
+  return `${d}Z`;
+}
+
 function oneMark(m: DrawnMark, unit: number, H: number): SVGElement {
   const g = el('g', { 'data-aim-reality-mark': m.id, 'data-kind': m.kind });
   const pts = m.points.map((p) => ({ x: (p.x / 100) * W, y: (p.y / 100) * H }));
@@ -51,6 +67,12 @@ function oneMark(m: DrawnMark, unit: number, H: number): SVGElement {
   if (m.kind === 'cross') {
     line(a.x, a.y, b.x, b.y);
     line(a.x, b.y, b.x, a.y);
+  } else if (m.kind === 'rect') {
+    g.appendChild(el('rect', { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y), fill: 'none', ...stroke }));
+  } else if (m.kind === 'ellipse') {
+    g.appendChild(el('ellipse', { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, rx: Math.abs(b.x - a.x) / 2, ry: Math.abs(b.y - a.y) / 2, fill: 'none', ...stroke }));
+  } else if (m.kind === 'cloud') {
+    g.appendChild(el('path', { d: cloud(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y), ARC * unit), fill: 'none', ...stroke }));
   } else if (m.kind === 'free') {
     g.appendChild(el('polyline', {
       points: pts.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' '), ...stroke,

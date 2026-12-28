@@ -23,6 +23,8 @@
  *    {package_id}: otvorí balík v Digitalizácii výkresov;
  *  - `dictation_start` {language?}, `dictation_stop` {discard?}: diktovanie do tejto vrstvy (`realityDictation.ts`); počúva host, lebo viewer je rám z inej
  *    adresy. Slová idú po častiach v `DICTATION_TEXT {text, error?}`; či host vie počúvať, hovorí `dictation` v odpovedi na `reality`;
+ *    `REALITY_VOICE {state: 'on' | 'off' | null}` = prepínač hlasu tejto vrstvy pri každej zmene (null = niet kam diktovať), host ho prepne správou
+ *    `REALITY_VOICE_SET {on}` (AIM D-456, D-457);
  *  - `wip` {}: AIM postaví rozpracovaný model, ak je čas (pravidlo drží AIM), a povie, kde stojí.
  * Host -> viewer: `PASSPORT_RESULT {id, ok, data?, error?, code?}`.
  */

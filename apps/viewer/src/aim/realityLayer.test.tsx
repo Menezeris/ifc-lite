@@ -31,6 +31,7 @@ const text = (key: string) => (aimForkRealityEn as Record<string, string>)[`aimF
 
 type Request = { id: string; action: string; payload: Record<string, unknown> };
 let sent: Request[];
+let told: unknown[];
 let layer: RealityLayer | null;
 let refuse: string | null;
 let ids: number;
@@ -107,6 +108,7 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
     await settle();
   };
   const tool = (ui: ParentNode, id: string) => click(ui.querySelector(`[data-aim-reality-tool="${id}"]`));
+  const voice = (ui: ParentNode) => click(ui.querySelector('[data-aim-reality-voice]'));
   const items = (ui: ParentNode) => [...ui.querySelectorAll('[data-aim-reality-item]')];
   const open = async (docId = DOC) => {
     const ui = render(<Pane docId={docId} />);
@@ -121,6 +123,7 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
 
   beforeEach(() => {
     sent = [];
+    told = [];
     layer = { package_id: PKG, text: '', marks: [mark()], can_edit: true };
     refuse = null;
     ids = 0;
@@ -132,6 +135,7 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
     useViewerStore.setState({ selectedEntity: null, sidebarActivePanel: 'properties', startFoldLifted: { left: false, right: false } });
     setIdsHostPost((msg: Record<string, unknown>) => {
       const r = msg as unknown as Request;
+      if (msg.type === 'REALITY_VOICE') return void told.push(msg.state);
       sent.push(r);
       const failed = refuse !== null && r.action !== 'reality';
       const data = failed ? null : answer(r);
@@ -332,7 +336,8 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
     await drag(ui, [100, 100], [300, 100]);
     assert.ok(ui.querySelector('[data-aim-reality-writing]'));
     assert.equal(ui.querySelector('[data-aim-reality-dictate]'), null);
-    assert.equal(ui.querySelector('[data-aim-reality-tool="say"]'), null);
+    assert.equal(ui.querySelector('[data-aim-reality-voice]'), null);
+    assert.equal(told.length, 0);
   });
 
   it('dictates into a mark: the words while they come, the size into its own field, and back', async () => {
@@ -356,7 +361,7 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
 
   it('a place pointed at gets its kind from the sentence, and the person may change it before saving', async () => {
     const ui = await on();
-    await tool(ui, 'say');
+    await voice(ui);
     await drag(ui, [100, 100], [300, 102]);
     assert.equal(of('dictation_start').length, 1, 'it listens at once');
     said = spoken({ kind: 'line', size_mm: 100, text: 'priečka, 100 mm', rest: 'priečka' });
@@ -374,7 +379,7 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
     useAimDocLinksStore.setState({ pages: new Map([[pageKey(DOC, 1), [link('1.01', 0.1, 0.1, 0.5, 0.5), link('SN01', 0.2, 0.2, 0.2, 0.02)]]]) });
     said = spoken({ kind: 'cross', text: 'táto priečka tu nie je', rest: 'táto priečka tu nie je' });
     const ui = await on();
-    await tool(ui, 'say');
+    await voice(ui);
     await drag(ui, [300, 105], [300, 105]);
     assert.equal(value(ui, 'text'), '');
     await submit(ui);
@@ -388,7 +393,7 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
 
   it('cancelling a mark lets the microphone go without its words', async () => {
     const ui = await on();
-    await tool(ui, 'say');
+    await voice(ui);
     await drag(ui, [500, 250], [500, 250]);
     await hear('omyl');
     await click(ui.querySelector('[data-aim-reality-drop]'));
@@ -421,7 +426,7 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
 
   it('says why it does not listen and keeps what was heard; after a long silence it finishes by itself', async () => {
     const ui = await on();
-    await tool(ui, 'say');
+    await voice(ui);
     await drag(ui, [500, 250], [500, 250]);
     await hear('tu je', 'not-allowed');
     assert.equal(value(ui, 'text'), 'tu je');
@@ -433,5 +438,97 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
     refuse = 'no';
     await click(mic(ui, 'draft', 'mic'));
     assert.equal(ui.querySelector('[role="alert"]')!.textContent, text('micFailed'));
+  });
+
+  it('the voice stays on beside any tool: the drawn shape keeps its kind and its words (AIM D-456)', async () => {
+    const ui = await on();
+    await voice(ui);
+    for (const [kind, x] of [['rect', 100], ['ellipse', 400], ['cloud', 700]] as const) {
+      await tool(ui, kind);
+      await drag(ui, [x, 100], [x + 200, 200]);
+      assert.equal(useReality.getState().hearing?.into, 'draft', kind);
+      said = spoken({ kind: 'cross', text: `${kind} tu nie je`, rest: `${kind} tu nie je` });
+      await click(mic(ui, 'draft', 'done'));
+      assert.equal(ui.querySelector('[data-aim-reality-kind]'), null);
+      await submit(ui);
+      assert.equal(useReality.getState().voice, true);
+    }
+    assert.deepEqual(of('reality_save').map(({ mark: m }) => [(m as RealityMark).kind, (m as RealityMark).text, (m as RealityMark).points]), [
+      ['rect', 'rect tu nie je', [{ x: 10, y: 20 }, { x: 30, y: 40 }]],
+      ['ellipse', 'ellipse tu nie je', [{ x: 40, y: 20 }, { x: 60, y: 40 }]],
+      ['cloud', 'cloud tu nie je', [{ x: 70, y: 20 }, { x: 90, y: 40 }]],
+    ]);
+    for (const [n, tag] of [[2, 'rect'], [3, 'ellipse'], [4, 'path']] as const) assert.ok(ui.querySelector(`[data-aim-reality-mark="new${n - 1}"] ${tag}`), tag);
+    await voice(ui);
+    await drag(ui, [100, 300], [300, 400]);
+    assert.equal(useReality.getState().hearing, null, 'the tool stays, the voice is off');
+    assert.equal(useReality.getState().draft?.kind, 'cloud');
+  });
+
+  it('the next stroke ends the sentence and nothing that was drawn is lost', async () => {
+    const ui = await on();
+    await voice(ui);
+    await tool(ui, 'line');
+    await drag(ui, [100, 100], [300, 100]);
+    said = spoken({ kind: 'line', size_mm: 100, text: 'priečka 100 mm', rest: 'priečka' });
+    await drag(ui, [100, 300], [300, 300]);
+    assert.deepEqual(of('reality_save').map(({ mark: m }) => [(m as RealityMark).text, (m as RealityMark).size_mm]), [['priečka', 100]]);
+    assert.equal(useReality.getState().draft?.points[0]!.y, 60);
+    assert.equal(useReality.getState().hearing?.into, 'draft', 'and the new one listens');
+    said = null;
+    await tool(ui, 'arrow');
+    await drag(ui, [500, 300], [400, 300]);
+    await drag(ui, [600, 100], [700, 100]);
+    assert.equal(ui.querySelector('[role="alert"]')!.textContent, text('needText'));
+    assert.equal(of('reality_save').length, 2, 'the arrow without words is not saved');
+    assert.ok(ui.querySelector('[data-aim-reality-mark="live"]'), 'and the next one waits on the drawing');
+    type(ui.querySelector('[data-aim-reality-text]'), 'krb');
+    await submit(ui);
+    assert.equal(of('reality_save').length, 3);
+    assert.deepEqual(useReality.getState().draft?.points[0], { x: 60, y: 20 });
+  });
+
+  it('asks about a denial that was probably misheard before the mark is saved', async () => {
+    const as = spoken({ kind: 'cross', text: 'stôl tam nie je', rest: 'stôl tam nie je' });
+    const doubt = { heard: 'mení', meant: 'nie je', as };
+    const ui = await on();
+    await voice(ui);
+    said = spoken({ text: 'stôl tam mení', rest: 'stôl tam mení', doubt });
+    await drag(ui, [100, 100], [300, 200]);
+    await submit(ui);
+    assert.equal(of('reality_save').length, 0, 'the person has not seen the words yet');
+    assert.ok(ui.querySelector('[data-aim-reality-doubt]')!.textContent!.includes('mení'));
+    await click(ui.querySelector('[data-aim-reality-denied]'));
+    assert.deepEqual([value(ui, 'text'), value(ui, 'kind')], ['stôl tam nie je', 'cross']);
+    await submit(ui);
+    assert.deepEqual([(of('reality_save')[0]!.mark as RealityMark).kind, (of('reality_save')[0]!.mark as RealityMark).text], ['cross', 'stôl tam nie je']);
+    await drag(ui, [500, 100], [700, 200]);
+    await click(mic(ui, 'draft', 'done'));
+    await drag(ui, [500, 300], [700, 400]);
+    assert.equal(of('reality_save').length, 1, 'another stroke does not save it unanswered');
+    await click(ui.querySelector('[data-aim-reality-heard]'));
+    assert.equal(ui.querySelector('[data-aim-reality-doubt]'), null);
+    assert.equal(value(ui, 'text'), 'stôl tam mení');
+  });
+
+  it('tells the host about the voice and is switched by it (AIM D-457)', async () => {
+    const ui = await on();
+    const set = async (state: boolean) => {
+      act(() => { assert.ok(hostReply({ source: SOURCE, type: 'REALITY_VOICE_SET', on: state })); });
+      await settle();
+    };
+    assert.deepEqual(told, ['off']);
+    await set(true);
+    await set(true);
+    await tool(ui, 'rect');
+    await drag(ui, [100, 100], [300, 200]);
+    said = spoken({ text: 'stôl', rest: 'stôl' });
+    await hear('stôl', 'taken');
+    assert.equal(value(ui, 'text'), 'stôl', 'another page took the microphone, the words stay');
+    assert.deepEqual(told, ['off', 'on', 'off']);
+    await click(ui.querySelector('[data-aim-reality-close]'));
+    assert.equal(told.at(-1), null);
+    await set(true);
+    assert.equal(useReality.getState().voice, false, 'a closed layer has no voice');
   });
 });

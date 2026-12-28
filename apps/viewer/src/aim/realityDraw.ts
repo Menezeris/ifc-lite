@@ -7,7 +7,7 @@
  * labels of the drawing (docLinks.ts, z-index 10) and stops a stroke before it moves the page; without a tool everything but the numbers lets clicks through.
  */
 
-import { drawn, marksOf, mayDraw, pickTool, pointed, dropDraft, select } from './realityLayer.js';
+import { drawn, marksOf, mayStroke, pickTool, pointed, dropDraft, select, setVoice } from './realityLayer.js';
 import { shapeFromPath, shapesFromPath, sizeOf, type Box, type Px } from './realityGeometry.js';
 import { useAimDocLinksStore, pageKey } from './docLinks.js';
 import { useReality, type RealityShape } from './realityLayerStore.js';
@@ -36,6 +36,9 @@ const pageOf = (el: Element | null | undefined): HTMLElement | null => {
   return page && (pageOf(page.parentElement) ?? page);
 };
 
+/** The pointer draws: a tool is picked, or the voice alone, which asks only for the place. */
+const drawing = () => useReality.getState().tool !== null || useReality.getState().voice;
+
 export function attachReality(root: HTMLElement, docId: string, locale: string): () => void {
   let stroke: { pageEl: HTMLElement; pointer: number; path: Px[] } | null = null;
   const sizes = new Intl.NumberFormat(locale);
@@ -45,7 +48,8 @@ export function attachReality(root: HTMLElement, docId: string, locale: string):
     [kind === 'cross' ? '' : text, mm ? sizes.format(mm) : ''].filter(Boolean).join(', ');
 
   const render = (pageEl: HTMLElement) => {
-    const { layers, draft, selected, tool } = useReality.getState();
+    const { layers, draft, next, selected } = useReality.getState();
+    const picked = drawing();
     const layer = layers[docId];
     const page = pageNo(pageEl);
     const marks: DrawnMark[] = (layer ? marksOf(layer, docId) : []).filter((m) => m.page === page && m.id !== draft?.id)
@@ -54,7 +58,8 @@ export function attachReality(root: HTMLElement, docId: string, locale: string):
       const n = layer?.marks.find((m) => m.id === draft.id)?.n ?? null;
       marks.push({ id: 'draft', n, kind: draft.kind, points: draft.points, label: labelOf(draft.kind, draft.text, sizeOf(draft.size)), selected: true });
     }
-    const live = stroke?.pageEl === pageEl && tool ? shapeOf() : null;
+    const waits = next && next.document_id === docId && next.page === page ? next : null;
+    const live = (stroke?.pageEl === pageEl ? shapeOf() : null) ?? waits;
     if (live) marks.push({ id: 'live', n: null, kind: live.kind, points: live.points, label: '' });
     let over = pageEl.querySelector<HTMLElement>(`:scope > [${LAYER}]`);
     if (!over) {
@@ -63,15 +68,15 @@ export function attachReality(root: HTMLElement, docId: string, locale: string):
       Object.assign(over.style, { position: 'absolute', inset: '0', zIndex: '20' });
       pageEl.appendChild(over);
     }
-    Object.assign(over.style, { pointerEvents: tool ? 'auto' : 'none', touchAction: tool ? 'none' : '', cursor: tool ? 'crosshair' : '' });
+    Object.assign(over.style, { pointerEvents: picked ? 'auto' : 'none', touchAction: picked ? 'none' : '', cursor: picked ? 'crosshair' : '' });
     over.replaceChildren(realitySvg(marks, pageEl.getBoundingClientRect()));
   };
   const renderAll = () => pages().forEach(render);
 
   function shapeOf(): RealityShape | null {
     const { tool } = useReality.getState();
-    if (!stroke || !tool) return null;
-    const kind = tool === 'say' ? 'line' : tool;
+    if (!stroke || !drawing()) return null;
+    const kind = tool ?? 'line';
     const points = shapeFromPath(kind, stroke.pageEl.getBoundingClientRect(), stroke.path);
     return points && { page: pageNo(stroke.pageEl), kind, points };
   }
@@ -80,12 +85,12 @@ export function attachReality(root: HTMLElement, docId: string, locale: string):
     if (e.button !== 0 || !(e.target instanceof Element)) return;
     const id = e.target.closest('[data-aim-reality-number]')?.parentElement?.dataset.aimRealityMark;
     const pageEl = pageOf(e.target);
-    const { tool } = useReality.getState();
-    if (!pageEl || !root.contains(pageEl) || (!tool && !id)) return;
+    const picked = drawing();
+    if (!pageEl || !root.contains(pageEl) || (!picked && !id)) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!tool) return id === 'draft' ? undefined : select(id ?? null);
-    if (stroke || !mayDraw()) return; // a second finger draws nothing
+    if (!picked) return id === 'draft' ? undefined : select(id ?? null);
+    if (stroke || !mayStroke()) return; // a second finger draws nothing
     stroke = { pageEl, pointer: e.pointerId, path: [{ x: e.clientX, y: e.clientY }] };
   };
   const onMove = (e: PointerEvent) => {
@@ -99,7 +104,7 @@ export function attachReality(root: HTMLElement, docId: string, locale: string):
     if (!stroke || e.pointerId !== stroke.pointer) return;
     const { pageEl, path } = stroke;
     if (e.type === 'pointerup') path.push({ x: e.clientX, y: e.clientY });
-    if (e.type === 'pointerup' && useReality.getState().tool === 'say') {
+    if (e.type === 'pointerup' && useReality.getState().tool === null) {
       const [box, page] = [pageEl.getBoundingClientRect(), pageNo(pageEl)];
       const shapes = shapesFromPath(box, path, elementAt(docId, page, box, path[0]!));
       stroke = null;
@@ -111,8 +116,8 @@ export function attachReality(root: HTMLElement, docId: string, locale: string):
     else render(pageEl);
   };
   const onKey = (e: KeyboardEvent) => {
-    const { tool, draft } = useReality.getState();
-    if (e.key !== 'Escape' || typing(e) || (!tool && !draft)) return;
+    const { tool, draft, voice } = useReality.getState();
+    if (e.key !== 'Escape' || typing(e) || (!tool && !draft && !voice)) return;
     e.preventDefault();
     e.stopPropagation();
     if (stroke) {
@@ -120,7 +125,8 @@ export function attachReality(root: HTMLElement, docId: string, locale: string):
       stroke = null;
       render(pageEl);
     } else if (draft) dropDraft();
-    else pickTool(null);
+    else if (tool) pickTool(null);
+    else setVoice(false);
   };
 
   const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((all) => all.forEach(({ target }) => target.isConnected && render(target as HTMLElement)));
