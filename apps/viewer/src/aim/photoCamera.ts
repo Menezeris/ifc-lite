@@ -44,9 +44,9 @@ export interface PhotoCameraRequest extends PhotoPose {
   label?: string;
   cross?: boolean;
   locked?: boolean;
-  /** The record of the photo in the host: where the bar goes from (AIM D-452). */
+  /** The record of the photo in the host: where the bar goes from (AIM D-453). */
   photo?: string;
-  /** Not of the host: on a phone the quick look changes between the photo and the model from the same place (AIM D-452). */
+  /** Not of the host: on a phone the quick look changes between the photo and the model from the same place (AIM D-453). */
   local?: true;
 }
 

@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Where one can go from a photo (AIM D-452): another date of the same place, another place with a photo. Without a store and
+ * Where one can go from a photo (AIM D-453): another date of the same place, another place with a photo. Without a store and
  * React; AimPhotoSteps.tsx shows it. The host says which photos share a place (AIM D-284); the places go in the order of the
  * list of records, by storeys and rooms.
  */

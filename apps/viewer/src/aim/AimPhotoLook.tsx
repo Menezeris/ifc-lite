@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * The quick look at a photo over the 3D view (AIM D-452; Samuel 28 Dec: "rovno vo vieweri sa otvori iba fotka na rychle
+ * The quick look at a photo over the 3D view (AIM D-453; Samuel 28 Dec: "rovno vo vieweri sa otvori iba fotka na rychle
  * prezretie"): a plain or a 360 photo, which can be turned while the model stays as it was. From here the record opens in the
  * host, or the photo beside the model. A phone has no room for both, so there one button changes between the photo and the
  * model seen from the same place.

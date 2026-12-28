@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Where the quick look at a photo stands (AIM D-452): over the 3D view, or over the whole viewer while no model is open, since the
+ * Where the quick look at a photo stands (AIM D-453): over the 3D view, or over the whole viewer while no model is open, since the
  * list of records opens photos then too. Its module loads only while a photo is looked at.
  */
 

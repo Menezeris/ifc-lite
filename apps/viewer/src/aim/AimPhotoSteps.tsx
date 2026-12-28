@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * The way from the open photo to others (AIM D-452; Samuel 28 Dec: "pridat nieco ze dalsiu fotku na tom istom meiste alebo ...
+ * The way from the open photo to others (AIM D-453; Samuel 28 Dec: "pridat nieco ze dalsiu fotku na tom istom meiste alebo ...
  * dalsi bod kde je fotka"): another date of the same place and the next place, in the bar of a linked 360 photo and in the
  * quick look. Shift + arrows change the date, Page Up and Page Down the place.
  */

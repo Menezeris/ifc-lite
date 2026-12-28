@@ -20,7 +20,7 @@ export interface SiteRecord {
   anchorGuid?: string;
   /** The floor of a room no loaded model draws, IFC metres. */
   level?: number;
-  /** Photos of one place share it (AIM D-284, D-452); without it the photo stands alone. */
+  /** Photos of one place share it (AIM D-284, D-453); without it the photo stands alone. */
   place?: string;
   /** The direction of the photo, of a 360 photo its middle column: radians, 0 = IFC +Y, counter-clockwise. */
   yaw?: number;

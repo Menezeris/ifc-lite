@@ -73,7 +73,7 @@ export const aimForkRealityFr = {
   "aimFork.reality.asked.arrow": "flèche et texte",
   "aimFork.reality.asked.gone": "N'est plus valable : {text}",
   "aimFork.reality.asked.news": "Nouveau dans le calque Réalité : {count}",
-  // The quick look at a photo and the way to the next one (AIM D-452).
+  // The quick look at a photo and the way to the next one (AIM D-453).
   'aimFork.photoLook.older': "Photo plus ancienne de ce lieu (Maj + flèche gauche)",
   'aimFork.photoLook.newer': "Photo plus récente de ce lieu (Maj + flèche droite)",
   'aimFork.photoLook.dates': "Photos de ce lieu",

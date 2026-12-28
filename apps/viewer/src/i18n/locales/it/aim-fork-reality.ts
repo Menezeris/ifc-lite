@@ -73,7 +73,7 @@ export const aimForkRealityIt = {
   "aimFork.reality.asked.arrow": "freccia e testo",
   "aimFork.reality.asked.gone": "Non vale più: {text}",
   "aimFork.reality.asked.news": "Novità nel livello Realtà: {count}",
-  // The quick look at a photo and the way to the next one (AIM D-452).
+  // The quick look at a photo and the way to the next one (AIM D-453).
   'aimFork.photoLook.older': "Foto precedente di questo punto (Maiusc + freccia sinistra)",
   'aimFork.photoLook.newer': "Foto successiva di questo punto (Maiusc + freccia destra)",
   'aimFork.photoLook.dates': "Foto di questo punto",

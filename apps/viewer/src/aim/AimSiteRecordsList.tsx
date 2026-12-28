@@ -4,7 +4,7 @@
 
 /**
  * What is recorded on site, one list by storey and room (AIM D-448): photos, 360 photos and notes, with the switch of their
- * pins on top and a filter by kind. A click does what a click on its pin does: a photo shows here at once (AIM D-452), a note
+ * pins on top and a filter by kind. A click does what a click on its pin does: a photo shows here at once (AIM D-453), a note
  * opens in the host. The same list in the ribbon's menu and, on a phone, in Panels; `menu` = the rows of the place it stands in.
  */
 

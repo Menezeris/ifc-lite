@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** The records in the order of the ribbon's list (AIM D-448), which is also the order of the places to go through (AIM D-452). */
+/** The records in the order of the ribbon's list (AIM D-448), which is also the order of the places to go through (AIM D-453). */
 
 import { useMemo } from 'react';
 

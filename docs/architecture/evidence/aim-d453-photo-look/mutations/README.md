@@ -2,7 +2,7 @@
      License, v. 2.0. If a copy of the MPL was not distributed with this
      file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
 
-# AIM D-452 quick look at a photo and the way to the next one: surgical mutation evidence
+# AIM D-453 quick look at a photo and the way to the next one: surgical mutation evidence
 
 A photo opens over the 3D view where it was clicked, and its bar leads to other dates of the place and to other places. Most of it is new modules, so reverting them makes the tests fail to load and the revert oracle reports INCONCLUSIVE. Each main decision was checked with a surgical mutation instead. The patches are written mutant to fixed; every run ended `OBSERVED` with restoration verified (`summary.json`).
 
@@ -23,5 +23,5 @@ Clean checkout, patches copied outside the tree:
 node scripts/check-test-revert-oracle.mjs --base origin/main \
   --only apps/viewer/src/aim/photoLook.ts \
   --test apps/viewer/src/aim/photoLook.test.tsx \
-  --mutation /tmp/d452/late-answer-kept.patch --ci --json
+  --mutation /tmp/d453/late-answer-kept.patch --ci --json
 ```

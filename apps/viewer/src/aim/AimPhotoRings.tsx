@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Other places with a 360 photo as rings on the floor (AIM D-452), as Street View has them: one walks from photo to photo by a
+ * Other places with a 360 photo as rings on the floor (AIM D-453), as Street View has them: one walks from photo to photo by a
  * click in the model. Only the nearest ones of the same storey, so the view stays clear.
  */
 

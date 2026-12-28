@@ -73,7 +73,7 @@ export const aimForkRealityDe = {
   "aimFork.reality.asked.arrow": "Pfeil und Text",
   "aimFork.reality.asked.gone": "Gilt nicht mehr: {text}",
   "aimFork.reality.asked.news": "Neu in der Ebene Realität: {count}",
-  // The quick look at a photo and the way to the next one (AIM D-452).
+  // The quick look at a photo and the way to the next one (AIM D-453).
   'aimFork.photoLook.older': "Älteres Foto dieses Orts (Umschalt + Pfeil links)",
   'aimFork.photoLook.newer': "Neueres Foto dieses Orts (Umschalt + Pfeil rechts)",
   'aimFork.photoLook.dates': "Fotos dieses Orts",

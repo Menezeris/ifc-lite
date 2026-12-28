@@ -73,7 +73,7 @@ export const aimForkRealityCs = {
   "aimFork.reality.asked.arrow": "šipka a text",
   "aimFork.reality.asked.gone": "Už neplatí: {text}",
   "aimFork.reality.asked.news": "Nové ve vrstvě Skutečnost: {count}",
-  // The quick look at a photo and the way to the next one (AIM D-452).
+  // The quick look at a photo and the way to the next one (AIM D-453).
   'aimFork.photoLook.older': "Starší fotka tohoto místa (Shift + šipka vlevo)",
   'aimFork.photoLook.newer': "Novější fotka tohoto místa (Shift + šipka vpravo)",
   'aimFork.photoLook.dates': "Fotky z tohoto místa",

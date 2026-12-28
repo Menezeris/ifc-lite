@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * The quick look at a photo in the viewer (AIM D-452): a click on a pin or a thumbnail shows the photo here at once, and only
+ * The quick look at a photo in the viewer (AIM D-453): a click on a pin or a thumbnail shows the photo here at once, and only
  * its buttons open the record in the host. Which photo it is keeps capturePinsStore.ts; here is its picture.
  * This origin has no session of the platform and its document loads pictures without cookies (AIM D-448), so the host reads the
  * file with the rights of the person and hands over its bytes.

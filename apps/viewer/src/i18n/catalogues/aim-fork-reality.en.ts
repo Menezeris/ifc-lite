@@ -71,7 +71,7 @@ export const aimForkRealityEn = {
   'aimFork.reality.asked.arrow': "arrow and text",
   'aimFork.reality.asked.gone': "No longer holds: {text}",
   'aimFork.reality.asked.news': "New in the layer Reality: {count}",
-  // The quick look at a photo and the way to the next one (AIM D-452).
+  // The quick look at a photo and the way to the next one (AIM D-453).
   'aimFork.photoLook.older': "Older photo of this place (Shift + left arrow)",
   'aimFork.photoLook.newer': "Newer photo of this place (Shift + right arrow)",
   'aimFork.photoLook.dates': "Photos of this place",

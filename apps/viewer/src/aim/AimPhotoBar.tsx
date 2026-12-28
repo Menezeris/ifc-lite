@@ -23,7 +23,7 @@ const TYPING = 'input, textarea, select, [contenteditable="true"], [role="dialog
 const BUTTON = 'inline-flex h-11 shrink-0 items-center gap-1.5 bg-background/15 px-3 touch-manipulation hover:bg-background/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring';
 
 interface BarProps {
-  /** Other dates of the place and other places with a photo (AIM D-452). */
+  /** Other dates of the place and other places with a photo (AIM D-453). */
   steps?: PhotoSteps | null;
   onGo?: (record: SiteRecord) => void;
   /** What else the mode offers (the floor plan). */

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-/** The quick look at a photo in the viewer (AIM D-452): what a click opens, its buttons, and the way to other photos. */
+/** The quick look at a photo in the viewer (AIM D-453): what a click opens, its buttons, and the way to other photos. */
 
 import '@/test/setup-dom.js';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -32,7 +32,7 @@ const press = (ui: Element, name: string) => { const b = ui.querySelector<HTMLBu
 const key = (k: string, more: KeyboardEventInit = {}) => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: k, cancelable: true, bubbles: true, ...more })); });
 const Look = () => { const id = useCapturePinsStore((s) => s.lookId); return id ? <AimPhotoLook id={id} /> : null; };
 
-describe('quick look at a photo (AIM D-452)', () => {
+describe('quick look at a photo (AIM D-453)', () => {
   let opened: unknown[][] = [];
   let asked: string[] = [];
   const said: { type: string }[] = [];

@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Draws an equirectangular picture from inside its sphere with one WebGL shader (AIM D-452), as the host does with the photo
+ * Draws an equirectangular picture from inside its sphere with one WebGL shader (AIM D-453), as the host does with the photo
  * beside the model (AIM D-371), so no 3D library loads for a photo. The view is that of the 3D camera (photoCamera.ts).
  */
 

@@ -21,7 +21,7 @@ import { askPhotoFile, dropPhotoFile } from './photoLook.js';
 import { readSiteRecords, type SiteRecord } from './siteRecordList.js';
 
 /**
- * What the host should do with the record (AIM D-452): open it, open it beside the model and turn both together, or go there from
+ * What the host should do with the record (AIM D-453): open it, open it beside the model and turn both together, or go there from
  * the photo already linked. None = as before the quick look.
  */
 export type CaptureView = 'record' | 'compare' | 'step';
@@ -37,7 +37,7 @@ interface CapturePinsState {
   selectedId: string | null;
   /** The record open in the host, null when none is (AIM D-448). */
   openId: string | null;
-  /** The photo of the quick look over the 3D view (AIM D-452). */
+  /** The photo of the quick look over the 3D view (AIM D-453). */
   lookId: string | null;
   /** The host can hand over the pictures; an older one opens every record itself. */
   canLook: boolean;

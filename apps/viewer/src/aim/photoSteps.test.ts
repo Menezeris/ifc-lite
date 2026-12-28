@@ -24,7 +24,7 @@ const GROUPS: SiteRecordGroup<{ elevation: number }>[] = [
 ];
 const ids = (list: SiteRecord[]) => list.map((r) => r.id);
 
-describe('the way from photo to photo (AIM D-452)', () => {
+describe('the way from photo to photo (AIM D-453)', () => {
   it('goes through the dates of the place, the oldest first, and through the places in the order of the list', () => {
     const steps = photoSteps(GROUPS, 'hall-old', false)!;
     assert.deepEqual([ids(steps.dates), steps.date], [['hall-old', 'hall-plain', 'hall-new'], 0]);
@@ -45,7 +45,7 @@ describe('the way from photo to photo (AIM D-452)', () => {
   });
 });
 
-describe('rings on the floor (AIM D-452)', () => {
+describe('rings on the floor (AIM D-453)', () => {
   const eye = { x: 0, y: 1.6, z: 0 };
   const at = (id: string, x: number, y: number, extra: Partial<SiteRecord> = {}) => ({ key: id, record: record(id, { world: { x, y, z: 0 }, ...extra }) });
   const room = { min: { x: 8, y: 0.1, z: -2 }, max: { x: 12, y: 3, z: 2 } };
