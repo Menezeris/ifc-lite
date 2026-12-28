@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/visibility-commands.ts a/apps/viewer/src/aim/visibility-commands.ts
+index 1a711117..163a62c8 100644
+--- b/apps/viewer/src/aim/visibility-commands.ts
++++ a/apps/viewer/src/aim/visibility-commands.ts
+@@ -202,6 +202,7 @@ export function runVisibilityCommand(
+         refs = wanted.flatMap((g) => d.resolveGuids(state.models, [g]).slice(0, 1));
+         // AIM D-434: the other window has a model this one does not, so nothing of it is selected here.
+         if (refs.length === 0 && msg.still) {
++          d.selectPickedGlobalId(null);
+           return true;
+         }
+         if (refs.length === 0) {

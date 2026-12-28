@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/AimInspectorTabs.tsx a/apps/viewer/src/aim/AimInspectorTabs.tsx
+index 689e9979..cb7c9cc7 100644
+--- b/apps/viewer/src/aim/AimInspectorTabs.tsx
++++ a/apps/viewer/src/aim/AimInspectorTabs.tsx
+@@ -49,7 +49,7 @@ export function AimInspectorTabs() {
+   // Only an element the platform knows has a history there.
+   const hasHistory = announced && panel.status === 'ready';
+   // AIM D-434: its row in the register's Databáza, in place of the buttons on the ribbon.
+-  const hasRow = panel.status === 'ready';
++  const hasRow = register.includes('register_database') && panel.status === 'ready';
+   const earlier = earlierGuids(panel.status === 'ready' ? panel.data.history : undefined);
+   // `data-aim-inspector` marks the panel body for the chat property focus (aimPanelView.ts).
+   return (
