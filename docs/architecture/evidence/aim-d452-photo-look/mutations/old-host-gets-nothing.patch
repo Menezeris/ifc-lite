@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/capturePinsStore.ts a/apps/viewer/src/aim/capturePinsStore.ts
+index c6edaedf0..9f22d398e 100644
+--- b/apps/viewer/src/aim/capturePinsStore.ts
++++ a/apps/viewer/src/aim/capturePinsStore.ts
+@@ -89,7 +89,7 @@ export const useCapturePinsStore = create<CapturePinsState>((set, get) => ({
+   },
+   clickPin: (id) => {
+     const record = get().records.find((r) => r.id === id);
+-    if (record && record.kind !== 'note') {
++    if (get().canLook && record && record.kind !== 'note') {
+       set({ selectedId: id, lookId: id });
+       askPhotoFile(id);
+       return;

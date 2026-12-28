@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/photoSphere.ts a/apps/viewer/src/aim/photoSphere.ts
+index 7ae9620ff..288104ff6 100644
+--- b/apps/viewer/src/aim/photoSphere.ts
++++ a/apps/viewer/src/aim/photoSphere.ts
+@@ -106,7 +106,7 @@ export async function spherePainter(canvas: HTMLCanvasElement, blob: Blob): Prom
+     // A browser keeps only a few such canvases alive, so the memory goes back at once. A canvas still in the page is only being
+     // set up again (React's strict mode) and has one context for good, so losing it would leave the next painter a dead one.
+     dispose: () => {
+-      gl.getExtension('WEBGL_lose_context')?.loseContext();
++      if (!canvas.isConnected) gl.getExtension('WEBGL_lose_context')?.loseContext();
+     },
+   };
+ }

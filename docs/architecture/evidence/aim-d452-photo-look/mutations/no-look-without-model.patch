@@ -1,0 +1,11 @@
+diff --git b/apps/viewer/src/aim/AimPhotoLookSlot.tsx a/apps/viewer/src/aim/AimPhotoLookSlot.tsx
+index cd031517e..e1e0264fa 100644
+--- b/apps/viewer/src/aim/AimPhotoLookSlot.tsx
++++ a/apps/viewer/src/aim/AimPhotoLookSlot.tsx
+@@ -29,5 +29,5 @@ export function AimPhotoLookOverView() {
+ /** Drawn beside the bridge, which is always there. */
+ export function AimPhotoLookWithoutView() {
+   const hasView = useCapturePinsStore((s) => s.hasView);
+-  return null;
++  return hasView ? null : <Look />;
+ }

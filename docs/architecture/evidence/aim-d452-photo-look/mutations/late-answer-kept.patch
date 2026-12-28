@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/photoLook.ts a/apps/viewer/src/aim/photoLook.ts
+index 2409e08d6..1101b192f 100644
+--- b/apps/viewer/src/aim/photoLook.ts
++++ a/apps/viewer/src/aim/photoLook.ts
+@@ -55,7 +55,7 @@ export function handlePhotoLook(data: unknown): boolean {
+   const m = data as { source?: unknown; type?: unknown; captureId?: unknown; file?: unknown } | null;
+   if (!m || typeof m !== 'object' || m.source !== SOURCE || m.type !== 'CAPTURE_LOOK_FILE') return false;
+   // Whoever goes quickly from photo to photo gets only the last one.
+-  if (typeof m.captureId === 'string') {
++  if (typeof m.captureId === 'string' && m.captureId === asked) {
+     usePhotoLook.setState({ file: { id: m.captureId, blob: m.file instanceof Blob ? m.file : null } });
+   }
+   return true;

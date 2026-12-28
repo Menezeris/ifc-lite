@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/photoSteps.ts a/apps/viewer/src/aim/photoSteps.ts
+index d5d9757e4..7e7cd6f64 100644
+--- b/apps/viewer/src/aim/photoSteps.ts
++++ a/apps/viewer/src/aim/photoSteps.ts
+@@ -35,7 +35,7 @@ const byTime = (a: SiteRecord, b: SiteRecord) => (a.takenAt ?? '').localeCompare
+ export function photoSteps(groups: readonly SiteRecordGroup<unknown>[], openId: string, linked: boolean): PhotoSteps | null {
+   const open = groups.flatMap((g) => g.items).find((r) => r.id === openId);
+   if (!open || open.kind === 'note') return null;
+-  const fits = (r: SiteRecord) => r.id === openId || (r.kind !== 'note');
++  const fits = (r: SiteRecord) => r.id === openId || (linked ? r.kind === 'pano360' : r.kind !== 'note');
+   const places = new Map<string, SiteRecord[]>();
+   for (const { storey, items } of groups) {
+     for (const r of items) {

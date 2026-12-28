@@ -1,0 +1,86 @@
+{
+  "canvas-lost-in-page": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/photoLook.test.tsx; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "c496d894ff472e593d6c8723aa16b21b14fcd9e6",
+    "production": [
+      "apps/viewer/src/aim/photoSphere.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/photoLook.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "late-answer-kept": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/photoLook.test.tsx; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "c496d894ff472e593d6c8723aa16b21b14fcd9e6",
+    "production": [
+      "apps/viewer/src/aim/photoLook.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/photoLook.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "no-look-without-model": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/photoLook.test.tsx; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "c496d894ff472e593d6c8723aa16b21b14fcd9e6",
+    "production": [
+      "apps/viewer/src/aim/AimPhotoLookSlot.tsx"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/photoLook.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "old-host-gets-nothing": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/photoLook.test.tsx; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "c496d894ff472e593d6c8723aa16b21b14fcd9e6",
+    "production": [
+      "apps/viewer/src/aim/capturePinsStore.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/photoLook.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "older-counts-as-place": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/photoSteps.test.ts; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "c496d894ff472e593d6c8723aa16b21b14fcd9e6",
+    "production": [
+      "apps/viewer/src/aim/photoSteps.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/photoSteps.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "plain-photo-linked": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/photoSteps.test.ts; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "c496d894ff472e593d6c8723aa16b21b14fcd9e6",
+    "production": [
+      "apps/viewer/src/aim/photoSteps.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/photoSteps.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}

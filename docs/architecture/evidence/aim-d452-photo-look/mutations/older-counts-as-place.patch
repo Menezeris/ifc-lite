@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/photoSteps.ts a/apps/viewer/src/aim/photoSteps.ts
+index 7fb63bb02..7e7cd6f64 100644
+--- b/apps/viewer/src/aim/photoSteps.ts
++++ a/apps/viewer/src/aim/photoSteps.ts
+@@ -45,7 +45,7 @@ export function photoSteps(groups: readonly SiteRecordGroup<unknown>[], openId:
+     }
+   }
+   const dates = [...(places.get(placeKey(open)) ?? [])].sort(byTime);
+-  const steps = [...places].map(([key, items]) => ({ key, record: [...items].sort(byTime).at(0)! }));
++  const steps = [...places].map(([key, items]) => ({ key, record: [...items].sort(byTime).at(-1)! }));
+   return {
+     dates,
+     date: dates.findIndex((r) => r.id === openId),
