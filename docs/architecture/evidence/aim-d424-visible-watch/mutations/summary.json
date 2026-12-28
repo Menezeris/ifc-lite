@@ -1,0 +1,86 @@
+{
+  "answers-while-streaming": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/visibleWatch.test.ts; that file has a green, attributable baseline.",
+    "base": "7b6f42130e1eda2846ab75756f8a4849b29a038a",
+    "head": "81129b982107ab9e59aa155c0b6c8d0aedc9028f",
+    "production": [
+      "apps/viewer/src/aim/visibleWatch.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/visibleWatch.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "answers-without-a-change": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/visibleWatch.test.ts; that file has a green, attributable baseline.",
+    "base": "7b6f42130e1eda2846ab75756f8a4849b29a038a",
+    "head": "81129b982107ab9e59aa155c0b6c8d0aedc9028f",
+    "production": [
+      "apps/viewer/src/aim/visibleWatch.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/visibleWatch.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "own-isolation-dropped": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/visibleWatch.test.ts; that file has a green, attributable baseline.",
+    "base": "7b6f42130e1eda2846ab75756f8a4849b29a038a",
+    "head": "81129b982107ab9e59aa155c0b6c8d0aedc9028f",
+    "production": [
+      "apps/viewer/src/aim/visibleWatch.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/visibleWatch.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "storey-named-as-whole": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/visibleWatch.test.ts; that file has a green, attributable baseline.",
+    "base": "7b6f42130e1eda2846ab75756f8a4849b29a038a",
+    "head": "81129b982107ab9e59aa155c0b6c8d0aedc9028f",
+    "production": [
+      "apps/viewer/src/aim/visibleWatch.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/visibleWatch.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "watch-never-ends": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/visibleWatch.test.ts; that file has a green, attributable baseline.",
+    "base": "7b6f42130e1eda2846ab75756f8a4849b29a038a",
+    "head": "81129b982107ab9e59aa155c0b6c8d0aedc9028f",
+    "production": [
+      "apps/viewer/src/aim/visibleWatch.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/visibleWatch.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "wholes-not-named": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/visibleWatch.test.ts; that file has a green, attributable baseline.",
+    "base": "7b6f42130e1eda2846ab75756f8a4849b29a038a",
+    "head": "81129b982107ab9e59aa155c0b6c8d0aedc9028f",
+    "production": [
+      "apps/viewer/src/aim/visibleWatch.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/visibleWatch.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}

@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/visibleWatch.ts a/apps/viewer/src/aim/visibleWatch.ts
+index 68d155713..9d6835794 100644
+--- b/apps/viewer/src/aim/visibleWatch.ts
++++ a/apps/viewer/src/aim/visibleWatch.ts
+@@ -49,7 +49,7 @@ export function visibleGuids(models: ReadonlyMap<string, VisibleModel>, refs: re
+       if (seen.has(id) || isSpatialStructureTypeName(store.entities.getTypeName(id))) break;
+       seen.add(id);
+       const whole = store.entities.getGlobalId(id);
+-      if (whole) seen.add(id);
++      if (whole) guids.add(whole);
+     }
+   }
+   return [...guids];
