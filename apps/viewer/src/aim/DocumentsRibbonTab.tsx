@@ -36,7 +36,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { Boxes, Camera, ClipboardCheck, ScanLine, FileUp, History, ListChecks, Map as MapIcon, MapPin, Package, QrCode, RotateCcw } from 'lucide-react';
+import { Boxes, Camera, ClipboardCheck, ScanLine, FileUp, History, ListChecks, Map as MapIcon, Package, QrCode, RotateCcw } from 'lucide-react';
 import { useViewerStore } from '@/store';
 import { useCapturePinsStore } from './capturePinsStore';
 import {
@@ -85,9 +85,9 @@ const AimModelsRibbonGroup = lazy(() =>
 const AimUnderlaysMenu = lazy(() =>
   import('./AimUnderlaysMenu').then((m) => ({ default: m.AimUnderlaysMenu })),
 );
-// Lazy: the 360 photos of the project (AIM D-421), the same menu primitives.
-const AimPanoramasMenu = lazy(() =>
-  import('./AimPanoramasMenu').then((m) => ({ default: m.AimPanoramasMenu })),
+// Lazy: photos, 360 photos and notes from site with their pins (AIM D-448), the same menu primitives.
+const AimSiteRecordsMenu = lazy(() =>
+  import('./AimSiteRecordsMenu').then((m) => ({ default: m.AimSiteRecordsMenu })),
 );
 const MODELS_UI: ModelsRibbonUi = {
   Group: RibbonGroup,
@@ -140,10 +140,7 @@ export function DocumentsRibbonTab() {
   const digitizeSheet = useAimDigitize((st) => st.activeDoc ?? st.lastSheet);
   const frontDoc = useViewerStore((s) => s.activeDocTabId);
   const agentPackage = useAimDigitize((st) => (frontDoc ? agentPackageOf(st.sheets[frontDoc]) : null));
-  // AIM D-278: photo and note pins are off by default; the toggle shows them all in 3D and on plans.
-  const hasPins = useCapturePinsStore((st) => st.pins.length > 0);
-  const hasPanoramas = useCapturePinsStore((st) => st.panoramas.length > 0);
-  const pinsVisible = useCapturePinsStore((st) => st.visible);
+  const hasRecords = useCapturePinsStore((st) => st.records.length > 0);
   const icddBusy = useAimIcdd((st) => isBusy(st.run));
   // The library buttons run the same registered `panel:*` commands as the
   // command palette (surface-commands-panels.ts), so ribbon and palette share
@@ -183,9 +180,9 @@ export function DocumentsRibbonTab() {
         </>
       )}
 
-      {(quickRecord || hasPins || hasPanoramas) && (
+      {(quickRecord || hasRecords) && (
         <>
-          {/* AIM D-404: the platform's Quick record for the selection; the pins of what is recorded beside it. */}
+          {/* AIM D-404: the platform's Quick record for the selection; what is recorded, its list and pins, beside it (D-448). */}
           <RibbonGroup label={t('aimFork.quickRecord.group')}>
             {quickRecord && <RibbonContentLargeButton
               icon={Camera}
@@ -196,21 +193,9 @@ export function DocumentsRibbonTab() {
               tooltip={t('aimFork.quickRecord.hint')}
               onClick={() => sendQuickRecord()}
             />}
-            {hasPins && (
-              <RibbonContentLargeButton
-                icon={MapPin}
-                contentLabel={t('aimFork.records.pinsLabel')}
-                contentSource="extension"
-                contentId="aim-capture-pins"
-                data-ribbon-extension="aim-capture-pins"
-                tooltip={t('aimFork.records.pinsHint')}
-                active={pinsVisible}
-                onClick={() => useCapturePinsStore.getState().setVisible(!pinsVisible)}
-              />
-            )}
-            {hasPanoramas && (
+            {hasRecords && (
               <Suspense fallback={null}>
-                <AimPanoramasMenu ui={UNDERLAYS_UI} />
+                <AimSiteRecordsMenu ui={UNDERLAYS_UI} />
               </Suspense>
             )}
           </RibbonGroup>

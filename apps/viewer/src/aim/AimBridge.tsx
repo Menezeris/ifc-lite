@@ -264,10 +264,10 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
           useAimPanelStore.getState().resolve(e.data.guid, { reason: e.data.reason });
           break;
         case 'CAPTURES_LOAD':
-          // Reality Capture pins (D-073): host pushes capture points with world
-          // coords; the billboard layer (CapturePinLayer) renders them.
-          useCapturePinsStore.getState().setPins(e.data.captures); useCapturePinsStore.getState().setPanoramas(e.data.panoramas);
-          if (e.data.show) useCapturePinsStore.getState().setVisible(true); // AIM D-284: host time filter on
+          useCapturePinsStore.getState().load(e.data); // pins (D-073, drawn by CapturePinLayer) and the list of records (D-448)
+          break;
+        case 'CAPTURE_OPEN': // the record open in the host, null = closed (AIM D-448)
+          useCapturePinsStore.getState().selectPin(typeof e.data.id === 'string' ? e.data.id : null);
           break;
         case 'AIM_TREE_DECORATIONS':
           // Per-GUID badge counts (D-077) — HierarchyPanel rows render pills.

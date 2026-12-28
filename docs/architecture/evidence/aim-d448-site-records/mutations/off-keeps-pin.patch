@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/capturePinsStore.ts a/apps/viewer/src/aim/capturePinsStore.ts
+index 1ccd009be..2cc711216 100644
+--- b/apps/viewer/src/aim/capturePinsStore.ts
++++ a/apps/viewer/src/aim/capturePinsStore.ts
+@@ -57,7 +57,7 @@ export const useCapturePinsStore = create<CapturePinsState>((set, get) => ({
+   setVisible: (visible) => set((s) => ({
+     visible,
+     // Off means off (AIM D-448): the pin of a photo opened earlier stayed. Only the photo the 3D looks from keeps its own.
+-    selectedId: s.selectedId,
++    selectedId: visible || usePhotoCamera.getState().camera ? s.selectedId : null,
+   })),
+   selectPin: (selectedId) => set({ selectedId }),
+   setEmitClick: (emitClick) => set({ emitClick }),

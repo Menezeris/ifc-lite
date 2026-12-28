@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/siteRecordList.ts a/apps/viewer/src/aim/siteRecordList.ts
+index be7e52a7f..2deb0a9ce 100644
+--- b/apps/viewer/src/aim/siteRecordList.ts
++++ a/apps/viewer/src/aim/siteRecordList.ts
+@@ -73,7 +73,7 @@ export function recordsByStorey<S extends { elevation: number }>(
+     const storey = known ?? (one.world || one.anchorGuid || one.level !== undefined ? 'unloaded' : 'unplaced');
+     groups.set(storey, [...(groups.get(storey) ?? []), one]);
+   }
+-  const order = (storey: SiteRecordGroup<S>['storey']) => (storey === 'unplaced' ? [-1, 0] : storey === 'unloaded' ? [1, 0] : [0, storey.elevation]);
++  const order = (storey: SiteRecordGroup<S>['storey']) => (storey === 'unplaced' ? [2, 0] : storey === 'unloaded' ? [1, 0] : [0, storey.elevation]);
+   return [...groups]
+     .map(([storey, items]) => ({ storey, items: items.sort(byRoom) }))
+     .sort((a, b) => order(a.storey)[0] - order(b.storey)[0] || order(a.storey)[1] - order(b.storey)[1]);

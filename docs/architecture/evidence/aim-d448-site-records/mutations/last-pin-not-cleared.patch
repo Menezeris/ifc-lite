@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/CapturePinLayer.tsx a/apps/viewer/src/aim/CapturePinLayer.tsx
+index 74846a2ea..b2e6efafe 100644
+--- b/apps/viewer/src/aim/CapturePinLayer.tsx
++++ a/apps/viewer/src/aim/CapturePinLayer.tsx
+@@ -130,7 +130,7 @@ export function CapturePinLayer() {
+     }
+     let raf: number | null = null;
+     // Null, not '': with no pin left the first pass must still clear those drawn before (AIM D-448).
+-    let lastSerialized: string | null = '';
++    let lastSerialized: string | null = null;
+     const tick = () => {
+       const next: ProjectedPin[] = placedRef.current.map((p) => {
+         const points = viewOutline(p).map((w) => project(w));

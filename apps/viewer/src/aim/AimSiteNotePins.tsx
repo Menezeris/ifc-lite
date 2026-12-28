@@ -26,6 +26,7 @@ export function AimPlanSiteNotePins({ docId, page }: { docId: string; page: numb
   const placement = useViewerStore((s) => s.underlayDrawings.get(docId)?.placement ?? null);
   const pins = usePlacedPins();
   const clickPin = useCapturePinsStore((s) => s.clickPin);
+  const selectedId = useCapturePinsStore((s) => s.selectedId);
   const placing = useSiteNotePlace((s) => s.placing);
   const offset = useModelOffset();
   const onPage = placement && placement.page === page;
@@ -63,7 +64,7 @@ export function AimPlanSiteNotePins({ docId, page }: { docId: string; page: numb
             type="button"
             title={pin.name}
             data-aim-plan-site-note={pin.id}
-            className={`absolute z-20 flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-background text-white shadow hover:brightness-90 ${PIN_TONES[pinTone(pin, false)].badge}`}
+            className={`absolute z-20 flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-background text-white shadow hover:brightness-90 ${PIN_TONES[pinTone(pin, selectedId === pin.id)].badge}`}
             style={{ left: `${at.left}%`, top: `${at.top}%` }}
             onClick={(e) => {
               e.stopPropagation();

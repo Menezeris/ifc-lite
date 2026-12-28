@@ -1,0 +1,72 @@
+{
+  "aligned-guessed": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/siteRecordList.test.ts; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "2877a513bc49b112b7b0ebdca4cc2a8987165f18",
+    "production": [
+      "apps/viewer/src/aim/siteRecordList.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/siteRecordList.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "bad-place-kept": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/siteRecordList.test.ts; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "2877a513bc49b112b7b0ebdca4cc2a8987165f18",
+    "production": [
+      "apps/viewer/src/aim/siteRecordList.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/siteRecordList.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "last-pin-not-cleared": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/siteNotePins.test.tsx; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "2877a513bc49b112b7b0ebdca4cc2a8987165f18",
+    "production": [
+      "apps/viewer/src/aim/CapturePinLayer.tsx"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/siteNotePins.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "off-keeps-pin": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/siteNotePins.test.tsx; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "2877a513bc49b112b7b0ebdca4cc2a8987165f18",
+    "production": [
+      "apps/viewer/src/aim/capturePinsStore.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/siteNotePins.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "unplaced-first": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/siteRecordList.test.ts; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "2877a513bc49b112b7b0ebdca4cc2a8987165f18",
+    "production": [
+      "apps/viewer/src/aim/siteRecordList.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/siteRecordList.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}
