@@ -18,6 +18,10 @@ const MAX_SIZE_MM = 1_000_000;
 const SNAP_DEG = 3;
 /** The ends of a shape this close (px) close it. */
 const CLOSE_PX = 14;
+/** The least width of a cross made from a drag along a wall (px). */
+const CROSS_PX = 16;
+/** The tail of an arrow to a tapped place, in % of the page. */
+const TAIL = 6;
 
 const percent = (v: number) => +Math.min(100, Math.max(0, v)).toFixed(3);
 const inPage = (page: Box, p: Px): RealityPoint => ({ x: percent(((p.x - page.left) / page.width) * 100), y: percent(((p.y - page.top) / page.height) * 100) });
@@ -59,13 +63,51 @@ export const isClosed = (points: readonly RealityPoint[]): boolean => {
   return points.length > 3 && !!a && !!b && a.x === b.x && a.y === b.y;
 };
 
-/** "2 100" -> 2100; null = empty, undefined = not a size in whole millimetres. */
-export function sizeOf(typed: string): number | null | undefined {
-  const text = typed.replace(/\s/gu, '').replace(/mm$/iu, '');
-  if (!text) return null;
-  const mm = /^\d{1,7}$/u.test(text) ? Number(text) : 0;
-  return mm >= 1 && mm <= MAX_SIZE_MM ? mm : undefined;
+/** The page and the way of the pointer as every kind of mark the words of a person may mean. A tap is a place: an arrow to it, or a cross over the element there. */
+export function shapesFromPath(page: Box, path: readonly Px[], element: Box | null): Partial<Record<RealityTool, RealityPoint[]>> | null {
+  const line = shapeFromPath('line', page, path);
+  const [a, b] = [path[0], path.at(-1)];
+  if (!a || !b || page.width <= 0 || page.height <= 0) return null;
+  if (line) {
+    // along a wall there is no box to cross out, so it gets the thickness a pen would give it
+    const [x, y] = [CROSS_PX - Math.abs(b.x - a.x), CROSS_PX - Math.abs(b.y - a.y)].map((v) => Math.max(0, v) / 2) as [number, number];
+    const box = [{ x: Math.min(a.x, b.x) - x, y: Math.min(a.y, b.y) - y }, { x: Math.max(a.x, b.x) + x, y: Math.max(a.y, b.y) + y }];
+    return { line, dim: line, arrow: [inPage(page, a), inPage(page, b)], cross: box.map((p) => inPage(page, p)) };
+  }
+  const tip = inPage(page, a);
+  const arrow = [{ x: percent(tip.x + (tip.x > 50 ? -TAIL : TAIL)), y: percent(tip.y + (tip.y > 50 ? -TAIL : TAIL)) }, tip];
+  if (!element) return { arrow };
+  const [x, y] = [element.left * 100, element.top * 100];
+  return { arrow, cross: [{ x: percent(x), y: percent(y) }, { x: percent(x + element.width * 100), y: percent(y + element.height * 100) }] };
 }
+
+const UNIT = { mm: 1, cm: 10, m: 1000 } as const;
+
+/**
+ * A size as people write it, in millimetres: "2 100", "90 cm", "2,91", "1 m 20". Without a unit whole numbers are millimetres and decimals metres; the
+ * panel shows what was understood. null = empty, undefined = not a size.
+ */
+export function sizeOf(typed: string): number | null | undefined {
+  const text = typed.replace(/\s/gu, '').replace(/,/gu, '.').toLowerCase();
+  if (!text) return null;
+  const both = /^(\d{1,4})m(\d{1,2})(?:cm)?$/u.exec(text);
+  const one = /^(\d{1,7}(\.\d{1,3})?)(mm|cm|m)?$/u.exec(text);
+  if (!both && !one) return undefined;
+  const mm = both ? Number(both[1]) * 1000 + Number(both[2]) * 10 : Number(one![1]) * UNIT[(one![3] as keyof typeof UNIT | undefined) ?? (one![2] ? 'm' : 'mm')];
+  const whole = Math.round(mm);
+  return whole >= 1 && whole <= MAX_SIZE_MM ? whole : undefined;
+}
+
+/** The dictated words in the fields of a mark: a size goes to its own field where the kind has one, otherwise it stays in the sentence. */
+export function spokenInto(draft: RealityDraft): RealityDraft {
+  if (!draft.said) return draft;
+  const { spoken, before } = draft.said;
+  const sized = spoken.size_mm !== null && draft.kind !== 'cross' && draft.kind !== 'arrow';
+  const words = sized ? spoken.rest : spoken.text;
+  return { ...draft, text: joined(before.text, words), size: sized ? String(spoken.size_mm) : before.size };
+}
+
+export const joined = (before: string, words: string): string => [before.trim(), words].filter(Boolean).join(' ');
 
 /** What a mark needs before it says something: an arrow its text, a dimension its size. */
 export function missing(d: Pick<RealityDraft, 'kind' | 'text' | 'size'>): 'needText' | 'needSize' | null {
