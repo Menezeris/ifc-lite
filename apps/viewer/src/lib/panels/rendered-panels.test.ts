@@ -38,7 +38,8 @@ describe('rendered panels', () => {
   it('shows Properties when the active panel is detached, and the split only beside a shown panel', () => {
     const detached = (ids: WorkspacePanelId[]) => (id: WorkspacePanelId) => ids.includes(id);
     assert.deepEqual(sidebarPaneContent('lens', 'clash', detached(['lens'])), { shown: 'properties', secondary: 'clash' });
-    assert.deepEqual(sidebarPaneContent('lens', 'clash', detached(['lens', 'properties'])), { shown: null, secondary: null });
+    assert.deepEqual(sidebarPaneContent('lens', 'clash', detached(['lens', 'properties'])), { shown: 'clash', secondary: null }, 'AIM: the lower half takes the pane');
+    assert.deepEqual(sidebarPaneContent('lens', null, detached(['lens', 'properties'])), { shown: null, secondary: null });
     assert.deepEqual(sidebarPaneContent('lens', 'lens', detached([])), { shown: 'lens', secondary: null });
   });
 

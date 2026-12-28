@@ -141,8 +141,8 @@ export type InboundMessage =
   | { source: typeof SOURCE; type: 'FOCUS'; guids: string[]; /** false = bez rámovania kamery (detail overenia výmer má vlastný pohľad, D-185 UI) */ frame?: boolean }
   // Výber ako klik myšou (D-082 v AIM repe): selekcia, panel a kamera; ENTITY_SELECTED sa echuje hostovi.
   // `panel` (D-113): sekcia a zvýraznená vlastnosť (validuje lenivý SELECT); `guids` = viac prvkov (#217);
-  // `visible: true` bez `guid` = všetky práve viditeľné prvky (#315); `at` = podľa miesta na obrazovke (D-422, selectAtPlan.ts).
-  | { source: typeof SOURCE; type: 'SELECT'; guid?: string; guids?: string[]; visible?: boolean; at?: unknown; panel?: unknown }
+  // `visible: true` bez `guid` = všetky práve viditeľné prvky (#315); `at` = podľa miesta na obrazovke (D-422, selectAtPlan.ts); `still` = výber iného okna platformy (D-434), kamera a panely ostanú.
+  | { source: typeof SOURCE; type: 'SELECT'; guid?: string; guids?: string[]; visible?: boolean; at?: unknown; panel?: unknown; still?: true }
   | { source: typeof SOURCE; type: 'HIGHLIGHT_FILTER'; guids: string[] }
   | { source: typeof SOURCE; type: 'CLEAR_FILTER' }
   // AI dock viewer ops (D-066 in the AIM repo) — colorize/visibility over

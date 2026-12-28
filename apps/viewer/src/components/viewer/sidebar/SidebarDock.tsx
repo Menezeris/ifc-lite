@@ -24,6 +24,9 @@ import { ActivityBar } from './ActivityBar';
 import { SidebarPanelHost } from './SidebarPanelHost';
 import { sidebarPaneDrawn } from '@/lib/panels/rendered-panels';
 import { useEmptyStartFoldsSidebarPane } from '../welcome/useEmptyStartFold';
+// >>> AIM-FORK: a column whose panels all float is not drawn, the 3D takes its place
+import { useRightPaneEmpty } from '@/aim/useRightPaneEmpty';
+// <<< AIM-FORK
 
 const ACTIVITY_BAR_PX = 48; // w-12
 // Mirrors the clamp in sidebarSlice so the live drag matches what is persisted.
@@ -35,6 +38,9 @@ export function SidebarDock() {
   const mode = useViewerStore((s) => s.sidebarMode);
   // The start screen folds a Properties-only pane; the stored mode is untouched.
   const foldedForStart = useEmptyStartFoldsSidebarPane();
+  // >>> AIM-FORK
+  const paneEmpty = useRightPaneEmpty();
+  // <<< AIM-FORK
   const widthPct = useViewerStore((s) => s.sidebarWidthPct);
   const setSidebarWidthPct = useViewerStore((s) => s.setSidebarWidthPct);
 
@@ -112,7 +118,9 @@ export function SidebarDock() {
 
   return (
     <div ref={rootRef} className="flex h-full shrink-0">
-      {sidebarPaneDrawn(mode, foldedForStart) && (
+      {/* >>> AIM-FORK */}
+      {sidebarPaneDrawn(mode, foldedForStart) && !paneEmpty && (
+      /* <<< AIM-FORK */
         <>
           {/* Resize handle */}
           {/* >>> AIM-FORK: AIM #211 — the 6 px handle sat flush against the canvas, and a grab that missed

@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/AimInspectorTabs.tsx a/apps/viewer/src/aim/AimInspectorTabs.tsx
+index 89df3bd7..cb7c9cc7 100644
+--- b/apps/viewer/src/aim/AimInspectorTabs.tsx
++++ a/apps/viewer/src/aim/AimInspectorTabs.tsx
+@@ -56,7 +56,7 @@ export function AimInspectorTabs() {
+     <div data-aim-inspector hidden={!hasHistory && !hasRow && earlier.length === 0} className="mx-3 my-1 shrink-0">
+       <div className="flex flex-wrap gap-x-4">
+         {hasRow && (
+-          <button type="button" onClick={() => sendRegisterAction('register_files')} title={t('aimFork.register.elementHint')}
++          <button type="button" onClick={() => sendRegisterAction('register_database')} title={t('aimFork.register.elementHint')}
+             className="flex min-h-8 items-center gap-1.5 text-xs font-medium text-primary hover:underline" data-aim-element-register>
+             <Database className="size-3.5" aria-hidden />
+             {t('aimFork.register.element')}

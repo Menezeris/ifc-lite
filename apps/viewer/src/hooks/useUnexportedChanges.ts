@@ -11,6 +11,9 @@
 import { useEffect, useMemo } from 'react';
 import { useViewerStore } from '@/store';
 import { useModelRoster } from './useModelRoster';
+// >>> AIM-FORK: the platform does not unload a viewer with unsaved edits (AIM D-434)
+import { useAimUnsavedEdits } from '@/aim/aimUnsavedEdits';
+// <<< AIM-FORK
 import { collectChangedModels, totalChangeCount, type ChangedModelsResult } from '@/lib/export/model-changes';
 
 /**
@@ -45,6 +48,9 @@ export function useChangedModels(): ChangedModelsResult {
  */
 export function useUnexportedChangesGuard(): void {
   const hasUnexportedChanges = totalChangeCount(useChangedModels()) > 0;
+  // >>> AIM-FORK: the platform does not unload a viewer with unsaved edits (AIM D-434)
+  useAimUnsavedEdits(hasUnexportedChanges);
+  // <<< AIM-FORK
   useEffect(() => {
     if (!hasUnexportedChanges) return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
