@@ -44,6 +44,10 @@ export interface PhotoCameraRequest extends PhotoPose {
   label?: string;
   cross?: boolean;
   locked?: boolean;
+  /** The record of the photo in the host: where the bar goes from (AIM D-452). */
+  photo?: string;
+  /** Not of the host: on a phone the quick look changes between the photo and the model from the same place (AIM D-452). */
+  local?: true;
 }
 
 /** Straight up or down has no heading, so the view stops just before. */
@@ -111,6 +115,7 @@ export function parsePhotoCamera(data: unknown): { camera: PhotoCameraRequest | 
       ...(typeof c.label === 'string' && c.label ? { label: c.label.slice(0, 200) } : {}),
       ...(typeof c.cross === 'boolean' ? { cross: c.cross } : {}),
       ...(typeof c.locked === 'boolean' ? { locked: c.locked } : {}),
+      ...(typeof c.photo === 'string' && c.photo ? { photo: c.photo } : {}),
     },
   };
 }
@@ -139,14 +144,15 @@ export function setPhotoCameraPost(next: typeof post): void {
 }
 
 export function postPhotoCamera(message: PhotoCameraMessage): void {
-  post?.(message);
+  if (!usePhotoCamera.getState().camera?.local) post?.(message);
 }
 
 /** The user leaves the photo from the 3D view: works also when no host answers any more. */
 export function endPhotoCamera(): void {
-  if (!usePhotoCamera.getState().camera) return;
+  const { camera } = usePhotoCamera.getState();
+  if (!camera) return;
   usePhotoCamera.setState({ camera: null, away: false });
-  postPhotoCamera({ source: SOURCE, type: 'PHOTO_ENDED' });
+  if (!camera.local) postPhotoCamera({ source: SOURCE, type: 'PHOTO_ENDED' });
 }
 
 /** The user moved the 3D view elsewhere: the photo does not pull it back. */

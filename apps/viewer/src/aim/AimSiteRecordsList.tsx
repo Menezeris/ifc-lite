@@ -4,21 +4,19 @@
 
 /**
  * What is recorded on site, one list by storey and room (AIM D-448): photos, 360 photos and notes, with the switch of their
- * pins on top and a filter by kind. A click opens the record in the host as a click on its pin does, a 360 photo beside the
- * model. The same list in the ribbon's menu and, on a phone, in Panels; `menu` = the rows of the place it stands in.
+ * pins on top and a filter by kind. A click does what a click on its pin does: a photo shows here at once (AIM D-452), a note
+ * opens in the host. The same list in the ribbon's menu and, on a phone, in Panels; `menu` = the rows of the place it stands in.
  */
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
-import { useFloorplanView } from '@/hooks/useFloorplanView';
 import { useTranslation, type TranslationKey } from '@/i18n';
-import { useViewerStore } from '@/store';
 import { Chip, type UnderlaysMenuUi } from './AimUnderlaysMenu';
 import { PIN_TONES, pinIcon, pinTone } from './capturePinLook.js';
-import { anchorBoundsLookup, useModelOffset, type ModelsLike } from './capturePinPlace.js';
 import { useCapturePinsStore } from './capturePinsStore.js';
 import { endPhotoCamera, usePhotoCamera } from './photoCamera.js';
-import { kindsOf, recordsByStorey, type SiteRecord, type SiteRecordKind } from './siteRecordList.js';
+import { kindsOf, type SiteRecord, type SiteRecordKind } from './siteRecordList.js';
+import { useSiteRecordGroups } from './useSiteRecordGroups.js';
 
 export type SiteRecordsRows = Pick<UnderlaysMenuUi['menu'], 'CheckboxItem' | 'Item' | 'Label' | 'Separator'>;
 
@@ -39,19 +37,12 @@ export function AimSiteRecordsList({ menu, onOpen }: { menu: SiteRecordsRows; on
   const setVisible = useCapturePinsStore((s) => s.setVisible);
   const filtered = useCapturePinsStore((s) => s.filtered);
   const clickPin = useCapturePinsStore((s) => s.clickPin);
-  const models = useViewerStore((s) => s.models);
-  const { storeyOptions } = useFloorplanView();
-  const offset = useModelOffset();
   const [chosen, setChosen] = useState<SiteRecordKind | null>(null);
 
   const kinds = kindsOf(records);
   const kind = kinds.some((k) => k.kind === chosen) ? chosen : null;
-  const shown = kind ? records.filter((r) => r.kind === kind) : records;
-  const boundsOf = anchorBoundsLookup(models as unknown as ModelsLike, shown.length);
-  const heightOf = (r: SiteRecord) => {
-    const y = r.world?.y ?? (r.anchorGuid ? boundsOf(r.anchorGuid)?.min.y : undefined);
-    return y === undefined ? (r.level ?? null) : y + offset.y;
-  };
+  const shown = useMemo(() => (kind ? records.filter((r) => r.kind === kind) : records), [records, kind]);
+  const groups = useSiteRecordGroups(shown);
 
   return (
     <div data-aim-site-records>
@@ -73,7 +64,7 @@ export function AimSiteRecordsList({ menu, onOpen }: { menu: SiteRecordsRows; on
           ))}
         </div>
       )}
-      {recordsByStorey(shown, storeyOptions, heightOf).map(({ storey, items }) => (
+      {groups.map(({ storey, items }) => (
         <div key={typeof storey === 'string' ? storey : `${storey.elevation} ${storey.name}`}>
           <menu.Separator />
           <menu.Label className="text-xs text-muted-foreground">

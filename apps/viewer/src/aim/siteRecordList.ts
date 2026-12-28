@@ -20,9 +20,17 @@ export interface SiteRecord {
   anchorGuid?: string;
   /** The floor of a room no loaded model draws, IFC metres. */
   level?: number;
+  /** Photos of one place share it (AIM D-284, D-452); without it the photo stands alone. */
+  place?: string;
+  /** The direction of the photo, of a 360 photo its middle column: radians, 0 = IFC +Y, counter-clockwise. */
+  yaw?: number;
+  pitch?: number;
+  /** The host can open it beside the model. */
+  beside: boolean;
 }
 
 const KINDS: readonly unknown[] = ['photo', 'pano360', 'note'] satisfies SiteRecordKind[];
+const number = (v: unknown) => (Number.isFinite(v) ? (v as number) : undefined);
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 
 /** The host's list, without what is not a record; an older host sends none. */
@@ -36,7 +44,8 @@ export function readSiteRecords(raw: unknown): SiteRecord[] {
     const world = at && [at.x, at.y, at.z].every(Number.isFinite) ? (at as SiteRecord['world']) : undefined;
     return [{
       id, kind: r.kind as SiteRecordKind, personal: r.personal === true, name: text(r.name), room: text(r.room), takenAt: text(r.takenAt),
-      aligned: r.aligned === true, world, anchorGuid: text(r.anchorGuid), level: Number.isFinite(r.level) ? (r.level as number) : undefined,
+      aligned: r.aligned === true, world, anchorGuid: text(r.anchorGuid), level: number(r.level),
+      place: text(r.place), yaw: number(r.yaw), pitch: number(r.pitch), beside: r.beside === true,
     }];
   });
 }

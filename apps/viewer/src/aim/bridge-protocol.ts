@@ -167,7 +167,7 @@ export type InboundMessage =
   // host owns the iframe src, and changing it reloads the whole viewer).
   | { source: typeof SOURCE; type: 'DOCUMENT_OPEN'; documentId: string; page?: number; region?: unknown; highlights?: unknown; digitize?: unknown } // region: D-117, highlights: D-123, docRegion.ts; digitize: D-321, sheetPlace.ts
   // Capture pins (D-073) after MODELS_LOADED; D-284 `show: true` = the host filters photos by time, pins turn on.
-  | { source: typeof SOURCE; type: 'CAPTURES_LOAD'; captures: CapturePinWire[]; show?: boolean; filtered?: boolean; records?: unknown /* readSiteRecords, AIM D-448 */ }
+  | { source: typeof SOURCE; type: 'CAPTURES_LOAD'; captures: CapturePinWire[]; show?: boolean; filtered?: boolean; records?: unknown /* readSiteRecords, AIM D-448 */; look?: unknown /* true = answers CAPTURE_LOOK, AIM D-452 */ }
   | { source: typeof SOURCE; type: 'CAPTURE_OPEN'; id: string | null } // AIM D-448: the record open in the host; its pin stays with the pins off, null = closed
   // AIM tree decorations (D-077): per-GUID badge counts for HierarchyPanel, pushed after MODELS_LOADED like the loads above.
   | { source: typeof SOURCE; type: 'AIM_TREE_DECORATIONS'; decorations: Record<string, AimTreeDecoration> };
@@ -185,7 +185,7 @@ export type OutboundMessage =
   | { source: typeof SOURCE; type: 'UNDERLAY_SAVE'; documentId: string; georef: unknown; page?: number; calibrationIndex?: number }
   // A reality-capture pin was clicked in 3D (D-073) — the host opens the
   // capture's gallery / 360° panorama for the given capture point id.
-  | { source: typeof SOURCE; type: 'CAPTURE_PIN_CLICK'; captureId: string }
+  | { source: typeof SOURCE; type: 'CAPTURE_PIN_CLICK'; captureId: string; view?: 'record' | 'compare' | 'step' /* AIM D-452 */ }
   // A document tab was opened/closed in the viewer (D-075) — host-side
   // recents / analytics; the viewer expects no reply.
   | { source: typeof SOURCE; type: 'DOCUMENT_EVENT'; documentId: string; event: 'opened' | 'closed' };

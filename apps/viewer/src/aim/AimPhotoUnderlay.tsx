@@ -59,9 +59,9 @@ export function AimPhotoUnderlay({ eyeY }: { eyeY: number | null }) {
   return (
     <div className="relative shrink-0" data-aim-photo-underlay>
       <div className="flex">
-        <button type="button" aria-pressed={anyOn} className={`${BUTTON} px-3 ${look(anyOn)}`} onClick={onMain}>
+        <button type="button" aria-pressed={anyOn} title={t('aimFork.photoUnderlay.label')} className={`${BUTTON} px-3 ${look(anyOn)}`} onClick={onMain}>
           <MapIcon className="h-4 w-4" aria-hidden="true" />
-          <span className="max-sm:sr-only">{t('aimFork.photoUnderlay.label')}</span>
+          <span className="@max-3xl:sr-only">{t('aimFork.photoUnderlay.label')}</span>
         </button>
         {plans.length > 1 && (
           <button type="button" aria-expanded={open} aria-label={t('aimFork.photoUnderlay.choose')} title={t('aimFork.photoUnderlay.choose')}

@@ -17,7 +17,14 @@ import { create } from 'zustand';
 
 import type { CapturePinWire } from './bridge-protocol.js';
 import { usePhotoCamera } from './photoCamera.js';
+import { askPhotoFile, dropPhotoFile } from './photoLook.js';
 import { readSiteRecords, type SiteRecord } from './siteRecordList.js';
+
+/**
+ * What the host should do with the record (AIM D-452): open it, open it beside the model and turn both together, or go there from
+ * the photo already linked. None = as before the quick look.
+ */
+export type CaptureView = 'record' | 'compare' | 'step';
 
 interface CapturePinsState {
   /** Capture points to billboard (world coords in the viewer Y-up frame). */
@@ -28,18 +35,30 @@ interface CapturePinsState {
   filtered: boolean;
   /** The record open beside the viewer or over it, or null: its pin shows also with the others off. The host says when it closes. */
   selectedId: string | null;
+  /** The record open in the host, null when none is (AIM D-448). */
+  openId: string | null;
+  /** The photo of the quick look over the 3D view (AIM D-452). */
+  lookId: string | null;
+  /** The host can hand over the pictures; an older one opens every record itself. */
+  canLook: boolean;
+  /** A 3D view is there to look over; without an open model there is none and the photo takes the whole viewer. */
+  hasView: boolean;
   /** All pins shown in 3D and on plans (AIM D-278): off by default, the list of records toggles it; the pin of an open record always shows. */
   visible: boolean;
   /** Emitter installed by AimBridge — posts CAPTURE_PIN_CLICK to the host. */
-  emitClick: ((captureId: string) => void) | null;
+  emitClick: ((captureId: string, view?: CaptureView) => void) | null;
   setPins: (pins: CapturePinWire[]) => void;
   /** CAPTURES_LOAD of the host. */
-  load: (data: { captures: CapturePinWire[]; records?: unknown; filtered?: boolean; show?: boolean }) => void;
+  load: (data: { captures: CapturePinWire[]; records?: unknown; filtered?: boolean; show?: boolean; look?: unknown }) => void;
   setVisible: (visible: boolean) => void;
+  /** CAPTURE_OPEN of the host. */
   selectPin: (id: string | null) => void;
-  setEmitClick: (fn: ((captureId: string) => void) | null) => void;
-  /** User clicked a pin in 3D: select it and notify the host. */
+  setEmitClick: (fn: CapturePinsState['emitClick']) => void;
+  /** A pin or a thumbnail was clicked: a photo shows here at once, any other record opens in the host. */
   clickPin: (id: string) => void;
+  /** Opens the record in the host; the quick look ends. */
+  openRecord: (id: string, view: CaptureView) => void;
+  closeLook: () => void;
 }
 
 export const useCapturePinsStore = create<CapturePinsState>((set, get) => ({
@@ -47,11 +66,15 @@ export const useCapturePinsStore = create<CapturePinsState>((set, get) => ({
   records: [],
   filtered: false,
   selectedId: null,
+  openId: null,
+  lookId: null,
+  canLook: false,
+  hasView: false,
   visible: false,
   emitClick: null,
   setPins: (pins) => set({ pins }),
-  load: ({ captures, records, filtered, show }) => {
-    set({ pins: captures, records: readSiteRecords(records), filtered: filtered === true });
+  load: ({ captures, records, filtered, show, look }) => {
+    set({ pins: captures, records: readSiteRecords(records), filtered: filtered === true, canLook: look === true });
     if (show) get().setVisible(true); // AIM D-284: a time filter came on in the host
   },
   setVisible: (visible) => set((s) => ({
@@ -59,10 +82,29 @@ export const useCapturePinsStore = create<CapturePinsState>((set, get) => ({
     // Off means off (AIM D-448): the pin of a photo opened earlier stayed. Only the photo the 3D looks from keeps its own.
     selectedId: visible || usePhotoCamera.getState().camera ? s.selectedId : null,
   })),
-  selectPin: (selectedId) => set({ selectedId }),
-  setEmitClick: (emitClick) => set({ emitClick }),
+  selectPin: (openId) => set((s) => ({ openId, selectedId: s.lookId ?? openId })),
+  setEmitClick: (emitClick) => {
+    if (!emitClick) get().closeLook();
+    set({ emitClick });
+  },
   clickPin: (id) => {
+    const record = get().records.find((r) => r.id === id);
+    if (get().canLook && record && record.kind !== 'note') {
+      set({ selectedId: id, lookId: id });
+      askPhotoFile(id);
+      return;
+    }
     set({ selectedId: id });
     get().emitClick?.(id);
+  },
+  openRecord: (id, view) => {
+    get().closeLook();
+    set({ selectedId: id });
+    get().emitClick?.(id, view);
+  },
+  closeLook: () => {
+    if (!get().lookId) return;
+    set((s) => ({ lookId: null, selectedId: s.openId }));
+    dropPhotoFile();
   },
 }));

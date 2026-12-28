@@ -17,15 +17,19 @@ import { useTranslation } from '@/i18n';
 import { getGlobalRenderer } from '@/lib/renderer-ref';
 import { useViewerStore } from '@/store';
 import { AimPhotoBar } from './AimPhotoBar.js';
+import { AimPhotoRings } from './AimPhotoRings.js';
+import { usePhotoSteps } from './AimPhotoSteps.js';
 import { AimPhotoUnderlay } from './AimPhotoUnderlay.js';
 import { SOURCE } from './bridge-core.js';
 import { resolveGuids } from './bridge-protocol.js';
 import { anchorBoundsLookup, type ModelsLike } from './capturePinPlace.js';
+import { useCapturePinsStore } from './capturePinsStore.js';
 import { isClickGesture, type PointerPoint } from './focus-dismiss.js';
 import { hitAt } from './photoAim.js';
 import { dragPose, endPhotoCamera, leavePhotoPlace, limitPose, modelFov, postPhotoCamera, targetOf, usePhotoCamera, type PhotoPose, type Vec3 } from './photoCamera.js';
 import { standInRoom } from './photoLandmarks.js';
 import { pinPointInBounds } from './siteNotePlace.js';
+import type { SiteRecord } from './siteRecordList.js';
 
 const WHEEL_STEP = 0.001;
 /** The camera counts as moved by something else beyond this (m). */
@@ -50,6 +54,9 @@ export function AimPhotoCamera() {
   const away = usePhotoCamera((s) => s.away);
   const cross = usePhotoCamera((s) => s.camera?.cross === true && !s.away);
   const guid = usePhotoCamera((s) => s.camera?.guid ?? null);
+  const local = usePhotoCamera((s) => s.camera?.local === true);
+  const steps = usePhotoSteps(usePhotoCamera((s) => s.camera?.photo), true);
+  const go = (next: SiteRecord) => useCapturePinsStore.getState().openRecord(next.id, 'step');
   const models = useViewerStore((s) => s.models);
   const walking = useViewerStore((s) => s.activeTool === 'walk');
   const settled = useRef(0);
@@ -57,7 +64,7 @@ export function AimPhotoCamera() {
   const linked = usePhotoCamera((s) => (s.camera ? `${s.camera.guid}|${JSON.stringify(s.camera.world)}` : ''));
   const geometryResult = useViewerStore((s) => s.geometryResult);
   const place = useRef<Vec3 | null>(null);
-  const [eyeY, setEyeY] = useState<number | null>(null);
+  const [eye, setEye] = useState<Vec3 | null>(null);
   const pointers = useRef(new Map<number, PointerPoint>());
   const down = useRef<PointerPoint | null>(null);
   const layer = useRef<HTMLDivElement>(null);
@@ -78,7 +85,7 @@ export function AimPhotoCamera() {
     const { activeTool, setActiveTool } = useViewerStore.getState();
     if (activeTool === 'walk') setActiveTool('select');
     place.current = placeOf(camera.world, camera.guid);
-    setEyeY(place.current?.y ?? null);
+    setEye(place.current);
     postPhotoCamera({ source: SOURCE, type: 'PHOTO_CAMERA_MOVED', world: place.current, yaw: camera.yaw, pitch: camera.pitch, fov: camera.fov });
   }, [linked, geometryResult, away]);
 
@@ -189,9 +196,12 @@ export function AimPhotoCamera() {
         <path d="M24 4v14M24 30v14M4 24h14M30 24h14" stroke="#fff" strokeWidth="2" />
       </svg>
     )}
-    <AimPhotoBar>
-      <AimPhotoUnderlay eyeY={eyeY} />
-    </AimPhotoBar>
+    {steps && eye && !away && <AimPhotoRings eye={eye} steps={steps} onGo={go} />}
+    {!local && (
+      <AimPhotoBar steps={steps} onGo={go}>
+        <AimPhotoUnderlay eyeY={eye?.y ?? null} />
+      </AimPhotoBar>
+    )}
     </>
   );
 }

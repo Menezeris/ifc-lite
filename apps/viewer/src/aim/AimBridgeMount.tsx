@@ -25,6 +25,7 @@ import { selectPickedGlobalId } from '../components/viewer/viewport-selection.js
 import { useAimPanelStore } from './aimPanelStore.js';
 import { setFlatStoreyContributions } from './storeyTreeFlat.js';
 import { createAutoloadLatch } from './autoloadLatch.js';
+import { AimPhotoLookWithoutView } from './AimPhotoLookSlot.js';
 
 /**
  * Čo most potrebuje zo vstupného balíka: lenivý modul by import týchto modulov vytiahol
@@ -117,6 +118,7 @@ export function AimBridgeMount() {
       <Suspense fallback={null}>
         <AimBridge autoload={latch} entry={entry} />
       </Suspense>
+      <AimPhotoLookWithoutView />
     </>
   );
 }

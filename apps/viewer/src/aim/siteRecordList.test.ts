@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 
 import { kindsOf, readSiteRecords, recordsByStorey, type SiteRecord } from './siteRecordList.js';
 
-const record = (id: string, extra: Partial<SiteRecord> = {}): SiteRecord => ({ id, kind: 'photo', personal: false, aligned: false, ...extra });
+const record = (id: string, extra: Partial<SiteRecord> = {}): SiteRecord => ({ id, kind: 'photo', personal: false, aligned: false, beside: false, ...extra });
 
 describe('the list of records from site (AIM D-448)', () => {
   it('takes only what is a record from the host', () => {

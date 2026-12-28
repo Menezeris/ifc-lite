@@ -13,14 +13,24 @@ import { Lock, LockOpen, Undo2, X } from 'lucide-react';
 
 import { useTranslation } from '@/i18n';
 import { SOURCE } from './bridge-core.js';
+import { AimPhotoSteps } from './AimPhotoSteps.js';
 import { endPhotoCamera, postPhotoCamera, usePhotoCamera } from './photoCamera.js';
+import type { PhotoSteps } from './photoSteps.js';
+import type { SiteRecord } from './siteRecordList.js';
 
 const TYPING = 'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]';
 
 const BUTTON = 'inline-flex h-11 shrink-0 items-center gap-1.5 bg-background/15 px-3 touch-manipulation hover:bg-background/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring';
 
-/** `children` = what else the mode offers (the floor plan). */
-export function AimPhotoBar({ children }: { children?: ReactNode }) {
+interface BarProps {
+  /** Other dates of the place and other places with a photo (AIM D-452). */
+  steps?: PhotoSteps | null;
+  onGo?: (record: SiteRecord) => void;
+  /** What else the mode offers (the floor plan). */
+  children?: ReactNode;
+}
+
+export function AimPhotoBar({ steps, onGo, children }: BarProps) {
   const { t } = useTranslation();
   const label = usePhotoCamera((s) => s.camera?.label);
   const locked = usePhotoCamera((s) => s.camera?.locked);
@@ -40,8 +50,9 @@ export function AimPhotoBar({ children }: { children?: ReactNode }) {
   }, []);
 
   return (
-    <div role="status" className="pointer-events-auto absolute inset-x-0 top-0 z-20 flex h-11 items-center gap-px bg-primary pl-4 text-sm font-medium text-primary-foreground" data-aim-photo-bar>
-      <span className="min-w-0 flex-1 truncate" title={label}>{away ? t('aimFork.photoMode.away') : label ? t('aimFork.photoMode.named', { name: label }) : t('aimFork.photoMode.label')}</span>
+    <div role="status" className="@container pointer-events-auto absolute inset-x-0 top-0 z-20 bg-primary text-sm font-medium text-primary-foreground" data-aim-photo-bar>
+      <div className="flex min-h-11 flex-wrap items-center justify-end gap-px pl-4">
+      <span className="min-w-24 flex-1 truncate" title={label}>{away ? t('aimFork.photoMode.away') : label ? t('aimFork.photoMode.named', { name: label }) : t('aimFork.photoMode.label')}</span>
       {away ? (
         <button type="button" onClick={() => usePhotoCamera.setState({ away: false })} data-aim-photo-back className={BUTTON}>
           <Undo2 className="h-4 w-4" aria-hidden="true" />
@@ -49,20 +60,22 @@ export function AimPhotoBar({ children }: { children?: ReactNode }) {
         </button>
       ) : (
         <>
+          {steps && onGo && <AimPhotoSteps steps={steps} onGo={onGo} />}
           {locked !== undefined && (
             <button type="button" aria-pressed={locked} title={lockText} data-aim-photo-lock className={BUTTON}
               onClick={() => postPhotoCamera({ source: SOURCE, type: 'PHOTO_LOCK' })}>
               {locked ? <Lock className="h-4 w-4" aria-hidden="true" /> : <LockOpen className="h-4 w-4" aria-hidden="true" />}
-              <span className="max-sm:sr-only">{lockText}</span>
+              <span className="@max-3xl:sr-only">{lockText}</span>
             </button>
           )}
           {children}
         </>
       )}
-      <button type="button" onClick={endPhotoCamera} data-aim-photo-end className={BUTTON}>
+      <button type="button" title={t('aimFork.photoMode.end')} onClick={endPhotoCamera} data-aim-photo-end className={BUTTON}>
         <X className="h-4 w-4" aria-hidden="true" />
-        {t('aimFork.photoMode.end')}
+        <span className="@max-xl:sr-only">{t('aimFork.photoMode.end')}</span>
       </button>
+      </div>
     </div>
   );
 }

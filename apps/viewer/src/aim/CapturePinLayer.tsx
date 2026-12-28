@@ -28,6 +28,7 @@ import { pinAge } from './siteNoteGeometry.js';
 import { PIN_TONES, pinIcon, pinTone } from './capturePinLook.js';
 import { useCapturePinEdit } from './capturePinEdit.js';
 import { usePhotoCamera } from './photoCamera.js';
+import { AimPhotoLookOverView } from './AimPhotoLookSlot.js';
 
 /** Malá legenda AIM chat lens (D-125) - modul až keď ju chat zapne. */
 const AimLensLegendCard = lazy(() => import('./AimLensLegendCard.js').then((m) => ({ default: m.AimLensLegendCard })));
@@ -158,7 +159,7 @@ export function CapturePinLayer() {
 
   // Výplň miestností (D-119, D-125), čiara trasy (D-137) a malá legenda idú v tom istom lenivom module: ViewportContainer je na strope veľkosti.
   if (!bounds) {
-    return <><AimRoomFillLayer /><AimRouteLayer /><AimProposalGhostLayer /><AimRoomsLayer /><AimLegendSlot /><AimLostPinsNotice lost={lost} /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
+    return <><AimRoomFillLayer /><AimRouteLayer /><AimProposalGhostLayer /><AimRoomsLayer /><AimLegendSlot /><AimLostPinsNotice lost={lost} /><AimPhotoLookOverView /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
   }
 
   return (
@@ -170,6 +171,7 @@ export function CapturePinLayer() {
     <AimLegendSlot />
     <AimLostPinsNotice lost={lost} />
     <AimPhotoCameraSlot />
+    <AimPhotoLookOverView />
     <div
       ref={containerRef}
       className="absolute inset-0 pointer-events-none overflow-hidden"

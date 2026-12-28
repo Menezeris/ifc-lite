@@ -30,6 +30,7 @@ import { useAimPanelStore } from './aimPanelStore.js';
 import { useCapturePinsStore } from './capturePinsStore.js';
 import { handleCaptureEdit, setCaptureEditPost } from './capturePinEdit.js';
 import { handlePhotoCamera, setPhotoCameraPost } from './photoCamera.js';
+import { handlePhotoLook, setPhotoLookPost } from './photoLook.js';
 import { useAimDocRegionStore } from './docRegion.js';
 import { handleDocumentMessage, wireDocumentEvents } from './docBridge.js';
 import { useAimDecorationsStore } from './aimDecorationsStore.js';
@@ -248,7 +249,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
         loadBcfTopics(e.data, useViewerStore.getState); // AIM host's BCF topics, read-only (D-099)
         return;
       }
-      if (handleSetLocale(e.data) || handleCaptureEdit(e.data) || handlePhotoCamera(e.data)) return; // one platform language switch (AIM D-269)
+      if (handleSetLocale(e.data) || handleCaptureEdit(e.data) || handlePhotoCamera(e.data) || handlePhotoLook(e.data)) return; // one platform language switch (AIM D-269)
       if (!isInboundMessage(e.data)) return;
       if (VISIBILITY.has(e.data.type)) {
         const msg = e.data;
@@ -285,9 +286,8 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
     setIcddHostPost((msg, transfer) => window.parent.postMessage(msg, origin(), transfer ?? [])); // ribbon AIM, tlačidlo ICDD (D-181)
     wireDocumentEvents(post, selectPickedGlobalId); // kalibrácia podkladu a taby dokumentov -> host (docBridge.ts)
 
-    // 3D -> host: a capture pin click opens its gallery/panorama host-side (D-073).
-    useCapturePinsStore.getState().setEmitClick((captureId) => post({ source: SOURCE, type: 'CAPTURE_PIN_CLICK', captureId }));
-    for (const wire of [setPhotoCameraPost, setCaptureEditPost]) wire((m) => window.parent.postMessage(m, origin())); // a 360 photo beside the model (AIM D-371), moving and turning a photo pin (Samuel 15 Dec)
+    useCapturePinsStore.getState().setEmitClick((captureId, view) => post({ source: SOURCE, type: 'CAPTURE_PIN_CLICK', captureId, ...(view ? { view } : {}) }));
+    for (const wire of [setPhotoCameraPost, setPhotoLookPost, setCaptureEditPost]) wire((m) => window.parent.postMessage(m, origin())); // a 360 photo beside the model (AIM D-371), moving and turning a photo pin (Samuel 15 Dec)
 
     window.addEventListener('message', onMessage);
     applyStartLocale(window.location.search); // the platform language at the start (AIM D-269)
@@ -302,7 +302,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
       void bcfImport?.then((m) => m.stopBcfImport());
       useViewerStore.getState().setUnderlaySaveHandler(null);
       useViewerStore.getState().setDocumentEventHandler(null);
-      useCapturePinsStore.getState().setEmitClick(null); setCaptureEditPost(null); setPhotoCameraPost(null);
+      useCapturePinsStore.getState().setEmitClick(null); setCaptureEditPost(null); setPhotoCameraPost(null); setPhotoLookPost(null);
       useCapturePinsStore.getState().setPins([]);
       for (const store of [useAimDecorationsStore, useAimDerivationsStore]) store.getState().clear();
       useAimDocRegionStore.setState({ request: null, highlights: null }); // D-117/D-123: výrez ani rámiky nepatria ďalšej relácii
