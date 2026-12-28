@@ -8,10 +8,11 @@ import '@/test/setup-dom.js';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, it } from 'node:test';
 import { setGlobalRendererRef } from '@/hooks/useBCF';
+import { addPointsToScanCache, registerPointCloudScanCache, removePointCloudScanCache } from '@/hooks/ingest/pointCloudScanCache';
 import { registerPointCloudAlignment, retargetPointCloudDecodeOrigin, unregisterPointCloudAlignment } from '@/hooks/ingest/pointCloudAlignmentRegistry';
 import { useViewerStore, type FederatedModel } from '@/store';
 import { useAimScans } from './aimScans.js';
-import { handleScansMessage, startAlignment, stopScans, flipUpAxis } from './scansRunner.js';
+import { cancelAlignment, handleScansMessage, startAlignment, stopScans, flipUpAxis } from './scansRunner.js';
 import type { Point3 } from './scanPlacement.js';
 
 const scan = { documentId: 'doc', name: 'Room', url: 'https://aim.test/scan.laz', format: 'laz' };
@@ -21,6 +22,9 @@ const SHOW = { type: 'SCAN_SHOW', documentId: 'doc' };
 let origin: Point3;
 let handles = 0;
 let downloads = 0;
+/** Decoded points of the next scan; null = the cloud keeps no sample. */
+let points: Float32Array | null = null;
+let limits: (number | undefined)[] = [];
 /** The last matrix of each cloud, as the renderer got it. */
 const drawn = new Map<number, ArrayLike<number>>();
 const realFetch = globalThis.fetch;
@@ -35,10 +39,15 @@ const useRenderer = (renderer: ReturnType<typeof newRenderer>) => setGlobalRende
 const channel = {
   post: () => {},
   models: {
-    addModel: async (file: File) => {
+    addModel: async (file: File, options?: { federatedCache: { maxScanPoints?: number } }) => {
+      limits.push(options?.federatedCache.maxScanPoints);
       const handle = { id: 34_400 + ++handles };
       registerPointCloudAlignment(handle, undefined);
       retargetPointCloudDecodeOrigin(newRenderer(), handle, origin);
+      if (points) {
+        registerPointCloudScanCache(handle.id);
+        addPointsToScanCache(handle.id, { positions: points, pointCount: points.length / 3, normalState: 'absent' });
+      }
       const id = `scan-${handles}`;
       const { models } = useViewerStore.getState();
       useViewerStore.setState({ models: new Map(models).set(id, { id, name: file.name, visible: true, pointCloudHandleId: handle.id, sourceFile: file } as unknown as FederatedModel) });
@@ -69,7 +78,13 @@ beforeEach(() => {
 });
 afterEach(() => {
   stopScans();
-  for (let i = 1; i <= handles; i++) unregisterPointCloudAlignment(34_400 + i);
+  for (let i = 1; i <= handles; i++) {
+    unregisterPointCloudAlignment(34_400 + i);
+    removePointCloudScanCache(34_400 + i);
+  }
+  points = null;
+  limits = [];
+  useViewerStore.setState({ isMobile: false });
   useViewerStore.setState({ models: new Map() });
   setGlobalRendererRef({ current: null });
   globalThis.fetch = realFetch;
@@ -123,4 +138,47 @@ it('a new 3D view gets the scan again without a second download', async () => {
   assert.equal(status(), 'on');
   assert.equal(distance(), 5);
   assert.equal(downloads, 1);
+});
+
+/** A room 5 x 4 m and 2.6 m high with Y up in the file: the floor and the ceiling lie across the decoded -Y. */
+const lyingRoom = () => Float32Array.from({ length: 6000 }, (_, i) => {
+  const n = Math.floor(i / 3), r = (k: number) => (n * k) % 1;
+  return [r(0.7548) * 5, r(0.5698) * 4, n % 2 ? -2.6 : 0][i % 3];
+});
+const upOf = () => [...(drawn.get(34_400 + handles) ?? [])].slice(0, 12).map((v) => Math.round(v));
+
+it('a phone scan lying on its side is drawn upright, also after a cancelled alignment, and the button turns it back', async () => {
+  points = lyingRoom();
+  handleScansMessage(list(), channel);
+  handleScansMessage(SHOW, channel);
+  await settle();
+  const upright = upOf();
+  await startAlignment('doc');
+  assert.equal(useAimScans.getState().align?.up, 'y');
+  flipUpAxis();
+  assert.equal(useAimScans.getState().align?.up, 'z');
+  assert.notDeepEqual(upOf(), upright);
+  cancelAlignment();
+  assert.deepEqual(upOf(), upright);
+});
+
+it('a stored placement is never turned by the guess', async () => {
+  points = lyingRoom();
+  handleScansMessage(list({ v: 1, up: 'z', rotation: 0, translation: [0, 0, 0] }), channel);
+  handleScansMessage(SHOW, channel);
+  await settle();
+  await startAlignment('doc');
+  assert.equal(useAimScans.getState().align?.up, 'z');
+});
+
+it('a dense scan is thinned, on a phone more', async () => {
+  handleScansMessage(list(), channel);
+  handleScansMessage(SHOW, channel);
+  await settle();
+  stopScans();
+  useViewerStore.setState({ isMobile: true });
+  handleScansMessage(list(), channel);
+  handleScansMessage(SHOW, channel);
+  await settle();
+  assert.deepEqual(limits, [10_000_000, 3_000_000]);
 });

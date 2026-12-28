@@ -11,6 +11,7 @@
  */
 
 import { getGlobalRenderer } from '@/hooks/useBCF';
+import { getPointCloudScanSample } from '@/hooks/ingest/pointCloudScanCache';
 import { hostPlacedCloud, setHostScanPlacement, type PointCloudTransformTarget } from '@/hooks/ingest/pointCloudAlignmentRegistry';
 import { resolveEntityRef, useViewerStore } from '@/store';
 import type { BridgeModelsDeps } from './AimBridgeMount.js';
@@ -20,6 +21,7 @@ import { SOURCE } from './bridge-core.js';
 import { fetchModelFile } from './hostFileCache.js';
 import { modelPointAt, modelPointOnScene, parseScanPlacement, scanPointAt, scanPointOnScene, upright, type ScanPlacement, type ScanUpAxis } from './scanPlacement.js';
 import { solveScanPlacement } from './scanSolve.js';
+import { guessUpAxis } from './scanUpAxis.js';
 
 interface Channel { models: BridgeModelsDeps; post: (msg: object) => void }
 
@@ -27,6 +29,8 @@ let channel: Channel | null = null;
 let stopWatching: (() => void) | null = null;
 /** What each scan is drawn with (`aligned`: from picked points, now or stored); the renderer and the handle it was applied to. */
 const placed = new Map<string, { placement: ScanPlacement | null; aligned: boolean; handle: number | null; renderer: unknown }>();
+/** Not aligned and lying on its side by its points: drawn upright. Never saved, the button of the alignment overrules it. */
+const stood = new Map<string, ScanPlacement>();
 /** Visibility before the alignment. */
 let before: Map<string, boolean> | null = null;
 
@@ -128,16 +132,32 @@ async function download(scan: ScanEntry, models: BridgeModelsDeps): Promise<File
   return new File([file], scanFileName(scan), { lastModified: file.lastModified });
 }
 
+/**
+ * A phone writes tens of millions of points of one room (47.8 million in 97 MB), several in every millimetre. More than
+ * this shows nothing new and only slows the view down; the file keeps them all.
+ */
+const maxPoints = () => (store().isMobile ? 3_000_000 : 10_000_000);
+
+/** The placement a scan starts with: the stored one, else upright when the points say it lies on its side. */
+function begin(documentId: string, modelId: string, stored: ScanPlacement | null): void {
+  stood.delete(documentId);
+  const handle = store().models.get(modelId)?.pointCloudHandleId;
+  if (!stored && handle !== undefined && guessUpAxis(getPointCloudScanSample(handle)) === 'y') {
+    stood.set(documentId, { v: 1, up: 'y', rotation: 0, translation: [0, 0, 0] });
+  }
+  place(documentId, stored ?? stood.get(documentId) ?? null, stored !== null);
+}
+
 async function load(scan: ScanEntry, kept?: File): Promise<void> {
   if (!channel) return;
   const { models } = channel;
   const { documentId } = scan;
   scans().setState(documentId, { status: 'loading', percent: 0 });
   try {
-    const modelId = await models.addModel(kept ?? await download(scan, models), { federatedCache: { minSize: Number.MAX_SAFE_INTEGER } });
+    const modelId = await models.addModel(kept ?? await download(scan, models), { federatedCache: { minSize: Number.MAX_SAFE_INTEGER, maxScanPoints: maxPoints() } });
     if (!modelId) throw new Error(store().error ?? 'not loaded');
     scans().setState(documentId, { status: 'on', modelId });
-    place(documentId, parseScanPlacement(entryOf(documentId)?.placement ?? scan.placement));
+    begin(documentId, modelId, parseScanPlacement(entryOf(documentId)?.placement ?? scan.placement));
   } catch (err) {
     scans().setState(documentId, { status: 'error', message: err instanceof Error ? err.message : String(err) });
   }
@@ -234,7 +254,8 @@ function endAlignment(): void {
 export function cancelAlignment(): void {
   const align = scans().align;
   if (!align || align.saving) return;
-  place(align.documentId, parseScanPlacement(entryOf(align.documentId)?.placement));
+  const stored = parseScanPlacement(entryOf(align.documentId)?.placement);
+  place(align.documentId, stored ?? stood.get(align.documentId) ?? null, stored !== null);
   endAlignment();
 }
 

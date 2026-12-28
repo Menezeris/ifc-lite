@@ -64,8 +64,9 @@ export interface ModelLoadOptions {
   /** A site-context model loaded by the panel's fetch run (absent for a dropped site-context GLB). */
   siteContextArrival?: SiteContextArrival;
   // >>> AIM-FORK: cache size floor for a federated add (AIM #308). `minSize` overrides
-  // CACHE_SIZE_THRESHOLD, so AIM's smaller models are cached too.
-  federatedCache?: { minSize?: number };
+  // CACHE_SIZE_THRESHOLD, so AIM's smaller models are cached too. `maxScanPoints`: a denser point
+  // cloud is thinned evenly to this many points (AIM D-345).
+  federatedCache?: { minSize?: number; maxScanPoints?: number };
   // <<< AIM-FORK
 }
 
