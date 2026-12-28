@@ -1,0 +1,13 @@
+diff --git a/apps/viewer/src/aim/aimModelCheck.ts b/apps/viewer/src/aim/aimModelCheck.ts
+index 7d324ed67..23e52ae12 100644
+--- a/apps/viewer/src/aim/aimModelCheck.ts
++++ b/apps/viewer/src/aim/aimModelCheck.ts
+@@ -213,7 +213,7 @@ function settleCurrent(): void {
+   const asked = loading === null ? undefined : waits.find((w) => w.package_id === loading);
+   const still = asked && !looksAt(asked) ? loading : null;
+   const held = shown.find((w) => w.package_id === current);
+-  const next = (nearest(shown))?.package_id ?? null;
++  const next = packageId ?? (held && (still === current || looksAt(held)) ? held : nearest(shown))?.package_id ?? null;
+   if (next !== current || still !== loading) set({ current: next, loading: still });
+ }
+ 

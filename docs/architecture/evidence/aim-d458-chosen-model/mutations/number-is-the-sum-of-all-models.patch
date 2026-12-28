@@ -1,0 +1,13 @@
+diff --git a/apps/viewer/src/aim/AimModelCheckSlot.tsx b/apps/viewer/src/aim/AimModelCheckSlot.tsx
+index 33017ffc0..c5c9955b6 100644
+--- a/apps/viewer/src/aim/AimModelCheckSlot.tsx
++++ b/apps/viewer/src/aim/AimModelCheckSlot.tsx
+@@ -106,7 +106,7 @@ export function useCheckButton(): { open: number; works: boolean; active: boolea
+   const shown = checkShown(waits);
+   if (shown.length === 0 && !active && !page) return null;
+   const chosen = shown.filter((w) => w.package_id === current);
+-  const told = shown;
++  const told = chosen.length > 0 ? chosen : shown;
+   const busy = told.filter((w) => !checkRests(w));
+   return { open: told.filter((w) => !checkWorks(w)).reduce((sum, w) => sum + checkCount(w), 0), works: busy.length > 0 && busy.every(checkWorks), active, runs: waits.length > 0 };
+ }
