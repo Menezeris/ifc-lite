@@ -269,6 +269,8 @@ export const aimForkEn = {
   'aimFork.register.allInRegister': "All in the register",
   'aimFork.register.listAction': "Open in Database",
   'aimFork.register.listHint': "Open this list's conditions in the register's database, where it can be saved for the project",
+  'aimFork.register.listsAction': "Bring the lists to the Database",
+  'aimFork.register.listsHint': "Bring the saved lists with their groups, tags and zones to the register's database, for the whole project",
   /** Records tab of the properties panel and the pins toggle (AIM D-278). */
   'aimFork.records.tab': "Records",
   'aimFork.records.tabTitle': "Photos, site notes and documents of the selection",

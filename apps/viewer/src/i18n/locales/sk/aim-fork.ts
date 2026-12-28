@@ -252,6 +252,8 @@ export const aimForkSk = {
   "aimFork.register.allInRegister": "Všetko v registri",
   "aimFork.register.listAction": "Otvoriť v Databáze",
   "aimFork.register.listHint": "Otvoriť podmienky zoznamu v databáze registra, tam sa dá uložiť pre celý projekt",
+  "aimFork.register.listsAction": "Preniesť zoznamy do Databázy",
+  "aimFork.register.listsHint": "Uložené zoznamy aj s ich skupinami, značkami a zónami preniesť do databázy registra pre celý projekt",
   "aimFork.records.tab": "Záznamy",
   "aimFork.records.tabTitle": "Fotky, poznámky z miesta a dokumenty výberu",
   "aimFork.records.photos": "Fotky a poznámky",

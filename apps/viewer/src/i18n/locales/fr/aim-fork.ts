@@ -252,6 +252,8 @@ export const aimForkFr = {
   "aimFork.register.allInRegister": "Tout dans le registre",
   "aimFork.register.listAction": "Ouvrir dans la base de données",
   "aimFork.register.listHint": "Ouvrir les conditions de la liste dans la base du registre, pour l'enregistrer pour le projet",
+  "aimFork.register.listsAction": "Transférer les listes dans la base de données",
+  "aimFork.register.listsHint": "Transférer les listes enregistrées avec leurs groupes, étiquettes et zones dans la base du registre, pour tout le projet",
   "aimFork.records.tab": "Dossiers",
   "aimFork.records.tabTitle": "Photos, notes de chantier et documents de la sélection",
   "aimFork.records.photos": "Photos et notes",

@@ -252,6 +252,8 @@ export const aimForkIt = {
   "aimFork.register.allInRegister": "Tutto nel registro",
   "aimFork.register.listAction": "Apri nel database",
   "aimFork.register.listHint": "Apri le condizioni dell'elenco nel database del registro, per salvarlo per il progetto",
+  "aimFork.register.listsAction": "Trasferisci gli elenchi nel database",
+  "aimFork.register.listsHint": "Trasferisci gli elenchi salvati con i loro gruppi, tag e zone nel database del registro, per tutto il progetto",
   "aimFork.records.tab": "Registrazioni",
   "aimFork.records.tabTitle": "Foto, note di cantiere e documenti della selezione",
   "aimFork.records.photos": "Foto e note",
