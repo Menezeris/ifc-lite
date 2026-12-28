@@ -11,7 +11,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { useModelCheck, type CheckNews, type CheckPackage, type CheckRun, type CheckWaiting } from './aimModelCheckStore.js';
-import { doubtful, startCorrection, undecided, wanted, type Wanted } from './aimModelCheck.js';
+import { startCorrection } from './aimModelCheck.js';
+import { doubtful, undecided, wanted, type Wanted } from './aimModelCheckRun.js';
 
 /** "1,5 - 3" in the language of the viewer. */
 export function rangeText(values: readonly number[], locale: string, digits?: number): string {

@@ -1,0 +1,13 @@
+diff --git a/apps/viewer/src/aim/AimAgentDrawing.tsx b/apps/viewer/src/aim/AimAgentDrawing.tsx
+index 2968ea8b0..c1848b069 100644
+--- a/apps/viewer/src/aim/AimAgentDrawing.tsx
++++ b/apps/viewer/src/aim/AimAgentDrawing.tsx
+@@ -27,7 +27,7 @@ export function AimAgentDrawing({ docId, packageId }: { docId: string; packageId
+   useEffect(() => {
+     if (unread) void withModelCheck((m) => m.loadPackage(unread));
+   }, [unread]);
+-  const run = own;
++  const run = other ? own : (chosen ?? own);
+   const instead = other && documents ? {
+     label: t('aimFork.check.drawingsOf', { model: modelTitle(t, other) }),
+     drawings: documents.map((d) => ({ ...d, sheetType: 'plan', role: null, storey: null, proposed: 0 })),

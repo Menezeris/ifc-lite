@@ -14,13 +14,14 @@ import { mobilePanelHost } from '@/lib/layout/form-factor';
 import { request } from './aimDigitize.js';
 import { guidForEntity } from './bridge-core.js';
 import { normalizeDocRegion, useAimDocRegionStore } from './docRegion.js';
-import { loadedModelUrls } from './modelUrls.js';
+import { loadedModelUrls, onModelUrl } from './modelUrls.js';
 import { modelKey } from './storeyTreeFlat.js';
 import { useAimViewTabs, withTabs } from './viewTabsStore.js';
 import {
-  EMPTY_CHECK, checkRests, checkShown, checkWorks, numbered, useModelCheck,
-  type CheckHint, type CheckNews, type CheckPackage, type CheckRun, type CheckSource, type CheckVerdict, type CheckWaiting,
+  EMPTY_CHECK, checkRests, checkShown, checkWorks, useModelCheck,
+  type CheckPackage, type CheckRun, type CheckSource, type CheckVerdict, type CheckWaiting,
 } from './aimModelCheckStore.js';
+import { writes } from './aimModelCheckRun.js';
 
 const TICK_MS = 5000;
 /** While the agent works: its progress. While only the list is open: what somebody else wrote. */
@@ -51,6 +52,7 @@ export async function refreshWaits(): Promise<void> {
     const waits = Array.isArray(data.runs) ? data.runs : [];
     const { packageId, opened } = get();
     set({ waits, page: data.page === true, available: data.available === true, opened: waits.find((w) => w.package_id === packageId) ?? opened });
+    settleCurrent();
   } catch (err) {
     console.warn('[aim-bridge] check_list failed', err);
   }
@@ -90,8 +92,6 @@ async function afterApproval(): Promise<void> {
   await request('check_show', target(opened.model, opened, [])).catch((err: unknown) => console.warn('[aim-bridge] check_show failed', err));
 }
 
-const writes = (run: CheckRun | undefined) => run?.status === 'approved' && !run.intake?.applied_at && !run.intake?.error;
-
 function pace(): void {
   const { announced, open, waits } = get();
   const wanted = announced && (open || waits.some(checkWorks));
@@ -117,6 +117,8 @@ export function setAnnounced(announced: boolean): void {
     packageSeq.clear();
     unwatch?.();
     unwatch = null;
+    onModelUrl(null);
+    clearTimeout(loadingTimer);
     globalThis.removeEventListener?.('focus', onFocus);
     useModelCheck.setState(EMPTY_CHECK, true);
     pace();
@@ -124,8 +126,10 @@ export function setAnnounced(announced: boolean): void {
   }
   if (!get().announced) {
     set({ announced: true });
+    onModelUrl(sceneChanged);
     globalThis.addEventListener?.('focus', onFocus);
     unwatch = useViewerStore.subscribe((now, was) => {
+      if (now.models !== was.models) sceneChanged();
       if (now.selectedEntity !== was.selectedEntity) selected();
     });
   }
@@ -165,6 +169,12 @@ const target = (model: string, waiting: CheckWaiting, guids: readonly string[]) 
   model, guids: [...guids], ...(waiting.beside ? { beside: waiting.beside } : {}),
 });
 
+/** An approved model comes to the others in the scene (AIM D-458); a draft, or a scene with one, is opened alone, or two versions of a model would overlap. */
+const joins = (waiting: CheckWaiting): boolean => {
+  const { models } = useViewerStore.getState();
+  return waiting.status === 'approved' && !loadedModelUrls((id) => models.has(id)).some((m) => RUN_OF_URL.test(m.url));
+};
+
 /** The model that is there to look at: the one that waits, the one before a correction that has none yet, or the approved one in the project. */
 const lookedAt = (run: { id: string; parent_id: string | null; status: string }, waiting: CheckWaiting) =>
   run.status === 'approved' ? waiting.model : `draft.${run.status === 'review' ? run.id : (run.parent_id ?? run.id)}`;
@@ -193,21 +203,54 @@ function nearest(shown: CheckWaiting[]): CheckWaiting | undefined {
   return loaded[0] ?? (shown.length === 1 && !get().page ? shown[0] : undefined);
 }
 
-/** Opens the list in the right column; `packageId` null = the nearest run, or a choice. */
+const LOADING_MS = 90_000;
+let loadingTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Keeps `current` on the choice of the person while its model is in the scene or on its way; only then the scene decides (AIM D-458). */
+function settleCurrent(): void {
+  const { waits, packageId, current, loading } = get();
+  const shown = checkShown(waits);
+  const asked = loading === null ? undefined : waits.find((w) => w.package_id === loading);
+  const still = asked && !looksAt(asked) ? loading : null;
+  const held = shown.find((w) => w.package_id === current);
+  const next = packageId ?? (held && (still === current || looksAt(held)) ? held : nearest(shown))?.package_id ?? null;
+  if (next !== current || still !== loading) set({ current: next, loading: still });
+}
+
+function sceneChanged(): void {
+  set({ scene: get().scene + 1 });
+  settleCurrent();
+}
+
+/** Opens the list in the right column; `packageId` null = the model chosen before, the nearest one, or a choice. A picked one is loaded into the scene. */
 export async function openCheck(packageId: string | null = null): Promise<void> {
   const shown = checkShown(get().waits);
-  const waiting = packageId ? shown.find((w) => w.package_id === packageId) : nearest(shown);
-  set({ open: true, view: 'list', error: null, packageId: waiting?.package_id ?? null, opened: waiting ?? null, draft: waiting !== undefined && waiting.status !== 'approved', tab: null, question: null });
+  settleCurrent();
+  const wanted = packageId ?? get().current;
+  const waiting = shown.find((w) => w.package_id === wanted);
+  set({ open: true, current: waiting?.package_id ?? null, view: 'list', error: null, packageId: waiting?.package_id ?? null, opened: waiting ?? null, draft: waiting !== undefined && waiting.status !== 'approved', tab: null, question: null });
   openColumn();
   pace();
   if (!waiting) return;
-  // an approved model does not push another one out of the scene, the panel offers it (AIM D-419)
-  if (waiting.status !== 'approved' && !looksAt(waiting)) void showModel(waiting);
+  // an approved model nobody picked is only offered by the panel (AIM D-419)
+  if ((packageId !== null || waiting.status !== 'approved') && !looksAt(waiting)) void showModel(waiting);
   await loadPackage(waiting.package_id);
 }
 
-export const showModel = (waiting: CheckWaiting): Promise<void> =>
-  request('check_show', target(lookedAt(waiting, waiting), waiting, [])).then(() => undefined, (err: unknown) => set({ error: messageOf(err) }));
+export async function showModel(waiting: CheckWaiting): Promise<void> {
+  const loading = waiting.package_id;
+  set({ loading });
+  clearTimeout(loadingTimer);
+  // the host answers before the model is read; one that never comes can be asked for again
+  const over = () => { if (get().loading === loading) set({ loading: null }); };
+  loadingTimer = setTimeout(over, LOADING_MS);
+  try {
+    await request('check_show', { ...target(lookedAt(waiting, waiting), waiting, []), ...(joins(waiting) ? { add: true } : {}) });
+  } catch (err) {
+    over();
+    set({ error: messageOf(err) });
+  }
+}
 
 /** Drawing digitization of the platform: the package of this model, or the list where a new one begins (AIM D-419). Starts nothing. */
 export async function openPage(model: string | null = null): Promise<void> {
@@ -217,11 +260,6 @@ export async function openPage(model: string | null = null): Promise<void> {
   } catch (err) {
     set({ error: messageOf(err) });
   }
-}
-
-/** Back to the choice of a model. */
-export function pickAnother(): void {
-  set({ packageId: null, opened: null, tab: null, question: null, error: null });
 }
 
 export function closeCheck(): void {
@@ -360,63 +398,3 @@ export function setDraft(key: string, text: string | null): void {
   const { [key]: _old, ...rest } = get().drafts;
   set({ drafts: text === null ? rest : { ...rest, [key]: text } });
 }
-
-// ---------- what the panels count ----------
-
-export const undecided = (run: CheckRun): number => run.questions.filter((q) => !q.answer).length;
-
-/** What would stay open on the approved model (AIM D-414): questions without a yes, and remarks. */
-export function openPoints(run: CheckRun): { unanswered: number; later: number; changes: number; all: number } {
-  const given = (verdict: CheckVerdict) => run.questions.filter((q) => q.answer?.verdict === verdict).length;
-  const parts = { unanswered: undecided(run), later: given('later'), changes: given('fix') + run.remarks.length };
-  return { ...parts, all: parts.unanswered + parts.later + parts.changes };
-}
-
-/** What the model would take away from the project: only a yes lets such a model in. */
-export const isLoss = (q: { code?: string }): boolean => q.code === 'rooms_gone' || q.code === 'elements_gone';
-
-/** Answers and remarks are taken by a model that waits and by an approved one. */
-export const takesWords = (run: CheckRun): boolean => run.status === 'review' || (run.status === 'approved' && !writes(run));
-
-export interface Wanted {
-  n: number;
-  key: string;
-  /** The question, or the name of the element; empty = the whole model. */
-  about: string;
-  text: string;
-  /** The requests about the same elements, by their numbers here. */
-  same: number[];
-  /** What another answer keeps on the same elements. */
-  kept: string[];
-  unclear: boolean;
-}
-
-/**
- * What a correction would do, in the order the agent gets it: the answers to correct, the remarks and what is new in the layer Reality (AIM D-413), with
- * what is worth a look before it is paid for. `say` = the words of a mark in the language of the viewer.
- */
-export function wanted(run: CheckRun, news: readonly CheckNews[] = [], say: (news: CheckNews) => string = (n) => n.note): Wanted[] {
-  const rows = [
-    ...numbered(run).filter((q) => q.answer?.verdict === 'fix').map((q) => ({ key: q.id, about: q.text, text: q.answer?.note ?? '' })),
-    ...run.remarks.map((r) => ({ key: r.id, about: r.name ?? '', text: r.text })),
-    ...news.map((r, i) => ({ key: `reality:${i}`, about: r.name ?? '', text: say(r) })),
-  ].map((row, i) => ({ ...row, n: i + 1 }));
-  const hints = run.hints ?? [];
-  const numberOf = (id: string) => rows.find((r) => r.key === id)?.n;
-  const words = (id: string) => {
-    const q = run.questions.find((x) => x.id === id);
-    return q ? [q.text, q.answer?.note].filter(Boolean).join(' ') : '';
-  };
-  return rows.map((row) => {
-    const own = hints.filter((h) => h.ids.includes(row.key));
-    const others = (kind: CheckHint['kind']) => [...new Set(own.filter((h) => h.kind === kind).flatMap((h) => h.ids))].filter((id) => id !== row.key);
-    return {
-      ...row,
-      same: others('same').map(numberOf).filter((n) => n !== undefined).sort((a, b) => a - b),
-      kept: others('kept').map(words).filter(Boolean),
-      unclear: own.some((h) => h.kind === 'unclear'),
-    };
-  });
-}
-
-export const doubtful = (row: Wanted): boolean => row.unclear || row.same.length > 0 || row.kept.length > 0;

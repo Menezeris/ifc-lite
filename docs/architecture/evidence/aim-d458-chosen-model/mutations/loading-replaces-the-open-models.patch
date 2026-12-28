@@ -1,0 +1,13 @@
+diff --git a/apps/viewer/src/aim/aimModelCheck.ts b/apps/viewer/src/aim/aimModelCheck.ts
+index f5a7f1d69..23e52ae12 100644
+--- a/apps/viewer/src/aim/aimModelCheck.ts
++++ b/apps/viewer/src/aim/aimModelCheck.ts
+@@ -245,7 +245,7 @@ export async function showModel(waiting: CheckWaiting): Promise<void> {
+   const over = () => { if (get().loading === loading) set({ loading: null }); };
+   loadingTimer = setTimeout(over, LOADING_MS);
+   try {
+-    await request('check_show', { ...target(lookedAt(waiting, waiting), waiting, []), ...{} });
++    await request('check_show', { ...target(lookedAt(waiting, waiting), waiting, []), ...(joins(waiting) ? { add: true } : {}) });
+   } catch (err) {
+     over();
+     set({ error: messageOf(err) });

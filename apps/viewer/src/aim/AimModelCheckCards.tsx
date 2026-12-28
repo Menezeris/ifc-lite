@@ -13,7 +13,8 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { numbered, remarkGuids, useModelCheck, type CheckChange, type CheckCompare, type CheckQuestion, type CheckRemark, type CheckRun, type CheckVerdict, type CheckWaiting } from './aimModelCheckStore.js';
 import { withReality } from './realityLoad.js';
-import { answerQuestions, isLoss, setDraft, showDrawing, showElements, takesWords, writeRemark, type CheckAnswer } from './aimModelCheck.js';
+import { answerQuestions, setDraft, showDrawing, showElements, writeRemark, type CheckAnswer } from './aimModelCheck.js';
+import { isLoss, takesWords } from './aimModelCheckRun.js';
 
 export const MAX_WORDS = 2000;
 const LINK = 'min-h-6 text-xs font-medium text-primary underline-offset-2 hover:underline disabled:opacity-50';
@@ -83,7 +84,8 @@ function Question({ question, canEdit, onAnswer }: { question: CheckQuestion & {
   const { t } = useTranslation();
   const active = useModelCheck((s) => s.question === question.id);
   const busy = useModelCheck((s) => s.busy);
-  const draft = `question:${question.id}`;
+  const pack = useModelCheck((s) => s.packageId);
+  const draft = `question:${pack}:${question.id}`;
   const [writing, setWriting] = useState(() => useModelCheck.getState().drafts[draft] !== undefined);
   const [changing, setChanging] = useState(false);
   const { answer, options = [] } = question;
