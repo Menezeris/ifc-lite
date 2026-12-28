@@ -200,6 +200,11 @@ export function runVisibilityCommand(
       } else {
         const wanted = [...new Set([msg.guid ?? '', ...(msg.guids ?? [])])].filter((g) => g !== '');
         refs = wanted.flatMap((g) => d.resolveGuids(state.models, [g]).slice(0, 1));
+        // AIM D-434: the other window has a model this one does not, so nothing of it is selected here.
+        if (refs.length === 0 && msg.still) {
+          d.selectPickedGlobalId(null);
+          return true;
+        }
         if (refs.length === 0) {
           d.noteIssue('SELECT: prvok sa vo vieweri nenašiel');
           return true;
@@ -211,6 +216,7 @@ export function runVisibilityCommand(
       d.selectPickedGlobalId(toGlobalIdFromModels(state.models, ref.modelId, ref.expressId));
       // Ostatné naraz: rad Ctrl+klikov bol pri stovkách prvkov O(N^2) a APPLIED meškalo (#273).
       addGlobalIdsToSelection(refs.slice(1).map((extra) => toGlobalIdFromModels(state.models, extra.modelId, extra.expressId)));
+      if (msg.still) return true;
       if (!keepSceneForHostSelect(Boolean(panel))) useViewerStore.getState().openPanelInHome('properties', 'programmatic');
       d.track(frameRefs(bim, refs, 'SELECT', d.noteIssue));
       if (panel) d.track(applyPanelView(panel, ref, d.noteIssue));

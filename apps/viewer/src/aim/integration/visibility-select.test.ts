@@ -69,6 +69,34 @@ describe('SELECT s mnohými prvkami (AIM #273)', () => {
   });
 });
 
+describe('SELECT of another window of the platform (AIM D-434)', () => {
+  const bim = (flights: number[]) => ({
+    viewer: { colorize: () => undefined, colorizeRgba: () => undefined, resetColors: () => undefined, flyTo: () => { flights.push(1); } },
+  }) as unknown as BimContext;
+  beforeEach(() => {
+    seedModels('IfcWall');
+    useViewerStore.setState({ ...formFactorState(false), rightPanelCollapsed: true });
+  });
+
+  it('marks the elements, the camera and the panels stay', async () => {
+    const flights: number[] = [];
+    runVisibilityCommand(msg({ type: 'SELECT', guid: GUIDS[0], guids: GUIDS.slice(1, 3), still: true }), bim(flights), deps);
+    await new Promise((done) => setTimeout(done));
+    assert.equal(useViewerStore.getState().selectedEntityIds.size, 3);
+    assert.equal(useViewerStore.getState().rightPanelCollapsed, true);
+    assert.deepEqual(flights, []);
+  });
+
+  it('selects nothing when this window does not have the model', () => {
+    const issues: string[] = [];
+    const none = { ...deps, resolveGuids: () => [], noteIssue: (issue: string) => { issues.push(issue); } };
+    runVisibilityCommand(msg({ type: 'SELECT', guid: GUIDS[0] }), bim([]), deps);
+    runVisibilityCommand(msg({ type: 'SELECT', guid: 'other', still: true }), bim([]), none);
+    assert.equal(useViewerStore.getState().selectedEntityIds.size, 0);
+    assert.deepEqual(issues, []);
+  });
+});
+
 describe('SELECT on a phone (AIM D-323)', () => {
   const calls = (): Calls => ({ colorize: [], colorizeRgba: [], resetColors: [] });
   beforeEach(() => {
