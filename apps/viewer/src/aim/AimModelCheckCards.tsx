@@ -5,7 +5,7 @@
 /** What stands in the tabs of the check (AIM D-405, `AimModelCheckPanel.tsx`): questions, remarks, drawings and what a correction changed. */
 
 import { useState, type ReactNode } from 'react';
-import { Check, FileText } from 'lucide-react';
+import { Check, FileText, PenLine } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
 import { cn } from '@/lib/utils';
@@ -162,7 +162,7 @@ function ShowDrawing({ question }: { question: CheckQuestion }) {
 
 // ---------- remarks ----------
 
-export function RemarksList({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
+export function RemarksList({ run, waiting, layer = false }: { run: CheckRun; waiting: CheckWaiting; layer?: boolean }) {
   const { t } = useTranslation();
   const canEdit = waiting.can.edit && takesWords(run);
   return (
@@ -171,7 +171,35 @@ export function RemarksList({ run, waiting }: { run: CheckRun; waiting: CheckWai
       {run.remarks.length > 0 && (
         <ul className="grid gap-2">{run.remarks.map((r) => <Card key={r.id} data-aim-check-remark={r.id}><Remark remark={r} run={run} waiting={waiting} named /></Card>)}</ul>
       )}
+      {layer && <DrawReality run={run} />}
     </div>
+  );
+}
+
+/** Opens the drawing beside the model with the layer Reality on. */
+const drawReality = (id: string) => void showDrawing({ document_id: id, page: 1 }).then((ok) => (ok ? withReality((m) => m.showLayer()) : undefined));
+
+/** The way to the layer Reality from the remarks (AIM D-444, Samuel 28 Dec: "kde teraz tie skutocnosti nakreslim?"): the open drawing, or another one. */
+function DrawReality({ run }: { run: CheckRun }) {
+  const { t } = useTranslation();
+  const documents = useViewerStore((s) => s.viewerDocuments);
+  const front = useViewerStore((s) => s.activeDocTabId);
+  const [picked, setPicked] = useState<string | null>(null);
+  const drawings = run.documents.filter((d) => documents.has(d.id));
+  const doc = [picked, front].find((id) => drawings.some((d) => d.id === id)) ?? drawings[0]?.id;
+  if (!doc) return null;
+  return (
+    <Card data-aim-check-draw="">
+      <span className="font-medium">{t('aimFork.check.realityTitle')}</span>
+      <span className="text-xs text-muted-foreground">{t('aimFork.check.realityHow')}</span>
+      <div className="flex flex-wrap gap-2">
+        <select value={doc} onChange={(e) => setPicked(e.target.value)} aria-label={t('aimFork.check.realityPick')}
+          className="min-h-8 min-w-0 flex-1 basis-40 truncate rounded border border-border bg-background px-2 text-xs">
+          {drawings.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+        </select>
+        <Button size="sm" onClick={() => drawReality(doc)} data-aim-check-draw-open><PenLine aria-hidden />{t('aimFork.check.reality')}</Button>
+      </div>
+    </Card>
   );
 }
 
@@ -218,7 +246,7 @@ export function DrawingsList({ run, layer = false }: { run: CheckRun; layer?: bo
             </Button>
             {layer && (
               <Button variant="outline" className="h-auto min-h-9 shrink-0 px-2 text-xs" disabled={!documents.has(d.id)} title={t('aimFork.reality.hint')}
-                onClick={() => void showDrawing({ document_id: d.id, page: 1 }).then((ok) => (ok ? withReality((m) => m.showLayer()) : undefined))} data-aim-check-reality={d.id}>
+                onClick={() => drawReality(d.id)} data-aim-check-reality={d.id}>
                 {t('aimFork.check.reality')}
               </Button>
             )}

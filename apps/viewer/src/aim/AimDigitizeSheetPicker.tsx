@@ -37,13 +37,15 @@ function openSheet(id: string | null, from: string | null): void {
   void openSheetFromHost(id);
 }
 
-export function AimDigitizeSheetPicker() {
+/** `docId` = a drawing nothing is digitized on by hand (AIM D-444); without it the one the digitizing is on. */
+export function AimDigitizeSheetPicker({ docId }: { docId?: string }) {
   const { t } = useTranslation();
-  const doc = useAimDigitize((st) => st.activeDoc);
+  const active = useAimDigitize((st) => st.activeDoc);
+  const doc = docId ?? active;
   // changed walls not saved yet: the drawing is not replaced under them (they are saved or cancelled first)
   const walled = useRoomsEdit((st) => !!st.edit && changesOf(st.edit.draft).length > 0);
   const siblings = useAimDigitize((st) => {
-    const known = st.activeDoc ? st.sheets[st.activeDoc] : undefined;
+    const known = doc ? st.sheets[doc] : undefined;
     return known?.kind === 'sheet' ? (known.siblings ?? NONE) : NONE;
   });
   if (siblings.length < 2) return null;

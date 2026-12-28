@@ -12,13 +12,15 @@
  * lište dokumentu. Lišta dokumentu drží len správanie výkresu (AimDigitizeDocHooks): zistí, či je to výkres
  * Digitalizácie, zapne režim, prepne pás na kartu AIM a zapne podklad výkresu v 3D, aby boli vidieť návrhy aj ich
  * 3D náhľad. Na mobile (bez pásu) ostáva ovládanie v lište dokumentu.
+ *
+ * AIM D-444: on a drawing of a package the agent builds there are no tools by hand, only the choice of the drawing (AimAgentDrawing).
  */
 
 import { useEffect, useRef, type RefObject } from 'react';
 import { Check, ChevronRight, MousePointer2, PenLine, Plug, ScanLine, Wrench, X } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useAimPanelStore } from './aimPanelStore';
-import { activateIfSheet, decide, probeSheet, setActive, setAnswerFields, step, toggleDigitize, useAimDigitize } from './aimDigitize.js';
+import { activateIfSheet, agentPackageOf, decide, probeSheet, setActive, setAnswerFields, step, toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { candidateOfNode, ELEMENT_PALETTE, isProposedNode, nodeOfGuid, reviewOrder } from './digitizePlan.js';
 import { finishRoom, setElementKey, setSceneSelect, setTool, undoPoint } from './aimDigitizeEdit.js';
 import { selectedGuid, selectGuidIn3d } from './digitizeScene.js';
@@ -60,10 +62,11 @@ const typing = (el: Element | null) =>
 
 export function AimDigitizeBar({ docId }: { docId: string }) {
   const isMobile = useViewerStore((s) => s.isMobile);
+  const agent = useAimDigitize((s) => agentPackageOf(s.sheets[docId]) !== null);
   useDigitizeDoc(docId);
   return (
     <>
-      {isMobile ? <AimDigitizeControls docId={docId} /> : null}
+      {isMobile ? agent ? <AimDigitizeSheetPicker docId={docId} /> : <AimDigitizeControls docId={docId} /> : null}
       <AimSheetWallsBar docId={docId} />
       <AimRoomOutlineBar docId={docId} />
     </>

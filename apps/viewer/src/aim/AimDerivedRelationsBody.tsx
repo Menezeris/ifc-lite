@@ -12,6 +12,7 @@
  * Everything comes in as props, so this chunk imports no entry module.
  */
 
+import type { ReactNode } from 'react';
 import type { DerivedRelationWire } from './derivations-protocol';
 import { OPEN_CLASS_LIMIT, derivedRelationLabel, groupDerivedRelations } from './derivationsTree';
 
@@ -80,16 +81,19 @@ export interface AimDerivedRelationsBodyProps {
   /** GUIDs of other ends present in the loaded models (clickable rows). */
   selectableGuids: ReadonlySet<string>;
   onSelectGuid: (guid: string) => void;
+  /** What of them is shown, at the end of the heading. */
+  menu?: ReactNode;
 }
 
 /** The AIM group inside Relationship records. */
-export function AimDerivedRelationsBody({ relations, more, selectableGuids, onSelectGuid }: AimDerivedRelationsBodyProps) {
+export function AimDerivedRelationsBody({ relations, more, selectableGuids, onSelectGuid, menu }: AimDerivedRelationsBodyProps) {
   const groups = groupDerivedRelations(relations);
   return (
     <div className="mx-3 my-2 px-2 py-1.5 border border-primary/30 bg-primary/5" data-aim-derived-relations>
       <div className="flex items-center gap-1.5 text-2xs font-bold text-zinc-500 uppercase tracking-wider mb-1">
         <AimBadge />
         <span>Odvodené záznamy ({relations.length + more})</span>
+        {menu}
       </div>
       {groups.map((group) => (
         <details key={group.key} open className="group/rel text-xs" data-aim-derived-group>

@@ -40,6 +40,7 @@ import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
 import { isPreviewTier } from '@/store/constants';
 import { cn } from '@/lib/utils';
+import { isAimUiProfile } from '@/aim/aimUiProfile'; // AIM-FORK (D-444)
 import { openSettings } from '@/lib/settings/open-settings';
 import { structuralGlyphsMasked, structuralGlyphsVisible, toggleStructuralGlyphs } from '@/lib/visibility/structural-view';
 
@@ -215,8 +216,9 @@ export function ClassVisibilityControls({ inMenu = false, onNavigate }: { inMenu
       />
       <ClassVisibilityRow
         icon={<BoxSelect className="h-4 w-4 shrink-0" style={{ color: '#9aa0a6' }} />}
-        label={t('classVisibility.virtualElements.label')}
-        description={t('classVisibility.virtualElements.description')}
+        // AIM-FORK (D-444): in AIM these are the proposed provisions for voids, so the row is called by them
+        label={t(isAimUiProfile() ? 'aimFork.check.layer' : 'classVisibility.virtualElements.label')}
+        description={t(isAimUiProfile() ? 'aimFork.check.layerHint' : 'classVisibility.virtualElements.description')}
         checked={typeVisibility.virtualElements}
         onChange={() => toggleTypeVisibility('virtualElements')}
       />

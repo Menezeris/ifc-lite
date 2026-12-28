@@ -22,10 +22,13 @@ import { cn } from '@/lib/utils';
 import { checkCount, checkRests, checkShown, checkWorks, useModelCheck, type CheckRun, type CheckTab, type CheckWaiting } from './aimModelCheckStore.js';
 import { closeCheck, decideRun, doubtful, isLoss, looksAt, openCheck, openPage, openPoints, pickAnother, setDraft, showModel, takesWords, undecided, wanted, writeRemark } from './aimModelCheck.js';
 import { AiModelSelect, AimCheckCorrection, rangeText, useNewsWords } from './AimCheckCorrection.js';
+import { Approved, dayOf, RunState } from './AimRunState.js';
 import { ChangesList, DrawingsList, MAX_WORDS, QuestionsList, RemarksList } from './AimModelCheckCards.js';
 
 /** The draft of the remark on the whole model. */
 const MORE = 'model';
+
+const DISCIPLINES = ['ARS', 'STA', 'TZB', 'VZT', 'ZTI', 'ELT', 'POZ', 'STF'] as const;
 
 export function AimModelCheckPanel() {
   const { t } = useTranslation();
@@ -47,7 +50,7 @@ export function AimModelCheckPanel() {
               <ArrowLeft className="size-3.5" aria-hidden />{t('aimFork.check.another')}
             </button>
           )}
-          <span className="font-medium text-foreground">{opened.package}</span>. {run ? <Status run={run} /> : null}
+          <ModelName waiting={opened} />. {run ? <Status run={run} /> : null}
           {(page || opened.status === 'approved') && (
             <span className="mt-1 flex flex-wrap gap-x-4">
               {opened.status === 'approved' && <ShowModel waiting={opened} />}
@@ -77,19 +80,6 @@ function Status({ run }: { run: CheckRun }) {
   return t(run.parent_id ? 'aimFork.check.statusCorrected' : 'aimFork.check.statusDecided');
 }
 
-/** "Schválené 27. 12. 2026. Otvorené body: 3"; an older host does not say when. */
-function Approved({ at, left }: { at: string | null | undefined; left: number }) {
-  const { t, locale } = useTranslation();
-  const day = dayOf(at, locale);
-  if (!day) return left > 0 ? t('aimFork.check.statusApprovedOpen', { count: left }) : t('aimFork.check.statusApproved');
-  return `${t('aimFork.check.approvedOn', { date: day })}${left > 0 ? ` ${t('aimFork.check.openLeft', { count: left })}` : ''}`;
-}
-
-const dayOf = (at: string | null | undefined, locale: string): string => {
-  const time = at ? Date.parse(at) : NaN;
-  return Number.isNaN(time) ? '' : new Date(time).toLocaleDateString(locale);
-};
-
 const LINK = 'flex min-h-6 items-center gap-1 font-medium text-primary hover:underline';
 
 /** The approved model when another one is in the scene, or none. */
@@ -105,6 +95,20 @@ function PageLink({ model, label }: { model: string | null; label: string }) {
     <button type="button" className={LINK} onClick={() => void openPage(model)} data-aim-check-page={model ?? ''}>
       {label}<ExternalLink className="size-3.5" aria-hidden />
     </button>
+  );
+}
+
+/** A model by its discipline, the package of drawings it was made from behind it: the package itself is no model (AIM D-444). */
+function ModelName({ waiting }: { waiting: CheckWaiting }) {
+  const { t } = useTranslation();
+  const known = DISCIPLINES.find((code) => code === waiting.discipline);
+  // the package a further model lies in, whose row is called "<package> VZT"
+  const own = ` ${waiting.discipline}`;
+  const name = waiting.beside && waiting.package.endsWith(own) ? waiting.package.slice(0, -own.length) : waiting.package;
+  return (
+    <span className="break-words" data-aim-check-name>
+      <span className="font-medium text-foreground">{known ? t(`aimFork.check.discipline.${known}`) : waiting.discipline}</span> <span>{name}</span>
+    </span>
   );
 }
 
@@ -124,11 +128,9 @@ function Runs({ waits, page }: { waits: CheckWaiting[]; page: boolean }) {
                 <button type="button" disabled={first && !page} data-aim-check-package={w.package_id} data-aim-check-rests={checkRests(w)}
                   onClick={() => void (first ? openPage(w.model) : openCheck(w.package_id))}
                   className={cn('grid w-full gap-0.5 rounded-md border border-border p-2.5 text-left hover:bg-accent', checkRests(w) && 'bg-muted/40 text-muted-foreground')}>
-                  <span className="font-medium break-words">{w.package}</span>
+                  <ModelName waiting={w} />
                   <span className="text-xs break-words text-muted-foreground">
-                    {first ? t('aimFork.check.statusBuilds') : checkWorks(w) ? t('aimFork.check.statusWorks') : w.status === 'failed' ? t('aimFork.check.statusFailed')
-                      : w.status === 'approved' ? <Approved at={w.approved_at} left={checkCount(w)} />
-                      : w.open > 0 ? t('aimFork.check.statusOpen', { count: w.open }) : t('aimFork.check.statusDecided')}
+                    <RunState waiting={w} />
                   </span>
                   <span className="text-xs break-words text-muted-foreground">
                     {[`${w.model}.ifc`, dayOf(w.created_at, locale) && t('aimFork.check.runOf', { date: dayOf(w.created_at, locale) })].filter(Boolean).join(', ')}
@@ -213,7 +215,7 @@ function Body({ run, waiting }: { run: CheckRun; waiting: CheckWaiting }) {
       <div className="min-h-0 flex-1 overflow-y-auto p-3" data-aim-check-tab={tab}>
         {tab === 'changes' && compare && <ChangesList compare={compare} />}
         {tab === 'questions' && <QuestionsList run={run} waiting={waiting} />}
-        {tab === 'remarks' && <RemarksList run={run} waiting={waiting} />}
+        {tab === 'remarks' && <RemarksList run={run} waiting={waiting} layer={layer && waiting.can.edit} />}
         {tab === 'drawings' && <DrawingsList run={run} layer={layer && waiting.can.edit} />}
       </div>
       <Decision run={run} waiting={waiting} />

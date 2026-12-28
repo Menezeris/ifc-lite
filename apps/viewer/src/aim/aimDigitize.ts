@@ -20,7 +20,14 @@ const TIMEOUT_MS = 60_000;
 const WIP_POLL_MS = 30_000;
 
 /** Čo vieme o dokumente: ešte nevieme, nie je to výkres na digitalizáciu, alebo je (a jeho názov). */
-export type SheetKnown = { kind: 'unknown' } | { kind: 'none' } | { kind: 'sheet'; name: string; calibrated: number[]; siblings?: PackageSheet[] };
+export type SheetKnown = { kind: 'unknown' } | { kind: 'none' } | {
+  kind: 'sheet'; name: string; calibrated: number[]; siblings?: PackageSheet[];
+  /** The package whose model the drawing agent builds: nothing is digitized by hand on its drawings (AIM D-444). */
+  agent?: string;
+};
+
+/** A drawing of a package the agent builds; its id, else null. */
+export const agentPackageOf = (known: SheetKnown | undefined): string | null => (known?.kind === 'sheet' ? (known.agent ?? null) : null);
 
 export type WipPhase = 'none' | 'building' | 'review' | 'failed' | 'ready';
 
@@ -135,21 +142,24 @@ export async function probeSheet(docId: string): Promise<void> {
   useAimDigitize.setState((s) => ({ sheets: { ...s.sheets, [docId]: { kind: 'unknown' } } }));
   let known: SheetKnown = { kind: 'none' };
   try {
-    const data = (await request('sheet', { document_id: docId })) as { sheet?: { name?: unknown; calibrated_pages?: unknown } | null; package_sheets?: unknown } | null;
+    const data = (await request('sheet', { document_id: docId })) as { sheet?: { name?: unknown; calibrated_pages?: unknown } | null; package_sheets?: unknown; agent_package?: unknown } | null;
     if (data?.sheet) known = {
       kind: 'sheet',
       name: typeof data.sheet.name === 'string' ? data.sheet.name : '',
       calibrated: pageList(data.sheet.calibrated_pages),
       siblings: parsePackageSheets(data.package_sheets),
+      ...(typeof data.agent_package === 'string' ? { agent: data.agent_package } : {}),
     };
   } catch (err) {
     console.warn('[aim digitize] sheet probe failed', err);
     known = { kind: 'none' };
   }
   if (known.kind === 'none') noneAt.set(docId, Date.now());
-  useAimDigitize.setState((s) => ({ sheets: { ...s.sheets, [docId]: known }, ...(known.kind === 'sheet' ? { lastSheet: docId } : {}) }));
+  const byHand = known.kind === 'sheet' && !known.agent;
+  useAimDigitize.setState((s) => ({ sheets: { ...s.sheets, [docId]: known }, ...(byHand ? { lastSheet: docId } : {}) }));
   // D-292 (Samuel 16 Dec): výkres z Digitalizácie sa otvorí rovno v režime digitalizácie, kým ho človek nevypne.
-  if (known.kind === 'sheet' && !useAimDigitize.getState().activeDoc && !dismissed.has(docId)) setActive(docId);
+  if (restsForAgent(known)) return;
+  if (byHand && !useAimDigitize.getState().activeDoc && !dismissed.has(docId)) setActive(docId);
 }
 
 /**
@@ -168,9 +178,17 @@ export async function openSheetFromHost(docId: string): Promise<void> {
   }
   await probeSheet(docId);
   const known = useAimDigitize.getState().sheets[docId];
-  if (known?.kind !== 'sheet') return;
+  if (known?.kind !== 'sheet' || restsForAgent(known)) return;
   dismissed.delete(docId);
   if (useAimDigitize.getState().activeDoc !== docId) setActive(docId);
+}
+
+/** A drawing of the agent's package came to the front: the tools by hand go away with the drawing they were on. */
+function restsForAgent(known: SheetKnown): boolean {
+  if (!agentPackageOf(known)) return false;
+  if (useAimDigitize.getState().activeDoc) setActive(null);
+  useAimDigitize.setState({ lastSheet: null });
+  return true;
 }
 
 /** Výkresy, na ktorých človek režim vypol: znova sa nezapne sám. */
@@ -183,7 +201,10 @@ const dismissed = new Set<string>();
  */
 export function activateIfSheet(docId: string): void {
   const st = useAimDigitize.getState();
-  if (st.sheets[docId]?.kind !== 'sheet' || dismissed.has(docId) || st.activeDoc === docId) return;
+  const known = st.sheets[docId];
+  if (known?.kind !== 'sheet' || restsForAgent(known)) return;
+  if (st.lastSheet === null) useAimDigitize.setState({ lastSheet: docId });
+  if (dismissed.has(docId) || st.activeDoc === docId) return;
   setActive(docId);
 }
 
@@ -196,7 +217,7 @@ export function toggleDigitize(docId?: string): void {
     return;
   }
   const target = docId ?? lastSheet;
-  if (!target) return;
+  if (!target || agentPackageOf(useAimDigitize.getState().sheets[target])) return;
   dismissed.delete(target);
   setActive(target);
 }
