@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimPanelsStart.ts a/apps/viewer/src/aim/aimPanelsStart.ts
+index 6b79e9d1..5876bf51 100644
+--- b/apps/viewer/src/aim/aimPanelsStart.ts
++++ a/apps/viewer/src/aim/aimPanelsStart.ts
+@@ -32,7 +32,7 @@ function keep(key: string, value: string): void {
+ 
+ /** Called once at the start of the page; returns the stop of the remembering, for tests. */
+ export function startPanelsClosed(): () => void {
+-  useViewerStore.setState({ leftPanelCollapsed: readKept(AIM_HIERARCHY_KEY) === 'closed' });
++  useViewerStore.setState({ leftPanelCollapsed: readKept(AIM_HIERARCHY_KEY) !== 'open' });
+   if (readKept(COLUMN_STARTED_KEY) === null) {
+     useViewerStore.getState().setSidebarMode('collapsed');
+     keep(COLUMN_STARTED_KEY, 'yes');
