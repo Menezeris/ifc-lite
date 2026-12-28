@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { isAimUiProfile } from '@/aim/aimUiProfile'; // AIM-FORK
 import { useViewerStore } from '@/store';
 import { goHomeFromStore } from '@/store/homeView';
 import { emitCameraInteracted } from '@/lib/tours/events';
@@ -126,6 +127,8 @@ export function ViewportOverlays({
   useEffect(() => {
     if (pointCloudAssetCount > 0 && !pointCloudPanelIntroducedRef.current) {
       pointCloudPanelIntroducedRef.current = true;
+      // AIM-FORK: a scan switched on in AIM is a layer over the model, the panel would cover it (aim/scansRunner.ts)
+      if (isAimUiProfile()) return;
       useViewerStore.getState().openWorkspacePanel('pointclouds', 'programmatic');
     } else if (pointCloudAssetCount === 0) {
       pointCloudPanelIntroducedRef.current = false;

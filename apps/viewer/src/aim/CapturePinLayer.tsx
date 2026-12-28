@@ -25,6 +25,7 @@ import { useAimLegendStore } from './aimLegendStore.js';
 import { AimLostPinsNotice } from './AimSiteNotePins.js';
 import { usePinPlacement, viewOutline } from './capturePinPlace.js';
 import { pinAge } from './siteNoteGeometry.js';
+import { useAimScans } from './aimScans.js';
 import { PIN_TONES, pinIcon, pinTone } from './capturePinLook.js';
 import { useCapturePinEdit } from './capturePinEdit.js';
 import { usePhotoCamera } from './photoCamera.js';
@@ -37,6 +38,12 @@ const AimCapturePinEdit = lazy(() => import('./AimCapturePinEdit.js').then((m) =
 function AimCapturePinEditSlot() {
   const editing = useCapturePinEdit((s) => s.id !== null);
   return editing ? <Suspense fallback={null}><AimCapturePinEdit /></Suspense> : null;
+}
+/** Two-point alignment of a LiDAR scan (AIM D-345) - module only while it runs. */
+const AimScanAlign = lazy(() => import('./AimScanAlign.js').then((m) => ({ default: m.AimScanAlign })));
+function AimScanAlignSlot() {
+  const running = useAimScans((s) => s.align !== null);
+  return running ? <Suspense fallback={null}><AimScanAlign /></Suspense> : null;
 }
 /** The camera of a linked 360 photo (D-371) - module only while a photo is linked. */
 const AimPhotoCamera = lazy(() => import('./AimPhotoCamera.js').then((m) => ({ default: m.AimPhotoCamera })));
@@ -159,7 +166,7 @@ export function CapturePinLayer() {
 
   // Výplň miestností (D-119, D-125), čiara trasy (D-137) a malá legenda idú v tom istom lenivom module: ViewportContainer je na strope veľkosti.
   if (!bounds) {
-    return <><AimRoomFillLayer /><AimRouteLayer /><AimProposalGhostLayer /><AimRoomsLayer /><AimLegendSlot /><AimLostPinsNotice lost={lost} /><AimPhotoLookOverView /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
+    return <><AimRoomFillLayer /><AimRouteLayer /><AimProposalGhostLayer /><AimRoomsLayer /><AimLegendSlot /><AimLostPinsNotice lost={lost} /><AimPhotoLookOverView /><AimScanAlignSlot /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
   }
 
   return (
@@ -172,6 +179,7 @@ export function CapturePinLayer() {
     <AimLostPinsNotice lost={lost} />
     <AimPhotoCameraSlot />
     <AimPhotoLookOverView />
+    <AimScanAlignSlot />
     <div
       ref={containerRef}
       className="absolute inset-0 pointer-events-none overflow-hidden"

@@ -39,7 +39,7 @@ export interface BridgeEntryDeps {
 }
 
 export interface BridgeModelsDeps {
-  addModel: (file: File, options: { federatedCache: { minSize: number } }) => Promise<string | null>;
+  addModel: (file: File, options: { federatedCache: { minSize: number; maxScanPoints?: number } }) => Promise<string | null>;
   removeModel: (modelId: string) => void;
   hasModel: (modelId: string) => boolean;
   allowUrls: (urls: string[]) => string[];

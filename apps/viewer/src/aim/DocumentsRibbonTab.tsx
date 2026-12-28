@@ -11,6 +11,8 @@
  *     has the menu with both, and the selected element links to its rows ("V registri", AimInspectorTabs.tsx)
  *   · Underlays  — georeferenced PDF drawing underlays (D-072); in the AIM profile one "Podklady" menu
  *     with the drawings by storey, their 3D eyes and "Umiestniť do modelu" (AimUnderlaysMenu.tsx, AIM 18 Dec)
+ *   · Scans: LiDAR scans of the project over the models, on/off and the two-point alignment (AIM D-345), only when
+ *     the host sent some
  *   · (Documents and the requirements library left the tab on 12 Dec: the platform shell around the
  *     viewer opens both, so the viewer does not offer a second entry point)
  *   · (the 3D | 2D | Split switch moved to the view tab bar above the center, AIM D-132)
@@ -36,7 +38,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { Boxes, Camera, ClipboardCheck, ScanLine, FileUp, History, ListChecks, Map as MapIcon, Package, QrCode, RotateCcw } from 'lucide-react';
+import { Boxes, Camera, ClipboardCheck, ScanLine, FileUp, History, ListChecks, Map as MapIcon, Package, QrCode, RotateCcw, Scan } from 'lucide-react';
 import { useViewerStore } from '@/store';
 import { useCapturePinsStore } from './capturePinsStore';
 import {
@@ -53,6 +55,7 @@ import type { UnderlaysMenuUi } from './AimUnderlaysMenu';
 import { sendDigitization, sendHostAction, sendQrLabel, sendQuickRecord, useAimHostActions } from './aimHostActions';
 import { agentPackageOf, toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { useTranslation } from '@/i18n';
+import { useAimScans } from './aimScans';
 import { checkLabel, useCheckButton } from './AimModelCheckSlot';
 import { withModelCheck } from './aimModelCheckStore.js';
 import { requestIcddCheck, requestIcddExport, useAimIcdd } from './aimIcddStore';
@@ -89,6 +92,10 @@ const AimUnderlaysMenu = lazy(() =>
 const AimSiteRecordsMenu = lazy(() =>
   import('./AimSiteRecordsMenu').then((m) => ({ default: m.AimSiteRecordsMenu })),
 );
+// Lazy: the menu of LiDAR scans (AIM D-345).
+const AimScansMenu = lazy(() =>
+  import('./AimScansMenu').then((m) => ({ default: m.AimScansMenu })),
+);
 const MODELS_UI: ModelsRibbonUi = {
   Group: RibbonGroup,
   Button: RibbonContentLargeButton,
@@ -109,6 +116,8 @@ const UNDERLAYS_UI: UnderlaysMenuUi = {
   icon: MapIcon,
 };
 
+const SCANS_UI: UnderlaysMenuUi = { ...UNDERLAYS_UI, icon: Scan };
+
 export function DocumentsRibbonTab() {
   // The underlay panel is a single-tenant sidebar panel like every other
   // one, so their store flag IS the latched state (same read the mobile
@@ -120,6 +129,7 @@ export function DocumentsRibbonTab() {
   const qrLabel = useAimHostActions((st) => st.qrLabel);
   const digitizationAnnounced = useAimHostActions((st) => st.digitization);
   const { t } = useTranslation();
+  const hasScans = useAimScans((st) => st.scans.length > 0);
   // AIM D-405, D-419: the runs of the drawing agent, always there; with a model begun by steps and no run the button of the steps is the way
   const found = useCheckButton();
   const check = found && (found.runs || found.active || !digitizationAnnounced) ? found : null;
@@ -279,6 +289,11 @@ export function DocumentsRibbonTab() {
             active={underlayPanelVisible}
             commandContext={commandContext}
           />
+        )}
+        {hasScans && (
+          <Suspense fallback={null}>
+            <AimScansMenu ui={SCANS_UI} />
+          </Suspense>
         )}
       </RibbonGroup>
 

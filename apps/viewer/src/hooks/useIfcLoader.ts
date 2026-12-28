@@ -863,7 +863,7 @@ export function useIfcLoader() {
         const { ingestPointCloud } = await import('./ingest/pointCloudIngest.js');
         if (isStale()) return;
         const ingest = ingestPointCloud({
-          format,
+          format, maxPointsInMemory: options?.federatedCache?.maxScanPoints, // AIM-FORK (AIM D-345): this line, the point limit
           blob,
           fileName: file.name,
           fileSize: file.size,
