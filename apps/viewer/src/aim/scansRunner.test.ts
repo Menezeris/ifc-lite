@@ -145,7 +145,7 @@ const lyingRoom = () => Float32Array.from({ length: 6000 }, (_, i) => {
   const n = Math.floor(i / 3), r = (k: number) => (n * k) % 1;
   return [r(0.7548) * 5, r(0.5698) * 4, n % 2 ? -2.6 : 0][i % 3];
 });
-const upOf = () => [...(drawn.get(34_400 + handles) ?? [])].slice(0, 12).map((v) => Math.round(v));
+const upOf = () => Array.from(drawn.get(34_400 + handles) ?? []).slice(0, 12).map((v) => Math.round(v));
 
 it('a phone scan lying on its side is drawn upright, also after a cancelled alignment, and the button turns it back', async () => {
   points = lyingRoom();

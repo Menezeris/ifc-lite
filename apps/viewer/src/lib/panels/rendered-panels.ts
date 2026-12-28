@@ -41,6 +41,9 @@ export function sidebarPaneContent(
   let shown: WorkspacePanelId | null = activePanel;
   if (detached(shown)) shown = 'properties';
   if (shown === 'properties' && detached('properties')) shown = null;
+  // >>> AIM-FORK: the lower half of a split takes the whole pane when nothing is left above it
+  if (shown === null && secondaryPanel !== null && !detached(secondaryPanel)) return { shown: secondaryPanel, secondary: null };
+  // <<< AIM-FORK
   const secondary = shown !== null && secondaryPanel !== null && secondaryPanel !== shown && !detached(secondaryPanel)
     ? secondaryPanel
     : null;

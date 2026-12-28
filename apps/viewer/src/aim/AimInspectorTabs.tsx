@@ -5,7 +5,7 @@
 /**
  * AIM layer rows in the PropertiesPanel (D-077; AIM D-127 and D-129, #169).
  * The panel is IFC only: no AIM | IFC tab bar and no AIM card. What exists only
- * in AIM shows inside one tinted frame. Since D-381 that is a link to the history of the element
+ * in AIM shows inside one tinted frame. Since D-381 that is a link to the history (since D-434 one to its row in the register too) of the element
  * in the platform and an earlier GlobalId when it had one: the present one is in the header and the revision belongs to the model (tree).
  * Documents inherited through zone, storey or group are in the Documents panel
  * ("Len pre výber", AimDocumentsControls). `useAimNativeHidden` stays for the
@@ -14,9 +14,9 @@
  * (non-embedded) mode renders nothing: zero upstream impact.
  */
 
-import { History } from 'lucide-react';
+import { Database, History } from 'lucide-react';
 import { useTranslation } from '@/i18n';
-import { sendElementHistory, useAimHostActions } from './aimHostActions';
+import { sendElementHistory, sendRegisterAction, useAimHostActions } from './aimHostActions';
 import { useAimPanelStore } from './aimPanelStore';
 import { earlierGuids } from './aimProperties';
 
@@ -44,20 +44,32 @@ export function AimInspectorTabs() {
   const embedded = useAimPanelStore((s) => s.embedded);
   const panel = useAimPanelStore((s) => s.panel);
   const announced = useAimHostActions((s) => s.elementHistory);
+  const register = useAimHostActions((s) => s.register);
   if (!embedded || panel.status === 'idle') return null;
   // Only an element the platform knows has a history there.
   const hasHistory = announced && panel.status === 'ready';
+  // AIM D-434: its row in the register's Databáza, in place of the buttons on the ribbon.
+  const hasRow = register.includes('register_database') && panel.status === 'ready';
   const earlier = earlierGuids(panel.status === 'ready' ? panel.data.history : undefined);
   // `data-aim-inspector` marks the panel body for the chat property focus (aimPanelView.ts).
   return (
-    <div data-aim-inspector hidden={!hasHistory && earlier.length === 0} className="mx-3 my-1 shrink-0">
-      {hasHistory && (
-        <button type="button" onClick={() => sendElementHistory()} title={t('aimFork.elementHistory.hint')}
-          className="flex min-h-8 items-center gap-1.5 text-xs font-medium text-primary hover:underline" data-aim-element-history>
-          <History className="size-3.5" aria-hidden />
-          {t('aimFork.elementHistory.label')}
-        </button>
-      )}
+    <div data-aim-inspector hidden={!hasHistory && !hasRow && earlier.length === 0} className="mx-3 my-1 shrink-0">
+      <div className="flex flex-wrap gap-x-4">
+        {hasRow && (
+          <button type="button" onClick={() => sendRegisterAction('register_database')} title={t('aimFork.register.elementHint')}
+            className="flex min-h-8 items-center gap-1.5 text-xs font-medium text-primary hover:underline" data-aim-element-register>
+            <Database className="size-3.5" aria-hidden />
+            {t('aimFork.register.element')}
+          </button>
+        )}
+        {hasHistory && (
+          <button type="button" onClick={() => sendElementHistory()} title={t('aimFork.elementHistory.hint')}
+            className="flex min-h-8 items-center gap-1.5 text-xs font-medium text-primary hover:underline" data-aim-element-history>
+            <History className="size-3.5" aria-hidden />
+            {t('aimFork.elementHistory.label')}
+          </button>
+        )}
+      </div>
       {earlier.length > 0 && (
         <div className="border border-primary/30 bg-primary/5 px-2 py-1.5" title={t('aimFork.platformValues.earlierGuidHint')}>
           <div className="mb-1 text-xs font-bold text-primary">{t('aimFork.platformValues.earlierGuid')}</div>

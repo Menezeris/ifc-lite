@@ -1,0 +1,86 @@
+{
+  "always-without-edits": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/linkedWindows.test.tsx; that file has a green, attributable baseline.",
+    "base": "c05f9af5974f144c577d1fed0f4093983950fd9a",
+    "head": "3841b5ef4e5f6b7d19ce7100ad14ce538806c9fb",
+    "production": [
+      "apps/viewer/src/aim/aimUnsavedEdits.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/linkedWindows.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "camera-moves": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/integration/visibility-select.test.ts; that file has a green, attributable baseline.",
+    "base": "c05f9af5974f144c577d1fed0f4093983950fd9a",
+    "head": "3841b5ef4e5f6b7d19ce7100ad14ce538806c9fb",
+    "production": [
+      "apps/viewer/src/aim/visibility-commands.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/integration/visibility-select.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "link-opens-files": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/linkedWindows.test.tsx; that file has a green, attributable baseline.",
+    "base": "c05f9af5974f144c577d1fed0f4093983950fd9a",
+    "head": "3841b5ef4e5f6b7d19ce7100ad14ce538806c9fb",
+    "production": [
+      "apps/viewer/src/aim/AimInspectorTabs.tsx"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/linkedWindows.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "link-shown-unannounced": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/linkedWindows.test.tsx; that file has a green, attributable baseline.",
+    "base": "c05f9af5974f144c577d1fed0f4093983950fd9a",
+    "head": "7d7dde4fe9e661159a27aeeaea90341e9922dc80",
+    "production": [
+      "apps/viewer/src/aim/AimInspectorTabs.tsx"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/linkedWindows.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "old-selection-stays": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/integration/visibility-select.test.ts; that file has a green, attributable baseline.",
+    "base": "c05f9af5974f144c577d1fed0f4093983950fd9a",
+    "head": "3841b5ef4e5f6b7d19ce7100ad14ce538806c9fb",
+    "production": [
+      "apps/viewer/src/aim/visibility-commands.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/integration/visibility-select.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "said-only-once": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/linkedWindows.test.tsx; that file has a green, attributable baseline.",
+    "base": "c05f9af5974f144c577d1fed0f4093983950fd9a",
+    "head": "3841b5ef4e5f6b7d19ce7100ad14ce538806c9fb",
+    "production": [
+      "apps/viewer/src/aim/aimUnsavedEdits.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/linkedWindows.test.tsx"
+    ],
+    "restoration": "verified"
+  }
+}

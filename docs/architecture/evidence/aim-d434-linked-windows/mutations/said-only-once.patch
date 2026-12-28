@@ -1,0 +1,11 @@
+diff --git b/apps/viewer/src/aim/aimUnsavedEdits.ts a/apps/viewer/src/aim/aimUnsavedEdits.ts
+index f3e17631..33bc6d8e 100644
+--- b/apps/viewer/src/aim/aimUnsavedEdits.ts
++++ a/apps/viewer/src/aim/aimUnsavedEdits.ts
+@@ -14,5 +14,5 @@ export function useAimUnsavedEdits(unsaved: boolean): void {
+     if (!isAimEmbedded()) return;
+     const origin = document.referrer ? new URL(document.referrer).origin : '*';
+     window.parent.postMessage({ source: 'aim-bridge', type: 'UNSAVED_EDITS', unsaved }, origin);
+-  }, []);
++  }, [unsaved]);
+ }

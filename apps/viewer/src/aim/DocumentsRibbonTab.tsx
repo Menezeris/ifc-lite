@@ -7,8 +7,8 @@
  * fork's own ribbon tab, gathering the AIM-layer surfaces that upstream's
  * five tabs have no home for:
  *
- *   · Register: the platform's information register beside the model, Databáza for the selection and Súbory of the
- *     selected element (AIM D-291 point 15), only when the host announced them
+ *   · Register: the QR label (AIM D-323). Databáza and Súbory left the tab with AIM D-434: every window of the platform
+ *     has the menu with both, and the selected element links to its rows ("V registri", AimInspectorTabs.tsx)
  *   · Underlays  — georeferenced PDF drawing underlays (D-072); in the AIM profile one "Podklady" menu
  *     with the drawings by storey, their 3D eyes and "Umiestniť do modelu" (AimUnderlaysMenu.tsx, AIM 18 Dec)
  *   · Scans: LiDAR scans of the project over the models, on/off and the two-point alignment (AIM D-345), only when
@@ -39,7 +39,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { Boxes, Camera, ClipboardCheck, Database, FolderOpen, ScanLine, FileUp, History, ListChecks, Map as MapIcon, MapPin, Network, Package, QrCode, RotateCcw, Ruler, Scan, SquareDashed } from 'lucide-react';
+import { Boxes, Camera, ClipboardCheck, ScanLine, FileUp, History, ListChecks, Map as MapIcon, MapPin, Network, Package, QrCode, RotateCcw, Ruler, Scan, SquareDashed } from 'lucide-react';
 import { useViewerStore } from '@/store';
 import { useCapturePinsStore } from './capturePinsStore';
 import {
@@ -56,7 +56,7 @@ import type { IcddRibbonUi } from './AimIcddRibbonGroup';
 import type { VerifyRibbonUi } from './AimVerifyRibbonGroup';
 import type { ModelsRibbonUi } from './AimModelsRibbonGroup';
 import type { UnderlaysMenuUi } from './AimUnderlaysMenu';
-import { sendDigitization, sendHostAction, sendQrLabel, sendQuickRecord, sendRegisterAction, useAimHostActions } from './aimHostActions';
+import { sendDigitization, sendHostAction, sendQrLabel, sendQuickRecord, useAimHostActions } from './aimHostActions';
 import { toggleDigitize, useAimDigitize } from './aimDigitize.js';
 import { useTranslation } from '@/i18n';
 import { useAimScans } from './aimScans';
@@ -152,7 +152,6 @@ export function DocumentsRibbonTab() {
 
   const icddHostReady = useAimIcdd((st) => st.hostReady);
   const hostActions = useAimHostActions((st) => st.actions);
-  const registerActions = useAimHostActions((st) => st.register);
   const qrLabel = useAimHostActions((st) => st.qrLabel);
   const digitizationAnnounced = useAimHostActions((st) => st.digitization);
   const { t } = useTranslation();
@@ -193,29 +192,11 @@ export function DocumentsRibbonTab() {
 
   return (
     <>
-      {(registerActions.includes('register_database') || registerActions.includes('register_files')) && (
+      {qrLabel && (
         <>
-          {/* D-291 point 15 (viewer plan, 16 Dec): the register's two parts beside the model, for the selection. */}
+          {/* AIM D-434: the register's Databáza and Súbory are in the menu of every window; the selected element links to its rows. */}
           <RibbonGroup label={t('aimFork.register.group')}>
-            {registerActions.includes('register_database') && <RibbonContentLargeButton
-              icon={Database}
-              contentLabel={t('aimFork.register.database')}
-              contentSource="extension"
-              contentId="aim-register-database"
-              data-ribbon-extension="aim-register-database"
-              tooltip={t('aimFork.register.databaseHint')}
-              onClick={() => sendRegisterAction('register_database')}
-            />}
-            {registerActions.includes('register_files') && <RibbonContentLargeButton
-              icon={FolderOpen}
-              contentLabel={t('aimFork.register.files')}
-              contentSource="extension"
-              contentId="aim-register-files"
-              data-ribbon-extension="aim-register-files"
-              tooltip={t('aimFork.register.filesHint')}
-              onClick={() => sendRegisterAction('register_files')}
-            />}
-            {qrLabel && <RibbonContentLargeButton
+            <RibbonContentLargeButton
               icon={QrCode}
               contentLabel={t('aimFork.qrLabel.label')}
               contentSource="extension"
@@ -223,7 +204,7 @@ export function DocumentsRibbonTab() {
               data-ribbon-extension="aim-qr-label"
               tooltip={t('aimFork.qrLabel.hint')}
               onClick={() => sendQrLabel()}
-            />}
+            />
           </RibbonGroup>
 
           <RibbonGroupDivider />
