@@ -1,0 +1,13 @@
+diff --git a/apps/viewer/src/aim/viewTabsPlan.ts b/apps/viewer/src/aim/viewTabsPlan.ts
+index 99eea23a3..52d0ab7bc 100644
+--- a/apps/viewer/src/aim/viewTabsPlan.ts
++++ b/apps/viewer/src/aim/viewTabsPlan.ts
+@@ -91,7 +91,7 @@ export function closeTab(s: ViewTabsState, id: string): ViewTabsState {
+   if (idx < 0 || s.tabs[idx].kind === '3d') return s;
+   const tabs = s.tabs.filter((t) => t.id !== id);
+   const { over } = s.tabs[idx];
+-  if (false as boolean) {
++  if (over && (id === s.activeId || id === s.besideId) && tabs.some((t) => t.id === over.activeId)) {
+     return { tabs, activeId: over.activeId, besideId: tabs.some((t) => t.id === over.besideId) ? over.besideId : null };
+   }
+   if (id === s.besideId) return { ...s, tabs, besideId: null };
