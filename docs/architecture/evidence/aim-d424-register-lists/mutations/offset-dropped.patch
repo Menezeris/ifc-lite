@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimRegisterList.ts a/apps/viewer/src/aim/aimRegisterList.ts
+index b4f437865..3e4471b52 100644
+--- b/apps/viewer/src/aim/aimRegisterList.ts
++++ a/apps/viewer/src/aim/aimRegisterList.ts
+@@ -118,7 +118,7 @@ const hex = (color: readonly number[]) => `#${color.slice(0, 3).map((part) => Ma
+ function zoneOf(zone: Zone, offset: { x: number; y: number; z: number }) {
+   const corners = zoneWorldCorners(zone).map(([x, y, z]) => {
+     const point = viewerToIfcAxes({ x, y, z });
+-    return { x: point.x, y: point.y, z: point.z };
++    return { x: point.x + offset.x, y: point.y + offset.y, z: point.z + offset.z };
+   });
+   // The first half of the corners is the bottom face.
+   const footprint = corners.slice(0, corners.length / 2).map(({ x, y }): [number, number] => [x, y]);

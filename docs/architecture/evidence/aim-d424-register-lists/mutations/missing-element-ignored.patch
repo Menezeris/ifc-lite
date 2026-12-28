@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimRegisterList.ts a/apps/viewer/src/aim/aimRegisterList.ts
+index fd5883c08..3e4471b52 100644
+--- b/apps/viewer/src/aim/aimRegisterList.ts
++++ a/apps/viewer/src/aim/aimRegisterList.ts
+@@ -66,7 +66,7 @@ function guidsOf(ids: ReadonlyMap<string, Iterable<number>>, models: readonly Ev
+     const store = models.find((model) => model.id === modelId)?.store;
+     for (const expressId of expressIds) {
+       const guid = store?.entities.getGlobalId(expressId);
+-      if (!guid) continue;
++      if (!guid || guids.size === MAX_GUIDS) return null;
+       guids.add(guid);
+     }
+   }
