@@ -2279,6 +2279,14 @@
     "value": "AIM",
     "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."
   },
+  "aimFork.siteRecords.photos": {
+    "value": "Photos",
+    "reason": "French noun identical to English."
+  },
+  "aimFork.siteRecords.notes": {
+    "value": "Notes",
+    "reason": "French noun identical to English."
+  },
   "aimFork.records.documents": {
     "value": "Documents",
     "reason": "French noun for documents is spelled the same as the English word."

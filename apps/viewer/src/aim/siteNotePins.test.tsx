@@ -111,6 +111,26 @@ describe('site note pins (D-362)', () => {
     assert.equal(selects.length, 2);
   });
 
+  it('off means off in 3D and on a plan, only an open record keeps its pin, until it closes (AIM D-448)', async () => {
+    useCapturePinsStore.setState({ pins: PINS.map((pin) => ({ ...pin, plan: { documentId: 'a', page: 1, u: 0.5, v: 0.5 } }) as never) });
+    useViewerStore.getState().setUnderlayDrawings([{ id: 'a', name: 'Plan', pdfUrl: 'a.pdf', placement: { storeyGuid: 'S1', page: 1, storeyZ: 0, pageSize: [100, 100], affine: [1, 0, 0, 0, 1, 0] } as never }]);
+    const container = render(<div><canvas /><CapturePinLayer /><AimPlanSiteNotePins docId="a" page={1} /></div>);
+    const shown = async () => {
+      await frames();
+      return [
+        [...container.querySelectorAll('[data-capture-pin-id]')].map((n) => n.getAttribute('data-capture-pin-id')),
+        [...container.querySelectorAll('[data-aim-plan-site-note]')].map((n) => n.getAttribute('data-aim-plan-site-note')),
+      ];
+    };
+    act(() => useCapturePinsStore.getState().clickPin('pano'));
+    act(() => useCapturePinsStore.getState().setVisible(false));
+    assert.deepEqual(await shown(), [[], []]);
+    act(() => useCapturePinsStore.getState().clickPin('pano'));
+    assert.deepEqual(await shown(), [['pano'], ['pano']]);
+    act(() => useCapturePinsStore.getState().selectPin(null)); // CAPTURE_OPEN {id: null}: the host closed it
+    assert.deepEqual(await shown(), [[], []]);
+  });
+
   it('draws every kind of pin on a plan page', () => {
     useCapturePinsStore.setState({ pins: PINS.map((pin) => ({ ...pin, plan: { documentId: 'a', page: 1, u: 0.5, v: 0.5 } }) as never) });
     useViewerStore.getState().setUnderlayDrawings([{ id: 'a', name: 'Plan', pdfUrl: 'a.pdf', placement: { storeyGuid: 'S1', page: 1, storeyZ: 0, pageSize: [100, 100], affine: [1, 0, 0, 0, 1, 0] } as never }]);

@@ -129,7 +129,8 @@ export function CapturePinLayer() {
       return;
     }
     let raf: number | null = null;
-    let lastSerialized = '';
+    // Null, not '': with no pin left the first pass must still clear those drawn before (AIM D-448).
+    let lastSerialized: string | null = null;
     const tick = () => {
       const next: ProjectedPin[] = placedRef.current.map((p) => {
         const points = viewOutline(p).map((w) => project(w));

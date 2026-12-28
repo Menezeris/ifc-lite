@@ -120,13 +120,13 @@ function RowStatus({ status }: { status: UnderlayStatus }) {
 }
 
 /** Tlačidlo filtra v menu: nezatvára menu a nepúšťa kláves do vyhľadávania položiek menu. */
-function Chip({ on, onClick, children, testId }: { on: boolean; onClick: () => void; children: ReactNode; testId?: string }) {
+export function Chip({ on, onClick, children, testId }: { on: boolean; onClick: () => void; children: ReactNode; testId?: string }) {
   return (
     <button
       type="button"
       aria-pressed={on}
       data-testid={testId}
-      className={`rounded-full border px-2 py-0.5 text-2xs ${
+      className={`rounded-full border px-2 py-0.5 text-2xs pointer-coarse:min-h-11 pointer-coarse:px-3 ${
         on ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:bg-muted'
       }`}
       onPointerDown={(e) => e.stopPropagation()}
