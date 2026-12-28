@@ -19,7 +19,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useViewerStore } from '@/store';
 import { cn } from '@/lib/utils';
-import { checkCount, checkRests, checkShown, checkWorks, useModelCheck, type CheckRun, type CheckTab, type CheckWaiting } from './aimModelCheckStore.js';
+import { checkRests, checkShown, checkWorks, useModelCheck, type CheckRun, type CheckTab, type CheckWaiting } from './aimModelCheckStore.js';
 import { closeCheck, decideRun, doubtful, isLoss, looksAt, openCheck, openPage, openPoints, pickAnother, setDraft, showModel, takesWords, undecided, wanted, writeRemark } from './aimModelCheck.js';
 import { AiModelSelect, AimCheckCorrection, rangeText, useNewsWords } from './AimCheckCorrection.js';
 import { Approved, dayOf, RunState } from './AimRunState.js';
