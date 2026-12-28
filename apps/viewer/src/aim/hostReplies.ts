@@ -32,6 +32,11 @@ export function hostReply(raw: unknown): boolean {
     void loadDigitize().then((m) => m.handlePassportResult(raw)).catch((err) => console.warn('[aim-bridge] PASSPORT_RESULT failed', err));
     return true;
   }
+  if (typed(raw, 'DICTATION_TEXT')) {
+    // The words of a person dictating into the layer Reality (AIM D-413); the host listens.
+    void import('./realityDictation.js').then((m) => m.handleDictationText(raw)).catch((err) => console.warn('[aim-bridge] DICTATION_TEXT failed', err));
+    return true;
+  }
   if (typed(raw, 'MODEL_CHECK_CHANGED')) {
     // Somebody answered on the page of the package (AIM D-405).
     void withModelCheck((m) => m.checkChanged()).catch((err) => console.warn('[aim-bridge] MODEL_CHECK_CHANGED failed', err));

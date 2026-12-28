@@ -16,8 +16,10 @@ import { Input } from '@/components/ui/input';
 import { PanelHeader } from '@/components/ui/panel-header';
 import { Textarea } from '@/components/ui/textarea';
 import { PanelHostHeaderContext } from '@/lib/panels/DeferredPanel';
-import { changeDraft, dropDraft, editMark, hideLayer, marksOf, openDrawing, removeMark, saveDraft, saveWords, select, useInDigitization } from './realityLayer.js';
-import { useReality, type RealityDraft, type RealityMark, type RealityTool } from './realityLayerStore.js';
+import { AimRealityDictate } from './AimRealityDictate.js';
+import { joined, sizeOf } from './realityGeometry.js';
+import { changeDraft, changeKind, dropDraft, editMark, hideLayer, marksOf, openDrawing, removeMark, saveDraft, saveWords, select, useInDigitization } from './realityLayer.js';
+import { REALITY_TOOLS, useReality, type RealityDraft, type RealityMark, type RealityTool } from './realityLayerStore.js';
 
 const MAX_TEXT = 500;
 const MAX_WORDS = 4000;
@@ -27,7 +29,7 @@ export function AimRealityPanel() {
   const { t } = useTranslation();
   const docId = useReality((s) => s.docId);
   const layer = useReality((s) => (s.docId ? s.layers[s.docId] : null));
-  const { draft, words, busy, error, nowhere } = useReality();
+  const { draft, words, busy, error, nowhere, hearing } = useReality();
   const titled = useContext(PanelHostHeaderContext); // the phone's sheet has its own title and Close
   if (!docId || !layer) return null;
   const own = marksOf(layer, docId);
@@ -42,14 +44,18 @@ export function AimRealityPanel() {
           {fresh && <Writing draft={fresh} n={Math.max(0, ...own.map((m) => m.n)) + 1} />}
         </ol>
         <Others marks={layer.marks.filter((m) => m.document_id !== docId)} />
-        <label className="mt-1 grid gap-1 font-medium">
-          {t('aimFork.reality.building')}
-          {layer.can_edit ? (
-            <Textarea rows={3} maxLength={MAX_WORDS} className="font-normal" placeholder={t('aimFork.reality.buildingPlaceholder')} value={words ?? layer.text}
-              onChange={(e) => useReality.setState({ words: e.target.value })} onBlur={() => void saveWords()} data-aim-reality-words />
-          ) : <span className="font-normal whitespace-pre-wrap">{layer.text || t('aimFork.reality.none')}</span>}
-          <span className="text-xs font-normal text-muted-foreground">{t('aimFork.reality.buildingHint')}</span>
-        </label>
+        <div className="mt-1 grid gap-1">
+          <label className="grid gap-1 font-medium">
+            {t('aimFork.reality.building')}
+            {layer.can_edit ? (
+              <Textarea rows={3} maxLength={MAX_WORDS} className="font-normal" placeholder={t('aimFork.reality.buildingPlaceholder')} readOnly={hearing?.into === 'words'}
+                value={hearing?.into === 'words' ? joined(words ?? layer.text, hearing.text) : words ?? layer.text}
+                onChange={(e) => useReality.setState({ words: e.target.value, wordsBefore: null })} onBlur={() => void saveWords()} data-aim-reality-words />
+            ) : <span className="font-normal whitespace-pre-wrap">{layer.text || t('aimFork.reality.none')}</span>}
+            <span className="text-xs font-normal text-muted-foreground">{t('aimFork.reality.buildingHint')}</span>
+          </label>
+          {layer.can_edit && <AimRealityDictate into="words" />}
+        </div>
       </div>
       {(error || nowhere) && (
         <p role="alert" className="border-t border-border px-3 py-2 text-xs text-destructive">
@@ -105,19 +111,35 @@ function Mark({ mark, canEdit }: { mark: RealityMark; canEdit: boolean }) {
   );
 }
 
+/** What the place that was pointed at is; the words chose it, the person may change it. */
+function Kind({ draft }: { draft: RealityDraft }) {
+  const { t } = useTranslation();
+  const kinds = REALITY_TOOLS.filter((k) => draft.shapes?.[k]);
+  if (kinds.length < 2) return <>{t(`aimFork.reality.kind.${draft.kind}`)}</>;
+  return (
+    <select value={draft.kind} aria-label={t('aimFork.reality.kindChoice')} className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-1 text-foreground"
+      onChange={(e) => changeKind(e.target.value as RealityTool)} data-aim-reality-kind>
+      {kinds.map((k) => <option key={k} value={k}>{t(`aimFork.reality.kind.${k}`)}</option>)}
+    </select>
+  );
+}
+
 /** The mark being written: Enter saves it, Esc gives it up. */
 function Writing({ draft, n }: { draft: RealityDraft; n: number }) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
+  const hearing = useReality((s) => (s.hearing?.into === 'draft' ? s.hearing : null));
   const need = useReality((s) => (s.error && 'key' in s.error ? s.error.key : null));
   const first = useRef<HTMLInputElement>(null);
   const { id, points } = draft;
-  useEffect(() => { first.current?.focus(); }, [id, points]);
+  const pointed = !!draft.shapes; // it listens, a keyboard of a phone would only cover it
+  useEffect(() => { if (!pointed) first.current?.focus(); }, [id, points, pointed]);
+  const mm = sizeOf(draft.size);
   const dim = draft.kind === 'dim';
   const size = draft.kind === 'dim' || draft.kind === 'line' || draft.kind === 'free';
   const words = (
     <label key="text" className="grid gap-1 text-xs font-medium">
       {t(draft.kind === 'arrow' ? 'aimFork.reality.text' : 'aimFork.reality.textOptional')}
-      <Input ref={dim ? undefined : first} value={draft.text} maxLength={MAX_TEXT} aria-invalid={need === 'needText'} placeholder={t(`aimFork.reality.example.${draft.kind}`)}
+      <Input ref={dim ? undefined : first} value={hearing ? joined(draft.text, hearing.text) : draft.text} readOnly={!!hearing} maxLength={MAX_TEXT} aria-invalid={need === 'needText'} placeholder={t(`aimFork.reality.example.${draft.kind}`)}
         className="font-normal" onChange={(e) => changeDraft({ text: e.target.value })} data-aim-reality-text />
     </label>
   );
@@ -125,16 +147,18 @@ function Writing({ draft, n }: { draft: RealityDraft; n: number }) {
     <li className="rounded-md border border-[#7a2bbf] p-2" data-aim-reality-writing>
       <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); void saveDraft(); }}
         onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); dropDraft(); } }}>
-        <span className="flex items-center gap-2 text-xs text-muted-foreground"><Badge n={n} />{t(`aimFork.reality.kind.${draft.kind}`)}</span>
+        <span className="flex items-center gap-2 text-xs text-muted-foreground"><Badge n={n} /><Kind draft={draft} /></span>
         {!dim && words}
         {size && (
           <label key="size" className="grid gap-1 text-xs font-medium">
             {t(dim ? 'aimFork.reality.size' : 'aimFork.reality.sizeOptional')}
-            <Input ref={dim ? first : undefined} value={draft.size} inputMode="numeric" maxLength={12} aria-invalid={need === 'needSize'} placeholder="2100"
+            <Input ref={dim ? first : undefined} value={draft.size} maxLength={16} aria-invalid={need === 'needSize'} placeholder="2100"
               className="font-normal" onChange={(e) => changeDraft({ size: e.target.value })} data-aim-reality-size />
+            {mm && <span className="font-normal text-muted-foreground" data-aim-reality-mm>{`= ${new Intl.NumberFormat(locale).format(mm)} mm`}</span>}
           </label>
         )}
         {dim && words}
+        <AimRealityDictate into="draft" />
         <div className="flex gap-2">
           <Button type="submit" size="sm" data-aim-reality-save>{t('aimFork.reality.save')}</Button>
           <Button type="button" size="sm" variant="outline" onClick={dropDraft} data-aim-reality-drop>{t('aimFork.reality.drop')}</Button>

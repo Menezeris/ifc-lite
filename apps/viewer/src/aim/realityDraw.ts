@@ -7,14 +7,26 @@
  * labels of the drawing (docLinks.ts, z-index 10) and stops a stroke before it moves the page; without a tool everything but the numbers lets clicks through.
  */
 
-import { drawn, marksOf, mayDraw, pickTool, dropDraft, select } from './realityLayer.js';
-import { shapeFromPath, sizeOf, type Px } from './realityGeometry.js';
+import { drawn, marksOf, mayDraw, pickTool, pointed, dropDraft, select } from './realityLayer.js';
+import { shapeFromPath, shapesFromPath, sizeOf, type Box, type Px } from './realityGeometry.js';
+import { useAimDocLinksStore, pageKey } from './docLinks.js';
 import { useReality, type RealityShape } from './realityLayerStore.js';
 import { realitySvg, type DrawnMark } from './realitySvg.js';
 
 const LAYER = 'data-aim-reality-layer';
 /** Points of a stroke closer than this (px) say nothing new. */
 const STEP = 3;
+/** A bigger element (part of the page) under a tapped place is a room or a slab, which the words "it is not here" hardly mean. */
+const ELEMENT = 0.02;
+
+/** The smallest element the drawing knows at a place, in fractions of the page (AIM D-412). */
+function elementAt(docId: string, page: number, box: Box, { x, y }: Px): Box | null {
+  const [px, py] = [(x - box.left) / box.width, (y - box.top) / box.height];
+  const under = (useAimDocLinksStore.getState().pages.get(pageKey(docId, page)) ?? [])
+    .filter((l) => l.area && l.w * l.h <= ELEMENT && px >= l.x && px <= l.x + l.w && py >= l.y && py <= l.y + l.h)
+    .sort((a, b) => a.w * a.h - b.w * b.h)[0];
+  return under ? { left: under.x, top: under.y, width: under.w, height: under.h } : null;
+}
 
 const typing = (e: Event) => e.target instanceof HTMLElement && (e.target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName));
 
@@ -59,8 +71,9 @@ export function attachReality(root: HTMLElement, docId: string, locale: string):
   function shapeOf(): RealityShape | null {
     const { tool } = useReality.getState();
     if (!stroke || !tool) return null;
-    const points = shapeFromPath(tool, stroke.pageEl.getBoundingClientRect(), stroke.path);
-    return points && { page: pageNo(stroke.pageEl), kind: tool, points };
+    const kind = tool === 'say' ? 'line' : tool;
+    const points = shapeFromPath(kind, stroke.pageEl.getBoundingClientRect(), stroke.path);
+    return points && { page: pageNo(stroke.pageEl), kind, points };
   }
 
   const onDown = (e: PointerEvent) => {
@@ -86,6 +99,12 @@ export function attachReality(root: HTMLElement, docId: string, locale: string):
     if (!stroke || e.pointerId !== stroke.pointer) return;
     const { pageEl, path } = stroke;
     if (e.type === 'pointerup') path.push({ x: e.clientX, y: e.clientY });
+    if (e.type === 'pointerup' && useReality.getState().tool === 'say') {
+      const [box, page] = [pageEl.getBoundingClientRect(), pageNo(pageEl)];
+      const shapes = shapesFromPath(box, path, elementAt(docId, page, box, path[0]!));
+      stroke = null;
+      return shapes ? pointed(docId, page, shapes) : render(pageEl);
+    }
     const shape = e.type === 'pointerup' ? shapeOf() : null;
     stroke = null;
     if (shape) drawn(docId, shape);
