@@ -1,0 +1,12 @@
+diff --git b/apps/viewer/src/aim/provisions.ts a/apps/viewer/src/aim/provisions.ts
+index c96606e9d..3203bdcc0 100644
+--- b/apps/viewer/src/aim/provisions.ts
++++ a/apps/viewer/src/aim/provisions.ts
+@@ -41,6 +41,7 @@ export function showProvisions(on: boolean): void {
+ /** Off at the start of the viewer, whatever an earlier visit left in the browser: opening the next model reads the stored choice again. */
+ export function provisionsStartOff(): void {
+   try { localStorage.removeItem(TYPE_VISIBILITY_STORAGE_KEYS.virtualElements); } catch { /* storage refused: nothing is stored either */ }
++  showProvisions(false);
+ }
+ 
+ /** A row of the model tree that stands for provisions only: one of them, or their class. */

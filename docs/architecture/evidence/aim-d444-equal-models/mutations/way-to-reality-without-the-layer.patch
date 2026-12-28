@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/AimModelCheckCards.tsx a/apps/viewer/src/aim/AimModelCheckCards.tsx
+index 14da8ccd6..8a81f2428 100644
+--- b/apps/viewer/src/aim/AimModelCheckCards.tsx
++++ a/apps/viewer/src/aim/AimModelCheckCards.tsx
+@@ -177,7 +177,7 @@ export function RemarksList({ run, waiting, layer = false }: { run: CheckRun; wa
+ }
+ 
+ /** Opens the drawing beside the model with the layer Reality on. */
+-const drawReality = (id: string) => void showDrawing({ document_id: id, page: 1 }).then((ok) => undefined);
++const drawReality = (id: string) => void showDrawing({ document_id: id, page: 1 }).then((ok) => (ok ? withReality((m) => m.showLayer()) : undefined));
+ 
+ /** The way to the layer Reality from the remarks (AIM D-444, Samuel 28 Dec: "kde teraz tie skutocnosti nakreslim?"): the open drawing, or another one. */
+ function DrawReality({ run }: { run: CheckRun }) {

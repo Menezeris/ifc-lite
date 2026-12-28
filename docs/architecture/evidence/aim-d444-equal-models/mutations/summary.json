@@ -1,0 +1,72 @@
+{
+  "eye-does-not-show-provision": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/provisions.test.ts; that file has a green, attributable baseline.",
+    "base": "b66323d60d4d4f03ddb89bd2ea381133c3a31aaf",
+    "head": "c74063145d4197937ebe8aa94f3e4376884fe1e5",
+    "production": [
+      "apps/viewer/src/aim/provisions.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/provisions.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "hand-tools-over-agents-drawing": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimDigitize.test.ts; that file has a green, attributable baseline.",
+    "base": "b66323d60d4d4f03ddb89bd2ea381133c3a31aaf",
+    "head": "c74063145d4197937ebe8aa94f3e4376884fe1e5",
+    "production": [
+      "apps/viewer/src/aim/aimDigitize.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimDigitize.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "provisions-stay-from-last-visit": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/provisions.test.ts; that file has a green, attributable baseline.",
+    "base": "b66323d60d4d4f03ddb89bd2ea381133c3a31aaf",
+    "head": "c74063145d4197937ebe8aa94f3e4376884fe1e5",
+    "production": [
+      "apps/viewer/src/aim/provisions.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/provisions.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "row-does-not-say-hidden": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/provisions.test.ts; that file has a green, attributable baseline.",
+    "base": "b66323d60d4d4f03ddb89bd2ea381133c3a31aaf",
+    "head": "c74063145d4197937ebe8aa94f3e4376884fe1e5",
+    "production": [
+      "apps/viewer/src/aim/provisions.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/provisions.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "way-to-reality-without-the-layer": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/aimModelCheck.test.tsx; that file has a green, attributable baseline.",
+    "base": "b66323d60d4d4f03ddb89bd2ea381133c3a31aaf",
+    "head": "c74063145d4197937ebe8aa94f3e4376884fe1e5",
+    "production": [
+      "apps/viewer/src/aim/AimModelCheckCards.tsx"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/aimModelCheck.test.tsx"
+    ],
+    "restoration": "verified"
+  }
+}

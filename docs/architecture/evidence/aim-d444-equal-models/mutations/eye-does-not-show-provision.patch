@@ -1,0 +1,11 @@
+diff --git b/apps/viewer/src/aim/provisions.ts a/apps/viewer/src/aim/provisions.ts
+index 4213d051e..3203bdcc0 100644
+--- b/apps/viewer/src/aim/provisions.ts
++++ a/apps/viewer/src/aim/provisions.ts
+@@ -56,5 +56,6 @@ export function provisionAppearance<T extends { nodeHidden: boolean; visibilityA
+ /** The eye or Isolate on such a row switches the class on first; true when it did. */
+ export function revealProvisionRow(node: Pick<TreeNode, 'type' | 'ifcType'>): boolean {
+   if (useViewerStore.getState().typeVisibility.virtualElements || !isProvisionRow(node)) return false;
++  showProvisions(true);
+   return true;
+ }

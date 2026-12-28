@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/aimDigitize.ts a/apps/viewer/src/aim/aimDigitize.ts
+index df72721bb..19ec9f9dd 100644
+--- b/apps/viewer/src/aim/aimDigitize.ts
++++ a/apps/viewer/src/aim/aimDigitize.ts
+@@ -185,7 +185,7 @@ export async function openSheetFromHost(docId: string): Promise<void> {
+ 
+ /** A drawing of the agent's package came to the front: the tools by hand go away with the drawing they were on. */
+ function restsForAgent(known: SheetKnown): boolean {
+-  if (known) return false;
++  if (!agentPackageOf(known)) return false;
+   if (useAimDigitize.getState().activeDoc) setActive(null);
+   useAimDigitize.setState({ lastSheet: null });
+   return true;

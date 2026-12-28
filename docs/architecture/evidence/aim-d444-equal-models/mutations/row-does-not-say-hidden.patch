@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/provisions.ts a/apps/viewer/src/aim/provisions.ts
+index c1b8b9fe6..3203bdcc0 100644
+--- b/apps/viewer/src/aim/provisions.ts
++++ a/apps/viewer/src/aim/provisions.ts
+@@ -50,7 +50,7 @@ export const isProvisionRow = (node: Pick<TreeNode, 'type' | 'ifcType'>): boolea
+ 
+ /** What the row says while the class is off: hidden, and its eye shows it. */
+ export function provisionAppearance<T extends { nodeHidden: boolean; visibilityAction: 'show' | 'hide' }>(node: Pick<TreeNode, 'type' | 'ifcType'>, appearance: T, classOn: boolean): T {
+-  return classOn || !isProvisionRow(node) ? appearance : { ...appearance, nodeHidden: false, visibilityAction: 'show' };
++  return classOn || !isProvisionRow(node) ? appearance : { ...appearance, nodeHidden: true, visibilityAction: 'show' };
+ }
+ 
+ /** The eye or Isolate on such a row switches the class on first; true when it did. */
