@@ -51,10 +51,6 @@
     "value": "AIM",
     "reason": "AIM is the product name of the Assetin platform (AIM fork); it is never translated."
   },
-  "aimFork.register.group": {
-    "value": "Register",
-    "reason": "German uses Register for a register of records, the same word as English."
-  },
   "aimFork.tiles.layout.grid4": {
     "value": "4 (2x2)",
     "reason": "Tile count with its grid shape; digits and a symbol, not prose."
