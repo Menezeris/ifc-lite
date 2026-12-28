@@ -26,7 +26,7 @@ import { anchorBoundsLookup, type ModelsLike } from './capturePinPlace.js';
 import { useCapturePinsStore } from './capturePinsStore.js';
 import { isClickGesture, type PointerPoint } from './focus-dismiss.js';
 import { hitAt } from './photoAim.js';
-import { dragPose, endPhotoCamera, leavePhotoPlace, limitPose, modelFov, postPhotoCamera, targetOf, usePhotoCamera, type PhotoPose, type Vec3 } from './photoCamera.js';
+import { dragPose, dropPhotoCamera, leavePhotoPlace, limitPose, modelFov, postPhotoCamera, targetOf, usePhotoCamera, type PhotoPose, type Vec3 } from './photoCamera.js';
 import { standInRoom } from './photoLandmarks.js';
 import { pinPointInBounds } from './siteNotePlace.js';
 import type { SiteRecord } from './siteRecordList.js';
@@ -95,7 +95,7 @@ export function AimPhotoCamera() {
     if (resolveGuids(models, [guid]).length > 0) roomSeen.current = guid;
     else if (roomSeen.current === guid && models.size > 0) {
       toast.info(t('aimFork.photoMode.roomGone'));
-      endPhotoCamera();
+      dropPhotoCamera();
     }
   }, [guid, models, t]);
 
@@ -108,6 +108,7 @@ export function AimPhotoCamera() {
     const cam = useViewerStore.getState().cameraCallbacks;
     const before = cam.getViewpoint?.() ?? null;
     let taken = false;
+    let isLocal = false;
     let mine: { position: Vec3; target: Vec3 } | null = null;
     let frame = requestAnimationFrame(function follow() {
       frame = requestAnimationFrame(follow);
@@ -115,6 +116,7 @@ export function AimPhotoCamera() {
       const callbacks = useViewerStore.getState().cameraCallbacks;
       const now = callbacks.getViewpoint?.();
       if (left) mine = null;
+      if (camera) isLocal = camera.local === true;
       if (!camera || left || !place.current || !now || !callbacks.applyViewpoint) return;
       if (mine && performance.now() > settled.current && (apart(now.position, mine.position) > LEFT_M || apart(now.target, mine.target) > LEFT_M)) {
         leavePhotoPlace();
@@ -131,7 +133,12 @@ export function AimPhotoCamera() {
     return () => {
       cancelAnimationFrame(frame);
       // Who went elsewhere stays there.
-      if (taken && before && mine) useViewerStore.getState().cameraCallbacks.applyViewpoint?.(before, true, RESTORE_MS);
+      if (!taken || !before || !mine) return;
+      const callbacks = useViewerStore.getState().cameraCallbacks;
+      const now = callbacks.getViewpoint?.();
+      // The model keeps what it shows (AIM D-455), only not through the lens of the photo. The quick look on a phone gives the
+      // view from before back: there the photo was only laid over the model.
+      callbacks.applyViewpoint?.(isLocal || !now ? before : { ...now, fov: before.fov }, true, RESTORE_MS);
     };
   }, []);
 

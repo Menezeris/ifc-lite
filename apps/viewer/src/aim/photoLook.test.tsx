@@ -22,7 +22,7 @@ import { readSiteRecords } from './siteRecordList.js';
 
 const SHOW = { source: 'aim-bridge' as const };
 const RECORDS = [
-  { id: 'new', kind: 'photo', name: 'Kitchen', room: '1.10', place: 'k', takenAt: '2026-12-20T08:00:00Z', beside: true, world: { x: 1, y: 1.6, z: 2 }, yaw: 1 },
+  { id: 'new', kind: 'photo', name: 'Kitchen', room: '1.10', place: 'k', takenAt: '2026-12-20T08:00:00Z', beside: true, world: { x: 1, y: 1.6, z: 2 }, yaw: 1, author: 'Jana', text: 'Loose handle', element: 'D1' },
   { id: 'old', kind: 'photo', name: 'Kitchen', room: '1.10', place: 'k', takenAt: '2026-11-28T08:00:00Z', beside: true },
   { id: 'hall', kind: 'pano360', room: '1.11', aligned: true, yaw: 0.5, world: { x: 5, y: 1.6, z: 2 }, takenAt: '2026-12-01T08:00:00Z' },
   { id: 'note', kind: 'note', room: '1.12' },
@@ -96,6 +96,13 @@ describe('quick look at a photo (AIM D-453)', () => {
     render(<Look />);
     const ui = document.body; // jsdom measures no 3D view, so the photo takes the whole viewer
     assert.match(ui.textContent ?? '', /Kitchen, 1\.10/);
+    assert.equal(ui.querySelector('[data-aim-photo-record]'), null, 'the bar has no way to the register');
+    press(ui, 'name');
+    const said = ui.querySelector('[data-aim-photo-details]')?.textContent ?? '';
+    for (const word of ['Loose handle', 'Jana', '1.10', 'D1']) assert.ok(said.includes(word), word);
+    key('Escape');
+    assert.deepEqual([ui.querySelector('[data-aim-photo-details]'), pins().lookId], [null, 'new'], 'Esc closes the details first');
+    press(ui, 'name');
     press(ui, 'record');
     assert.deepEqual([opened, pins().lookId], [[['new', 'record']], null]);
     act(() => pins().clickPin('new'));
@@ -108,6 +115,7 @@ describe('quick look at a photo (AIM D-453)', () => {
   it('shows the photo also while no model is open, and only once when one is', async () => {
     const shown = () => document.body.querySelectorAll('[data-aim-photo-look]').length;
     const settle = () => act(async () => { await new Promise((done) => { setTimeout(done, 20); }); });
+    useViewerStore.setState({ isMobile: true });
     pins().clickPin('hall');
     render(<AimPhotoLookWithoutView />);
     await settle();
@@ -116,6 +124,8 @@ describe('quick look at a photo (AIM D-453)', () => {
     render(<><AimPhotoLookOverView /><AimPhotoLookWithoutView /></>);
     await settle();
     assert.deepEqual([shown(), pins().hasView], [1, true]);
+    act(() => useViewerStore.setState({ isMobile: false }));
+    assert.equal(shown(), 0, 'a wide viewer has the photo in a tab');
     cleanup();
     assert.equal(pins().hasView, false);
   });

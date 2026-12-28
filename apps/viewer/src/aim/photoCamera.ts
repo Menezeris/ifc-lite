@@ -8,8 +8,8 @@
  * AimPhotoCamera.tsx (loaded while a photo is linked) moves the camera; photoLandmarks.ts reads the room for alignment.
  *
  * Host -> viewer `PHOTO_CAMERA {camera}`: `camera` = where the photo stands and looks (viewer Y-up world, radians;
- * yaw 0 = IFC +Y, counter-clockwise; vertical field of view), sent for every turn of the photo; null ends it and gives
- * the user the view from before. `height` = the pixels the photo's field of view is spread over: the model is then drawn at
+ * yaw 0 = IFC +Y, counter-clockwise; vertical field of view), sent for every turn of the photo; null ends it and the
+ * model keeps the place and direction it has (AIM D-455). `height` = the pixels the photo's field of view is spread over: the model is then drawn at
  * the same scale, whatever the size of its own canvas; every `fov` in the messages stays the photo's. Without `world` the photo stands in the middle of its room (`guid`). `cross` marks the
  * middle of the view while the photo is being aligned, `locked` tells whether both turn together (AIM D-421).
  * Viewer -> host `PHOTO_CAMERA_MOVED {world, yaw, pitch, fov}`: the user turned the model (and once at the start, with
@@ -17,7 +17,7 @@
  * `PHOTO_LOCK`: the lock in the bar was pressed, the host decides. `PHOTO_AWAY`: the user walked away or opened another view;
  * the camera is left alone until the next `PHOTO_CAMERA` or "Back to the photo" (then `PHOTO_CAMERA_MOVED`).
  * Host -> viewer `PHOTO_AIM {request}` -> `PHOTO_AIM_FOUND {request, world}`: the point in the middle of the view, null = nothing there.
- * `PHOTO_ENDED`: the user ended it here (the bar over the view, Esc); the host keeps the photo open and stops sending.
+ * `PHOTO_ENDED`: the user ended it here (the bar over the view, Esc); the host closes the photo too (AIM D-455).
  * Host -> viewer `PHOTO_LANDMARKS {request, guid, world}` -> `PHOTO_LANDMARKS_FOUND {request, room, openings}`.
  */
 
@@ -153,6 +153,12 @@ export function endPhotoCamera(): void {
   if (!camera) return;
   usePhotoCamera.setState({ camera: null, away: false });
   if (!camera.local) postPhotoCamera({ source: SOURCE, type: 'PHOTO_ENDED' });
+}
+
+/** The room of the photo left the scene: there is nothing to turn with, but the photo stays open in the host. */
+export function dropPhotoCamera(): void {
+  leavePhotoPlace();
+  usePhotoCamera.setState({ camera: null, away: false });
 }
 
 /** The user moved the 3D view elsewhere: the photo does not pull it back. */

@@ -79,7 +79,7 @@ export function commit(next: ViewTabsState, tilesNext?: TilesState, opts: { appl
   if (doc?.docId && vs.activeDocTabId !== doc.docId) vs.setActiveDocTab(doc.docId);
 }
 
-const current = (): ViewTabsState => {
+export const current = (): ViewTabsState => {
   const s = useAimViewTabs.getState();
   return { tabs: s.tabs, activeId: s.activeId, besideId: s.besideId };
 };

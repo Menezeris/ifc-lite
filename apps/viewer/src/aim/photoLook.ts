@@ -25,9 +25,11 @@ export interface PhotoLookMessage {
 interface PhotoLookState {
   /** The answer for the photo asked last; null while it is on its way. */
   file: { id: string; blob: Blob | null } | null;
+  /** Where the photo looked when it went off the screen: another tab or tile shows it the same. */
+  left: { id: string; pose: PhotoPose } | null;
 }
 
-export const usePhotoLook = create<PhotoLookState>(() => ({ file: null }));
+export const usePhotoLook = create<PhotoLookState>(() => ({ file: null, left: null }));
 
 let post: ((message: PhotoLookMessage) => void) | null = null;
 let asked: string | null = null;
@@ -47,7 +49,7 @@ export function askPhotoFile(captureId: string): void {
 /** A closed photo gives its memory back, and an answer that comes later is not kept. */
 export function dropPhotoFile(): void {
   asked = null;
-  usePhotoLook.setState({ file: null });
+  usePhotoLook.setState({ file: null, left: null });
 }
 
 /** Handles the host's answer; true when the message was one. */
