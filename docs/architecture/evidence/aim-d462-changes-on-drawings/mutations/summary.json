@@ -1,0 +1,114 @@
+{
+  "label-is-chosen": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/realityElements.test.ts; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "8d4acb827add2af673929ec5d5ce50729ca4aa06",
+    "production": [
+      "apps/viewer/src/aim/realityElements.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/realityElements.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "slab-hides-the-wall": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/realityElements.test.ts; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "8d4acb827add2af673929ec5d5ce50729ca4aa06",
+    "production": [
+      "apps/viewer/src/aim/realityElements.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/realityElements.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "arrow-is-its-whole-box": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/realityElements.test.ts; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "8d4acb827add2af673929ec5d5ce50729ca4aa06",
+    "production": [
+      "apps/viewer/src/aim/realityElements.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/realityElements.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "other-storeys-are-offered": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/realityElements.test.ts; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "8d4acb827add2af673929ec5d5ce50729ca4aa06",
+    "production": [
+      "apps/viewer/src/aim/realityElements.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/realityElements.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "new-thing-has-no-room": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/realityElements.test.ts; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "8d4acb827add2af673929ec5d5ce50729ca4aa06",
+    "production": [
+      "apps/viewer/src/aim/realityElements.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/realityElements.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "kept-project-wins": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/docIssueModel.test.ts; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "8d4acb827add2af673929ec5d5ce50729ca4aa06",
+    "production": [
+      "apps/viewer/src/aim/docIssueModel.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docIssueModel.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "address-has-no-marks": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/docIssueModel.test.ts; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "8d4acb827add2af673929ec5d5ce50729ca4aa06",
+    "production": [
+      "apps/viewer/src/aim/docIssueModel.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docIssueModel.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "dimension-without-a-number": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/docMarkup.test.ts; that file has a green, attributable baseline.",
+    "base": "03484e67d56fdecd7e05434a6a2f36969a41edd7",
+    "head": "8d4acb827add2af673929ec5d5ce50729ca4aa06",
+    "production": [
+      "apps/viewer/src/aim/docMarkup.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/docMarkup.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}

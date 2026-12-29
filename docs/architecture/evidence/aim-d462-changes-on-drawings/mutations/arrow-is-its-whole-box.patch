@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/realityElements.ts a/apps/viewer/src/aim/realityElements.ts
+index e81200eac..dec028ac8 100644
+--- b/apps/viewer/src/aim/realityElements.ts
++++ a/apps/viewer/src/aim/realityElements.ts
+@@ -54,7 +54,7 @@ const ABOUT: readonly RealityTool[] = ['cross', 'rect', 'ellipse', 'cloud', 'arr
+ 
+ /** The place a mark is about in % of the page: the tip of an arrow, the box of the others. */
+ function pageRect({ kind, points }: RealityShape): Rect {
+-  const of = points;
++  const of = kind === 'arrow' ? points.slice(-1) : points;
+   const [xs, ys] = [of.map((p) => p.x), of.map((p) => p.y)];
+   return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+ }

@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/docIssueModel.ts a/apps/viewer/src/aim/docIssueModel.ts
+index 805b38c52..0e781975b 100644
+--- b/apps/viewer/src/aim/docIssueModel.ts
++++ a/apps/viewer/src/aim/docIssueModel.ts
+@@ -65,7 +65,7 @@ export function docIssueUrl(origin: string | null, t: DocIssueTarget): string {
+   const q = new URLSearchParams({ page: String(t.page) });
+   if (t.region) q.set('region', [t.region.x, t.region.y, t.region.w, t.region.h].map(pct).join('_'));
+   const marks = encodeMarks(normalizeMarkup(t.markup));
+-  
++  if (marks) q.set('marks', marks);
+   return `${origin ?? ''}/drawing/${t.docId}?${q.toString()}#page=${t.page}`;
+ }
+ 

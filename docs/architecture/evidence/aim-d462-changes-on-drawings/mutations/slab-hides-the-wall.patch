@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/realityElements.ts a/apps/viewer/src/aim/realityElements.ts
+index a09003041..dec028ac8 100644
+--- b/apps/viewer/src/aim/realityElements.ts
++++ a/apps/viewer/src/aim/realityElements.ts
+@@ -122,7 +122,7 @@ export function rankElements(boxes: readonly EntityBox[], p: MarkPlacement, shap
+   const here = ranked(pick.filter((b) => b.min.z < p.storeyZ + BAND[1] && b.max.z > p.storeyZ + BAND[0])
+     .map((b) => ({ option: optionOf(b, 'element'), score: scoreOf(mark, thick({ x0: b.min.x, y0: b.min.y, x1: b.max.x, y1: b.max.y }, 0.01)) })));
+   const standing = here.filter((h) => !FLAT.has(plain(h.option.ifcType)));
+-  return here.filter((h) => FLAT.has(plain(h.option.ifcType))).concat(standing);
++  return standing.length > 0 ? standing : here;
+ }
+ 
+ /** The smallest room of the storey the middle of a mark is in. */

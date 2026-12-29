@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/realityElements.ts a/apps/viewer/src/aim/realityElements.ts
+index 62f9f3ddb..dec028ac8 100644
+--- b/apps/viewer/src/aim/realityElements.ts
++++ a/apps/viewer/src/aim/realityElements.ts
+@@ -162,7 +162,7 @@ export function optionsOf(marks: readonly RealityShape[], find: (m: RealityShape
+   const says = found.filter((f) => f.about && f.hits.length > 0);
+   for (const f of says) add(f.hits[0]!.option, !f.hits[0]!.guess);
+   const fresh = says.length === 0;
+-  for (const f of found) if (f.room) add(f.room, false);
++  for (const f of found) if (f.room) add(f.room, fresh);
+   if (storey) add(storey, fresh && ![...out.values()].some((o) => o.chosen));
+   for (const f of found) for (const h of f.hits.slice(0, PER_MARK)) add(h.option, false);
+   const all = [...out.values()];
