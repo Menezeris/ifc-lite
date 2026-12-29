@@ -56,6 +56,9 @@ describe('pripomienka na PDF (AIM D-158)', () => {
     assert.equal(url, `${HOST}/drawing/${DOC}?page=2&region=50_0_25.5_50#page=2`);
     assert.deepEqual(parseDocIssueUrl(url), t);
     assert.deepEqual(parseDocIssueUrl(docIssueUrl(null, { docId: DOC, page: 3, region: null })), { docId: DOC, page: 3, region: null });
+    // the marks of a change travel in the address, so a .bcfzip has them too (AIM D-462)
+    const drawn = { ...t, markup: [{ type: 'dim' as const, points: [{ x: 0.1, y: 0.2 }, { x: 0.3, y: 0.2 }], text: 'priečka', size_mm: 400 }] };
+    assert.deepEqual(parseDocIssueUrl(docIssueUrl(HOST, drawn)), drawn);
     assert.equal(parseDocIssueUrl('https://cde.example/x.pdf#page=2'), null);
     assert.equal(parseDocIssueUrl(`${HOST}/drawing/nie-uuid?page=2`), null);
     assert.equal(parseDocIssueUrl(`${HOST}/drawing/${DOC}?page=0`), null);

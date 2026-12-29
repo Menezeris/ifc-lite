@@ -32,7 +32,7 @@ describe('the elements a change is about (AIM D-462)', () => {
     assert.equal(first(mark('cross', 39, 51, 42, 89)), 'partition');
     assert.equal(first(mark('cross', 39, 71, 42, 80)), 'door');
     assert.equal(first(mark('line', 40.5, 52, 40.5, 88)), 'partition', 'a line along the wall has no width of its own');
-    assert.equal(first(mark('arrow', 90, 90, 60, 48.5)), 'long', 'an arrow is about its tip');
+    assert.equal(first(mark('arrow', 39, 80, 60, 48.5)), 'long', 'an arrow is about its tip');
     assert.equal(first(mark('cross', 60, 10, 70, 20)), 'floor', 'the slab only when nothing else is there');
     assert.ok(!rankElements(HOUSE, PLAN, mark('cross', 39, 51, 42, 89)).some((h) => h.option.guid === 'upstairs'));
   });
