@@ -19,7 +19,7 @@ import { modelKey } from './storeyTreeFlat.js';
 import { useAimViewTabs, withTabs } from './viewTabsStore.js';
 import {
   EMPTY_CHECK, checkRests, checkShown, checkWorks, useModelCheck,
-  type CheckPackage, type CheckRun, type CheckSource, type CheckVerdict, type CheckWaiting,
+  type CheckPackage, type CheckSource, type CheckVerdict, type CheckWaiting,
 } from './aimModelCheckStore.js';
 import { writes } from './aimModelCheckRun.js';
 
