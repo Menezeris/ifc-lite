@@ -8,6 +8,7 @@
  */
 
 import { request } from './aimDigitize.js';
+import { changeTitle } from './changeTitle.js';
 import { finishDictation } from './realityDictation.js';
 import { loadLayer, marksOf, openList, saveAll } from './realityLayer.js';
 import { useReality, type ChangeForm, type RealityMark } from './realityLayerStore.js';
@@ -93,7 +94,8 @@ export function closeForm(): void {
   set({ form: null, error: null });
 }
 
-export async function sendForm(): Promise<void> {
+/** `reasonLabel` names a reason in the language of the viewer: the title of a change without a text. */
+export async function sendForm(reasonLabel: (reason: string) => string = (r) => r): Promise<void> {
   if (get().hearing?.into === 'change') await finishDictation();
   const { form, busy } = get();
   if (!form || busy) return;
@@ -106,7 +108,7 @@ export async function sendForm(): Promise<void> {
   const { document_id, reason, text, day } = form;
   set({ busy: true, error: null });
   try {
-    const made = (await request('change_create', { document_id, marks, elements, text: text.trim(), reason, valid_from: reason === 'change' && day ? day : null })) as { id: string; ref: string; into: boolean };
+    const made = (await request('change_create', { document_id, marks, elements, text: changeTitle(text, marks, reasonLabel(reason ?? into?.reason ?? 'unknown')), reason, valid_from: reason === 'change' && day ? day : null })) as { id: string; ref: string; into: boolean };
     await loadLayer(document_id);
     set({ busy: false, ...(get().docId === document_id ? { form: null, made: { ...made, document_id } } : {}) });
   } catch (err) {

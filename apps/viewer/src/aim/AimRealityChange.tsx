@@ -6,7 +6,7 @@
 
 import type { ReactNode } from 'react';
 import { Crosshair, Pencil } from 'lucide-react';
-import { useTranslation } from '@/i18n';
+import { useTranslation, type TranslationKey } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PanelHeader } from '@/components/ui/panel-header';
@@ -28,7 +28,7 @@ export function AimRealityChange({ form, titled }: { form: ChangeForm; titled: b
   const says = hearing?.into === 'change' ? hearing : null;
   return (
     <form className="flex h-full min-h-0 flex-col bg-background text-sm" data-aim-change-form aria-label={t('aimFork.reality.change.title')}
-      onSubmit={(e) => { e.preventDefault(); void sendForm(); }}>
+      onSubmit={(e) => { e.preventDefault(); void sendForm((r) => t(`aimFork.reality.change.reason.${r}` as TranslationKey)); }}>
       {!titled && <PanelHeader icon={<Pencil />} title={t('aimFork.reality.change.title')} onClose={closeForm} />}
       <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-3">
         {into && <p className="rounded-md bg-active-surface p-2 text-xs" data-aim-reality-into>{t('aimFork.reality.change.into', { ref: into.ref })}</p>}
