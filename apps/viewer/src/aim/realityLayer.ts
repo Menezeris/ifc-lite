@@ -80,7 +80,7 @@ function openWanted(docId: string): void {
 
 /** Without a model the right column is folded; a drawing opens without one, so the list lifts the fold and gives it back when it closes. */
 let lifted = false;
-const openList = () => {
+export const openList = () => {
   lifted = liftStartFold('right') || lifted;
   useViewerStore.getState().openPanelInHome('properties', 'programmatic');
 };

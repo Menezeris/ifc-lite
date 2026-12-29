@@ -101,7 +101,7 @@ export function onPlane(plane: NonNullable<MarkPlacement['plane']>, box: EntityB
   return { rect, away: Math.max(0, near, -far) };
 }
 
-interface Hit { option: Omit<ElementOption, 'chosen'>; score: number }
+interface Hit { option: Omit<ElementOption, 'chosen'>; score: number; /** only a label lies there, so it is offered and never chosen */ guess?: boolean }
 
 const optionOf = (b: EntityBox, kind: ElementOption['kind']): Hit['option'] => ({ guid: b.guid, label: b.name || b.guid, ifcType: b.ifcType, kind });
 
@@ -143,7 +143,7 @@ export function rankLinks(links: readonly DocLink[], shape: RealityShape): Hit[]
   return ranked(links.filter((l) => l.status === 'unique' && l.targets.length === 1).map((l) => {
     const t = l.targets[0]!;
     const label = t.name && t.name !== t.ref ? `${t.ref} ${t.name}` : t.ref;
-    return { option: { guid: t.guid, label, ifcType: '', kind: 'element' as const }, score: scoreOf(mark, { x0: l.x, y0: l.y, x1: l.x + l.w, y1: l.y + l.h }) };
+    return { option: { guid: t.guid, label, ifcType: '', kind: 'element' as const }, guess: true, score: scoreOf(mark, { x0: l.x, y0: l.y, x1: l.x + l.w, y1: l.y + l.h }) };
   }));
 }
 
@@ -160,7 +160,7 @@ export function optionsOf(marks: readonly RealityShape[], find: (m: RealityShape
   };
   const found = marks.map((m) => ({ about: ABOUT.includes(m.kind), ...find(m) }));
   const says = found.filter((f) => f.about && f.hits.length > 0);
-  for (const f of says) add(f.hits[0]!.option, true);
+  for (const f of says) add(f.hits[0]!.option, !f.hits[0]!.guess);
   const fresh = says.length === 0;
   for (const f of found) if (f.room) add(f.room, fresh);
   if (storey) add(storey, fresh && ![...out.values()].some((o) => o.chosen));

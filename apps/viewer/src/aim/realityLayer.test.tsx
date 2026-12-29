@@ -554,11 +554,14 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
     const need = (ui: ParentNode) => ui.querySelector('[role="alert"]')?.textContent;
     const box = (ui: ParentNode, guid: string) => ui.querySelector<HTMLInputElement>(`[data-aim-change-element="${guid}"]`)!;
 
-    it('on a drawing of no package there is only the change; the element under the mark is chosen, the reason has to be', async () => {
+    it('on a drawing of no package there is only the change; without the model the elements are only offered, one has to be chosen and a reason too', async () => {
       const ui = await on();
       for (const part of ['words', 'use']) assert.equal(ui.querySelector(`[data-aim-reality-${part}]`), null, part);
       await click(ui.querySelector('[data-aim-change-start]'));
-      assert.deepEqual([box(ui, WALL).checked, box(ui, ROOM).checked], [true, false]);
+      assert.deepEqual([box(ui, WALL).checked, box(ui, ROOM).checked], [false, false]);
+      await submit(ui);
+      assert.equal(need(ui), text('needElement'));
+      await click(box(ui, WALL));
       await submit(ui);
       assert.equal(need(ui), text('needReason'));
       await click(ui.querySelector('[data-aim-change-reason="change"]'));
@@ -585,6 +588,7 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
       await click(ui.querySelector('[data-aim-change-start]'));
       await click(ui.querySelector('[data-aim-change-reason="defect"]'));
       assert.equal(ui.querySelector('[data-aim-change-day]'), null);
+      await click(box(ui, WALL));
       type(ui.querySelector('[data-aim-change-text]'), 'Too narrow');
       refuse = 'You may only read.';
       await submit(ui);
@@ -602,6 +606,7 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
       await click(items(ui)[1]!.querySelector('button'));
       await click(ui.querySelector('[data-aim-change-start]'));
       await click(ui.querySelector('[data-aim-change-reason="unknown"]'));
+      await click(box(ui, WALL));
       await submit(ui);
       assert.deepEqual((of('change_create')[0]!.marks as RealityMark[]).map((m) => m.id), ['m2']);
       assert.equal(items(ui).length, 1);
@@ -623,6 +628,27 @@ describe('the layer Reality in the viewer (AIM D-413)', () => {
       assert.match(ui.querySelector('[data-aim-reality-into]')!.textContent!, /#9/);
       await click(ui.querySelector('[data-aim-change-start]'));
       assert.equal(ui.querySelector('[data-aim-change-text]'), null, 'the words are in the check');
+      await submit(ui);
+      assert.equal(need(ui), text('needReason'), 'the elements are those of the check, the reason nobody said yet');
+    });
+
+    it('a topic that says why it differs is not asked again', async () => {
+      change = { can_make: true, day: '2026-12-28', into: { id: 't9', ref: '#9', reason: 'change' } };
+      const ui = await on();
+      await click(ui.querySelector('[data-aim-change-start]'));
+      assert.equal(ui.querySelector('[data-aim-change-reason]'), null);
+      await submit(ui);
+      assert.equal(of('change_create').length, 1);
+    });
+
+    it('on a phone the way to the change stays above the drawing while the list is folded', async () => {
+      const ui = await on();
+      assert.equal(ui.querySelector('[data-aim-change-next]'), null);
+      await act(async () => useViewerStore.setState({ isMobile: true, rightPanelCollapsed: true }));
+      await click(ui.querySelector('[data-aim-change-next]'));
+      assert.ok(useReality.getState().form);
+      assert.equal(useViewerStore.getState().rightPanelCollapsed, false);
+      await act(async () => useViewerStore.setState({ isMobile: false }));
     });
 
     it('dictates the words of the change', async () => {

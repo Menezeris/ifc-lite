@@ -263,7 +263,8 @@ export function describeLocalTopics(project: BCFProject | null, aimProjectId: st
  */
 export function mergeAimProject(current: BCFProject | null, fresh: BCFProject, previous: BCFProject | null): BCFProject | null {
   if (current === null || current === previous || current.topics.size === 0) return fresh;
-  if (!previous || !fresh.projectId || current.projectId !== fresh.projectId) return null;
+  // without `previous` it is the project the browser kept from the last visit: the host knows its topics better (AIM D-462)
+  if (!fresh.projectId || current.projectId !== fresh.projectId) return null;
   const topics = new Map(fresh.topics);
   for (const [guid, topic] of current.topics) {
     if (isLocalTopic(topic) && !topics.has(guid)) topics.set(guid, topic);

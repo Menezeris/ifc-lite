@@ -57,7 +57,7 @@ export const CHANGE_REASONS = ['change', 'correction', 'defect', 'unknown'] as c
 export type ChangeReason = (typeof CHANGE_REASONS)[number];
 
 /** Whether the person may make a change of the drawing, today's day of the project, and the topic the drawing was opened for. */
-export interface ChangeOffer { can_make: boolean; day: string | null; into: { id: string; ref: string } | null }
+export interface ChangeOffer { can_make: boolean; day: string | null; into: { id: string; ref: string; /** the topic already says why it differs */ reason?: string | null } | null }
 
 /** A change being written from the marks of the open drawing (AIM D-462). */
 export interface ChangeForm {

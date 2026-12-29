@@ -32,7 +32,7 @@ export function proposeElements(docId: string, marks: readonly RealityMark[]): E
     const at = placementAt(placed, shape as RealityMark);
     const hits = at && boxes.length > 0 ? rankElements(boxes, at, shape) : [];
     return { hits: hits.length > 0 ? hits : rankLinks(page(shape), shape), room: at && boxes.length > 0 ? roomAt(boxes, at, shape) : null };
-  }, floor ? { guid: floor.storeyGuid, label: describeGuid(state, floor.storeyGuid).name || floor.storeyGuid, ifcType: 'IfcBuildingStorey', kind: 'storey' } : null);
+  }, floor ? { guid: floor.storeyGuid, label: describeGuid(state, floor.storeyGuid).name || '', ifcType: 'IfcBuildingStorey', kind: 'storey' } : null);
 }
 
 /** What the person has selected in 3D or by a label of the drawing. */

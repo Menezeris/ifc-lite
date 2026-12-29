@@ -130,7 +130,7 @@ describe('pripomienka na PDF (AIM D-158)', () => {
     assert.equal(mergeAimProject(previous, fresh, previous), fresh);
     assert.equal(mergeAimProject(project([]), fresh, previous), fresh);
     assert.equal(mergeAimProject(project([topic('f')], ''), fresh, previous), null);
-    assert.equal(mergeAimProject(project([topic('f')]), fresh, null), null);
+    assert.deepEqual([...mergeAimProject(project([topic('f', { index: 3 })]), fresh, null)!.topics.keys()], [...fresh.topics.keys()], 'what the browser kept from the last visit gives way');
   });
 
   it('export .bcfzip (2.1 aj 3.0) nesie DocumentReference a dá sa znova načítať', async () => {

@@ -8,9 +8,11 @@ import { useEffect } from 'react';
 import { ArrowUpRight, Circle, Cloud, Mic, Minus, Pencil, Ruler, Square, X, type LucideIcon } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { cn } from '@/lib/utils';
+import { useViewerStore } from '@/store';
 import { DOC_ICON, docButtonClass } from './docToolbar.js';
 import { attachReality } from './realityDraw.js';
 import { pickTool, setVoice } from './realityLayer.js';
+import { withChange } from './realityLoad.js';
 import { REALITY_TOOLS, useReality, type RealityTool } from './realityLayerStore.js';
 
 const ICON: Record<RealityTool, LucideIcon> = { cross: X, line: Minus, free: Pencil, dim: Ruler, arrow: ArrowUpRight, rect: Square, ellipse: Circle, cloud: Cloud };
@@ -27,6 +29,9 @@ export function AimRealityTools({ docId, pane, canEdit }: { docId: string; pane:
     // `pane` reads a ref of the bar, the element is the same for the life of this component
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId, locale]);
+  // on a phone the list folds away after each mark, so the way on is here (AIM D-462)
+  const folded = useViewerStore((s) => s.isMobile && s.rightPanelCollapsed);
+  const drawn = useReality((s) => (s.offers[docId]?.can_make ? (s.layers[docId]?.marks ?? []).filter((m) => m.document_id === docId).length : 0));
   if (!canEdit) return null;
   const own = tool && t(`aimFork.reality.toolHint.${tool}`);
   const hint = own ? (voice ? `${own} ${t('aimFork.reality.voiceWith')}` : own) : t(voice ? 'aimFork.reality.voiceAlone' : 'aimFork.reality.unchanged');
@@ -53,6 +58,12 @@ export function AimRealityTools({ docId, pane, canEdit }: { docId: string; pane:
         );
       })}
       <span className="px-1 text-2xs text-muted-foreground">{hint}</span>
+      {folded && drawn > 0 && (
+        <button type="button" onClick={() => void withChange((m) => m.openForm())} data-aim-change-next
+          className={cn(docButtonClass('idle'), 'ml-auto min-h-8 border-primary bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground')}>
+          {t('aimFork.reality.change.make')}
+        </button>
+      )}
     </div>
   );
 }

@@ -9,7 +9,7 @@
 
 import { request } from './aimDigitize.js';
 import { finishDictation } from './realityDictation.js';
-import { loadLayer, marksOf, saveAll } from './realityLayer.js';
+import { loadLayer, marksOf, openList, saveAll } from './realityLayer.js';
 import { useReality, type ChangeForm, type RealityMark } from './realityLayerStore.js';
 
 const get = () => useReality.getState();
@@ -34,6 +34,7 @@ export async function openForm(): Promise<void> {
     tool: null, voice: false, selected: null, element: false, error: null, made: null,
     form: { document_id: docId, marks, options: null, picked: [], reason: null, day: offers[docId]?.day ?? '', text: '', textBefore: null },
   });
+  openList();
   await propose();
 }
 
@@ -98,7 +99,9 @@ export async function sendForm(): Promise<void> {
   if (!form || busy) return;
   const elements = (form.options ?? []).filter((o) => o.chosen).map((o) => o.guid);
   const marks = ownMarks(form.document_id).filter((m) => form.marks.includes(m.id));
-  const need = marks.length === 0 ? 'needMark' : elements.length === 0 ? 'needElement' : form.reason === null ? 'needReason' : null;
+  // a topic that exists has its elements, and mostly its reason too
+  const into = get().offers[form.document_id]?.into;
+  const need = marks.length === 0 ? 'needMark' : elements.length === 0 && !into ? 'needElement' : form.reason === null && !into?.reason ? 'needReason' : null;
   if (need) return set({ error: { key: need } });
   const { document_id, reason, text, day } = form;
   set({ busy: true, error: null });

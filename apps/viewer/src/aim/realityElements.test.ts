@@ -5,7 +5,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { EntityBox } from './docEntities.js';
-import { optionsOf, rankElements, roomAt, type MarkPlacement } from './realityElements.js';
+import type { DocLink } from './docLinks.js';
+import { optionsOf, rankElements, rankLinks, roomAt, type MarkPlacement } from './realityElements.js';
 import type { RealityShape, RealityTool } from './realityLayerStore.js';
 
 /** A page of 100 x 100 points where 1 % is 0.1 m, so the page is 10 x 10 m with y down. */
@@ -52,6 +53,9 @@ describe('the elements a change is about (AIM D-462)', () => {
     assert.deepEqual(chosen([mark('cross', 39, 51, 42, 89), mark('line', 44, 52, 44, 88), mark('dim', 41, 60, 44, 60)]), ['partition']);
     assert.deepEqual(chosen([mark('line', 20, 52, 20, 88)]), ['room'], 'the smaller of two rooms over each other');
     assert.deepEqual(chosen([mark('line', 20, 10, 30, 10)]), ['storey']);
+    // without the model only the labels of the drawing are known: a label near the mark is offered, the person says which
+    const byLabel = () => ({ hits: rankLinks([{ status: 'unique', targets: [{ guid: 'sink', ref: 'K1', name: null }], x: 0.38, y: 0.5, w: 0.05, h: 0.4 } as unknown as DocLink], mark('cross', 39, 51, 42, 89)), room: null });
+    assert.deepEqual(optionsOf([mark('cross', 39, 51, 42, 89)], byLabel, storey).map((o) => [o.guid, o.chosen]), [['sink', false], ['storey', false]]);
     const all = optionsOf([mark('cross', 39, 51, 42, 89)], find, storey);
     assert.equal(new Set(all.map((o) => o.guid)).size, all.length);
   });

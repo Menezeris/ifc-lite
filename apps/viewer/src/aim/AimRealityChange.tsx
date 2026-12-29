@@ -49,8 +49,8 @@ export function AimRealityChange({ form, titled }: { form: ChangeForm; titled: b
           {form.options?.map((o) => (
             <div key={o.guid} className="flex items-center gap-1">
               <Check checked={o.chosen} onChange={(v) => chooseElement(o.guid, v)} guid={o.guid}>
-                {o.label}
-                {o.kind !== 'element' && <span className="text-xs text-muted-foreground">{` (${t(`aimFork.reality.change.${o.kind}`)})`}</span>}
+                {o.label || t(`aimFork.reality.change.${o.kind as 'storey'}`)}
+                {o.label && o.kind !== 'element' && <span className="text-xs text-muted-foreground">{` (${t(`aimFork.reality.change.${o.kind}`)})`}</span>}
               </Check>
               {o.kind !== 'storey' && (
                 <Button type="button" variant="ghost" size="icon-xs" aria-label={t('aimFork.reality.change.show', { name: o.label })} title={t('aimFork.reality.change.show', { name: o.label })}
@@ -64,7 +64,7 @@ export function AimRealityChange({ form, titled }: { form: ChangeForm; titled: b
             </Button>
           ) : <p className="mt-1 text-xs text-muted-foreground">{t('aimFork.reality.change.pick')}</p>}
         </fieldset>
-        <fieldset>
+        {!into?.reason && <fieldset>
           <legend className={TITLE}>{t('aimFork.reality.change.why')}</legend>
           {CHANGE_REASONS.map((r) => (
             <label key={r} className="flex min-h-8 items-center gap-2">
@@ -72,7 +72,7 @@ export function AimRealityChange({ form, titled }: { form: ChangeForm; titled: b
               {t(`aimFork.reality.change.reason.${r}`)}
             </label>
           ))}
-        </fieldset>
+        </fieldset>}
         {form.reason === 'change' && (
           <label className="grid gap-1 text-xs font-medium">
             {t('aimFork.reality.change.since')}
