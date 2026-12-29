@@ -39,7 +39,7 @@ export function WordsForm({ draft, start = '', label, placeholder, onSave, onCan
 }
 
 function Card({ active = false, children, ...rest }: { active?: boolean; children: ReactNode } & Record<`data-${string}`, string>) {
-  return <li {...rest} className={cn('grid gap-2 rounded-md border bg-card p-2.5', active ? 'border-active-border ring-1 ring-active-border' : 'border-border')}>{children}</li>;
+  return <li {...rest} className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-md border bg-card p-2.5', active ? 'border-active-border ring-1 ring-active-border' : 'border-border')}>{children}</li>;
 }
 
 function ShowElements({ guids, question }: { guids: string[] | undefined; question?: string }) {
@@ -196,7 +196,7 @@ function DrawReality({ run }: { run: CheckRun }) {
       <span className="text-xs text-muted-foreground">{t('aimFork.check.realityHow')}</span>
       <div className="flex flex-wrap gap-2">
         <select value={doc} onChange={(e) => setPicked(e.target.value)} aria-label={t('aimFork.check.realityPick')}
-          className="min-h-8 min-w-0 flex-1 basis-40 truncate rounded border border-border bg-background px-2 text-xs">
+          className="min-h-8 w-0 min-w-0 flex-1 basis-40 truncate rounded border border-border bg-background px-2 text-xs">
           {drawings.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
         <Button size="sm" onClick={() => drawReality(doc)} data-aim-check-draw-open><PenLine aria-hidden />{t('aimFork.check.reality')}</Button>
