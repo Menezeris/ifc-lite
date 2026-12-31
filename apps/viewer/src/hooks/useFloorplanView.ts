@@ -195,7 +195,7 @@ export function useFloorplanView() {
     for (const s of availableStoreys) {
       const guid = storeyGuidFor(s);
       if (!guid) continue;
-      // `collectStoreys` gives the floor in the scene, every fork consumer (underlay `storeyZ`, cuts, records)
+      // AIM-FORK: `collectStoreys` gives the floor in the scene, every fork consumer (underlay `storeyZ`, cuts, records)
       // works with the IFC height: put the frame's offset back, else a model with a shifted origin is off by it (D-477).
       const info = { ...s, elevation: s.elevation + frameY(s.modelId) };
       options.push({
