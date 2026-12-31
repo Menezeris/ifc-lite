@@ -373,7 +373,10 @@ export function handleScansMessage(data: { type?: unknown; documentId?: unknown;
     console.warn('[aim-bridge] SCANS_LOAD: invalid message');
     return;
   }
-  useAimScans.setState(parsed);
+  // A surface that was just made is offered; points somebody looks at stay until they choose it.
+  const { views, states } = scans();
+  const looked = parsed.scans.filter((s) => s.surface && !views[s.documentId] && states[s.documentId]).map((s) => [s.documentId, 'points' as const]);
+  useAimScans.setState({ ...parsed, views: { ...views, ...Object.fromEntries(looked) } });
   // Another person moved a scan that is on the scene: it moves here too, unless it is just being aligned.
   for (const scan of parsed.scans) {
     const now = placed.get(scan.documentId);

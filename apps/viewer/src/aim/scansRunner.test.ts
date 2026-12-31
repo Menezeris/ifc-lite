@@ -11,7 +11,7 @@ import { setGlobalRendererRef } from '@/hooks/useBCF';
 import { addPointsToScanCache, registerPointCloudScanCache, removePointCloudScanCache } from '@/hooks/ingest/pointCloudScanCache';
 import { registerPointCloudAlignment, retargetPointCloudDecodeOrigin, unregisterPointCloudAlignment } from '@/hooks/ingest/pointCloudAlignmentRegistry';
 import { useViewerStore, type FederatedModel } from '@/store';
-import { useAimScans } from './aimScans.js';
+import { describeScans, scanViewOf, useAimScans } from './aimScans.js';
 import { cancelAlignment, handleScansMessage, showScanAs, startAlignment, stopScans, toggleScan, flipUpAxis } from './scansRunner.js';
 import type { PrepareGlb } from '@/hooks/modelLoadOptions.js';
 import type { Point3 } from './scanPlacement.js';
@@ -243,6 +243,19 @@ it('the host shows the file that was clicked, the chat picks the view and switch
   handleScansMessage({ ...SHOW, show: false }, channel);
   await settle();
   assert.deepEqual([surfaceStatus(), status()], ['off', 'off']);
+});
+
+it('a surface that is ready later is offered and does not take over the points somebody looks at (D-482)', async () => {
+  const making = { ...list(null), scans: [{ ...scan, placement: null, surfaceProgress: 'making' }] };
+  handleScansMessage(making, channel);
+  assert.equal(describeScans(useAimScans.getState())[0].surface, 'making');
+  await toggleScan('doc');
+  assert.equal(status(), 'on');
+  handleScansMessage(pair(), channel);
+  const entry = useAimScans.getState().scans[0];
+  assert.deepEqual([scanViewOf(entry, useAimScans.getState().views), entry.surfaceProgress, entry.surface?.frame], ['points', null, null]);
+  await showScanAs('doc', 'surface');
+  assert.deepEqual([surfaceStatus(), status()], ['on', 'off']);
 });
 
 it('a surface moves with a new placement of its scan, without a download', async () => {

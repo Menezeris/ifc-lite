@@ -37,6 +37,7 @@ export function AimScansMenu({ ui }: { ui: UnderlaysMenuUi }) {
       scan.place,
       sizeBytes === null ? null : `${megabytes(sizeBytes)} MB`,
       !hasPoints(scan) ? t('aimFork.scans.surfaceOnly') : placement ? t('aimFork.scans.aligned') : t('aimFork.scans.notAligned'),
+      scan.surfaceProgress === 'making' ? t('aimFork.scans.surfaceMaking') : scan.surfaceProgress === 'failed' ? t('aimFork.scans.surfaceFailed') : null,
     ].filter(Boolean).join(' · ');
   };
 

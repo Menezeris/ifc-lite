@@ -17,6 +17,8 @@ export const aimForkScansSk = {
   "aimFork.scans.points": "Body",
   "aimFork.scans.pointsHint": "Namerané body skenu",
   "aimFork.scans.surfaceOnly": "povrch bez bodov, nedá sa zarovnať",
+  "aimFork.scans.surfaceMaking": "farebný povrch sa vyrába",
+  "aimFork.scans.surfaceFailed": "farebný povrch sa nepodarilo vyrobiť",
   "aimFork.scans.alignTitle": "Zarovnať s modelom",
   "aimFork.scans.step1": "Klikni na prvý bod v skene, napríklad roh miestnosti pri podlahe.",
   "aimFork.scans.step2": "Klikni na druhý bod v skene, čo najďalej od prvého.",

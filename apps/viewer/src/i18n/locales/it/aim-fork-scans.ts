@@ -17,6 +17,8 @@ export const aimForkScansIt = {
   "aimFork.scans.points": "Punti",
   "aimFork.scans.pointsHint": "I punti misurati della scansione",
   "aimFork.scans.surfaceOnly": "superficie senza punti, non allineabile",
+  "aimFork.scans.surfaceMaking": "superficie a colori in preparazione",
+  "aimFork.scans.surfaceFailed": "impossibile creare la superficie a colori",
   "aimFork.scans.alignTitle": "Allinea al modello",
   "aimFork.scans.step1": "Fai clic sul primo punto nella scansione, ad esempio un angolo della stanza a pavimento.",
   "aimFork.scans.step2": "Fai clic sul secondo punto nella scansione, il più lontano possibile dal primo.",

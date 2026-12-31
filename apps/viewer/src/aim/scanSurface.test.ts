@@ -79,6 +79,24 @@ it('a surface lies where the points of the same scan lie, whichever axis is up i
   assert.deepEqual([...m], [...scanMatrix(placement, [0, 0, 0], offset)]);
 });
 
+it('a surface made from the points lies on them, whichever axis is up (D-482)', () => {
+  const origin: Point3 = [514_000.25, 5_300_000.5, 210];
+  const offset = { x: 100, y: 2, z: 30 };
+  const own: Point3 = [1.5, 2.5, -4]; // of the GLB: file x, file z, minus file y, less the origin
+  const point: Point3 = [own[0] + origin[0], -own[2] + origin[1], own[1] + origin[2]];
+  const drawn = (m: Float64Array) => [0, 1, 2].map((r) => m[r] * own[0] + m[4 + r] * own[1] + m[8 + r] * own[2] + m[12 + r]);
+  for (const up of ['z', 'y'] as const) {
+    const placement: ScanPlacement = { v: 1, up, rotation: 0.7, translation: [120, -40, 3] };
+    const [x, y, z] = placeScanPoint(placement, point);
+    // The axis of the placement counts, not the guess that came with the surface.
+    const at = drawn(surfaceMatrix(placement, true, offset, { origin, up: up === 'z' ? 'y' : 'z' }));
+    [x - offset.x, z - offset.y, -y - offset.z].forEach((v, i) => assert.ok(Math.abs(v - at[i]) < 1e-6, `${up} ${i}: ${v} and ${at[i]}`));
+  }
+  // Without a placement it stands by its own guess.
+  const near = surfaceMatrix(null, false, ZERO, { origin: [0, 0, 0], up: 'y' });
+  assert.deepEqual([near[0], near[5], near[9], near[6]].map(Math.round), [1, 0, -1, 1]);
+});
+
 it('a surface nobody aligned starts at a model with map coordinates, an aligned one stays where it was put', () => {
   const far = { x: 514_571, y: 0, z: 8_683_063 };
   assert.deepEqual([...surfaceMatrix(null, false, far).slice(12, 15)], [0, 0, 0]);

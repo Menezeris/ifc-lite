@@ -5,7 +5,8 @@
 /**
  * The coloured surface of a scan (AIM D-479): a GLB of a phone app, made for the renderer the way that app shows it.
  *
- * - It is placed like the points of the same scan: a GLB is always Y up, the rest of the placement is shared.
+ * - It is placed like the points of the same scan: a GLB is always Y up, the rest of the placement is shared. The one the
+ *   platform made from the points (D-482) has all of their placement, the vertical axis too.
  * - The colours of a scan are photographs with the light already in them, so the pieces are marked `captureSurface`:
  *   drawn unlit, from the front side only (one looks into a room from outside through its near walls), never selected.
  * - Colours at the vertices (no texture) are written into a small texture, because only textured meshes are drawn so.
@@ -20,6 +21,7 @@ import { createMinimalGlbDataStore } from '@/hooks/ingest/viewerModelIngest';
 import { totalYupOffset } from '@/lib/geo/coordinate-frame';
 import { calculateMeshBounds, createCoordinateInfo } from '@/utils/localParsingUtils';
 import { attachTextureBitmaps, type TextureBitmapStore } from '@/utils/textureResources';
+import type { SurfaceFrame } from './aimScans.js';
 import { scanMatrix, type ScanPlacement } from './scanPlacement.js';
 
 type Decode = (archive: { originalResources: Map<string, Uint8Array> }) => Promise<TextureBitmapStore | null>;
@@ -32,10 +34,11 @@ const MAX_TEXTURE = 8192;
 const FAR = 1000;
 
 /** Column-major matrix from a GLB point to the render frame; `aligned` = the placement was picked on the model. */
-export function surfaceMatrix(placement: ScanPlacement | null, aligned: boolean, offset: { x: number; y: number; z: number }): Float64Array {
+export function surfaceMatrix(placement: ScanPlacement | null, aligned: boolean, offset: { x: number; y: number; z: number }, frame: SurfaceFrame | null = null): Float64Array {
   const { rotation, translation } = placement ?? { rotation: 0, translation: [0, 0, 0] as const };
-  // `scanMatrix` starts at decoded points: file X, file Z, minus file Y. A GLB point is one with the file axes swapped back.
-  const m = scanMatrix({ v: 1, up: 'z', rotation, translation }, [0, 0, 0], offset);
+  // `scanMatrix` starts at decoded points: file X, file Z, minus file Y. A GLB point is one with the file axes swapped back,
+  // and a surface made from the points (D-482) has their frame as it is, so it is stood up like them.
+  const m = scanMatrix({ v: 1, up: frame ? placement?.up ?? frame.up : 'z', rotation, translation }, frame?.origin ?? [0, 0, 0], offset);
   if (!aligned && Math.hypot(m[12], m[13], m[14]) > FAR) m.fill(0, 12, 15);
   return m;
 }
@@ -205,7 +208,7 @@ async function fitTextures(bitmaps: TextureBitmapStore | null): Promise<void> {
 /** The GLB branch of the loader for a surface; `frame` = the frame the models on the scene are drawn in. */
 export async function prepareScanSurface(
   buffer: ArrayBuffer, decode: Decode, isStale: () => boolean,
-  place: { placement: ScanPlacement | null; aligned: boolean; frame: CoordinateInfo | null },
+  place: { placement: ScanPlacement | null; aligned: boolean; frame: CoordinateInfo | null; own?: SurfaceFrame | null },
 ) {
   const glb = parseGLB(new Uint8Array(buffer));
   if (!glb.bin) throw new Error('GLB has no binary buffer');
@@ -213,7 +216,7 @@ export async function prepareScanSurface(
   await fitTextures(bitmaps);
   if (isStale()) return null;
   const { frame } = place;
-  const meshes = surfaceMeshes(glb, surfaceMatrix(place.placement, place.aligned, totalYupOffset(frame)));
+  const meshes = surfaceMeshes(glb, surfaceMatrix(place.placement, place.aligned, totalYupOffset(frame), place.own));
   if (meshes.length === 0) throw new Error('glb-empty');
   attachTextureBitmaps(meshes, bitmaps);
   if (meshes.some((mesh) => mesh.textureRef && !mesh.textureBitmap)) throw new Error('GLB: embedded texture could not be decoded');

@@ -29,9 +29,16 @@ export interface ScanEntry {
   placement: unknown;
   /** The coloured surface of the same scan (a GLB of the phone app), AIM D-479. */
   surface: ScanSurface | null;
+  /** The platform makes the surface from the points now, or it could not (D-482). */
+  surfaceProgress: 'making' | 'failed' | null;
 }
 
-export interface ScanSurface { documentId: string; name: string; url: string; sizeBytes: number | null }
+export interface ScanSurface {
+  documentId: string; name: string; url: string; sizeBytes: number | null;
+  /** Made by the platform from the points (D-482): it lies in the axes of the scan, less `origin`, not upright as a GLB of a phone. */
+  frame: SurfaceFrame | null;
+}
+export interface SurfaceFrame { origin: Point3; up: ScanUpAxis }
 
 /** What of a scan is shown. */
 export type ScanView = 'surface' | 'points';
@@ -98,6 +105,7 @@ export function describeScans({ scans, states, views }: Pick<ScansState, 'scans'
       status: state?.status ?? 'off', view,
       views: [...(scan.surface ? ['surface'] : []), ...(hasPoints(scan) ? ['points'] : [])],
       aligned: scan.placement !== null,
+      ...(scan.surfaceProgress ? { surface: scan.surfaceProgress } : {}),
       ...(state?.status === 'error' ? { error: state.message } : {}),
     };
   });
@@ -111,10 +119,16 @@ const FORMATS = new Set(['las', 'laz', 'e57', 'ply', 'pcd', 'pts', 'xyz', 'glb']
 const MAX_SCANS = 500;
 const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 
+function parseFrame(raw: unknown): SurfaceFrame | null {
+  const { origin, up } = (raw ?? {}) as Record<string, unknown>;
+  if (!Array.isArray(origin) || origin.length !== 3 || !origin.every(Number.isFinite)) return null;
+  return { origin: origin as unknown as Point3, up: up === 'y' ? 'y' : 'z' };
+}
+
 function parseSurface(raw: unknown): ScanSurface | null {
   const s = (raw ?? {}) as Record<string, unknown>;
   if (!str(s.documentId) || !str(s.name) || !str(s.url)) return null;
-  return { documentId: s.documentId, name: s.name, url: s.url, sizeBytes: typeof s.sizeBytes === 'number' ? s.sizeBytes : null };
+  return { documentId: s.documentId, name: s.name, url: s.url, sizeBytes: typeof s.sizeBytes === 'number' ? s.sizeBytes : null, frame: parseFrame(s.frame) };
 }
 
 /** The list of a `SCANS_LOAD`; an entry of a wrong shape is left out, a message of a wrong shape gives null. */
@@ -130,6 +144,7 @@ export function parseScansLoad(data: unknown): { scans: ScanEntry[]; canEdit: bo
       place: str(s.place) ? s.place : null,
       placement: s.placement ?? null,
       surface: parseSurface(s.format === 'glb' ? s : s.surface),
+      surfaceProgress: s.surfaceProgress === 'making' || s.surfaceProgress === 'failed' ? s.surfaceProgress : null,
     }];
   });
   return { scans, canEdit: raw.canEdit === true };

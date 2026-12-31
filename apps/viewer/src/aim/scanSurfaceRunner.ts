@@ -31,7 +31,7 @@ const files = new Map<string, File>();
 
 function placeOf(documentId: string): string {
   const placement = parseScanPlacement(entryOf(documentId)?.placement);
-  return placement ? JSON.stringify([placement.rotation, placement.translation]) : `far ${JSON.stringify(totalYupOffset(frameNow()))}`;
+  return placement ? JSON.stringify([placement.up, placement.rotation, placement.translation]) : `far ${JSON.stringify(totalYupOffset(frameNow()))}`;
 }
 
 async function load(scan: ScanEntry, models: BridgeModelsDeps): Promise<void> {
@@ -48,7 +48,7 @@ async function load(scan: ScanEntry, models: BridgeModelsDeps): Promise<void> {
       prepareGlb: async (buffer, decode, isStale) => {
         const { prepareScanSurface } = await import('./scanSurface.js');
         place = placeOf(documentId);
-        return prepareScanSurface(buffer, decode, isStale, { placement, aligned: placement !== null, frame: frameNow() });
+        return prepareScanSurface(buffer, decode, isStale, { placement, aligned: placement !== null, frame: frameNow(), own: surface.frame });
       },
     } });
     if (!modelId) throw new Error(store().error ?? 'not loaded');

@@ -17,6 +17,8 @@ export const aimForkScansDe = {
   "aimFork.scans.points": "Punkte",
   "aimFork.scans.pointsHint": "Die gemessenen Punkte des Scans",
   "aimFork.scans.surfaceOnly": "Oberfläche ohne Punkte, nicht ausrichtbar",
+  "aimFork.scans.surfaceMaking": "farbige Oberfläche wird erstellt",
+  "aimFork.scans.surfaceFailed": "farbige Oberfläche konnte nicht erstellt werden",
   "aimFork.scans.alignTitle": "Am Modell ausrichten",
   "aimFork.scans.step1": "Klicken Sie den ersten Punkt im Scan an, z. B. eine Raumecke am Boden.",
   "aimFork.scans.step2": "Klicken Sie den zweiten Punkt im Scan an, möglichst weit vom ersten entfernt.",

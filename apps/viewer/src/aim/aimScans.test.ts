@@ -14,7 +14,7 @@ it('keeps the scans it understands and leaves the others out', () => {
   const parsed = parseScansLoad({ canEdit: true, scans: [{ ...scan, sizeBytes: 5, place: '1NP', placement: { v: 1 } }, scan, { ...scan, format: 'pdf' }, { ...scan, url: '' }, null] });
   assert.deepEqual(parsed, {
     canEdit: true,
-    scans: [{ ...scan, sizeBytes: 5, place: '1NP', placement: { v: 1 }, surface: null }, { ...scan, sizeBytes: null, place: null, placement: null, surface: null }],
+    scans: [{ ...scan, sizeBytes: 5, place: '1NP', placement: { v: 1 }, surface: null, surfaceProgress: null }, { ...scan, sizeBytes: null, place: null, placement: null, surface: null, surfaceProgress: null }],
   });
 });
 
@@ -27,7 +27,15 @@ const surface = { documentId: 's', name: 'Room', url: 'https://aim.test/scan.glb
 
 it('a scan may have a surface, a GLB alone is a surface without points (D-479)', () => {
   const parsed = parseScansLoad({ scans: [{ ...scan, surface }, { ...scan, surface: { ...surface, url: 5 } }, { ...surface, format: 'glb' }] });
-  assert.deepEqual(parsed?.scans.map((s) => s.surface), [surface, null, surface]);
+  assert.deepEqual(parsed?.scans.map((s) => s.surface), [{ ...surface, frame: null }, null, { ...surface, frame: null }]);
+});
+
+it('a surface made from the points says in which axes it lies, and a scan without one whether it is being made (D-482)', () => {
+  const frame = { origin: [1, 2, 3], up: 'y' };
+  const read = (extra: object) => parseScansLoad({ scans: [{ ...scan, ...extra }] })!.scans[0];
+  assert.deepEqual(read({ surface: { ...surface, frame } }).surface?.frame, frame);
+  assert.equal(read({ surface: { ...surface, frame: { origin: [1, 'x', 3] } } }).surface?.frame, null);
+  assert.deepEqual(['making', 'failed', 'soon'].map((surfaceProgress) => read({ surfaceProgress }).surfaceProgress), ['making', 'failed', null]);
 });
 
 it('the chat reads what is shown and what a scan can be switched to (D-479)', () => {
