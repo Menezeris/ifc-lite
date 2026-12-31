@@ -34,7 +34,7 @@ import {
   type AimIsolation, type ApplyLensMessage, type LensQueryMessage,
 } from './aimLensPlan.js';
 import { noteIssue } from './command-gate.js';
-import { applyLegendSize, autoColorScope, revealAfterLens, revealGatesFor } from './aimLensScope.js';
+import { applyLegendSize, autoColorScope, closeBigLegend, revealAfterLens, revealGatesFor, withoutPorts } from './aimLensScope.js';
 import { useAimLegendStore } from './aimLegendStore.js';
 import { hideOutsideStoreys, restoreHidden } from './aimXrayStoreys.js';
 import { mergeLabels } from './aimXrayStoreysPlan.js';
@@ -95,6 +95,8 @@ async function isolate(msg: ApplyLensMessage, rules: Lens['rules'], tag: string,
   const matched = await evaluateLensGroups(probe, evaluatorModelsFromState(state), state.models, definedModelTagIdsOf(state));
   if (gen !== isolationGen) return;
   const raw = new Set<number>();
+  // Ports have no geometry: a system of 212 ducts would read as 634 elements.
+  for (const [rule, ids] of matched) matched.set(rule, withoutPorts(ids));
   for (const ids of matched.values()) for (const id of ids) raw.add(id);
   // Izolované miestnosti (zóny) sú predvolene vypnutá trieda: bez zapnutia by izolácia ukázala prázdnu scénu (D-119).
   revealGatesFor(raw);
@@ -104,6 +106,7 @@ async function isolate(msg: ApplyLensMessage, rules: Lens['rules'], tag: string,
   const owns = isolation && ownsChannel(useViewerStore.getState(), isolation);
   const prev = msg.mode === 'add' && owns && !!isolation?.xray === xray ? isolation : null;
   if (prev) for (const id of prev.raw) raw.add(id);
+  const added = prev ? raw.size - prev.raw.length : undefined;
   // Skryté podlažia predošlého X-ray sa vždy vrátia; kontext sa nižšie vyráta nanovo (pri `add` ako zjednotenie).
   restoreHidden(isolation?.hiddenIds);
   // Druhý kanál z chatu (izolácia po X-ray a naopak) uvoľniť, inak by ostal visieť.
@@ -127,6 +130,7 @@ async function isolate(msg: ApplyLensMessage, rules: Lens['rules'], tag: string,
     ...(msg.rev ? { rev: msg.rev } : {}),
     rules: [...(prev?.rules ?? []), ...rules.map((r) => ({ name: r.name, count: matched.get(r.id)?.size ?? 0 }))],
     isolated: raw.size,
+    ...(added !== undefined ? { added } : {}),
     ...(xray ? { xray: true as const } : {}),
     ...(labels ? { storeys: labels, hidden: hiddenIds?.length ?? 0 } : {}),
     ...(hiddenIds ? { hiddenIds } : {}),
@@ -167,6 +171,7 @@ function applyLens(msg: ApplyLensMessage, scope?: Lens['capturedScope']): void {
         if (gen === isolationGen) pendingIsolationRev = null;
       });
   }
+  if (!next) closeBigLegend();
   if (next === prev) return;
   const others = state.savedLenses.filter((l) => l.id !== SLOT);
   if (!next) {
@@ -215,11 +220,11 @@ function endScoping(): void {
 /** Izolácia (X-ray) z chatu pre hosta, bez interných id. */
 function isolationSummary(): AimIsolation | null {
   if (!isolation) return null;
-  const { rev, rules, isolated, xray, storeys, hidden } = isolation;
+  const { rev, rules, isolated, added, xray, storeys, hidden } = isolation;
   // Kanál drží niečo iné alebo nič (kláves A, Zobraziť všetko, iná izolácia): izolácia z chatu už neplatí (D-125).
   const gone = pendingIsolationRev === null && !ownsChannel(useViewerStore.getState(), isolation);
   return {
-    rev, rules, isolated, ...(xray ? { xray } : {}), ...(storeys ? { storeys, hidden } : {}),
+    rev, rules, isolated, ...(added !== undefined ? { added } : {}), ...(xray ? { xray } : {}), ...(storeys ? { storeys, hidden } : {}),
     ...(gone ? { active: false as const, note: `${xray ? 'X-ray' : 'izolácia'} z chatu už vo vieweri nie je (zrušil ju používateľ alebo iný príkaz)` } : {}),
   };
 }

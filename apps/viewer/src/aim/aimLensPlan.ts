@@ -214,6 +214,8 @@ export interface AimIsolation {
   rev?: string;
   rules: { name: string; count: number }[];
   isolated: number;
+  /** Elements that `add` brought to the isolation of an earlier command; 0 = the view did not change. */
+  added?: number;
   /** Zjednotenie je v X-ray kanáli (zvyšok priesvitný), nie v izolácii (D-105). */
   xray?: true;
   /** X-ray len s podlažiami (D-140, #187): štítky v kontexte a počet skrytých prvkov ostatných podlaží. */

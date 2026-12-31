@@ -51,6 +51,16 @@ describe('isInboundMessage', () => {
     assert.equal(isInboundMessage('FOCUS'), false);
   });
 
+  it('accepts FOCUS and SELECT of a whole class, never next to other targets', () => {
+    const selector = { types: ['IfcDuctSegment'] };
+    assert.ok(isInboundMessage({ source: SOURCE, type: 'FOCUS', guids: [], selector }));
+    assert.equal(isInboundMessage({ source: SOURCE, type: 'FOCUS', guids: ['a'], selector }), false);
+    assert.equal(isInboundMessage({ source: SOURCE, type: 'FOCUS', guids: [], selector: 'IfcWall' }), false);
+    assert.ok(isInboundMessage({ source: SOURCE, type: 'SELECT', selector }));
+    assert.equal(isInboundMessage({ source: SOURCE, type: 'SELECT', selector, guid: 'a' }), false);
+    assert.equal(isInboundMessage({ source: SOURCE, type: 'SELECT', selector: {} }), isInboundMessage({ source: SOURCE, type: 'FOCUS', guids: [], selector: {} }));
+  });
+
   it('accepts SELECT with one GUID and rejects a missing, empty or non-string guid (D-082)', () => {
     assert.ok(isInboundMessage({ source: SOURCE, type: 'SELECT', guid: '0MJFXziqDE$gGyPWwro9fq' }));
     assert.equal(isInboundMessage({ source: SOURCE, type: 'SELECT' }), false);

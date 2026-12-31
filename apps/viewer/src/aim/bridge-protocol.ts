@@ -138,11 +138,11 @@ export interface CapturePinWire {
 }
 
 export type InboundMessage =
-  | { source: typeof SOURCE; type: 'FOCUS'; guids: string[]; /** false = bez rámovania kamery (detail overenia výmer má vlastný pohľad, D-185 UI) */ frame?: boolean }
+  | { source: typeof SOURCE; type: 'FOCUS'; guids: string[]; /** a whole class or model instead of a list of GUIDs (`guids` is empty then) */ selector?: OpsSelector; /** false = bez rámovania kamery (detail overenia výmer má vlastný pohľad, D-185 UI) */ frame?: boolean }
   // Výber ako klik myšou (D-082 v AIM repe): selekcia, panel a kamera; ENTITY_SELECTED sa echuje hostovi.
   // `panel` (D-113): sekcia a zvýraznená vlastnosť (validuje lenivý SELECT); `guids` = viac prvkov (#217);
   // `visible: true` bez `guid` = všetky práve viditeľné prvky (#315); `at` = podľa miesta na obrazovke (D-422, selectAtPlan.ts); `still` = výber iného okna platformy (D-434), kamera a panely ostanú.
-  | { source: typeof SOURCE; type: 'SELECT'; guid?: string; guids?: string[]; visible?: boolean; at?: unknown; panel?: unknown; still?: true }
+  | { source: typeof SOURCE; type: 'SELECT'; guid?: string; guids?: string[]; visible?: boolean; at?: unknown; selector?: OpsSelector; panel?: unknown; still?: true }
   | { source: typeof SOURCE; type: 'HIGHLIGHT_FILTER'; guids: string[] }
   | { source: typeof SOURCE; type: 'CLEAR_FILTER' }
   // AI dock viewer ops (D-066 in the AIM repo) — colorize/visibility over
@@ -310,13 +310,12 @@ export function isInboundMessage(data: unknown): data is InboundMessage {
   if (msg.source !== SOURCE || typeof msg.type !== 'string') return false;
   switch (msg.type) {
     case 'FOCUS':
-    case 'HIGHLIGHT_FILTER':
-      return isStringArray(msg.guids);
-    case 'SELECT': if (msg.at !== undefined) return !!msg.at && typeof msg.at === 'object' && [msg.guid, msg.guids, msg.visible].every((v) => v === undefined);
+      return isStringArray(msg.guids) && (msg.selector === undefined || (msg.guids.length === 0 && isOpsSelector(msg.selector)));
+    case 'HIGHLIGHT_FILTER': return isStringArray(msg.guids);
+    case 'SELECT': if (msg.selector !== undefined) return isOpsSelector(msg.selector) && [msg.guid, msg.guids, msg.visible, msg.at].every((v) => v === undefined);
+      if (msg.at !== undefined) return !!msg.at && typeof msg.at === 'object' && [msg.guid, msg.guids, msg.visible].every((v) => v === undefined);
       return msg.visible !== undefined ? msg.visible === true && msg.guid === undefined && msg.guids === undefined : typeof msg.guid === 'string' && msg.guid.length > 0 && (msg.guids === undefined || isStringArray(msg.guids));
-    case 'CLEAR_FILTER':
-    case 'SHOW_ALL':
-    case 'RESET_COLORS':
+    case 'CLEAR_FILTER': case 'SHOW_ALL': case 'RESET_COLORS':
       return true;
     case 'COLORIZE':
       // COLORIZE navyše potrebuje farbu; guids/selector kontrola je spoločná.

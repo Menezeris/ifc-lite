@@ -153,11 +153,12 @@ export function runVisibilityCommand(
 ): boolean {
   switch (msg.type) {
     case 'FOCUS': {
-      const refs = d.resolveGuids(useViewerStore.getState().models, msg.guids);
+      const { models } = useViewerStore.getState();
+      const refs = msg.selector ? d.resolveSelector(models, msg.selector) : d.resolveGuids(models, msg.guids);
       // Prázdny FOCUS zruší predošlé zvýraznenie (inak by oranžová ostala navždy, #94).
       clearFocus(bim);
       if (refs.length === 0) {
-        if (msg.guids.length > 0) d.noteIssue('FOCUS: vo vieweri sa nenašiel žiadny prvok');
+        if (msg.guids.length > 0 || msg.selector) d.noteIssue('FOCUS: vo vieweri sa nenašiel žiadny prvok');
         return true;
       }
       // Explicitné ofarbenie (oranžová ako v pôvodnom AIM three.js vieweri). Výber
@@ -207,6 +208,10 @@ export function runVisibilityCommand(
           d.noteIssue('SELECT: nič nie je viditeľné');
           return true;
         }
+      } else if (msg.selector) {
+        // A whole class: thousands of GUIDs do not travel, the viewer has them.
+        refs = refsForOp(d, 'SELECT', msg);
+        if (refs.length === 0) return true;
       } else {
         const wanted = [...new Set([msg.guid ?? '', ...(msg.guids ?? [])])].filter((g) => g !== '');
         refs = wanted.flatMap((g) => d.resolveGuids(state.models, [g]).slice(0, 1));
