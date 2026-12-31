@@ -27,6 +27,8 @@ import { useTranslation } from '@/i18n';
 import { docTabWidth, fitTabs } from './viewTabsFit.js';
 import { photoTitle } from './siteRecordList.js';
 import { AimPlan2dBar } from './AimPlan2dBar.js';
+import { leavePlan } from './plan2d.js';
+import { usePlan2d } from './plan2dStore.js';
 import { AimDocTabActions, docTabActionCount } from './AimDocTabActions.js';
 
 const AimTileGrid = lazy(() => import('./AimTileGrid.js').then((m) => ({ default: m.AimTileGrid })));
@@ -112,6 +114,13 @@ export function AimViewTabsBar() {
   const visibleTabs = tabs.filter((t) => fit.visible.includes(t.id));
   const hiddenTabs = tabs.filter((t) => fit.hidden.includes(t.id));
   useEffect(() => { if (hiddenTabs.length === 0) setMoreOpen(false); }, [hiddenTabs.length]);
+  // The narrow viewer (beside the register) has no 3D | 2D switch: a plan left on from the full page stayed without its
+  // cut and without a way back, so going narrow returns to 3D (AIM check 31 Dec, 14). A plan the host asks for there stays.
+  const wasMobile = useRef(isMobile);
+  useEffect(() => {
+    if (isMobile && !wasMobile.current && usePlan2d.getState().storey !== null) leavePlan();
+    wasMobile.current = isMobile;
+  }, [isMobile]);
   if (isMobile) return null;
 
   return (
