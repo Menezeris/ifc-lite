@@ -7,6 +7,8 @@
  * remembers nothing about it, and the platform loads the viewer's page again for every window, dialog and return to it,
  * so the tree covered the scene each time. In AIM it starts closed and opens by its icon in the rail; who leaves it open
  * finds it open the next time. The right column does the same: upstream remembers it, so it is closed only the first time.
+ * Samuel 31 Dec (AIM #242): the hierarchy lives in the Database of the register now, so the tree always starts closed and
+ * an open tree is no longer remembered; the icon in the rail still opens it for the page.
  */
 
 import { useViewerStore } from '@/store';
@@ -32,15 +34,16 @@ function keep(key: string, value: string): void {
 
 /** Called once at the start of the page; returns the stop of the remembering, for tests. */
 export function startPanelsClosed(): () => void {
-  useViewerStore.setState({ leftPanelCollapsed: readKept(AIM_HIERARCHY_KEY) !== 'open' });
+  useViewerStore.setState({ leftPanelCollapsed: true });
+  try {
+    localStorage.removeItem(AIM_HIERARCHY_KEY); // an open tree kept before #242 no longer opens it
+  } catch {
+    // storage refused: nothing was kept
+  }
   if (readKept(COLUMN_STARTED_KEY) === null) {
     useViewerStore.getState().setSidebarMode('collapsed');
     keep(COLUMN_STARTED_KEY, 'yes');
   }
 
-  return useViewerStore.subscribe((state, prev) => {
-    // On a phone and in a narrow frame the tree is a sheet that covers the scene: what closes it there is no choice.
-    if (state.isMobile || state.leftPanelCollapsed === prev.leftPanelCollapsed) return;
-    keep(AIM_HIERARCHY_KEY, state.leftPanelCollapsed ? 'closed' : 'open');
-  });
+  return () => {};
 }

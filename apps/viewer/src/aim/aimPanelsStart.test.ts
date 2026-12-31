@@ -20,24 +20,14 @@ describe('side panels at the start in AIM (D-454)', () => {
   beforeEach(() => { localStorage.clear(); open(); });
   afterEach(() => { stop?.(); stop = undefined; setAimUiProfileForTest(null); });
 
-  it('remembers the hierarchy the person left open, and that they closed it again', () => {
-    reload();
-    useViewerStore.getState().setLeftPanelCollapsed(false);
-    reload();
-    assert.equal(hierarchyOpen(), true);
-
-    useViewerStore.getState().setLeftPanelCollapsed(true);
+  it('the hierarchy starts closed each time, also after the person left it open (#242)', () => {
+    localStorage.setItem('ifc-lite-aim-hierarchy', 'open');
     reload();
     assert.equal(hierarchyOpen(), false);
-  });
-
-  it('does not take the closing of a narrow frame for a choice', () => {
-    reload();
     useViewerStore.getState().setLeftPanelCollapsed(false);
-    useViewerStore.setState({ isMobile: true });
-    useViewerStore.getState().setLeftPanelCollapsed(true);
+    assert.equal(hierarchyOpen(), true, 'the icon still opens it for the page');
     reload();
-    assert.equal(hierarchyOpen(), true);
+    assert.equal(hierarchyOpen(), false);
   });
 
   it('closes the right column the first time only, then it is upstream that remembers it', () => {
