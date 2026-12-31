@@ -113,3 +113,4 @@ export {
 export type { ParsedGLB, GLBMapping } from './glb.js';
 
 export { parseGLBImageResources } from './glb-images.js';
+export { readAccessorData as readGLBAccessor } from './glb-accessor.js'; // AIM-FORK (AIM D-479): this line, vertex colours of a scanned surface

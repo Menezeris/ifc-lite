@@ -16,6 +16,7 @@ import { createPortal } from 'react-dom';
 import { useViewerStore } from '../store/index.js';
 import { useIfcLoader } from '../hooks/useIfcLoader.js';
 import { useIfcFederation } from '../hooks/useIfcFederation.js';
+import type { PrepareGlb } from '../hooks/modelLoadOptions.js';
 import { showLoadError } from '../lib/analytics.js';
 import { useTranslation } from '../i18n/index.js';
 import { TYPE_VISIBILITY_SEMANTIC_DEFAULTS } from '../store/constants.js';
@@ -39,7 +40,7 @@ export interface BridgeEntryDeps {
 }
 
 export interface BridgeModelsDeps {
-  addModel: (file: File, options: { federatedCache: { minSize: number; maxScanPoints?: number } }) => Promise<string | null>;
+  addModel: (file: File, options: { federatedCache: { minSize: number; maxScanPoints?: number; prepareGlb?: PrepareGlb } }) => Promise<string | null>;
   removeModel: (modelId: string) => void;
   hasModel: (modelId: string) => boolean;
   allowUrls: (urls: string[]) => string[];

@@ -112,6 +112,9 @@ export interface MeshData {
    *  same `textureRef.textureId`; the renderer uploads it to ONE GPU texture
    *  per id. Never set by the worker. */
   textureBitmap?: ImageBitmap;
+  /** AIM-FORK (AIM D-479): a surface scanned from inside. Its texels are the photographed colours, so it is drawn
+   *  unlit and from its front side only (its winding is trusted), and a click never selects it. */
+  captureSurface?: true;
   /** RTC-invariant per-entity geometry fingerprint from the WASM mesh pass,
    *  populated only when geometry hashing is enabled
    *  (`GeometryProcessor.enableGeometryHashes()`). All submeshes of one entity

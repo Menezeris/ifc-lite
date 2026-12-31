@@ -141,6 +141,9 @@ export class Raycaster {
       }
 
       const intersection = this.intersectTriangle(localRay, v0, v1, v2);
+      // >>> AIM-FORK: a scanned surface is not drawn from its back side, so nobody measures on it there (AIM D-479)
+      if (intersection && mesh.captureSurface && this.dot(localRay.direction, this.calculateTriangleNormal(v0, v1, v2)) >= 0) continue;
+      // <<< AIM-FORK
 
       if (intersection && intersection.distance < closestDistance) {
         // Calculate normal from triangle

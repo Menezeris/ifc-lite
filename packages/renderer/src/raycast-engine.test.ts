@@ -986,6 +986,17 @@ describe('textured scene raycasts (#4407)', () => {
     assert.equal(engine.raycastScene(400, 300, { isolatedIds: new Set([2]) })?.intersection.expressId, 2);
     assert.equal(engine.raycastScene(400, 300, { hiddenIds: new Set([1, 2]) }), null);
   });
+  it('a scanned surface is hit from its front side only (AIM D-479)', () => {
+    const front = makeQuad({ expressId: 2, translate: [0, 0, 20] });
+    const flipped = { ...front, indices: front.indices.slice().reverse() };
+    for (const [quad, drawn] of [[front, 2], [flipped, 1]] as const) {
+      const scene = new Scene();
+      addRegularQuad(scene, makeQuad({ expressId: 1 }));
+      addTexturedQuad(scene, { ...quad, captureSurface: true });
+      const engine = engineFor(scene, orthoCameraLookingDownZ([0, 0, 0], 50));
+      assert.equal(engine.raycastScene(400, 300)?.intersection.expressId, drawn);
+    }
+  });
   it('never pulls a nearer retained same-ID piece from a model absent from the textured pass', () => {
     const scene = new Scene();
     scene.addMeshData(makeQuad({ expressId: 99, modelIndex: 0, translate: [0, 0, 30] }));

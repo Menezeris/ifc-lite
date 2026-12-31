@@ -31,6 +31,7 @@ import { getLinkDraft } from './docLinkDraftStore.js';
 import { underlaysHiddenIn3d, useAimUnderlays3d } from './aimUnderlays3d.js';
 import { underlaysState } from './underlaysApply.js';
 import { planPositionState } from './aimPlanPosition.js';
+import { describeScans, useAimScans } from './aimScans.js';
 import { aimBcfContext } from './bcf-protocol.js';
 import { useAimViewTabs } from './viewTabsStore.js';
 import { describeTabs } from './viewTabsPlan.js';
@@ -260,6 +261,8 @@ export function queryViewState(state: State, g: GuidHelpers) {
     underlays: underlaysState(),
     // AIM D-161 bod 8 (#282): bodka polohy a smer kamery na PDF (zapnuté, či sa kreslí, kde a kam).
     plan_position: planPositionState(),
+    // AIM D-479: LiDAR skeny projektu, čo z nich je zapnuté a či sa dá prepnúť povrch / body.
+    scans: describeScans(useAimScans.getState()),
     property_focus: useAimInspectorStore.getState().propertyFocus,
     document: useAimDocRegionStore.getState().visible,
     // AIM D-160: návrh ručnej opravy odkazu popisku na výkrese; uloží ho chat (open_drawing link from_draft).

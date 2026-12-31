@@ -46,7 +46,29 @@ export interface TexturedMesh {
    *  per `IfcImageTexture`, sampled by many meshes) — released by refcount,
    *  never destroyed per-mesh. Undefined for per-mesh #961 blob/pixel uploads. */
   sharedTextureKey?: number;
+  // >>> AIM-FORK: a scanned surface (AIM D-479), copied from `MeshData.captureSurface`
+  captureSurface?: true;
+  // <<< AIM-FORK
 }
+
+// >>> AIM-FORK: a scanned surface (AIM D-479)
+/** `flags.x` of a textured draw: unlit, front side only (`shaders/textured.wgsl.ts`). */
+export const MESH_FLAG_CAPTURE_SURFACE = 1 << 17;
+
+/**
+ * Pick options that look through scanned surfaces: the whole scan is one body, so a click on it would select the room
+ * instead of the element behind it, also through a wall seen from its undrawn back side.
+ */
+export function pickThroughCaptureSurfaces<T extends { hiddenIds?: Set<number> }>(
+  scene: { getTexturedMeshes?(): readonly TexturedMesh[] }, options: T | undefined,
+): T | undefined {
+  const ids = new Set<number>();
+  for (const mesh of scene.getTexturedMeshes?.() ?? []) if (mesh.captureSurface) ids.add(mesh.expressId);
+  if (ids.size === 0) return options;
+  for (const id of options?.hiddenIds ?? []) ids.add(id);
+  return { ...options, hiddenIds: ids } as T;
+}
+// <<< AIM-FORK
 
 /** Weak references preserve identity without retaining released CPU geometry or bitmaps. */
 export interface TexturedSource {

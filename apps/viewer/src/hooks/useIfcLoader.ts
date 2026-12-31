@@ -1049,7 +1049,7 @@ export function useIfcLoader() {
         setProgress({ phase: 'Parsing GLB', percent: 10 });
 
         try {
-          const result = await prepareGlbViewerModel(sourceArrayBuffer(buffer, 'source.arrayBuffer'), appearanceLoad!.decode, () => isStale());
+          const result = await (options?.federatedCache?.prepareGlb ?? prepareGlbViewerModel)(sourceArrayBuffer(buffer, 'source.arrayBuffer'), appearanceLoad!.decode, () => isStale()); // AIM-FORK (AIM D-479): this line, `prepareGlb`
           if (!result) return;
           if (target.kind === 'primary') {
             setGeometryResult(result.geometryResult);

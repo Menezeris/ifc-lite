@@ -323,6 +323,7 @@
     "parseGLB: function",
     "parseGLBImageResources: function",
     "parseGLBToMeshData: function",
+    "readGLBAccessor: function",
     "readGeometryHeadV13: function",
     "readInstancedShards: function",
     "sourceModelIdentity: function",

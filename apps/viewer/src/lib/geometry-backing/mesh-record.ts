@@ -35,7 +35,7 @@ const MESH_FIELDS = {
   expressId: 'scalar', ifcType: 'scalar', modelIndex: 'scalar', positions: 'array', normals: 'array',
   indices: 'array', appearanceSource: 'appearance', color: 'scalar', shadingColor: 'scalar',
   entityIds: 'array', geometryItemId: 'scalar', materialId: 'scalar', material: 'scalar', uvs: 'array',
-  texture: 'texture', textureRef: 'scalar', textureBitmap: 'bitmap', geometryHash: 'scalar',
+  texture: 'texture', textureRef: 'scalar', textureBitmap: 'bitmap', captureSurface: 'scalar', geometryHash: 'scalar',
   geometryAabb: 'scalar', geometryVolume: 'scalar', geometryClass: 'scalar', origin: 'scalar',
   occurrenceKey: 'scalar', localBounds: 'scalar', localToWorld: 'scalar',
   // A compact mesh (`?compactGeom`) is stored as the f32 arrays its three properties decode to, so its

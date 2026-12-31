@@ -10,6 +10,11 @@ export type GaussianLoadOutcome = 'completed' | 'cancelled' | 'failed';
 /** How a federated IFCX composition ended: `failed` covers a reported failure, a cancel, and a newer load superseding it before it registered (#12335). */
 export type CompositionOutcome = 'loaded' | 'failed';
 
+// >>> AIM-FORK: how a GLB becomes the meshes of a model (AIM D-479)
+type GlbImport = typeof import('./ingest/glbTextureValidation.js').prepareGlbViewerModel;
+export type PrepareGlb = (...args: Parameters<GlbImport>) => Promise<Omit<NonNullable<Awaited<ReturnType<GlbImport>>>, 'originalResources'> | null>;
+// <<< AIM-FORK
+
 export interface IfcxOverlayAddOptions {
   /** Disable card Retry when the caller owns the work that follows a successful load. */
   offerRetry?: boolean;
@@ -65,8 +70,9 @@ export interface ModelLoadOptions {
   siteContextArrival?: SiteContextArrival;
   // >>> AIM-FORK: cache size floor for a federated add (AIM #308). `minSize` overrides
   // CACHE_SIZE_THRESHOLD, so AIM's smaller models are cached too. `maxScanPoints`: a denser point
-  // cloud is thinned evenly to this many points (AIM D-345).
-  federatedCache?: { minSize?: number; maxScanPoints?: number };
+  // cloud is thinned evenly to this many points (AIM D-345). `prepareGlb`: the coloured surface of a
+  // scan, read, placed and marked by `aim/scanSurface.ts` instead of the plain GLB import (AIM D-479).
+  federatedCache?: { minSize?: number; maxScanPoints?: number; prepareGlb?: PrepareGlb };
   // <<< AIM-FORK
 }
 

@@ -12,7 +12,8 @@ import { addPointsToScanCache, registerPointCloudScanCache, removePointCloudScan
 import { registerPointCloudAlignment, retargetPointCloudDecodeOrigin, unregisterPointCloudAlignment } from '@/hooks/ingest/pointCloudAlignmentRegistry';
 import { useViewerStore, type FederatedModel } from '@/store';
 import { useAimScans } from './aimScans.js';
-import { cancelAlignment, handleScansMessage, startAlignment, stopScans, flipUpAxis } from './scansRunner.js';
+import { cancelAlignment, handleScansMessage, showScanAs, startAlignment, stopScans, toggleScan, flipUpAxis } from './scansRunner.js';
+import type { PrepareGlb } from '@/hooks/modelLoadOptions.js';
 import type { Point3 } from './scanPlacement.js';
 
 const scan = { documentId: 'doc', name: 'Room', url: 'https://aim.test/scan.laz', format: 'laz' };
@@ -21,6 +22,7 @@ const SHOW = { type: 'SCAN_SHOW', documentId: 'doc' };
 
 let origin: Point3;
 let handles = 0;
+let surfaces = 0;
 let downloads = 0;
 /** Decoded points of the next scan; null = the cloud keeps no sample. */
 let points: Float32Array | null = null;
@@ -28,6 +30,22 @@ let limits: (number | undefined)[] = [];
 /** The last matrix of each cloud, as the renderer got it. */
 const drawn = new Map<number, ArrayLike<number>>();
 const realFetch = globalThis.fetch;
+
+/** One triangle, no colours. */
+const TRIANGLE_GLB = ((): ArrayBuffer => {
+  const json = JSON.stringify({
+    asset: { version: '2.0' }, nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }], bufferViews: [{ buffer: 0, byteLength: 36 }], buffers: [{ byteLength: 36 }],
+  });
+  const text = new TextEncoder().encode(json.padEnd(Math.ceil(json.length / 4) * 4));
+  const out = new Uint8Array(28 + text.length + 36), view = new DataView(out.buffer);
+  [0x46546c67, 2, out.length, text.length, 0x4e4f534a].forEach((v, i) => view.setUint32(i * 4, v, true));
+  out.set(text, 20);
+  view.setUint32(20 + text.length, 36, true);
+  view.setUint32(24 + text.length, 0x004e4942, true);
+  [0, 0, 0, 1, 0, 0, 0, 1, 0].forEach((v, i) => view.setFloat32(28 + text.length + i * 4, v, true));
+  return out.buffer;
+})();
 
 const newRenderer = () => ({
   isReady: () => true,
@@ -39,7 +57,15 @@ const useRenderer = (renderer: ReturnType<typeof newRenderer>) => setGlobalRende
 const channel = {
   post: () => {},
   models: {
-    addModel: async (file: File, options?: { federatedCache: { maxScanPoints?: number } }) => {
+    addModel: async (file: File, options?: { federatedCache: { maxScanPoints?: number; prepareGlb?: PrepareGlb } }) => {
+      if (options?.federatedCache.prepareGlb) {
+        const result = await options.federatedCache.prepareGlb(await file.arrayBuffer(), async () => null, () => false);
+        assert.ok(result);
+        const id = `surface-${++surfaces}`;
+        const { models } = useViewerStore.getState();
+        useViewerStore.setState({ models: new Map(models).set(id, { id, name: file.name, visible: true, geometryResult: result.geometryResult, sourceFile: file } as unknown as FederatedModel) });
+        return id;
+      }
       limits.push(options?.federatedCache.maxScanPoints);
       const handle = { id: 34_400 + ++handles };
       registerPointCloudAlignment(handle, undefined);
@@ -73,7 +99,7 @@ const distance = () => { const m = drawn.get(34_400 + handles); assert.ok(m, 'th
 beforeEach(() => {
   origin = [0, 0, 0];
   downloads = 0;
-  globalThis.fetch = (async () => { downloads++; return new Response('points'); }) as typeof fetch;
+  globalThis.fetch = (async (url: unknown) => { downloads++; return new Response(String(url).endsWith('.glb') ? TRIANGLE_GLB : 'points'); }) as typeof fetch;
   useRenderer(newRenderer());
 });
 afterEach(() => {
@@ -181,4 +207,77 @@ it('a dense scan is thinned, on a phone more', async () => {
   handleScansMessage(SHOW, channel);
   await settle();
   assert.deepEqual(limits, [10_000_000, 3_000_000]);
+});
+
+// ── the coloured surface (D-479) ─────────────────────────────────────────────
+
+const pair = (placement: unknown = null) => ({ ...list(placement), scans: [{ ...scan, placement, surface: { documentId: 'glb', name: 'Room', url: 'https://aim.test/room.glb' } }] });
+const placedAt = (x: number) => ({ v: 1, up: 'z', rotation: 0, translation: [x, 0, 0] });
+const surfaceModel = () => useViewerStore.getState().models.get(`surface-${surfaces}`);
+const surfaceStatus = () => useAimScans.getState().states['doc#surface']?.status;
+
+it('a scan with a surface starts as the surface, and the switch shows one of the two', async () => {
+  handleScansMessage(pair(), channel);
+  await toggleScan('doc');
+  assert.deepEqual([surfaceStatus(), status(), downloads], ['on', undefined, 1]);
+  await showScanAs('doc', 'points');
+  await settle();
+  assert.deepEqual([surfaceStatus(), status(), downloads], ['off', 'on', 2]);
+  assert.equal(surfaceModel()?.visible, false);
+  await showScanAs('doc', 'surface');
+  await settle();
+  assert.deepEqual([surfaceStatus(), status(), downloads], ['on', 'off', 2]);
+});
+
+it('the host shows the file that was clicked, the chat picks the view and switches off', async () => {
+  handleScansMessage(pair(), channel);
+  handleScansMessage({ type: 'SCAN_SHOW', documentId: 'glb' }, channel);
+  await settle();
+  assert.deepEqual([surfaceStatus(), status()], ['on', undefined]);
+  handleScansMessage(SHOW, channel);
+  await settle();
+  assert.deepEqual([surfaceStatus(), status()], ['off', 'on']);
+  handleScansMessage({ ...SHOW, view: 'surface' }, channel);
+  await settle();
+  assert.deepEqual([surfaceStatus(), status()], ['on', 'off']);
+  handleScansMessage({ ...SHOW, show: false }, channel);
+  await settle();
+  assert.deepEqual([surfaceStatus(), status()], ['off', 'off']);
+});
+
+it('a surface moves with a new placement of its scan, without a download', async () => {
+  handleScansMessage(pair(placedAt(3)), channel);
+  await toggleScan('doc');
+  assert.equal(surfaceModel()?.geometryResult?.meshes[0].origin?.[0], 3);
+  handleScansMessage(pair(placedAt(8)), channel);
+  await settle();
+  assert.equal(surfaceModel()?.geometryResult?.meshes[0].origin?.[0], 8);
+  assert.deepEqual([surfaceStatus(), downloads], ['on', 1]);
+  handleScansMessage(pair(placedAt(8)), channel);
+  await settle();
+  assert.equal(surfaces > 0 && [...useViewerStore.getState().models.keys()].length, 1);
+});
+
+it('the alignment works on the points and gives the surface back', async () => {
+  handleScansMessage(pair(), channel);
+  await toggleScan('doc');
+  await startAlignment('doc');
+  await settle();
+  assert.ok(useAimScans.getState().align);
+  assert.equal(surfaceModel()?.visible, false);
+  cancelAlignment();
+  await settle();
+  assert.deepEqual([surfaceStatus(), status()], ['on', 'off']);
+});
+
+it('a surface without points cannot be aligned, and a removed surface is off', async () => {
+  const only = { ...list(), scans: [{ ...scan, url: 'https://aim.test/room.glb', format: 'glb' }] };
+  handleScansMessage(only, channel);
+  await toggleScan('doc');
+  assert.equal(surfaceStatus(), 'on');
+  await startAlignment('doc');
+  assert.equal(useAimScans.getState().align, null);
+  channel.models.removeModel(`surface-${surfaces}`);
+  await settle();
+  assert.equal(surfaceStatus(), undefined);
 });

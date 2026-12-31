@@ -22,23 +22,29 @@ export function opaqueVisibilityWgsl(samples: number): string {
   `;
 }
 
+// >>> AIM-FORK: the textured fragment also reads which side it is on (a scanned surface, AIM D-479)
+const FACING = ', @builtin(front_facing) frontFacing: bool';
+/** The parameter list of a mesh fragment after `input: VertexOutput`: nothing, or the side it is on. */
+const facingOf = (source: string, entryPoint: string) => source.includes(`fn ${entryPoint}(input: VertexOutput${FACING})`) ? FACING : '';
+// <<< AIM-FORK
+
 /** Same transformations and fragment discards, without entity displacement. */
 export function unbiasedMeshShader(source: string, samples: number, entryPoint = 'fs_main'): string {
   if (!source.includes(depthNudgeWgsl)) throw new Error('Mesh shader has no canonical depth nudge');
   const unbiased = source.replace(depthNudgeWgsl,
     'fn nudgedClipZ(clip: vec4<f32>, hash: u32, vp: mat4x4<f32>) -> f32 { return clip.z; }')
     .replace('@location(8) @interpolate(linear)', '@location(8) @interpolate(linear, sample)');
-  const entry = unbiased.indexOf(`fn ${entryPoint}(input: VertexOutput)`);
+  const facing = facingOf(unbiased, entryPoint), entry = unbiased.indexOf(`fn ${entryPoint}(input: VertexOutput${facing})`); // AIM-FORK (AIM D-479): this line, `facing`
   const attribute = unbiased.lastIndexOf('@fragment', entry);
   if (entry < 0 || attribute < 0) throw new Error('Visibility prepass has no fragment eligibility entry');
   // Invoke the real fragment for its discards, then store the SAME sampled
   // interpolant colour/masks compare. Mixing fixed-function MSAA depth with
   // shader-interpolated depth can compare different raster sample positions.
-  const eligibility = unbiased.slice(attribute + '@fragment'.length)
+  const eligibility = unbiased.slice(attribute + '@fragment'.length).replace(FACING, ', frontFacing: bool') // AIM-FORK (AIM D-479): this line, `facing`
     .replace(/(fn \w+\(input: VertexOutput\)\s*->)\s*@location\(0\)/, '$1');
   return unbiased.slice(0, attribute) + eligibility + `
-    @fragment fn fs_geometric_depth(input: VertexOutput, @builtin(sample_index) sampleIndex: u32) -> @builtin(frag_depth) f32 {
-      let eligible = ${entryPoint}(input);
+    @fragment fn fs_geometric_depth(input: VertexOutput${facing}, @builtin(sample_index) sampleIndex: u32) -> @builtin(frag_depth) f32 {
+      let eligible = ${entryPoint}(input${facing && ', frontFacing'});
       if (sampleIndex >= ${samples}u) { discard; }
       return input.geometricDepth;
     }
@@ -47,9 +53,9 @@ export function unbiasedMeshShader(source: string, samples: number, entryPoint =
 
 /** Guard an actual colour fragment; keep its clipping, texture and opacity rules. */
 export function guardedMeshShader(source: string, samples: number, entryPoint = 'fs_main'): string {
-  const anchor = `fn ${entryPoint}(input: VertexOutput)`;
+  const facing = facingOf(source, entryPoint), anchor = `fn ${entryPoint}(input: VertexOutput${facing})`; // AIM-FORK (AIM D-479): this line, `facing`
   if (!source.includes(anchor)) throw new Error(`Visibility fragment ${entryPoint} has no canonical input`);
-  const signature = source.replace(anchor, `fn ${entryPoint}(input: VertexOutput, @builtin(sample_index) sampleIndex: u32)`);
+  const signature = source.replace(anchor, `fn ${entryPoint}(input: VertexOutput${facing}, @builtin(sample_index) sampleIndex: u32)`);
   const start = signature.indexOf('{', signature.indexOf(`fn ${entryPoint}(`));
   const guard = '\n if (geometricallyOccluded(input.position.xy, input.geometricDepth, sampleIndex)) { discard; }\n';
   return (opaqueVisibilityWgsl(samples) + signature.slice(0, start + 1) + guard + signature.slice(start + 1))

@@ -3481,7 +3481,7 @@ export class Scene {
         texture,
         sampler,
         bindGroup,
-        color: meshData.color,
+        color: meshData.color, ...(meshData.captureSurface ? { captureSurface: true as const } : {}), // AIM-FORK (AIM D-479): this line, `captureSurface`
         ...(meshData.material ? { finish: meshData.material } : {}), // IFC-authored (#5984)
         // `world = origin + position` (#1973). Absent on the orphan
         // type-geometry path, whose positions are already absolute.
