@@ -20,6 +20,7 @@ export const aimForkPlan2dSk = {
   'aimFork.plan2d.pdf.beside': "PDF vedľa",
   'aimFork.plan2d.pdf.notCalibrated': "PDF pod rezom (nie je kalibrované)",
   'aimFork.plan2d.noPdf': "Podlažie nemá PDF výkres",
+  'aimFork.plan2d.elsewhere': "Vybraný prvok je na podlaží {storey}: prepnúť",
   'aimFork.plan2d.working': "Kreslím pôdorys...",
   'aimFork.plan2d.tooBig': "Na čistý pôdorys je model priveľký, ukazujem model",
   'aimFork.plan2d.failed': "Čistý pôdorys sa nepodarilo nakresliť, ukazujem model",

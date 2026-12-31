@@ -20,6 +20,7 @@ export const aimForkPlan2dDe = {
   'aimFork.plan2d.pdf.beside': "PDF daneben",
   'aimFork.plan2d.pdf.notCalibrated': "PDF unter dem Schnitt (nicht kalibriert)",
   'aimFork.plan2d.noPdf': "Das Geschoss hat keinen PDF-Plan",
+  'aimFork.plan2d.elsewhere': "Das gewählte Element liegt in {storey}: wechseln",
   'aimFork.plan2d.working': "Grundriss wird gezeichnet...",
   'aimFork.plan2d.tooBig': "Zu groß für den klaren Grundriss, das Modell wird gezeigt",
   'aimFork.plan2d.failed': "Der klare Grundriss konnte nicht gezeichnet werden, das Modell wird gezeigt",

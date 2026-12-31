@@ -14,8 +14,9 @@ import { cn } from '@/lib/utils';
 import { useViewerStore } from '@/store';
 import { docTabId } from './viewTabsPlan.js';
 import { useAimViewTabs } from './viewTabsStore.js';
-import { setLayout, splitWithDrawing, storeyDrawingDoc } from './viewTabsApply.js';
-import { enterPlan, fitPlan, leavePlan, pickedStorey, planStorey, setPlanPdf, setPlanStoreys, storeyPlanPdf } from './plan2d.js';
+import { activate, setLayout, splitWithDrawing, storeyDrawingDoc } from './viewTabsApply.js';
+import { isSceneTab } from './viewTabsLayout.js';
+import { elementStorey, enterPlan, fitPlan, leavePlan, pickedStorey, planStorey, setPlanPdf, setPlanStoreys, storeyPlanPdf } from './plan2d.js';
 import { PLAN_LOOKS, usePlan2d, type PlanDrawingState, type PlanLook } from './plan2dStore.js';
 
 const SELECT = 'h-6 max-w-40 rounded border bg-background px-1 text-2xs text-muted-foreground';
@@ -49,10 +50,31 @@ export function AimPlan2dBar() {
   useViewerStore((s) => s.viewerDocuments);
   const layout = useAimViewTabs((s) => s.layout);
   const tiles = useAimViewTabs((s) => s.tiles);
+  const tabs = useAimViewTabs((s) => s.tabs);
+  const activeId = useAimViewTabs((s) => s.activeId);
+  const sceneId = useAimViewTabs((s) => s.sceneId);
   const under = storey ? storeyPlanPdf(storey) : null;
   const doc = storey ? storeyDrawingDoc(storey.guid) ?? under : null;
   const beside = doc !== null && layout !== 'single' && tiles.includes(docTabId(doc));
   const place: PdfPlace = beside ? 'beside' : pdfUnder ? 'under' : 'off';
+  // The drawing beside goes with the storey (check 31 Dec, 22): another storey puts its own drawing in the tile, a storey
+  // without one ends the tiles.
+  const besideOf = useRef<{ storey: string; doc: string } | null>(null);
+  useEffect(() => {
+    const last = besideOf.current;
+    if (beside && storey && doc) {
+      besideOf.current = { storey: storey.guid, doc };
+      return;
+    }
+    if (!last || !storey || last.storey === storey.guid) {
+      if (!beside) besideOf.current = null;
+      return;
+    }
+    besideOf.current = null;
+    const refit = () => { setTimeout(() => fitPlan(), 150); };
+    if (doc) void splitWithDrawing(storey.guid, warn, doc).then(refit);
+    else void Promise.resolve(setLayout('single', [], warn)).then(refit);
+  }, [beside, storey, doc]);
   const setPlace = (next: PdfPlace) => {
     if (!storey || next === place) return;
     // The canvas has its new width a moment after the tiles.
@@ -63,19 +85,29 @@ export function AimPlan2dBar() {
     if (next === 'beside' && doc) void splitWithDrawing(storey.guid, warn, doc).then(refit);
   };
 
+  // A row of the page picked on another storey is not in this plan (check 31 Dec, 23): the bar says where it is.
+  const elsewhere = storey && selected !== null ? elementStorey(storeys) : null;
+  const away = elsewhere && elsewhere.guid !== storey?.guid ? elsewhere : null;
+
   if (storeys.length === 0) return null;
   const open2d = () => {
     const target = planStorey(storeys);
     if (target && !enterPlan(target, { fromTree: true })) warn('the height range of the model is not known yet');
   };
+  // A document tab over the whole window hides the model: neither switch is lit, a click brings the model back first
+  // (check 31 Dec, 25).
+  const covered = layout === 'single' && !isSceneTab(tabs.find((x) => x.id === activeId));
   const side = (on: boolean, label: '3D' | '2D', title: string, onClick: () => void) => (
     <button
       type="button"
-      aria-pressed={on}
+      aria-pressed={on && !covered}
       title={title}
       disabled={editing}
-      onClick={() => { if (!on) onClick(); }}
-      className={cn('h-full px-2 text-2xs disabled:opacity-50', on ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}
+      onClick={() => {
+        if (covered) activate(sceneId);
+        if (!on) onClick();
+      }}
+      className={cn('h-full px-2 text-2xs disabled:opacity-50', on && !covered ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}
     >
       {label}
     </button>
@@ -116,6 +148,16 @@ export function AimPlan2dBar() {
             <option value="under" disabled={!under}>{t(under ? 'aimFork.plan2d.pdf.under' : 'aimFork.plan2d.pdf.notCalibrated')}</option>
             <option value="beside">{t('aimFork.plan2d.pdf.beside')}</option>
           </select>
+          {away && (
+            <button
+              type="button"
+              className="h-6 shrink-0 truncate rounded border px-2 text-2xs text-amber-700 hover:bg-muted dark:text-amber-400"
+              onClick={() => enterPlan(away, { fromTree: true })}
+              data-testid="aim-plan-2d-elsewhere"
+            >
+              {t('aimFork.plan2d.elsewhere', { storey: away.name })}
+            </button>
+          )}
         </>
       )}
       <div role="group" aria-label={t('aimFork.plan2d.switch')} className="flex h-6 shrink-0 items-stretch overflow-hidden rounded border" data-testid="aim-plan-2d">

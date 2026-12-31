@@ -27,7 +27,7 @@ import { useTranslation } from '@/i18n';
 import { docTabWidth, fitTabs } from './viewTabsFit.js';
 import { photoTitle } from './siteRecordList.js';
 import { AimPlan2dBar } from './AimPlan2dBar.js';
-import { leavePlan } from './plan2d.js';
+import { enterPlan, leavePlan, setPlanPdf } from './plan2d.js';
 import { usePlan2d } from './plan2dStore.js';
 import { AimDocTabActions, docTabActionCount } from './AimDocTabActions.js';
 
@@ -116,9 +116,19 @@ export function AimViewTabsBar() {
   useEffect(() => { if (hiddenTabs.length === 0) setMoreOpen(false); }, [hiddenTabs.length]);
   // The narrow viewer (beside the register) has no 3D | 2D switch: a plan left on from the full page stayed without its
   // cut and without a way back, so going narrow returns to 3D (AIM check 31 Dec, 14). A plan the host asks for there stays.
+  // Wide again, the plan comes back with its drawing under the cut (AIM check 31 Dec, 21).
   const wasMobile = useRef(isMobile);
+  const resume = useRef<{ storey: NonNullable<ReturnType<typeof usePlan2d.getState>['storey']>; pdf: boolean } | null>(null);
   useEffect(() => {
-    if (isMobile && !wasMobile.current && usePlan2d.getState().storey !== null) leavePlan();
+    const { storey, pdfUnder } = usePlan2d.getState();
+    if (isMobile && !wasMobile.current && storey !== null) {
+      resume.current = { storey, pdf: pdfUnder };
+      leavePlan();
+    } else if (!isMobile && wasMobile.current && resume.current) {
+      const back = resume.current;
+      resume.current = null;
+      if (usePlan2d.getState().storey === null && enterPlan(back.storey) && back.pdf) setPlanPdf(true);
+    }
     wasMobile.current = isMobile;
   }, [isMobile]);
   if (isMobile) return null;

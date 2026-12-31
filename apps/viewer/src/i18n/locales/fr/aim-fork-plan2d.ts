@@ -20,6 +20,7 @@ export const aimForkPlan2dFr = {
   'aimFork.plan2d.pdf.beside': "PDF à côté",
   'aimFork.plan2d.pdf.notCalibrated': "PDF sous la coupe (non calibré)",
   'aimFork.plan2d.noPdf': "L'étage n'a pas de plan PDF",
+  'aimFork.plan2d.elsewhere': "L'élément choisi est à l'étage {storey} : y aller",
   'aimFork.plan2d.working': "Tracé du plan...",
   'aimFork.plan2d.tooBig': "Modèle trop grand pour le plan épuré, le modèle est affiché",
   'aimFork.plan2d.failed': "Le plan épuré n'a pas pu être tracé, le modèle est affiché",

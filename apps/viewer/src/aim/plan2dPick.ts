@@ -54,15 +54,30 @@ export function sameStorey<T extends PlanLevel>(storeys: readonly T[], guid: str
 /** A drawing of the viewer with its calibration, as `underlayDrawings` holds it. */
 export interface PlanDrawing {
   id: string;
+  name?: string;
   placement: { plane?: unknown; storeyGuid: string; storeyZ: number; affine?: readonly number[] } | null;
 }
 
-/** The calibrated floor plan of a storey; `floorZ` = its floor in IFC metres, for a storey of another model. */
-export function calibratedPlan<T extends PlanDrawing>(drawings: readonly T[], guid: string, floorZ: number | null): T | null {
+/** A floor plan of the architecture by its name (Pôdorys, Půdorys, D.1.1, floor plan). */
+const FLOOR_PLAN_NAME = /p[oôů]dorys|floor\s*plan|\bD\.?\s*1\.?\s*1\b/i;
+/** A study, a colour sheet or a sketch: never the first choice under a cut (check 31 Dec, 20: S.01 on 1NP). */
+const STUDY_NAME = /^\s*(S|SF|G)\s*\.?\s*\d|[sš]t[uú]di|studie|sketch|sk[ií]ca/i;
+
+/** How good a drawing is under the cut: one the person turned on, then a floor plan, then any but a study. */
+function planRank(d: PlanDrawing, shown: (id: string) => boolean): number {
+  const name = d.name ?? '';
+  return (shown(d.id) ? 4 : 0) + (FLOOR_PLAN_NAME.test(name) ? 2 : 0) + (STUDY_NAME.test(name) ? 0 : 1);
+}
+
+/** The calibrated floor plan of a storey; `floorZ` = its floor in IFC metres, for a storey of another model. With
+ *  several on one storey the one turned on wins, then a floor plan by its name, then the first (check 31 Dec, 20). */
+export function calibratedPlan<T extends PlanDrawing>(
+  drawings: readonly T[], guid: string, floorZ: number | null, shown: (id: string) => boolean = () => false,
+): T | null {
   const plans = drawings.filter((d) => d.placement !== null && !d.placement.plane);
-  return plans.find((d) => d.placement?.storeyGuid === guid)
-    ?? (floorZ === null ? undefined : plans.find((d) => d.placement !== null && Math.abs(d.placement.storeyZ - floorZ) <= SAME_STOREY_M))
-    ?? null;
+  const best = (list: T[]) => list.reduce<T | null>((top, d) => (!top || planRank(d, shown) > planRank(top, shown) ? d : top), null);
+  return best(plans.filter((d) => d.placement?.storeyGuid === guid))
+    ?? (floorZ === null ? null : best(plans.filter((d) => d.placement !== null && Math.abs(d.placement.storeyZ - floorZ) <= SAME_STOREY_M)));
 }
 
 /** The scene direction (viewer x, z) that is up on the sheet, so the plan stands the way its drawing is printed.
