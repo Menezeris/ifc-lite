@@ -52,19 +52,9 @@
     "exitCode": 0,
     "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/scansRunner.test.ts; that file has a green, attributable baseline.",
     "base": "24933373f7823eef1be5c3c098c186542eb10db3",
-    "head": "2e2db552e70ec6ebaf8ca116ac439eb0f7130926",
+    "head": "b75146d3d2dabb4a00d70fb14ac4e2a4d90583da",
     "production": [
-      "apps/viewer/src/aim/AimScansMenu.tsx",
-      "apps/viewer/src/aim/aimScans.ts",
-      "apps/viewer/src/aim/scanSurface.ts",
-      "apps/viewer/src/aim/scanSurfaceRunner.ts",
-      "apps/viewer/src/aim/scansRunner.ts",
-      "apps/viewer/src/i18n/catalogues/aim-fork-scans.en.ts",
-      "apps/viewer/src/i18n/locales/cs/aim-fork-scans.ts",
-      "apps/viewer/src/i18n/locales/de/aim-fork-scans.ts",
-      "apps/viewer/src/i18n/locales/fr/aim-fork-scans.ts",
-      "apps/viewer/src/i18n/locales/it/aim-fork-scans.ts",
-      "apps/viewer/src/i18n/locales/sk/aim-fork-scans.ts"
+      "apps/viewer/src/aim/scansRunner.ts"
     ],
     "tests": [
       "apps/viewer/src/aim/scansRunner.test.ts"
