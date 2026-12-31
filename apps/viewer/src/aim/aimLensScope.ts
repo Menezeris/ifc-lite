@@ -148,6 +148,23 @@ export function applyLegendSize(size: LegendSize): void {
   scrollToLegend();
 }
 
+/** The large legend covers the model: with no rules left there is nothing to read in it. */
+export function closeBigLegend(): void {
+  if (!document.documentElement.dataset.aimBigLegend) return;
+  applyLegendSize('normal');
+  useViewerStore.setState({ lensPanelVisible: false });
+}
+
+/** Elements of a rule without distribution ports, unless the rule asked for ports only. */
+export function withoutPorts(globalIds: ReadonlySet<number>): Set<number> {
+  const models = useViewerStore.getState().models;
+  const solid = [...globalIds].filter((id) => {
+    const ref = fromGlobalIdFromModels(models, id);
+    return !ref || models.get(ref.modelId)?.ifcDataStore?.entities?.getTypeName?.(ref.expressId) !== 'IfcDistributionPort';
+  });
+  return new Set(solid.length > 0 ? solid : globalIds);
+}
+
 /** Legenda je pod kartami predvolených lens: posunúť panel na ňu, keď ju useLens vykreslí. */
 function scrollToLegend(started = Date.now()): void {
   const legend = document.querySelector('[data-tour="lens-legend"]');
