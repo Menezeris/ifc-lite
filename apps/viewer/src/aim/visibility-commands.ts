@@ -135,6 +135,16 @@ function changeIsolation(bim: BimContext, refs: EntityRef[], op: 'add' | 'remove
   isolateExactly(bim, nextRefs);
 }
 
+/** Picked elements that are hidden, or outside the isolation, are shown again (AIM check 31 Dec, 11). */
+function revealSelected(bim: BimContext, refs: EntityRef[]): void {
+  const state = useViewerStore.getState();
+  const ids = refs.map((r) => toGlobalIdFromModels(state.models, r.modelId, r.expressId));
+  const hidden = refs.filter((_, index) => state.hiddenEntities.has(ids[index]));
+  if (hidden.length > 0) bim.viewer.show(hidden);
+  const isolated = state.isolatedEntities;
+  if (isolated && ids.some((id) => !isolated.has(id))) changeIsolation(bim, refs, 'add');
+}
+
 /** Vykoná príkaz; false = správa nie je príkaz viditeľnosti (AimBridge ju spracuje sám). */
 export function runVisibilityCommand(
   msg: InboundMessage | CommandInboundMessage,
@@ -217,6 +227,9 @@ export function runVisibilityCommand(
       // Ostatné naraz: rad Ctrl+klikov bol pri stovkách prvkov O(N^2) a APPLIED meškalo (#273).
       addGlobalIdsToSelection(refs.slice(1).map((extra) => toGlobalIdFromModels(state.models, extra.modelId, extra.expressId)));
       if (msg.still) return true;
+      // AIM check 31 Dec (11): a row picked in the host whose element is hidden or outside the isolation comes into view;
+      // otherwise the camera flew to an empty place and nothing said the element is hidden.
+      if (msg.visible !== true) revealSelected(bim, refs);
       if (!keepSceneForHostSelect(Boolean(panel))) useViewerStore.getState().openPanelInHome('properties', 'programmatic');
       d.track(frameRefs(bim, refs, 'SELECT', d.noteIssue));
       if (panel) d.track(applyPanelView(panel, ref, d.noteIssue));

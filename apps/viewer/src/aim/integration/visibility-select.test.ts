@@ -142,3 +142,37 @@ describe('frameRefs of a hidden room (AIM D-323)', () => {
     assert.deepEqual(flights, [true]);
   });
 });
+
+describe('SELECT of a hidden element (AIM check 31 Dec, 11)', () => {
+  beforeEach(() => seedModels('IfcDoor'));
+
+  it('shows a hidden picked element and adds it to the isolation', () => {
+    const shown: unknown[] = [];
+    const isolated: unknown[] = [];
+    const bim = {
+      viewer: {
+        colorize: () => undefined, colorizeRgba: () => undefined, resetColors: () => undefined, flyTo: () => undefined,
+        show: (refs: unknown) => { shown.push(refs); },
+        isolate: (refs: unknown) => { isolated.push(refs); },
+      },
+    } as unknown as BimContext;
+    useViewerStore.setState({ hiddenEntities: new Set([1005]), isolatedEntities: new Set([1001]) });
+    runVisibilityCommand(msg({ type: 'SELECT', guid: 'G5' }), bim, deps);
+    assert.deepEqual(shown, [[refOf('G5')]]);
+    assert.equal(isolated.length, 1);
+    assert.deepEqual((isolated[0] as EntityRef[]).map((r) => r.expressId).sort(), [1001, 1005]);
+  });
+
+  it('leaves the view alone when the element is visible', () => {
+    const calls: unknown[] = [];
+    const bim = {
+      viewer: {
+        colorize: () => undefined, colorizeRgba: () => undefined, resetColors: () => undefined, flyTo: () => undefined,
+        show: () => { calls.push('show'); }, isolate: () => { calls.push('isolate'); },
+      },
+    } as unknown as BimContext;
+    useViewerStore.setState({ hiddenEntities: new Set(), isolatedEntities: new Set([1005]) });
+    runVisibilityCommand(msg({ type: 'SELECT', guid: 'G5' }), bim, deps);
+    assert.deepEqual(calls, []);
+  });
+});
