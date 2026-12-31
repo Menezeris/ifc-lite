@@ -49,6 +49,9 @@ function closePanel(s: Store, key: PanelKey): void {
       s.setDrawing2DPanelVisible(false);
       return;
     case 'properties':
+      // Úzke okno má namiesto stĺpca vysúvací panel zdola; ťuknutie na prvok ho otvára, hostiteľ
+      // s vlastným panelom vlastností ho po výbere zavrie (AIM D-475).
+      if (s.isMobile) s.setRightPanelCollapsed(true);
       // Vlastnosti sú záloha pravého stĺpca: v spodnej polovici splitu ju uvoľnia, v hornej zbalia stĺpec.
       if (s.sidebarSecondaryPanel === 'properties') s.setSidebarSecondaryPanel(null);
       else if (s.sidebarActivePanel === 'properties' && s.sidebarMode !== 'collapsed') s.setSidebarMode('collapsed');
