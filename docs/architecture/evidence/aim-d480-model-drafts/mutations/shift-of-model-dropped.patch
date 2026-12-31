@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/modelDraft.ts a/apps/viewer/src/aim/modelDraft.ts
+index 7a58c61a..61e09581 100644
+--- b/apps/viewer/src/aim/modelDraft.ts
++++ a/apps/viewer/src/aim/modelDraft.ts
+@@ -119,7 +119,7 @@ export function snapTurn(deg: number, step = 90, within = 4): number {
+ 
+ export const toWorld = ([x, y, z]: Vec3, offset: World): World => {
+   const p = ifcToViewerAxes({ x, y, z });
+-  return { x: p.x, y: p.y, z: p.z };
++  return { x: p.x - offset.x, y: p.y - offset.y, z: p.z - offset.z };
+ };
+ export const toModel = (p: World, offset: World): Vec3 => {
+   const q = viewerToIfcAxes({ x: p.x + offset.x, y: p.y + offset.y, z: p.z + offset.z });

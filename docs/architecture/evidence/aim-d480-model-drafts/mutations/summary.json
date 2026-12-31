@@ -1,0 +1,72 @@
+{
+  "removal-moves": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/modelDraft.test.tsx; that file has a green, attributable baseline.",
+    "base": "61bfd7c416681b10e707a1fa5db9a357fc351d17",
+    "head": "4b6edcdef622723a09acfa01798060812a25565d",
+    "production": [
+      "apps/viewer/src/aim/modelDraft.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/modelDraft.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "turn-around-own-point": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/modelDraft.test.tsx; that file has a green, attributable baseline.",
+    "base": "61bfd7c416681b10e707a1fa5db9a357fc351d17",
+    "head": "4b6edcdef622723a09acfa01798060812a25565d",
+    "production": [
+      "apps/viewer/src/aim/modelDraft.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/modelDraft.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "shift-of-model-dropped": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/modelDraft.test.tsx; that file has a green, attributable baseline.",
+    "base": "61bfd7c416681b10e707a1fa5db9a357fc351d17",
+    "head": "4b6edcdef622723a09acfa01798060812a25565d",
+    "production": [
+      "apps/viewer/src/aim/modelDraft.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/modelDraft.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "old-answer-takes-the-shape": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/modelDraft.test.tsx; that file has a green, attributable baseline.",
+    "base": "61bfd7c416681b10e707a1fa5db9a357fc351d17",
+    "head": "4b6edcdef622723a09acfa01798060812a25565d",
+    "production": [
+      "apps/viewer/src/aim/modelDraftsStore.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/modelDraft.test.tsx"
+    ],
+    "restoration": "verified"
+  },
+  "approve-without-place": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/modelDraft.test.tsx; that file has a green, attributable baseline.",
+    "base": "61bfd7c416681b10e707a1fa5db9a357fc351d17",
+    "head": "4b6edcdef622723a09acfa01798060812a25565d",
+    "production": [
+      "apps/viewer/src/aim/modelDraftsStore.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/modelDraft.test.tsx"
+    ],
+    "restoration": "verified"
+  }
+}

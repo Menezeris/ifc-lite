@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/modelDraftsStore.ts a/apps/viewer/src/aim/modelDraftsStore.ts
+index ce06113a..85caddc0 100644
+--- b/apps/viewer/src/aim/modelDraftsStore.ts
++++ a/apps/viewer/src/aim/modelDraftsStore.ts
+@@ -44,7 +44,7 @@ function take(message: ModelDraftsMessage): void {
+     const { drafts, problem } = message;
+     const now = drafts.find((d) => d.id === s.places?.id);
+     // An answer to an older move does not take the shape from the hand of the person; a refusal does.
+-    const answered = true;
++    const answered = !now || !isOpen(now) || problem?.draftId === now.id || samePlaces(now.parts, s.places?.parts ?? []);
+     const known = new Set(s.drafts.map((d) => d.id));
+     const fresh = drafts.find((d) => !known.has(d.id) && d.status !== 'done');
+     const kept = drafts.some((d) => d.id === s.selected) ? s.selected : null;

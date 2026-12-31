@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/modelDraft.ts a/apps/viewer/src/aim/modelDraft.ts
+index 2734983b..61e09581 100644
+--- b/apps/viewer/src/aim/modelDraft.ts
++++ a/apps/viewer/src/aim/modelDraft.ts
+@@ -92,7 +92,7 @@ export const ringOf = (part: DraftPart): Vec2[] => part.outline.map((p) => {
+ 
+ /** `ids` = the parts that move; a marker of a removal never does. */
+ export const carried = (parts: readonly DraftPart[], ids: ReadonlySet<string>, by: Vec3): DraftPart[] =>
+-  parts.map((p) => (ids.has(p.id) ? { ...p, at: [mm(p.at[0] + by[0]), mm(p.at[1] + by[1]), mm(p.at[2] + by[2])] } : p));
++  parts.map((p) => (ids.has(p.id) && !p.removes ? { ...p, at: [mm(p.at[0] + by[0]), mm(p.at[1] + by[1]), mm(p.at[2] + by[2])] } : p));
+ 
+ /** Turned together around one point, so several parts keep their arrangement. */
+ export const turned = (parts: readonly DraftPart[], ids: ReadonlySet<string>, pivot: Vec2, deg: number): DraftPart[] =>
