@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/modelDraftsStore.ts a/apps/viewer/src/aim/modelDraftsStore.ts
+index 2f2c8fef..85caddc0 100644
+--- b/apps/viewer/src/aim/modelDraftsStore.ts
++++ a/apps/viewer/src/aim/modelDraftsStore.ts
+@@ -68,7 +68,7 @@ export function decide(draft: ModelDraft, decision: DraftDecision, comment?: str
+   useModelDrafts.setState({ busy: decision === 'move' ? null : decision, problem: null });
+   post?.({
+     source: 'aim-bridge', type: 'MODEL_DRAFT_DECIDE', draftId: draft.id, version: draft.version, decision,
+-    ...(decision === 'move' ? { parts } : {}), ...(comment !== undefined ? { comment } : {}),
++    ...(decision === 'move' || decision === 'approve' ? { parts } : {}), ...(comment !== undefined ? { comment } : {}),
+   });
+ }
+ 

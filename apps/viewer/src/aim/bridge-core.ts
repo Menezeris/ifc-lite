@@ -17,9 +17,10 @@ export const SOURCE = 'aim-bridge' as const;
  * Announced in READY (AIM D-236): a host that sees `models_set` sends MODELS_SET instead of remounting the
  * viewer; `host_actions` = the AIM ribbon group "Models" sends HOST_ACTION; `aim_properties` = AIM_PROPERTIES_LOAD
  * is read (D-249); `note_place` = SITE_NOTE_PICK begins the place mode of a record (D-404);
- * `visible_watch` = VISIBLE_WATCH is answered by VISIBLE_ELEMENTS (D-424). Additive, older hosts ignore it.
+ * `visible_watch` = VISIBLE_WATCH is answered by VISIBLE_ELEMENTS (D-424); `model_drafts` = AIM_MODEL_DRAFTS is
+ * drawn and answered by MODEL_DRAFT_DECIDE (D-480). Additive, older hosts ignore it.
  */
-export const VIEWER_CAPABILITIES = ['models_set', 'host_actions', 'aim_properties', 'photo_camera', 'note_place', 'visible_watch'] as const;
+export const VIEWER_CAPABILITIES = ['models_set', 'host_actions', 'aim_properties', 'photo_camera', 'note_place', 'visible_watch', 'model_drafts'] as const;
 
 export type ViewerCapability = (typeof VIEWER_CAPABILITIES)[number];
 

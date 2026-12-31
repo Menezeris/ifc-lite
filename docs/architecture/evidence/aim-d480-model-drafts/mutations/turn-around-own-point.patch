@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/modelDraft.ts a/apps/viewer/src/aim/modelDraft.ts
+index 0065804f..61e09581 100644
+--- b/apps/viewer/src/aim/modelDraft.ts
++++ a/apps/viewer/src/aim/modelDraft.ts
+@@ -99,7 +99,7 @@ export const turned = (parts: readonly DraftPart[], ids: ReadonlySet<string>, pi
+   parts.map((p) => {
+     if (!ids.has(p.id) || p.removes) return p;
+     const [x, y] = rotate([p.at[0] - pivot[0], p.at[1] - pivot[1]], deg);
+-    return { ...p, at: p.at, turn: normalTurn(p.turn + deg) };
++    return { ...p, at: [mm(pivot[0] + x), mm(pivot[1] + y), p.at[2]], turn: normalTurn(p.turn + deg) };
+   });
+ 
+ /** What the handles hold: the middle of the plan, the lowest bottom, the highest top and how far it reaches. */
