@@ -14,7 +14,8 @@ import { cn } from '@/lib/utils';
 import { useViewerStore } from '@/store';
 import { docTabId } from './viewTabsPlan.js';
 import { useAimViewTabs } from './viewTabsStore.js';
-import { setLayout, splitWithDrawing, storeyDrawingDoc } from './viewTabsApply.js';
+import { activate, setLayout, splitWithDrawing, storeyDrawingDoc } from './viewTabsApply.js';
+import { isSceneTab } from './viewTabsLayout.js';
 import { enterPlan, fitPlan, leavePlan, pickedStorey, planStorey, setPlanPdf, setPlanStoreys, storeyPlanPdf } from './plan2d.js';
 import { PLAN_LOOKS, usePlan2d, type PlanDrawingState, type PlanLook } from './plan2dStore.js';
 
@@ -49,10 +50,31 @@ export function AimPlan2dBar() {
   useViewerStore((s) => s.viewerDocuments);
   const layout = useAimViewTabs((s) => s.layout);
   const tiles = useAimViewTabs((s) => s.tiles);
+  const tabs = useAimViewTabs((s) => s.tabs);
+  const activeId = useAimViewTabs((s) => s.activeId);
+  const sceneId = useAimViewTabs((s) => s.sceneId);
   const under = storey ? storeyPlanPdf(storey) : null;
   const doc = storey ? storeyDrawingDoc(storey.guid) ?? under : null;
   const beside = doc !== null && layout !== 'single' && tiles.includes(docTabId(doc));
   const place: PdfPlace = beside ? 'beside' : pdfUnder ? 'under' : 'off';
+  // The drawing beside goes with the storey (check 31 Dec, 22): another storey puts its own drawing in the tile, a storey
+  // without one ends the tiles.
+  const besideOf = useRef<{ storey: string; doc: string } | null>(null);
+  useEffect(() => {
+    const last = besideOf.current;
+    if (beside && storey && doc) {
+      besideOf.current = { storey: storey.guid, doc };
+      return;
+    }
+    if (!last || !storey || last.storey === storey.guid) {
+      if (!beside) besideOf.current = null;
+      return;
+    }
+    besideOf.current = null;
+    const refit = () => { setTimeout(() => fitPlan(), 150); };
+    if (doc) void splitWithDrawing(storey.guid, warn, doc).then(refit);
+    else void Promise.resolve(setLayout('single', [], warn)).then(refit);
+  }, [beside, storey, doc]);
   const setPlace = (next: PdfPlace) => {
     if (!storey || next === place) return;
     // The canvas has its new width a moment after the tiles.
@@ -68,14 +90,20 @@ export function AimPlan2dBar() {
     const target = planStorey(storeys);
     if (target && !enterPlan(target, { fromTree: true })) warn('the height range of the model is not known yet');
   };
+  // A document tab over the whole window hides the model: neither switch is lit, a click brings the model back first
+  // (check 31 Dec, 25).
+  const covered = layout === 'single' && !isSceneTab(tabs.find((x) => x.id === activeId));
   const side = (on: boolean, label: '3D' | '2D', title: string, onClick: () => void) => (
     <button
       type="button"
-      aria-pressed={on}
+      aria-pressed={on && !covered}
       title={title}
       disabled={editing}
-      onClick={() => { if (!on) onClick(); }}
-      className={cn('h-full px-2 text-2xs disabled:opacity-50', on ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}
+      onClick={() => {
+        if (covered) activate(sceneId);
+        if (!on) onClick();
+      }}
+      className={cn('h-full px-2 text-2xs disabled:opacity-50', on && !covered ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}
     >
       {label}
     </button>

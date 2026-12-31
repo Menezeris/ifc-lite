@@ -45,6 +45,16 @@ describe('the calibrated drawing of a storey', () => {
     assert.equal(calibratedPlan(list, '2', 3)?.id, 'vzt2');
     assert.equal(calibratedPlan([{ id: 'x', placement: null }], '1', 0), null);
   });
+  it('takes the floor plan, not a study, and the one turned on before both (check 31 Dec, 20)', () => {
+    const at = { storeyGuid: '1', storeyZ: 0 };
+    const list = [
+      { id: 's01', name: 'S.01 Farebná štúdia', placement: at },
+      { id: 'd11', name: 'D.1.1.01 Pôdorys 1NP', placement: at },
+      { id: 'g1', name: 'G1', placement: at },
+    ];
+    assert.equal(calibratedPlan(list, '1', 0)?.id, 'd11');
+    assert.equal(calibratedPlan(list, '1', 0, (id) => id === 'g1')?.id, 'g1');
+  });
   it('gives the way up: the sheet stands as it is printed', () => {
     assert.deepEqual(sheetUp(undefined), { x: 0, z: -1 });
     assert.deepEqual(sheetUp([0.02, 0, 5, 0, 0.02, 7]), { x: 0, z: -1 });

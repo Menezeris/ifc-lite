@@ -51,6 +51,8 @@ let armed = false;
 let watching: number | null = null;
 /** The drawing 2D itself laid under the cut (never one that was on before). */
 let pdfId: string | null = null;
+/** The person wants the drawing under the cut: a storey without one does not end the wish (check 31 Dec, 26). */
+let pdfWanted = false;
 let known: readonly StoreyOption[] = [];
 
 /** The storeys the pickers list now: a moved cut can belong to another one. */
@@ -243,6 +245,7 @@ function watch(): void {
     const { storey, pdfUnder } = usePlan2d.getState();
     const id = storey && storeyPlanPdf(storey);
     const on = !!id && isOn(id);
+    if (id) pdfWanted = on;
     if (on !== pdfUnder) usePlan2d.setState({ pdfUnder: on });
   });
 }
@@ -260,7 +263,7 @@ function stopWatch(): void {
 
 /** The calibrated floor plan of `storey`, also one bound to the same storey of another model. */
 export const storeyPlanPdf = (storey: StoreyOption): string | null => planDrawing(storey)?.id ?? null;
-const planDrawing = (storey: StoreyOption) => calibratedPlan([...get().underlayDrawings.values()], storey.guid, storey.elevation);
+const planDrawing = (storey: StoreyOption) => calibratedPlan([...get().underlayDrawings.values()], storey.guid, storey.elevation, isOn);
 
 const isOn = (id: string) => {
   const u = useAimUnderlays3d.getState();
@@ -270,6 +273,7 @@ const isOn = (id: string) => {
 /** Turn the storey's drawing under the cut on or off. False = the storey has no calibrated drawing. */
 export function setPlanPdf(on: boolean): boolean {
   const { storey } = usePlan2d.getState();
+  pdfWanted = on;
   if (!on) {
     const id = pdfId ?? (storey && storeyPlanPdf(storey));
     if (id) useAimUnderlays3d.getState().setUnderlayOn(id, false);
@@ -293,12 +297,14 @@ function movePdf(storey: StoreyOption): void {
   if (pdfId && pdfId !== id) {
     useAimUnderlays3d.getState().setUnderlayOn(pdfId, false);
     pdfId = null;
-    if (id) return void setPlanPdf(true);
   }
+  // A storey without a drawing leaves the wish: the next storey with one shows it again (check 31 Dec, 26).
+  if (pdfWanted && id) return void setPlanPdf(true);
   usePlan2d.setState({ pdfUnder: id !== null && isOn(id) });
 }
 
 function dropPdf(): void {
+  pdfWanted = false;
   if (pdfId) useAimUnderlays3d.getState().setUnderlayOn(pdfId, false);
   pdfId = null;
   usePlan2d.setState({ pdfUnder: false });
