@@ -16,7 +16,7 @@ import { docTabId } from './viewTabsPlan.js';
 import { useAimViewTabs } from './viewTabsStore.js';
 import { activate, setLayout, splitWithDrawing, storeyDrawingDoc } from './viewTabsApply.js';
 import { isSceneTab } from './viewTabsLayout.js';
-import { enterPlan, fitPlan, leavePlan, pickedStorey, planStorey, setPlanPdf, setPlanStoreys, storeyPlanPdf } from './plan2d.js';
+import { elementStorey, enterPlan, fitPlan, leavePlan, pickedStorey, planStorey, setPlanPdf, setPlanStoreys, storeyPlanPdf } from './plan2d.js';
 import { PLAN_LOOKS, usePlan2d, type PlanDrawingState, type PlanLook } from './plan2dStore.js';
 
 const SELECT = 'h-6 max-w-40 rounded border bg-background px-1 text-2xs text-muted-foreground';
@@ -85,6 +85,10 @@ export function AimPlan2dBar() {
     if (next === 'beside' && doc) void splitWithDrawing(storey.guid, warn, doc).then(refit);
   };
 
+  // A row of the page picked on another storey is not in this plan (check 31 Dec, 23): the bar says where it is.
+  const elsewhere = storey && selected !== null ? elementStorey(storeys) : null;
+  const away = elsewhere && elsewhere.guid !== storey?.guid ? elsewhere : null;
+
   if (storeys.length === 0) return null;
   const open2d = () => {
     const target = planStorey(storeys);
@@ -144,6 +148,16 @@ export function AimPlan2dBar() {
             <option value="under" disabled={!under}>{t(under ? 'aimFork.plan2d.pdf.under' : 'aimFork.plan2d.pdf.notCalibrated')}</option>
             <option value="beside">{t('aimFork.plan2d.pdf.beside')}</option>
           </select>
+          {away && (
+            <button
+              type="button"
+              className="h-6 shrink-0 truncate rounded border px-2 text-2xs text-amber-700 hover:bg-muted dark:text-amber-400"
+              onClick={() => enterPlan(away, { fromTree: true })}
+              data-testid="aim-plan-2d-elsewhere"
+            >
+              {t('aimFork.plan2d.elsewhere', { storey: away.name })}
+            </button>
+          )}
         </>
       )}
       <div role="group" aria-label={t('aimFork.plan2d.switch')} className="flex h-6 shrink-0 items-stretch overflow-hidden rounded border" data-testid="aim-plan-2d">

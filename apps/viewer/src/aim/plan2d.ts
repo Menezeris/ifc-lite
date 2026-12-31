@@ -75,6 +75,17 @@ export function pickedStorey(storeys: readonly StoreyOption[], s: Pick<State, 's
   const model = ref && s.models.get(ref.modelId);
   const own = ref && model?.ifcDataStore?.spatialHierarchy?.byStorey.has(ref.expressId) ? ref : null;
   if (!own) return null;
+  return listedStorey(storeys, s, own);
+}
+
+/** The storey the selected element stands on (AIM check 31 Dec, 23): a row of the page picked on another storey. */
+export function elementStorey(storeys: readonly StoreyOption[], s: Pick<State, 'selectedEntityId' | 'models' | 'resolveGlobalIdFromModels'> = get()): StoreyOption | null {
+  const ref = s.selectedEntityId === null ? null : s.resolveGlobalIdFromModels(s.selectedEntityId);
+  const storeyId = ref ? s.models.get(ref.modelId)?.ifcDataStore?.spatialHierarchy?.elementToStorey.get(ref.expressId) : undefined;
+  return ref && storeyId !== undefined ? listedStorey(storeys, s, { modelId: ref.modelId, expressId: storeyId }) : null;
+}
+
+function listedStorey(storeys: readonly StoreyOption[], s: Pick<State, 'models'>, own: { modelId: string; expressId: number }): StoreyOption | null {
   // A federation lists a storey once: the other models' one is found by its height.
   const height = level(s, own);
   const listed = byLevel(storeys, s);

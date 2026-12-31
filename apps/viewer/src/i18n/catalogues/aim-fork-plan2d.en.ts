@@ -18,6 +18,7 @@ export const aimForkPlan2dEn = {
   'aimFork.plan2d.pdf.beside': "PDF beside",
   'aimFork.plan2d.pdf.notCalibrated': "PDF under the cut (not calibrated)",
   'aimFork.plan2d.noPdf': "The storey has no PDF drawing",
+  'aimFork.plan2d.elsewhere': "The selected element is on {storey}: show it",
   'aimFork.plan2d.working': "Drawing the plan...",
   'aimFork.plan2d.tooBig': "Too large for the clean plan, the model is shown",
   'aimFork.plan2d.failed': "The clean plan could not be drawn, the model is shown",

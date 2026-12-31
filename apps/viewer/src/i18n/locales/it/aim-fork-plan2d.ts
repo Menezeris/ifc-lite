@@ -20,6 +20,7 @@ export const aimForkPlan2dIt = {
   'aimFork.plan2d.pdf.beside': "PDF accanto",
   'aimFork.plan2d.pdf.notCalibrated': "PDF sotto il taglio (non calibrato)",
   'aimFork.plan2d.noPdf': "Il piano non ha un disegno PDF",
+  'aimFork.plan2d.elsewhere': "L'elemento scelto è al piano {storey}: passa",
   'aimFork.plan2d.working': "Disegno della pianta...",
   'aimFork.plan2d.tooBig': "Modello troppo grande per la pianta pulita, viene mostrato il modello",
   'aimFork.plan2d.failed': "Impossibile disegnare la pianta pulita, viene mostrato il modello",
