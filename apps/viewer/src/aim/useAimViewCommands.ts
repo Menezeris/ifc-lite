@@ -15,8 +15,6 @@
 import { useEffect, useRef } from 'react';
 import { useViewerStore } from '@/store';
 import { clearSectionCut, showSectionCut } from '@/store/section-active';
-import { percentToWorld, sectionAxisRange } from '@/lib/section/section-distance';
-import { totalYupOffset } from '@/lib/geo/coordinate-frame';
 import { useFloorplanView } from '@/hooks/useFloorplanView';
 import type { BimContext } from '@ifc-lite/sdk';
 import { guidForEntity, resolveGuids, resolveSelector } from './bridge-protocol.js';
