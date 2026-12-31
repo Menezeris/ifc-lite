@@ -14,6 +14,7 @@ import { aimForkCheckCs } from './cs/aim-fork-check'; // AIM-FORK: this line, ch
 import { aimForkRealityCs } from './cs/aim-fork-reality'; // AIM-FORK: this line, the layer Reality (catalogues/aim-fork-reality.en.ts)
 import { aimForkScansCs } from './cs/aim-fork-scans'; // AIM-FORK: this line, LiDAR scans over the model (catalogues/aim-fork-scans.en.ts)
 import { aimForkPlan2dCs } from './cs/aim-fork-plan2d'; // AIM-FORK: this line, the 3D | 2D switch (catalogues/aim-fork-plan2d.en.ts)
+import { aimForkDraftsCs } from './cs/aim-fork-drafts'; // AIM-FORK: this line, drafts of the AI (catalogues/aim-fork-drafts.en.ts)
 import { panelNamesCs } from './cs/_panel-names';
 import { activityTrayCs } from './cs/activity-tray';
 import { bcfCs } from './cs/bcf';
@@ -78,4 +79,5 @@ export default {
   ...aimForkRealityCs, // AIM-FORK: this line
   ...aimForkScansCs, // AIM-FORK: this line
   ...aimForkPlan2dCs, // AIM-FORK: this line
+  ...aimForkDraftsCs, // AIM-FORK: this line
 } satisfies Catalogue;

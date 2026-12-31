@@ -31,6 +31,7 @@ import { useCapturePinsStore } from './capturePinsStore.js';
 import { handleCaptureEdit, setCaptureEditPost } from './capturePinEdit.js';
 import { handlePhotoCamera, setPhotoCameraPost } from './photoCamera.js';
 import { handlePhotoLook, setPhotoLookPost } from './photoLook.js';
+import { handleModelDrafts, setModelDraftsPost } from './modelDraftsStore.js';
 import { useAimDocRegionStore } from './docRegion.js';
 import { handleDocumentMessage, wireDocumentEvents } from './docBridge.js';
 import { useAimDecorationsStore } from './aimDecorationsStore.js';
@@ -226,8 +227,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
         handleIcddStatus(e.data); // Stav exportu a kontroly ICDD z hosta (D-181)
         return;
       }
-      if ((e.data as { type?: unknown } | null)?.type === 'AIM_MODEL_OPS') {
-        // Live operations on AIM's own models (AIM D-296): run with the SDK in place, after the models loaded.
+      if ((e.data as { type?: unknown } | null)?.type === 'AIM_MODEL_OPS') { // Live operations on AIM's own models (AIM D-296): run with the SDK in place, after the models loaded.
         const msg: unknown = e.data;
         gate.run(() => track(import('./aimModelOps.js').then((m) => {
           m.handleModelOps(msg, bim, {
@@ -249,7 +249,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
         loadBcfTopics(e.data, useViewerStore.getState); // AIM host's BCF topics, read-only (D-099)
         return;
       }
-      if (handleSetLocale(e.data) || handleCaptureEdit(e.data) || handlePhotoCamera(e.data) || handlePhotoLook(e.data)) return; // one platform language switch (AIM D-269)
+      if (handleSetLocale(e.data) || handleCaptureEdit(e.data) || handlePhotoCamera(e.data) || handlePhotoLook(e.data) || handleModelDrafts(e.data)) return; // one platform language switch (AIM D-269)
       if (!isInboundMessage(e.data)) return;
       if (VISIBILITY.has(e.data.type)) {
         const msg = e.data;
@@ -287,7 +287,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
     wireDocumentEvents(post, selectPickedGlobalId); // kalibrácia podkladu a taby dokumentov -> host (docBridge.ts)
 
     useCapturePinsStore.getState().setEmitClick((captureId, view) => post({ source: SOURCE, type: 'CAPTURE_PIN_CLICK', captureId, ...(view ? { view } : {}) }));
-    for (const wire of [setPhotoCameraPost, setPhotoLookPost, setCaptureEditPost]) wire((m) => window.parent.postMessage(m, origin())); // a 360 photo beside the model (AIM D-371), moving and turning a photo pin (Samuel 15 Dec)
+    for (const wire of [setPhotoCameraPost, setPhotoLookPost, setCaptureEditPost, setModelDraftsPost]) wire((m) => window.parent.postMessage(m, origin())); // a 360 photo beside the model (AIM D-371), moving and turning a photo pin (Samuel 15 Dec)
 
     window.addEventListener('message', onMessage);
     applyStartLocale(window.location.search); // the platform language at the start (AIM D-269)
@@ -302,7 +302,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
       void bcfImport?.then((m) => m.stopBcfImport());
       useViewerStore.getState().setUnderlaySaveHandler(null);
       useViewerStore.getState().setDocumentEventHandler(null);
-      useCapturePinsStore.getState().setEmitClick(null); setCaptureEditPost(null); setPhotoCameraPost(null); setPhotoLookPost(null);
+      useCapturePinsStore.getState().setEmitClick(null); setCaptureEditPost(null); setPhotoCameraPost(null); setPhotoLookPost(null); setModelDraftsPost(null);
       useCapturePinsStore.getState().setPins([]);
       for (const store of [useAimDecorationsStore, useAimDerivationsStore]) store.getState().clear();
       useAimDocRegionStore.setState({ request: null, highlights: null }); // D-117/D-123: výrez ani rámiky nepatria ďalšej relácii
