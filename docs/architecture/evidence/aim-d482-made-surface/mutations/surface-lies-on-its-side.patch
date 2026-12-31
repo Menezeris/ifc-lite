@@ -1,0 +1,13 @@
+diff --git a/apps/viewer/src/aim/scanSurface.ts b/apps/viewer/src/aim/scanSurface.ts
+index bddf0c0d..bba86023 100644
+--- a/apps/viewer/src/aim/scanSurface.ts
++++ b/apps/viewer/src/aim/scanSurface.ts
+@@ -38,7 +38,7 @@ export function surfaceMatrix(placement: ScanPlacement | null, aligned: boolean,
+   const { rotation, translation } = placement ?? { rotation: 0, translation: [0, 0, 0] as const };
+   // `scanMatrix` starts at decoded points: file X, file Z, minus file Y. A GLB point is one with the file axes swapped back,
+   // and a surface made from the points (D-482) has their frame as it is, so it is stood up like them.
+-  const m = scanMatrix({ v: 1, up: 'z', rotation, translation }, frame?.origin ?? [0, 0, 0], offset);
++  const m = scanMatrix({ v: 1, up: frame ? placement?.up ?? frame.up : 'z', rotation, translation }, frame?.origin ?? [0, 0, 0], offset);
+   if (!aligned && Math.hypot(m[12], m[13], m[14]) > FAR) m.fill(0, 12, 15);
+   return m;
+ }
