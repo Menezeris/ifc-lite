@@ -1,0 +1,13 @@
+diff --git b/packages/renderer/src/raycaster.ts a/packages/renderer/src/raycaster.ts
+index ab88ae5d..982921b8 100644
+--- b/packages/renderer/src/raycaster.ts
++++ a/packages/renderer/src/raycaster.ts
+@@ -142,7 +142,7 @@ export class Raycaster {
+ 
+       const intersection = this.intersectTriangle(localRay, v0, v1, v2);
+       // >>> AIM-FORK: a scanned surface is not drawn from its back side, so nobody measures on it there (AIM D-479)
+-      if (intersection && mesh.captureSurface && this.dot(localRay.direction, this.calculateTriangleNormal(v0, v1, v2)) >= 2) continue;
++      if (intersection && mesh.captureSurface && this.dot(localRay.direction, this.calculateTriangleNormal(v0, v1, v2)) >= 0) continue;
+       // <<< AIM-FORK
+ 
+       if (intersection && intersection.distance < closestDistance) {

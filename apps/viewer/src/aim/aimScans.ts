@@ -6,7 +6,8 @@
  * LiDAR scans of the project (AIM D-345): the list from the host, what is switched on, and the running alignment.
  *
  *   host -> viewer  `SCANS_LOAD {scans, canEdit}` after MODELS_LOADED and after a change, `SCAN_SAVED {documentId, ok, error?}`
- *                   `SCAN_SHOW {documentId}` switches one on (a click on it in the register)
+ *                   `SCAN_SHOW {documentId, show?, view?}` switches one on (a click on it in the register, the chat); `view` =
+ *                   `surface` or `points`, `documentId` = the scan or the document of its surface (D-479)
  *   viewer -> host  `SCAN_SAVE {documentId, placement}` when the person saves the alignment
  *
  * Only the state and the shape checks are here, because the ribbon reads them at boot; the work (download, 3D, picking)
@@ -20,13 +21,31 @@ export interface ScanEntry {
   documentId: string;
   name: string;
   url: string;
-  /** File extension: las, laz, e57, ply, pcd, pts or xyz. */
+  /** File extension: las, laz, e57, ply, pcd, pts or xyz; glb = a surface without points. */
   format: string;
   sizeBytes: number | null;
   /** Name of the storey or building the scan is tied to. */
   place: string | null;
   placement: unknown;
+  /** The coloured surface of the same scan (a GLB of the phone app), AIM D-479. */
+  surface: ScanSurface | null;
 }
+
+export interface ScanSurface { documentId: string; name: string; url: string; sizeBytes: number | null }
+
+/** What of a scan is shown. */
+export type ScanView = 'surface' | 'points';
+
+export const hasPoints = (scan: ScanEntry): boolean => scan.format !== 'glb';
+
+/** The view of a scan: the one the person chose, else the nicer one. */
+export function scanViewOf(scan: ScanEntry, views: Record<string, ScanView>): ScanView {
+  if (!scan.surface) return 'points';
+  return hasPoints(scan) ? views[scan.documentId] ?? 'surface' : 'surface';
+}
+
+/** Key of `states`: the points and the surface of a scan are two models of the scene. */
+export const scanKey = (documentId: string, view: ScanView): string => (view === 'surface' ? `${documentId}#surface` : documentId);
 
 export type ScanState =
   | { status: 'loading'; percent: number }
@@ -50,8 +69,9 @@ interface ScansState {
   scans: ScanEntry[];
   canEdit: boolean;
   states: Record<string, ScanState>;
+  views: Record<string, ScanView>;
   align: ScanAlignment | null;
-  setState: (documentId: string, state: ScanState | null) => void;
+  setState: (key: string, state: ScanState | null) => void;
   setAlign: (align: ScanAlignment | null) => void;
 }
 
@@ -59,17 +79,43 @@ export const useAimScans = create<ScansState>((set) => ({
   scans: [],
   canEdit: false,
   states: {},
+  views: {},
   align: null,
-  setState: (documentId, state) => set((s) => {
-    const { [documentId]: _old, ...rest } = s.states;
-    return { states: state ? { ...rest, [documentId]: state } : rest };
+  setState: (key, state) => set((s) => {
+    const { [key]: _old, ...rest } = s.states;
+    return { states: state ? { ...rest, [key]: state } : rest };
   }),
   setAlign: (align) => set({ align }),
 }));
 
-const FORMATS = new Set(['las', 'laz', 'e57', 'ply', 'pcd', 'pts', 'xyz']);
+/** For the chat (`get_viewer_state.scans`, D-479): what there is, what is shown and what it can be switched to. */
+export function describeScans({ scans, states, views }: Pick<ScansState, 'scans' | 'states' | 'views'>) {
+  return scans.map((scan) => {
+    const view = scanViewOf(scan, views);
+    const state = states[scanKey(scan.documentId, view)];
+    return {
+      document_id: scan.documentId, name: scan.name, place: scan.place,
+      status: state?.status ?? 'off', view,
+      views: [...(scan.surface ? ['surface'] : []), ...(hasPoints(scan) ? ['points'] : [])],
+      aligned: scan.placement !== null,
+      ...(state?.status === 'error' ? { error: state.message } : {}),
+    };
+  });
+}
+
+/** Points and surfaces of scans; everything else on the scene is a model. */
+export const isScanModel = (states: Record<string, ScanState>, modelId: string): boolean =>
+  Object.values(states).some((state) => 'modelId' in state && state.modelId === modelId);
+
+const FORMATS = new Set(['las', 'laz', 'e57', 'ply', 'pcd', 'pts', 'xyz', 'glb']);
 const MAX_SCANS = 500;
 const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
+
+function parseSurface(raw: unknown): ScanSurface | null {
+  const s = (raw ?? {}) as Record<string, unknown>;
+  if (!str(s.documentId) || !str(s.name) || !str(s.url)) return null;
+  return { documentId: s.documentId, name: s.name, url: s.url, sizeBytes: typeof s.sizeBytes === 'number' ? s.sizeBytes : null };
+}
 
 /** The list of a `SCANS_LOAD`; an entry of a wrong shape is left out, a message of a wrong shape gives null. */
 export function parseScansLoad(data: unknown): { scans: ScanEntry[]; canEdit: boolean } | null {
@@ -83,6 +129,7 @@ export function parseScansLoad(data: unknown): { scans: ScanEntry[]; canEdit: bo
       sizeBytes: typeof s.sizeBytes === 'number' ? s.sizeBytes : null,
       place: str(s.place) ? s.place : null,
       placement: s.placement ?? null,
+      surface: parseSurface(s.format === 'glb' ? s : s.surface),
     }];
   });
   return { scans, canEdit: raw.canEdit === true };

@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/scanSurface.ts a/apps/viewer/src/aim/scanSurface.ts
+index 4756e6b2..c98aa28e 100644
+--- b/apps/viewer/src/aim/scanSurface.ts
++++ a/apps/viewer/src/aim/scanSurface.ts
+@@ -184,7 +184,7 @@ export function surfaceMeshes(glb: ParsedGLB, matrix: Float64Array): MeshData[]
+   // Above the texture ids: the federation moves both by the same number and another model must not get ours.
+   const expressId = (glb.json.textures?.length ?? 0) + 1;
+   return readSurfaces(glb, glb.bin).flatMap(({ mesh, colors }) => {
+-    const placed: MeshData = { ...placeMesh(mesh, matrix), expressId, captureSurface: undefined };
++    const placed: MeshData = { ...placeMesh(mesh, matrix), expressId, captureSurface: true };
+     if (placed.uvs && placed.textureRef) return cut(placed).map((group) => texturedPiece(placed, group));
+     const shade = colors ? null : shaded(placed.normals);
+     const colorOf = colors ? (v: number, lane: number) => colors[v * 3 + lane] : (v: number) => shade?.(v) ?? 1;

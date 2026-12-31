@@ -21,6 +21,7 @@
  *    still tints it.
  */
 import { mainShaderSource } from './main.wgsl.js';
+import { MESH_FLAG_CAPTURE_SURFACE } from '../textured-drawable.js'; // AIM-FORK (AIM D-479): this line
 
 function replaceOnce(src: string, find: string, repl: string, label: string): string {
   const idx = src.indexOf(find);
@@ -99,6 +100,26 @@ function deriveTexturedShader(): string {
       '          var baseColor = albedoTexel.rgb * input.color.rgb;',
     'albedo sample',
   );
+
+  // >>> AIM-FORK: a scanned surface shows its photographed colours as they are, from its front side only (AIM D-479)
+  s = replaceOnce(
+    s,
+    'fn fs_main(input: VertexOutput) -> FragmentOutput {',
+    'fn fs_main(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -> FragmentOutput {',
+    'fs_main front_facing',
+  );
+  s = replaceOnce(
+    s,
+    '          var baseColor = albedoTexel.rgb * input.color.rgb;',
+    `          if ((uniforms.flags.x & ${MESH_FLAG_CAPTURE_SURFACE}u) != 0u) {\n` +
+      '            if (!frontFacing) { discard; }\n' +
+      '            // Object id 0: no outline between the pieces the surface is cut into.\n' +
+      '            return FragmentOutput(vec4<f32>(albedoTexel.rgb * input.color.rgb, 1.0), vec4<f32>(0.0));\n' +
+      '          }\n' +
+      '          var baseColor = albedoTexel.rgb * input.color.rgb;',
+    'capture surface',
+  );
+  // <<< AIM-FORK
 
   return s;
 }

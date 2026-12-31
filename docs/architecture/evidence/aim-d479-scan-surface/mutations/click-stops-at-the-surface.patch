@@ -1,0 +1,13 @@
+diff --git b/packages/renderer/src/textured-drawable.ts a/packages/renderer/src/textured-drawable.ts
+index 9b5839bc..6ea453f1 100644
+--- b/packages/renderer/src/textured-drawable.ts
++++ a/packages/renderer/src/textured-drawable.ts
+@@ -63,7 +63,7 @@ export function pickThroughCaptureSurfaces<T extends { hiddenIds?: Set<number> }
+   scene: { getTexturedMeshes?(): readonly TexturedMesh[] }, options: T | undefined,
+ ): T | undefined {
+   const ids = new Set<number>();
+-  for (const mesh of scene.getTexturedMeshes?.() ?? []) if (!mesh.captureSurface) ids.add(mesh.expressId);
++  for (const mesh of scene.getTexturedMeshes?.() ?? []) if (mesh.captureSurface) ids.add(mesh.expressId);
+   if (ids.size === 0) return options;
+   for (const id of options?.hiddenIds ?? []) ids.add(id);
+   return { ...options, hiddenIds: ids } as T;

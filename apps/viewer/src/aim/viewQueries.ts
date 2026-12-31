@@ -32,6 +32,7 @@ import { getLinkDraft } from './docLinkDraftStore.js';
 import { underlaysHiddenIn3d, useAimUnderlays3d } from './aimUnderlays3d.js';
 import { underlaysState } from './underlaysApply.js';
 import { planPositionState } from './aimPlanPosition.js';
+import { describeScans, useAimScans } from './aimScans.js';
 import { aimBcfContext } from './bcf-protocol.js';
 import { useAimViewTabs } from './viewTabsStore.js';
 import { describeTabs } from './viewTabsPlan.js';
@@ -263,6 +264,8 @@ export function queryViewState(state: State, g: GuidHelpers) {
     plan_position: planPositionState(),
     // AIM #243: pins of photos and notes shown (the switch of the list of records).
     photo_pins: useCapturePinsStore.getState().visible,
+    // AIM D-479: LiDAR skeny projektu, čo z nich je zapnuté a či sa dá prepnúť povrch / body.
+    scans: describeScans(useAimScans.getState()),
     property_focus: useAimInspectorStore.getState().propertyFocus,
     document: useAimDocRegionStore.getState().visible,
     // AIM D-160: návrh ručnej opravy odkazu popisku na výkrese; uloží ho chat (open_drawing link from_draft).

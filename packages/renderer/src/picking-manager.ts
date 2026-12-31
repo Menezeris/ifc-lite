@@ -20,7 +20,7 @@ import { capturePointRteSnapshot, isPointRteSnapshotCurrent, isPointRteFrameAvai
 import { computeDrawingBufferSize } from './renderer-viewport.js';
 import { hydratePickMeshes, planPickMeshHydration } from './pick-mesh-budget.js';
 import { collectLaneDraws, laneRouteMeshes, refineLaneHit, type Ray } from './pick-lane-route.js';
-import type { LanePickInput } from './lane-pick-pass.js';
+import type { LanePickInput } from './lane-pick-pass.js'; import { pickThroughCaptureSurfaces } from './textured-drawable.js'; // AIM-FORK (AIM D-479): this line, the second import
 import type { RelativeToEyeSnapshot } from './relative-to-eye.js';
 
 /**
@@ -211,7 +211,7 @@ export class PickingManager {
             return null;
         }
 
-        this.preparePick(); // AIM-FORK: queued streaming geometry first (setPickPreflight)
+        this.preparePick(); options = pickThroughCaptureSurfaces(this.scene, options); // AIM-FORK: queued streaming geometry first (setPickPreflight); a scanned surface is no element (AIM D-479)
         const annotations = this.annotationPickProvider?.(x, y, viewport.width / viewport.scaleX, viewport.height / viewport.scaleY, options, clip) ?? null;
         // The point and batch passes project in this immutable RTE frame. Never
         // decode a delayed readback with a later camera placement: that turns a
@@ -316,7 +316,7 @@ export class PickingManager {
         const sx1 = x1 * viewport.scaleX, sy1 = y1 * viewport.scaleY;
         if (options?.isStreaming) return new Set();
 
-        this.preparePick(); // AIM-FORK: queued streaming geometry first (setPickPreflight)
+        this.preparePick(); options = pickThroughCaptureSurfaces(this.scene, options); // AIM-FORK: queued streaming geometry first (setPickPreflight); a scanned surface is no element (AIM D-479)
         const pointRteSnapshot = capturePointRteSnapshot(this.camera);
         const plan = this.gpuPickPlan(this.pickRoute(options), options, pointRteSnapshot, null, clip);
         if (!plan) {

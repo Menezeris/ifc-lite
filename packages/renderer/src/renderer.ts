@@ -213,7 +213,7 @@ import { poolCullParams } from './gpu-instance-cull.js';
 import { shadowOccluderBatches } from './shadow-occluder-batches.js';
 import { batchForWholeDraw, pushSplit } from './residency.js';
 import { BatchVisibilityCache, batchEntities, canFilterOnGpu } from './batch-visibility.js';
-import { FrameEntityVisibility, MESH_FLAG_ENTITY_VISIBILITY } from './entity-visibility-table.js';
+import { FrameEntityVisibility, MESH_FLAG_ENTITY_VISIBILITY } from './entity-visibility-table.js'; import { MESH_FLAG_CAPTURE_SURFACE } from './textured-drawable.js'; // AIM-FORK (AIM D-479): this line, the second import
 import { captureRendererScreenshot } from './renderer-screenshot.js';
 import { traceRendererColorFrameEncoder, beginRendererColorFrameCapture, cancelRendererColorFrame, discardRendererColorFrameReadback, encodeRendererColorFrameCapture, requestRendererColorFrame, retryRendererColorFrame, settleRendererColorFrameCapture, type RendererColorFrame, type RendererColorFrameCapture } from './renderer-color-readback.js';
 import { shouldRouteMeshTransparent, shouldRouteBatchTransparent, DEFAULT_GHOST_ALPHA } from './overlay-routing.js';
@@ -2046,7 +2046,7 @@ export class Renderer {
                             // casting instead of throwing a phantom shadow.
                             batches: this.shadowOccluderBatches(options, device),
                             instanced: instancePool ? [] : this.scene.getInstancedTemplates(),
-                            textured: this.scene.getTexturedMeshes(),
+                            textured: this.scene.getTexturedMeshes().filter((tm) => !tm.captureSurface), // AIM-FORK (AIM D-479): this line, a scanned surface casts no shadow
                             // Individual meshes cast too (Renderer.addMesh() /
                             // no-batch fallback); the collector skips hydrated
                             // selection copies so batched scenes don't double-cast.
@@ -2614,7 +2614,7 @@ export class Renderer {
                         // world origin.
                         tpl[28] = tm.origin[0]; tpl[29] = tm.origin[1]; tpl[30] = tm.origin[2];
                         if (!relativeToEyeFrame.tryPackDrawableOrigin(tm.origin, tpl, MESH_UNIFORM_OFFSET.drawableDelta)) continue;
-                        tplFlags[0] = (tplFlags[0] | MESH_FLAG_RTE_DRAWABLE) & ~MESH_FLAG_ENTITY_VISIBILITY; // filtered on the CPU above
+                        tplFlags[0] = (tplFlags[0] | MESH_FLAG_RTE_DRAWABLE) & ~(MESH_FLAG_ENTITY_VISIBILITY | MESH_FLAG_CAPTURE_SURFACE) | (tm.captureSurface ? MESH_FLAG_CAPTURE_SURFACE : 0); // filtered on the CPU above; AIM-FORK (AIM D-479): this line, MESH_FLAG_CAPTURE_SURFACE
                         tpl[32] = txOverride ? txOverride[0] : tm.color[0];
                         tpl[33] = txOverride ? txOverride[1] : tm.color[1];
                         tpl[34] = txOverride ? txOverride[2] : tm.color[2];
