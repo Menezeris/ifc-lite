@@ -26,6 +26,7 @@ import { TILE_LAYOUTS, isTileLayout } from './viewTilesPlan.js';
 import { useTranslation } from '@/i18n';
 import { docTabWidth, fitTabs } from './viewTabsFit.js';
 import { photoTitle } from './siteRecordList.js';
+import { AimPlan2dBar } from './AimPlan2dBar.js';
 import { AimDocTabActions, docTabActionCount } from './AimDocTabActions.js';
 
 const AimTileGrid = lazy(() => import('./AimTileGrid.js').then((m) => ({ default: m.AimTileGrid })));
@@ -217,6 +218,7 @@ export function AimViewTabsBar() {
       )}
       </div>
       <div className="flex shrink-0 items-center gap-1 px-1">
+        <AimPlan2dBar />
         <select
           aria-label={t('aimFork.tiles.layoutAria')}
           className={SELECT}

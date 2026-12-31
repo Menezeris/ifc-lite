@@ -34,6 +34,7 @@ import { useAimFocusRoomsStore } from './aimFocusRoomsStore.js';
 import { roomColorMap } from './aimRoomColors.js';
 import { meshesOf, numberedRooms, ROOM_CHECK_COLOR, ROOM_OK_COLOR } from './aimRoomMeshes.js';
 import { useRoomsView } from './roomsView.js';
+import { usePlan2d } from './plan2dStore.js';
 import { SPACE_MAX_OPACITY } from './aimSpaceColor.js';
 
 /** Farba vybranej miestnosti, ktorú Lens neofarbila. */
@@ -196,6 +197,7 @@ export function AimRoomFillLayer() {
   const geometryResult = useViewerStore((s) => s.geometryResult);
   const project = useViewerStore((s) => s.cameraCallbacks.projectToScreen);
   const colored = useColored();
+  const planNames = usePlan2d((s) => s.storey !== null && s.look === 'clean' && s.drawing === 'ready' && !s.pdfUnder);
   const tick = useProjectorTick(downCut && colored && !!project);
   const camera = downCut ? getGlobalRenderer()?.getCamera() : null;
   const plan3d = downCut && !!camera && looksDown(camera.getPosition(), camera.getTarget());
@@ -228,8 +230,8 @@ export function AimRoomFillLayer() {
           </g>
         ) : null;
       })}
-      {/* the step with numbered rooms has its own labels (AimRoomsLayer) */}
-      {(roomsView ? [] : rooms).map((room) => {
+      {/* the step with numbered rooms has its own labels (AimRoomsLayer), the clean floor plan too (D-477) */}
+      {(roomsView || planNames ? [] : rooms).map((room) => {
         const at = room.label ? toScreen(room.footprint.anchor) : null;
         return at ? (
           <text

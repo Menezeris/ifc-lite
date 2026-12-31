@@ -14,19 +14,22 @@ import { useViewerStore } from '@/store';
 import { captureSectionSnapshot } from '@/store/slices/pinboard-section-snapshot';
 import type { BasketSectionSnapshot } from '@/store/slices/pinboardSlice';
 import type { CameraViewpoint } from '@/store/types';
+import { givePlan, takePlan, type PlanSession } from './plan2d.js';
 import { shoot } from './tileShots.js';
 
 interface Stash {
   viewpoint: CameraViewpoint | null;
   section: BasketSectionSnapshot | null;
   entityRefs: string[];
+  /** 2D dlaždice (AIM D-477): po návrate pokračuje, aj s cestou späť do 3D. */
+  plan: PlanSession | null;
 }
 
 const stashes = new Map<string, Stash>();
 
 const capture = (): Stash => {
   const s = useViewerStore.getState();
-  return { viewpoint: s.cameraCallbacks.getViewpoint?.() ?? null, section: captureSectionSnapshot(s), entityRefs: [...s.pinboardEntities] };
+  return { viewpoint: s.cameraCallbacks.getViewpoint?.() ?? null, section: captureSectionSnapshot(s), entityRefs: [...s.pinboardEntities], plan: takePlan() };
 };
 
 /** Zabudne odložený stav záložky (zmazaný pohľad, explicitná nová aktivácia); bez id všetky (späť na jedno okno). */
@@ -55,6 +58,7 @@ function restore(st: Stash, viewId: string | null): void {
     useViewerStore.setState({ sectionPlane: off(cur.sectionPlane), inactiveSectionPlanes: cur.inactiveSectionPlanes.map(off) });
     if (s.activeTool === 'section') s.setActiveTool('select', 'programmatic');
   }
+  if (st.plan) givePlan(st.plan);
 }
 
 /**

@@ -10,17 +10,23 @@
 
 import type { Camera } from '@ifc-lite/renderer';
 import { flyLook } from './flyNavigation.js';
+// >>> AIM-FORK: the 3D | 2D switch (D-477)
+import { planPans } from '@/aim/plan2dStore';
+import { panWithPointer } from '@/aim/planPan';
+import { useViewerStore } from '@/store';
+// <<< AIM-FORK
 
 export type DragNavigation = 'orbit' | 'pan' | 'look';
 
 /** `panning` is the press's resolved gesture; a one-finger drag pans only in the Pan tool. */
 export function dragNavigationFor(tool: string, panning = tool === 'pan'): DragNavigation {
-  if (panning) return 'pan';
+  if (panning || planPans()) return 'pan'; // AIM-FORK: this line, in 2D a drag moves the plan (D-477)
   return tool === 'walk' ? 'look' : 'orbit';
 }
 
 export function applyDragNavigation(camera: Camera, kind: DragNavigation, dx: number, dy: number): void {
-  if (kind === 'pan') {
+  if (kind === 'pan' && planPans()) panWithPointer(camera, useViewerStore.getState().cameraCallbacks.projectToScreen, dx, dy); // AIM-FORK: this line, the plan stays under the pointer (D-477)
+  else if (kind === 'pan') {
     camera.pan(dx, dy, false);
   } else if (kind === 'look') {
     const look = flyLook({ position: camera.getPosition(), target: camera.getTarget(), up: camera.getUp() }, dx, dy);

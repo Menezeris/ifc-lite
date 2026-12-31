@@ -22,6 +22,7 @@ import {
   AUTO_ROTATE_ACTIONS, AUTO_ROTATE_DIRECTIONS, AUTO_ROTATE_SPEED, type AutoRotateAction, type AutoRotateDirection,
 } from './autoRotatePlan.js';
 import { isUnderlayItems, type UnderlayItemWire } from './underlaysPlan.js';
+import type { PlanLook } from './plan2dStore.js';
 
 /** keep = smer sa nemení, section = kolmo na aktívny rez ako tlačidlo Set view (AIM D-098). */
 export const CAMERA_PRESETS = ['top', 'bottom', 'front', 'back', 'left', 'right', 'iso', 'fit_all', 'keep', 'section'] as const;
@@ -136,7 +137,7 @@ export type ViewInboundMessage =
       /** Zarámovať len prvky cieľa alebo výberu v danej tretine obrazu (AIM D-128). */
       area?: CameraArea;
     }
-  | { source: typeof SOURCE; type: 'SET_VIEW_MODE'; mode: BridgeViewMode; storeyGuid?: string; documentId?: string }
+  | { source: typeof SOURCE; type: 'SET_VIEW_MODE'; mode: BridgeViewMode; storeyGuid?: string; documentId?: string; look?: PlanLook }
   | { source: typeof SOURCE; type: 'QUERY'; id: string; query: ViewQuery; guids?: string[] }
   /** Panely z chatu (AIM D-127): otvoriť, zavrieť, prepnúť; `all` len zavrieť. */
   | { source: typeof SOURCE; type: 'SET_PANELS'; panels?: PanelsRequest; panel_layout?: PanelLayoutRequest }
@@ -244,7 +245,8 @@ export function isViewMessage(data: unknown): data is ViewInboundMessage {
       return m.viewpoint === undefined || m.preset === 'keep';
     }
     case 'SET_VIEW_MODE':
-      return (VIEW_MODES as readonly unknown[]).includes(m.mode) && optional(m.storeyGuid, isStr) && optional(m.documentId, isStr);
+      return (VIEW_MODES as readonly unknown[]).includes(m.mode) && optional(m.storeyGuid, isStr) && optional(m.documentId, isStr)
+        && optional(m.look, (l) => l === 'clean' || l === 'model');
     case 'MEASURE_SHOW':
       // Prázdny zoznam = zmazať kóty od hosta, merania používateľa ostanú (AIM D-152).
       return Array.isArray(m.segments)

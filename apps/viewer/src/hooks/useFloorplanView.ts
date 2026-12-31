@@ -52,6 +52,12 @@ export function useFloorplanView() {
   const setProjectionMode = useViewerStore((s) => s.setProjectionMode);
   const cameraCallbacks = useViewerStore((s) => s.cameraCallbacks);
 
+  /** Height of the scene's zero in the IFC world of a storey's model. */
+  const frameY = useCallback((modelId: string): number => {
+    const own = models.get(modelId) ?? [...models.values()].find((m) => m.geometryResult?.coordinateInfo);
+    return totalYupOffset(own?.geometryResult?.coordinateInfo).y;
+  }, [models]);
+
   // Recentering offset of the shared (anchor) frame. Storey elevations are
   // IFC Z metres; the renderer works in recentered viewer-Y metres. Every
   // consumer of a "cut Y" expects the recentered value, so convert here.
@@ -189,16 +195,19 @@ export function useFloorplanView() {
     for (const s of availableStoreys) {
       const guid = storeyGuidFor(s);
       if (!guid) continue;
+      // `collectStoreys` gives the floor in the scene, every fork consumer (underlay `storeyZ`, cuts, records)
+      // works with the IFC height: put the frame's offset back, else a model with a shifted origin is off by it (D-477).
+      const info = { ...s, elevation: s.elevation + frameY(s.modelId) };
       options.push({
         key: `${s.modelId}:${s.expressId}`,
         name: s.name,
-        elevation: s.elevation,
+        elevation: info.elevation,
         guid,
-        info: s,
+        info,
       });
     }
     return options;
-  }, [availableStoreys, storeyGuidFor]);
+  }, [availableStoreys, storeyGuidFor, frameY]);
 
   return {
     availableStoreys,

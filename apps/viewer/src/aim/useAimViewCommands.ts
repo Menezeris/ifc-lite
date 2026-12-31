@@ -22,17 +22,15 @@ import type { BimContext } from '@ifc-lite/sdk';
 import { guidForEntity, resolveGuids, resolveSelector } from './bridge-protocol.js';
 import type { ViewInboundMessage } from './view-protocol.js';
 import { preloadTabs, setTopView, withTabs } from './viewTabsStore.js';
-import { VIEWER_AXIS, cameraStep, pickStorey, storeyCutPercent } from './viewCommands.js';
-import { pickStoreyView, type StoreyViewCandidate } from './storeyViews.js';
-import { placementCoordinateInfo } from '@/lib/section/placement-coordinate-info';
-import { sectionRenderBounds as sectionBoundsWith } from './sectionRange.js';
+import { VIEWER_AXIS, cameraStep, pickStorey } from './viewCommands.js';
+import { TOP_VIEW_CUT_M, applyDrawingOverlay, cutAtStorey, sectionRenderBounds } from './storeyCut.js';
+import { usePlan2d, type PlanLook } from './plan2dStore.js';
 import { noteIssue, track } from './command-gate.js';
 import { CAMERA_SETTLE_MAX_MS, waitCameraSettled } from './cameraSettle.js';
 import { AUTO_ROTATE_SPEED } from './autoRotatePlan.js';
 import { applyUnderlaySet } from './underlaysApply.js';
 import { useAimPlanPosition } from './aimPlanPosition.js';
-import { applyFacePreset } from './presetFresh.js';
-import { followStoreyCut, onStoreChangeForCut, stopStoreyCutFollow, type StoreyCutPlace } from './storeyCutFollow.js';
+import { onStoreChangeForCut, stopStoreyCutFollow } from './storeyCutFollow.js';
 
 type FocusSummary = () => { count: number; guids: string[] };
 /** Zvýraznenie z FOCUS (#94) - poskytne ho AimBridge po lenivom načítaní príkazov viditeľnosti. */
@@ -50,9 +48,10 @@ export function setChangesProvider(f: (() => string[]) | undefined): void {
 /** D-085 (obálky, stav, rez cez prvok) sa načíta až pri prvom použití - mimo vstupného balíka. */
 let queries: Promise<typeof import('./viewQueries.js')> | null = null;
 const loadQueries = () => (queries ??= import('./viewQueries.js'));
-/** Obálka, voči ktorej renderer reže (#63). */
-const sectionRenderBounds = (state: Parameters<typeof sectionBoundsWith>[0]) => sectionBoundsWith(state, placementCoordinateInfo);
 const GUIDS = { resolveGuids, guidForEntity, sectionRenderBounds };
+/** Prepínač 3D | 2D (AIM D-477) - lenivo. */
+let planLoad: Promise<typeof import('./plan2d.js')> | null = null;
+const loadPlan = () => (planLoad ??= import('./plan2d.js'));
 let camera: Promise<typeof import('./viewCamera.js')> | null = null;
 const loadCamera = () => (camera ??= import('./viewCamera.js'));
 let panels: Promise<typeof import('./aimPanels.js')> | null = null;
@@ -107,55 +106,9 @@ export function runSectionBox(raw: unknown): void {
   else track(loadBox().then(run));
 }
 
-/** Podlažie pre rez a pohľad zhora: elevácia v IFC (m) a model, z ktorého je rámec. */
-interface CutStorey { elevation: number; info: { modelId: string } }
-
-/**
- * Vodorovný rez `offsetM` metrov nad úrovňou podlažia (tá istá cesta ako `SET_SECTION` s podlažím a `mode=2d`).
- * false = rozsah modelu pre rez ešte nie je známy.
- */
-function cutAtStorey(storey: CutStorey, offsetM: number, flipped: boolean, showGizmo: boolean | undefined): boolean {
-  const place = () => storeyCutPlace(storey, offsetM);
-  const first = place();
-  if (!first) return false;
-  const apply = (position: number) => showSectionCut(useViewerStore.getState, { axis: 'down', position, flipped });
-  apply(first.position);
-  applyGizmo(showGizmo);
-  // laptop 24 Dec (L): the range of a model leaving or still streaming in put the cut at 0.09 m instead of 1.10 m
-  followStoreyCut(first, place, apply);
-  return true;
-}
-
-/** Where the cut `offsetM` above the storey lies in the scene's range now; null = range not known yet. */
-function storeyCutPlace(storey: CutStorey, offsetM: number): StoreyCutPlace | null {
-  const state = useViewerStore.getState();
-  // Rozsah, voči ktorému renderer reže, a rámec modelu, z ktorého je
-  // elevácia podlažia (#63: holá federovaná obálka posunula rez).
-  const range = sectionAxisRange(sectionRenderBounds(state), 'down');
-  // Rámec modelu podlažia; kým jeho geometria ešte prúdi, rámec prvého načítaného modelu.
-  const frame = state.models.get(storey.info.modelId)?.geometryResult?.coordinateInfo
-    ?? [...state.models.values()].find((m) => m.geometryResult?.coordinateInfo)?.geometryResult?.coordinateInfo;
-  const offY = totalYupOffset(frame).y;
-  const position = storeyCutPercent(storey.elevation, offsetM, offY, range);
-  if (position === null || !range) return null;
-  return { key: `${range.min}|${range.max}|${offY}`, position };
-}
-
-/**
- * The 2D drawing over the 3D cut (ifc-lite's `show3DOverlay`, on by default) is off after a cut from the host unless
- * the host asks for it: over a whole floor its plan lines read as an underlay the user never turned on (12 Dec).
- */
-function applyDrawingOverlay(on: boolean | undefined): void {
-  const state = useViewerStore.getState();
-  const wanted = on === true;
-  if (state.drawing2DDisplayOptions.show3DOverlay !== wanted) state.updateDrawing2DDisplayOptions({ show3DOverlay: wanted });
-}
-
-/** Výška rezu nad podlahou pre pohľad zhora (`mode=2d`), m: štandardný rez pôdorysu. */
-const TOP_VIEW_CUT_M = 1.2;
-
-/** Perspektívna kamera po `mode=3d`; z pohľadu zhora (ortho) sa vráti aj do izometrie. */
-function perspective3d(): void {
+/** `mode=3d`: z 2D späť na pohľad spred neho (AIM D-477), inak perspektívna kamera; z pohľadu zhora (ortho) aj izometria. */
+function perspective3d(): Promise<void> | void {
+  if (usePlan2d.getState().storey) return loadPlan().then((m) => m.leavePlan());
   const s = useViewerStore.getState();
   if (s.projectionMode === 'perspective') return;
   s.setProjectionMode('perspective');
@@ -170,7 +123,7 @@ export async function appliedViewState(budgetMs = CAMERA_SETTLE_MAX_MS): Promise
   const s = q.queryViewState(useViewerStore.getState(), { ...GUIDS, focus: focusProvider });
   return {
     ...(autoRotating ? { auto_rotate: true } : {}),
-    section: s.section, camera: s.camera, view: s.view,
+    section: s.section, camera: s.camera, view: s.view, plan_2d: s.plan_2d,
     // Limit vypršal počas pohybu (používateľ otáča kamerou): póza nie je cieľ, nech to host vie.
     ...(settled ? {} : { camera_moving: true }),
     ...q.appliedSelection(s.selection), hidden_count: s.hidden_count, isolated_count: s.isolated_count, focus: s.focus,
@@ -201,38 +154,14 @@ export function useAimViewCommands(bim: BimContext) {
     };
   }, [bim]);
   /**
-   * Pohľad zhora na podlažie (`mode=2d`, D-161) na bežnom 3D canvase: bez zámku a bez záložky. Ak je v
-   * Presentation uložený pohľad toho podlažia (vodorovný rez v jeho rozsahu), aktivuje sa ten; inak
-   * rez 1,2 m nad podlahou a ortografická kamera zhora. Orbit, posun a nástroje fungujú hneď ďalej.
+   * 2D podlažia (`mode=2d`) = ten istý prepínač 3D | 2D ako v lište nad modelom (AIM D-477): kamera zhora a rez
+   * 1,2 m nad podlahou na živom 3D, bez zámku. Uložený pohľad podlažia sa otvára menom (`view`), nie namiesto 2D.
    */
-  const openTop = async (guid: string | undefined, note: (issue: string) => void): Promise<void> => {
-    const target = guid ? storeys.find((s) => s.guid === guid) : storeys[0];
+  const openTop = async (guid: string | undefined, note: (issue: string) => void, look?: PlanLook): Promise<void> => {
+    const plan = await loadPlan();
+    const target = guid ? storeys.find((s) => s.guid === guid) : plan.planStorey(storeys);
     if (!target) return note(guid ? 'SET_VIEW_MODE: podlažie sa vo vieweri nenašlo' : 'SET_VIEW_MODE: model nemá podlažia');
-    const state = useViewerStore.getState();
-    const bounds = sectionRenderBounds(state);
-    const offY = totalYupOffset(state.models.get(target.info.modelId)?.geometryResult?.coordinateInfo
-      ?? [...state.models.values()].find((m) => m.geometryResult?.coordinateInfo)?.geometryResult?.coordinateInfo).y;
-    const range = sectionAxisRange(bounds, 'down');
-    const candidates: StoreyViewCandidate[] = state.basketViews.map((v) => ({
-      id: v.id, name: v.name,
-      cutZ: (v.section?.planes ?? (v.section ? [v.section.plane] : [])).flatMap((p) => (
-        p.enabled && p.axis === 'down' && !p.box && !p.custom && range ? [percentToWorld(p.position, range) + offY] : []
-      )),
-    }));
-    const viewId = pickStoreyView(candidates, storeys, target.guid);
-    // D-276: the top view of a floor shows the plan without the dark 2D drawing over it, saved view or not.
-    // A failed fallback cut leaves the overlay as it was, like SET_SECTION.
-    if (viewId) {
-      applyDrawingOverlay(false);
-      const { activateBasketViewFromStore } = await import('@/store/basket/basketViewActivator');
-      activateBasketViewFromStore(viewId);
-      return;
-    }
-    if (!cutAtStorey(target, TOP_VIEW_CUT_M, false, undefined)) return note('SET_VIEW_MODE: rozsah modelu pre rez nie je známy');
-    applyDrawingOverlay(false);
-    state.setProjectionMode('orthographic');
-    // a host command always lands in the same orientation, never the ViewCube's next turn (presetFresh.ts)
-    applyFacePreset(state.cameraCallbacks, 'top');
+    if (!plan.enterPlan(target, { look })) note('SET_VIEW_MODE: rozsah modelu pre rez nie je známy');
   };
   const run = (msg: ViewInboundMessage, origin = '*') => {
     switch (msg.type) {
@@ -256,7 +185,7 @@ export function useAimViewCommands(bim: BimContext) {
             return;
           }
           const { activeTool } = useViewerStore.getState();
-          if (!cutAtStorey(storey, msg.offsetM ?? 1.2, msg.flipped === true, msg.showGizmo)) noteIssue('SET_SECTION: rozsah modelu pre rez nie je známy');
+          if (!cutAtStorey(storey, msg.offsetM ?? TOP_VIEW_CUT_M, msg.flipped === true, () => applyGizmo(msg.showGizmo))) noteIssue('SET_SECTION: rozsah modelu pre rez nie je známy');
           else applyDrawingOverlay(msg.drawingOverlay);
           // The host cuts the storey itself (rooms of a storey, AIM D-303): the bar of the Section tool stays closed.
           if (msg.keepTool) useViewerStore.getState().setActiveTool(activeTool, 'programmatic');
@@ -335,15 +264,16 @@ export function useAimViewCommands(bim: BimContext) {
           noteIssue('SET_VIEW_MODE: podlažie sa vo vieweri nenašlo');
           return;
         }
-        // AIM D-161: žiadny režim 2D. 3D = perspektívna kamera, 2D = pohľad zhora na podlažie na tom istom 3D
-        // canvase, split = dlaždice 3D + výkres PDF podlažia (D-157). Dokument na celú plochu sa vráti na 3D záložku.
-        const target = storey ?? storeys[0];
+        // AIM D-477: 2D = prepínač 3D | 2D na tom istom 3D canvase, 3D = späť na pohľad spred neho, split = dlaždice 3D + výkres PDF podlažia (D-157). Dokument na celú plochu sa vráti na 3D záložku.
         const p = withTabs((m) => {
           m.activate('3d');
           if (msg.mode === '3d') { m.beside(null, noteIssue); return; }
-          const top = openTop(target?.guid, noteIssue);
-          if (msg.mode !== 'split' || !target) return top;
-          return top.then(() => m.splitWithDrawing(target.guid, noteIssue, msg.documentId));
+          const top = openTop(storey?.guid, noteIssue, msg.look);
+          if (msg.mode !== 'split') return top;
+          return top.then(() => {
+            const shown = usePlan2d.getState().storey;
+            if (shown) return m.splitWithDrawing(shown.guid, noteIssue, msg.documentId);
+          });
         });
         const done = msg.mode === '3d' ? (p ? p.then(perspective3d) : perspective3d()) : p;
         if (done) track(done);

@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+import { planFrame } from '@/aim/plan2dStore'; // AIM-FORK: this line, the 3D | 2D switch (D-477)
 import { offerErrorReport } from '@/lib/error-reports/context';
 import { flushPlacementGeometry } from '@/lib/model-placement/bounds-revision';
 /**
@@ -249,7 +250,7 @@ export function useAnimationLoop(params: UseAnimationLoopParams): void {
         let submitted = false;
         let threw = false;
         try {
-          submitted = renderer.renderWithResult(viewportRenderOptions(renderer, params, isContinuousRender, throttle.intervalMs(), contributionCull, lod));
+          submitted = renderer.renderWithResult(planFrame(viewportRenderOptions(renderer, params, isContinuousRender, throttle.intervalMs(), contributionCull, lod))); // AIM-FORK: this line, planFrame draws the clean 2D plan (D-477)
         } catch (err) {
           threw = true;
           if (!renderErrorLogged) {

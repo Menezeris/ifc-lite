@@ -1,0 +1,166 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/**
+ * Paints the clean floor plan (AIM D-477) on a 2D canvas over the scene: thin edges under the cut, light elements
+ * (doors, windows, furniture), dark walls and columns, the selection in blue, room names. What is hidden, isolated or
+ * dimmed in the model is so here, and a colour given to an element (Lens, a comparison) fills its cut.
+ */
+
+import type { PlanLine, PlanSheet } from './plan2dSheet.js';
+import type { PlanToScreen } from './plan2dPick.js';
+
+/** The element state of one frame, by global id; the same sets the renderer gets. */
+export interface PlanState {
+  hidden: ReadonlySet<number> | null;
+  /** Only these are shown; null = no isolation. */
+  isolated: ReadonlySet<number> | null;
+  /** Everything else is dimmed; null = nothing is. */
+  ghostExcept: ReadonlySet<number> | null;
+  selected: ReadonlySet<number>;
+  colors: ReadonlyMap<number, readonly [number, number, number, number]> | null;
+}
+
+export interface RoomLabel {
+  id: number;
+  at: { x: number; y: number };
+  /** The room's extent in plan metres: the text shows only where it fits across. */
+  size: { x: number; y: number };
+  number: string;
+  name: string;
+}
+
+const WALL = '#374151';
+const WALL_EDGE = '#1f2937';
+const SLAB = '#d1d5db';
+const EDGE = '#9ca3af';
+const LIGHT_EDGE = '#6b7280';
+const SELECTED = '#2563eb';
+const DIMMED = 0.18;
+
+export type CutLook = 'wall' | 'slab' | 'light';
+/** Load-bearing and dividing matter is dark, flat matter cut on a slope is grey, the rest stays paper white. */
+export function cutLook(ifcType: string): CutLook {
+  const t = ifcType.toLowerCase();
+  if (/^ifc(wall|column|beam|member|footing|pile|chimney)/.test(t)) return 'wall';
+  return /^ifc(slab|stair|ramp|roof|covering|buildingelementproxy)/.test(t) ? 'slab' : 'light';
+}
+
+export const isShown = (id: number, s: Pick<PlanState, 'hidden' | 'isolated'>): boolean =>
+  !s.hidden?.has(id) && (s.isolated === null || s.isolated.has(id));
+
+interface Surface { id: number; look: CutLook; path: Path2D }
+interface LinePaths { strong: Path2D; dimmed: Path2D }
+
+const trace = (path: Path2D, line: PlanLine) => { path.moveTo(line.a.x, line.a.y); path.lineTo(line.b.x, line.b.y); };
+
+/** A sheet turned into canvas paths; the edges are gathered again only when visibility changes. */
+export class PlanPainter {
+  private readonly surfaces: Surface[];
+  private edges: { state: PlanState; under: LinePaths; cut: LinePaths } | null = null;
+
+  constructor(private readonly sheet: PlanSheet) {
+    this.surfaces = sheet.polygons.map((p) => {
+      const path = new Path2D();
+      for (const ring of p.rings) {
+        ring.forEach((pt, i) => (i === 0 ? path.moveTo(pt.x, pt.y) : path.lineTo(pt.x, pt.y)));
+        path.closePath();
+      }
+      return { id: p.id, look: cutLook(p.type), path };
+    });
+  }
+
+  private lines(state: PlanState) {
+    const was = this.edges?.state;
+    if (this.edges && was && was.hidden === state.hidden && was.isolated === state.isolated && was.ghostExcept === state.ghostExcept) return this.edges;
+    const gather = (lines: readonly PlanLine[]): LinePaths => {
+      const paths = { strong: new Path2D(), dimmed: new Path2D() };
+      for (const line of lines) {
+        if (isShown(line.id, state)) trace(state.ghostExcept && !state.ghostExcept.has(line.id) ? paths.dimmed : paths.strong, line);
+      }
+      return paths;
+    };
+    this.edges = { state, under: gather(this.sheet.lines), cut: gather(this.sheet.cutLines) };
+    return this.edges;
+  }
+
+  /** `toScreen` is in CSS px, `ratio` = canvas px per CSS px. `overPdf` = the drawing underneath stays readable. */
+  paint(ctx: CanvasRenderingContext2D, toScreen: PlanToScreen, ratio: number, state: PlanState, overPdf: boolean, labels: readonly RoomLabel[]): void {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.setTransform(...(toScreen.map((n) => n * ratio) as PlanToScreen));
+    const scale = Math.sqrt(Math.abs(toScreen[0] * toScreen[3] - toScreen[1] * toScreen[2]));
+    const px = (n: number) => n / scale;
+    ctx.lineJoin = 'round';
+    const { under, cut } = this.lines(state);
+    const stroke = (path: Path2D, color: string, width: number, alpha = 1) => {
+      ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = px(width); ctx.stroke(path);
+    };
+    const base = overPdf ? 0.45 : 1;
+    stroke(under.dimmed, EDGE, 0.75, DIMMED);
+    stroke(under.strong, EDGE, 0.75, base);
+    const shown = this.surfaces.filter((s) => isShown(s.id, state));
+    const surface = (s: Surface) => {
+      const dim = state.ghostExcept !== null && !state.ghostExcept.has(s.id) ? DIMMED : 1;
+      const given = state.colors?.get(s.id);
+      ctx.globalAlpha = base * dim;
+      ctx.fillStyle = given ? `rgb(${given.slice(0, 3).map((c) => Math.round(c * 255)).join(' ')})` : s.look === 'wall' ? WALL : s.look === 'slab' ? SLAB : '#ffffff';
+      if (!overPdf || given || s.look === 'wall') ctx.fill(s.path, 'evenodd');
+      stroke(s.path, s.look === 'wall' ? WALL_EDGE : LIGHT_EDGE, 1, dim);
+    };
+    for (const s of shown) if (s.look !== 'wall') surface(s);
+    for (const s of shown) if (s.look === 'wall') surface(s);
+    stroke(cut.dimmed, WALL_EDGE, 1.25, DIMMED);
+    stroke(cut.strong, WALL_EDGE, 1.25);
+    this.selection(ctx, state, shown, stroke);
+    if (!overPdf) roomLabels(ctx, toScreen, ratio, labels);
+    ctx.globalAlpha = 1;
+  }
+
+  private selection(
+    ctx: CanvasRenderingContext2D, state: PlanState, shown: readonly Surface[],
+    stroke: (path: Path2D, color: string, width: number) => void,
+  ): void {
+    if (state.selected.size === 0) return;
+    const edges = new Path2D();
+    for (const lines of [this.sheet.lines, this.sheet.cutLines]) {
+      for (const line of lines) if (state.selected.has(line.id) && isShown(line.id, state)) trace(edges, line);
+    }
+    stroke(edges, SELECTED, 2);
+    for (const s of shown) {
+      if (!state.selected.has(s.id)) continue;
+      ctx.globalAlpha = 0.85; ctx.fillStyle = SELECTED; ctx.fill(s.path, 'evenodd');
+      stroke(s.path, SELECTED, 2);
+    }
+  }
+}
+
+function roomLabels(
+  ctx: CanvasRenderingContext2D, m: PlanToScreen, ratio: number, labels: readonly RoomLabel[],
+): void {
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#ffffff';
+  for (const room of labels) {
+    const x = m[0] * room.at.x + m[2] * room.at.y + m[4];
+    const y = m[1] * room.at.x + m[3] * room.at.y + m[5];
+    // Across the screen, also when the plan is turned.
+    const width = Math.min(Math.abs(m[0]) * room.size.x + Math.abs(m[2]) * room.size.y, Math.hypot(m[0], m[1]) * Math.max(room.size.x, room.size.y));
+    if (x < 0 || y < 0 || x > ctx.canvas.width / ratio || y > ctx.canvas.height / ratio) continue;
+    const write = (text: string, dy: number, font: string, color: string): boolean => {
+      ctx.font = font;
+      if (!text || ctx.measureText(text).width > width - 4) return false;
+      ctx.fillStyle = color;
+      ctx.strokeText(text, x, y + dy);
+      ctx.fillText(text, x, y + dy);
+      return true;
+    };
+    const both = room.number && room.name && width > 60;
+    const wrote = write(room.number || room.name, both ? -7 : 0, '600 12px system-ui, sans-serif', '#111827');
+    if (wrote && both) write(room.name, 7, '11px system-ui, sans-serif', '#4b5563');
+  }
+}

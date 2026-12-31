@@ -29,6 +29,7 @@ import { useAimScans } from './aimScans.js';
 import { PIN_TONES, pinIcon, pinTone } from './capturePinLook.js';
 import { useCapturePinEdit } from './capturePinEdit.js';
 import { usePhotoCamera } from './photoCamera.js';
+import { usePlan2d } from './plan2dStore.js';
 import { AimPhotoLookOverView } from './AimPhotoLookSlot.js';
 
 /** Malá legenda AIM chat lens (D-125) - modul až keď ju chat zapne. */
@@ -50,6 +51,12 @@ const AimPhotoCamera = lazy(() => import('./AimPhotoCamera.js').then((m) => ({ d
 function AimPhotoCameraSlot() {
   const linked = usePhotoCamera((s) => s.camera !== null);
   return linked ? <Suspense fallback={null}><AimPhotoCamera /></Suspense> : null;
+}
+/** The floor plan of the 3D | 2D switch (D-477): the clean drawing and the clicks on cut walls - module only in 2D. */
+const AimPlan2dLayer = lazy(() => import('./AimPlan2dLayer.js').then((m) => ({ default: m.AimPlan2dLayer })));
+function AimPlan2dSlot() {
+  const on = usePlan2d((s) => s.storey !== null);
+  return on ? <Suspense fallback={null}><AimPlan2dLayer /></Suspense> : null;
 }
 function AimLegendSlot() {
   const visible = useAimLegendStore((s) => s.visible);
@@ -166,11 +173,12 @@ export function CapturePinLayer() {
 
   // Výplň miestností (D-119, D-125), čiara trasy (D-137) a malá legenda idú v tom istom lenivom module: ViewportContainer je na strope veľkosti.
   if (!bounds) {
-    return <><AimRoomFillLayer /><AimRouteLayer /><AimProposalGhostLayer /><AimRoomsLayer /><AimLegendSlot /><AimLostPinsNotice lost={lost} /><AimPhotoLookOverView /><AimScanAlignSlot /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
+    return <><AimPlan2dSlot /><AimRoomFillLayer /><AimRouteLayer /><AimProposalGhostLayer /><AimRoomsLayer /><AimLegendSlot /><AimLostPinsNotice lost={lost} /><AimPhotoLookOverView /><AimScanAlignSlot /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
   }
 
   return (
     <>
+    <AimPlan2dSlot />
     <AimRoomFillLayer />
     <AimRouteLayer />
     <AimProposalGhostLayer />

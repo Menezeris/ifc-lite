@@ -10,6 +10,7 @@
  * cez `bcfWorldOffset` (rovnaké pravidlo ako BCF a meranie).
  */
 
+import { usePlan2d } from './plan2dStore.js';
 import { useViewerStore } from '@/store';
 import { showSectionCut } from '@/store/section-active';
 import { toGlobalIdFromModels } from '@/store/globalId';
@@ -199,6 +200,12 @@ function drawingOverlayOn(state: State): boolean {
   return state.activeTool === 'section' && state.drawing2DDisplayOptions.show3DOverlay;
 }
 
+/** 2D z prepínača 3D | 2D: podlažie, vzhľad, výkres pod rezom a stav čistého pôdorysu. */
+function planInfo() {
+  const { storey, look, pdfUnder, drawing } = usePlan2d.getState();
+  return storey ? { storey: storey.name, storey_guid: storey.guid, look, pdf_under: pdfUnder, ...(look === 'clean' ? { drawing } : {}) } : null;
+}
+
 /** `QUERY view_state`: rez, kamera, aktívny pohľad, výber a viditeľnosť (počty aj GUIDy skrytých a izolovaných). Režim 2D/split od D-161 nie je. */
 export function queryViewState(state: State, g: GuidHelpers) {
   const offset = worldOffset(state);
@@ -229,6 +236,8 @@ export function queryViewState(state: State, g: GuidHelpers) {
   return {
     frame: 'ifc_world', units: 'm',
     view: activeViewInfo(state),
+    // AIM D-477: podlažie a vzhľad v 2D prepínača 3D | 2D, null = 3D.
+    plan_2d: planInfo(),
     section,
     camera: camera ? describeCamera(camera, offset, state.projectionMode) : null,
     selection: { ...summarizeSelection(selected.map((id) => selectedEntityInfo(state, id, g))), ...(bbox ? { bbox: describeBox(renderBoxToIfc(bbox, offset)) } : {}) },
