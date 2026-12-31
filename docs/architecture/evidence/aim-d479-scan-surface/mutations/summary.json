@@ -1,0 +1,86 @@
+{
+  "back-side-is-measured": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in packages/renderer/src/raycast-engine.test.ts; that file has a green, attributable baseline.",
+    "base": "28ae9e95e9dad12c7be7fa4308cd12c62c95ac95",
+    "head": "26cf341f3e618d4cf5c78b9b93fad5f943b1f62e",
+    "production": [
+      "packages/renderer/src/raycaster.ts"
+    ],
+    "tests": [
+      "packages/renderer/src/raycast-engine.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "click-stops-at-the-surface": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in packages/renderer/src/capture-surface.test.ts; that file has a green, attributable baseline.",
+    "base": "28ae9e95e9dad12c7be7fa4308cd12c62c95ac95",
+    "head": "26cf341f3e618d4cf5c78b9b93fad5f943b1f62e",
+    "production": [
+      "packages/renderer/src/textured-drawable.ts"
+    ],
+    "tests": [
+      "packages/renderer/src/capture-surface.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "photo-colours-converted-twice": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/scanSurface.test.ts; that file has a green, attributable baseline.",
+    "base": "28ae9e95e9dad12c7be7fa4308cd12c62c95ac95",
+    "head": "26cf341f3e618d4cf5c78b9b93fad5f943b1f62e",
+    "production": [
+      "apps/viewer/src/aim/scanSurface.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/scanSurface.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "surface-is-not-marked": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/scanSurface.test.ts; that file has a green, attributable baseline.",
+    "base": "28ae9e95e9dad12c7be7fa4308cd12c62c95ac95",
+    "head": "26cf341f3e618d4cf5c78b9b93fad5f943b1f62e",
+    "production": [
+      "apps/viewer/src/aim/scanSurface.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/scanSurface.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "both-views-stay-on": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/scansRunner.test.ts; that file has a green, attributable baseline.",
+    "base": "28ae9e95e9dad12c7be7fa4308cd12c62c95ac95",
+    "head": "26cf341f3e618d4cf5c78b9b93fad5f943b1f62e",
+    "production": [
+      "apps/viewer/src/aim/scansRunner.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/scansRunner.test.ts"
+    ],
+    "restoration": "verified"
+  },
+  "surface-keeps-the-old-place": {
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/scansRunner.test.ts; that file has a green, attributable baseline.",
+    "base": "28ae9e95e9dad12c7be7fa4308cd12c62c95ac95",
+    "head": "26cf341f3e618d4cf5c78b9b93fad5f943b1f62e",
+    "production": [
+      "apps/viewer/src/aim/scanSurfaceRunner.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/scansRunner.test.ts"
+    ],
+    "restoration": "verified"
+  }
+}

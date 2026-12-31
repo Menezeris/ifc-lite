@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/scansRunner.ts a/apps/viewer/src/aim/scansRunner.ts
+index 752e81b9..8be03d19 100644
+--- b/apps/viewer/src/aim/scansRunner.ts
++++ a/apps/viewer/src/aim/scansRunner.ts
+@@ -185,7 +185,7 @@ export async function showScanAs(documentId: string, view: ScanView): Promise<vo
+   const other = scans().states[scanKey(documentId, view === 'surface' ? 'points' : 'surface')];
+   // Only when the new one is there: a failed download leaves the old view, and a click meanwhile wins.
+   if (other?.status !== 'on' || !isOn(scanKey(documentId, view)) || scans().views[documentId] !== view) return;
+-  store().setModelVisibility(other.modelId, true);
++  store().setModelVisibility(other.modelId, false);
+ }
+ 
+ /** Switched on or off by the host; it waits for the list when it comes before it. */

@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/scanSurfaceRunner.ts a/apps/viewer/src/aim/scanSurfaceRunner.ts
+index a7fba631..c25f4778 100644
+--- b/apps/viewer/src/aim/scanSurfaceRunner.ts
++++ a/apps/viewer/src/aim/scanSurfaceRunner.ts
+@@ -75,7 +75,7 @@ export function toggleSurface(scan: ScanEntry, models: BridgeModelsDeps): Promis
+ export function replaceSurfaces(models: BridgeModelsDeps): void {
+   for (const [documentId, place] of [...drawn]) {
+     const state = stateOf(documentId), scan = entryOf(documentId);
+-    if (!scan?.surface || !state || !('modelId' in state) || placeOf(documentId) !== place) continue;
++    if (!scan?.surface || !state || !('modelId' in state) || placeOf(documentId) === place) continue;
+     drawn.delete(documentId);
+     models.removeModel(state.modelId);
+     scans().setState(keyOf(documentId), null);
