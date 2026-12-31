@@ -122,7 +122,7 @@ const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 function parseFrame(raw: unknown): SurfaceFrame | null {
   const { origin, up } = (raw ?? {}) as Record<string, unknown>;
   if (!Array.isArray(origin) || origin.length !== 3 || !origin.every(Number.isFinite)) return null;
-  return { origin: origin as unknown as Point3, up: up === 'y' ? 'y' : 'z' };
+  return { origin: [origin[0], origin[1], origin[2]], up: up === 'y' ? 'y' : 'z' };
 }
 
 function parseSurface(raw: unknown): ScanSurface | null {
