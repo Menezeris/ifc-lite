@@ -150,7 +150,7 @@ export type InboundMessage =
   | { source: typeof SOURCE; type: 'COLORIZE'; guids?: string[]; selector?: OpsSelector; color: string }
   | { source: typeof SOURCE; type: 'HIDE'; guids?: string[]; selector?: OpsSelector }
   | { source: typeof SOURCE; type: 'SHOW'; guids?: string[]; selector?: OpsSelector }
-  | { source: typeof SOURCE; type: 'ISOLATE'; guids?: string[]; selector?: OpsSelector }
+  | { source: typeof SOURCE; type: 'ISOLATE'; guids?: string[]; selector?: OpsSelector; /** true = the camera frames what stays (the rows of the AIM Database alone, check 31 Dec) */ frame?: boolean }
   | { source: typeof SOURCE; type: 'SHOW_ALL' }
   | { source: typeof SOURCE; type: 'RESET_COLORS' }
   // AIM panel data for the selected element (host DB → AIM layer rows,

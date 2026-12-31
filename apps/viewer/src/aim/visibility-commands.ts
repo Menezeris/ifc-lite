@@ -270,6 +270,7 @@ export function runVisibilityCommand(
       const refs = refsForOp(d, msg.type, msg);
       revealGatesForRefs(refs);
       if (refs.length > 0) isolateExactly(bim, refs);
+      if (refs.length > 0 && msg.frame === true) d.track(frameRefs(bim, refs, 'ISOLATE', d.noteIssue));
       return true;
     }
     case 'ISOLATE_ADD':
