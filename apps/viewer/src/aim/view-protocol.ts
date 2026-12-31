@@ -149,6 +149,8 @@ export type ViewInboundMessage =
   | { source: typeof SOURCE; type: 'SET_UNDERLAYS_3D'; show?: boolean; underlays?: UnderlayItemWire[]; only?: boolean; persist?: boolean }
   /** Poloha a smer kamery na kalibrovanom PDF zapnúť / vypnúť (AIM D-161 bod 8, #282); stav viewera. */
   | { source: typeof SOURCE; type: 'SET_PLAN_POSITION'; show: boolean }
+  /** Pins of photos, 360 photos and notes in 3D and on plans on or off (AIM #243); the same switch as the list of records. */
+  | { source: typeof SOURCE; type: 'SET_PHOTO_PINS'; show: boolean }
   /**
    * Posun obsahu panela (AIM #183, D-150): o stranu hore / dole, na začiatok, na koniec (`direction`), na
    * položku podľa textu (`item`) alebo na polohu v % (`percent`); `panel` chýba = panel vlastností.
@@ -276,6 +278,7 @@ export function isViewMessage(data: unknown): data is ViewInboundMessage {
         && optional(m.underlays, isUnderlayItems) && optional(m.only, (b) => typeof b === 'boolean' && m.underlays !== undefined)
         && optional(m.persist, (b) => typeof b === 'boolean');
     case 'SET_PLAN_POSITION':
+    case 'SET_PHOTO_PINS':
       return typeof m.show === 'boolean';
     case 'QUERY':
       return isId(m.id)

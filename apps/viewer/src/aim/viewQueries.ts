@@ -10,6 +10,7 @@
  * cez `bcfWorldOffset` (rovnaké pravidlo ako BCF a meranie).
  */
 
+import { useCapturePinsStore } from './capturePinsStore.js';
 import { usePlan2d } from './plan2dStore.js';
 import { useViewerStore } from '@/store';
 import { showSectionCut } from '@/store/section-active';
@@ -260,6 +261,8 @@ export function queryViewState(state: State, g: GuidHelpers) {
     underlays: underlaysState(),
     // AIM D-161 bod 8 (#282): bodka polohy a smer kamery na PDF (zapnuté, či sa kreslí, kde a kam).
     plan_position: planPositionState(),
+    // AIM #243: pins of photos and notes shown (the switch of the list of records).
+    photo_pins: useCapturePinsStore.getState().visible,
     property_focus: useAimInspectorStore.getState().propertyFocus,
     document: useAimDocRegionStore.getState().visible,
     // AIM D-160: návrh ručnej opravy odkazu popisku na výkrese; uloží ho chat (open_drawing link from_draft).

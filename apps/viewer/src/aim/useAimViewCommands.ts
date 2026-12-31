@@ -28,6 +28,7 @@ import { CAMERA_SETTLE_MAX_MS, waitCameraSettled } from './cameraSettle.js';
 import { AUTO_ROTATE_SPEED } from './autoRotatePlan.js';
 import { applyUnderlaySet } from './underlaysApply.js';
 import { useAimPlanPosition } from './aimPlanPosition.js';
+import { useCapturePinsStore } from './capturePinsStore.js';
 import { onStoreChangeForCut, stopStoreyCutFollow } from './storeyCutFollow.js';
 
 type FocusSummary = () => { count: number; guids: string[] };
@@ -125,7 +126,7 @@ export async function appliedViewState(budgetMs = CAMERA_SETTLE_MAX_MS): Promise
     // Limit vypršal počas pohybu (používateľ otáča kamerou): póza nie je cieľ, nech to host vie.
     ...(settled ? {} : { camera_moving: true }),
     ...q.appliedSelection(s.selection), hidden_count: s.hidden_count, isolated_count: s.isolated_count, focus: s.focus,
-    panels: s.panels, underlays_3d: s.underlays_3d, ...(s.underlays_3d && s.underlays.length > 0 ? { underlays: s.underlays } : {}), ...(s.plan_position ? { plan_position: s.plan_position } : {}), ...(s.panel_view ? { panel_view: s.panel_view } : {}), tabs: s.tabs, layout: s.layout, ...(s.property_focus ? { property_focus: s.property_focus } : {}), ...(s.document ? { document: s.document } : {}),
+    panels: s.panels, photo_pins: s.photo_pins, underlays_3d: s.underlays_3d, ...(s.underlays_3d && s.underlays.length > 0 ? { underlays: s.underlays } : {}), ...(s.plan_position ? { plan_position: s.plan_position } : {}), ...(s.panel_view ? { panel_view: s.panel_view } : {}), tabs: s.tabs, layout: s.layout, ...(s.property_focus ? { property_focus: s.property_focus } : {}), ...(s.document ? { document: s.document } : {}),
     ...(s.ids_local ? { ids_local: q.briefIdsLocal(s.ids_local) } : {}),
   };
 }
@@ -246,6 +247,10 @@ export function useAimViewCommands(bim: BimContext) {
       }
       case 'SET_PLAN_POSITION': {
         useAimPlanPosition.getState().setEnabled(msg.show);
+        return;
+      }
+      case 'SET_PHOTO_PINS': {
+        useCapturePinsStore.getState().setVisible(msg.show);
         return;
       }
       case 'SCROLL_PANEL': {
