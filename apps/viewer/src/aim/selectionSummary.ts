@@ -11,7 +11,7 @@
  */
 
 /** Strop GUID v odpovedi (~25 kB). */
-export const MAX_SELECTION_GUIDS = 1000;
+export const MAX_SELECTION_GUIDS = 5000;
 /** Strop položiek s identitou v odpovedi (~25 kB). */
 export const MAX_SELECTION_ITEMS = 100;
 /** Koľko skupín na rozmer súhrnu; zvyšok sa zráta do `(ostatné)`. */

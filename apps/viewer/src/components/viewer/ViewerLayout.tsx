@@ -29,6 +29,7 @@ import { usePrivacyDisclosure } from '@/hooks/usePrivacyDisclosure';
 import { isSafeMode } from '@/lib/safe-mode';
 import { MobileShell } from './MobileShell';
 import { ShieldAlert } from 'lucide-react';
+import { useAimHostActions } from '@/aim/aimHostActions'; // AIM-FORK: D-497
 // >>> AIM-FORK: D-075 center panes and D-132 view tabs (logic in aim/useAimCenterPanes.ts)
 import { useAimCenterPanes } from '@/aim/useAimCenterPanes';
 // <<< AIM-FORK
@@ -234,6 +235,8 @@ export function ViewerLayout() {
     mobileDocOnTop, mobileDocBehind,
   } = useAimCenterPanes(isMobile);
   // <<< AIM-FORK
+  // AIM-FORK: the host has the tree (AIM D-497), the left column is not drawn at all
+  const hostTree = useAimHostActions((s) => s.hostTree);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Mobile/desktop mode; collapses the panels only when ENTERING mobile (#5837).
@@ -297,8 +300,8 @@ export function ViewerLayout() {
             <div className="flex-1 min-h-0 flex">
               <div className="flex-1 min-w-0">
                 <PanelGroup orientation="horizontal" className="h-full">
-                  {/* Left Panel - Hierarchy */}
-                  <Panel
+                  {/* Left Panel - Hierarchy. AIM-FORK: not while the host shows the tree (AIM D-497) */}
+                  {!hostTree && <Panel
                     id="left-panel"
                     defaultSize={modeling ? 18 : LEFT_PANEL_DEFAULT_SIZE}
                     minSize={LEFT_PANEL_MIN_SIZE}
@@ -319,9 +322,9 @@ export function ViewerLayout() {
                           contributes. Sits beneath the hierarchy panel. */}
                       <ExtensionDockHost slot="dock.left" className="max-h-[40%] border-t" />
                     </div>
-                  </Panel>
+                  </Panel>}
 
-                  <PanelResizeHandle className="shell-splitter-v" />
+                  {!hostTree && <PanelResizeHandle className="shell-splitter-v" />}
 
                   {/* Center - Viewport */}
                   <Panel id="viewport-panel" defaultSize={100 - (modeling ? 18 : LEFT_PANEL_DEFAULT_SIZE)} minSize={30}>
