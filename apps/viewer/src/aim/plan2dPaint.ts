@@ -89,7 +89,7 @@ export class PlanPainter {
     this.upper = sheet.high.walls.map(surface);
     if (sheet.high.frames.length > 0) {
       this.frames = { inside: new Path2D(), outside: [] };
-      for (const frame of sheet.high.frames) {
+      for (const { ring: frame } of sheet.high.frames) {
         const outside = new Path2D();
         outside.rect(-FAR_M, -FAR_M, 2 * FAR_M, 2 * FAR_M);
         ringPath(outside, frame);
@@ -176,8 +176,12 @@ export class PlanPainter {
     stroke(edges, SELECTED, 2);
     for (const s of shown) {
       if (!state.selected.has(s.id)) continue;
+      ctx.save();
+      // A selected wall leaves the high window in it free, as when it is drawn.
+      for (const clip of s.framed || s.look === 'wall' ? this.frames?.outside ?? [] : []) ctx.clip(clip, 'evenodd');
       ctx.globalAlpha = 0.85; ctx.fillStyle = SELECTED; ctx.fill(s.path, 'evenodd');
       stroke(s.path, SELECTED, 2);
+      ctx.restore();
     }
   }
 }

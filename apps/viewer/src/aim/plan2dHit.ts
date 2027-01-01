@@ -11,6 +11,7 @@
 import type { Renderer } from '@ifc-lite/renderer';
 import type { PlanPoint, PlanPolygon, PlanSheet } from './plan2dSheet.js';
 import type { PlanToScreen } from './plan2dPick.js';
+import { inFrame, isWallLike } from './plan2dOpenings.js';
 import { cutLook, isShown, type PlanState } from './plan2dPaint.js';
 
 type Shown = Pick<PlanState, 'hidden' | 'isolated'>;
@@ -51,9 +52,12 @@ function distance(rings: readonly PlanPoint[][], at: PlanPoint): number {
   return best;
 }
 
-/** The element whose cut lies under `at` (plan metres), else the nearest within `near`; a cut slab only when nothing else does. */
-export function hitSheet(sheet: Pick<PlanSheet, 'polygons'>, at: PlanPoint, near: number, shown: Shown): number | null {
-  let best: { id: number; gap: number; size: number } | null = null;
+/**
+ * The element whose cut lies under `at` (plan metres), else the nearest within `near`; a cut slab only when nothing else
+ * does. In the opening of a high window the wall is not drawn, so the click means the window.
+ */
+export function hitSheet(sheet: Pick<PlanSheet, 'polygons'> & Partial<Pick<PlanSheet, 'high'>>, at: PlanPoint, near: number, shown: Shown): number | null {
+  let best: { id: number; type: string; gap: number; size: number } | null = null;
   for (const p of sheet.polygons) {
     const [x0, y0, x1, y1] = box(p);
     if (at.x < x0 - near || at.x > x1 + near || at.y < y0 - near || at.y > y1 + near || !isShown(p.id, shown)) continue;
@@ -61,9 +65,10 @@ export function hitSheet(sheet: Pick<PlanSheet, 'polygons'>, at: PlanPoint, near
     if (gap > near) continue;
     // Of two cuts over each other (a pane in its frame) the smaller one is meant.
     const size = (x1 - x0) * (y1 - y0) * (cutLook(p.type) === 'slab' ? 1e6 : 1);
-    if (!best || gap < best.gap || (gap === best.gap && size < best.size)) best = { id: p.id, gap, size };
+    if (!best || gap < best.gap || (gap === best.gap && size < best.size)) best = { id: p.id, type: p.type, gap, size };
   }
-  return best?.id ?? null;
+  const over = best && isWallLike(best.type) ? sheet.high?.frames.find((f) => isShown(f.id, shown) && inFrame(f.ring, at)) : undefined;
+  return over?.id ?? best?.id ?? null;
 }
 
 /** Shown elements whose cut has a corner in the screen rectangle or crosses it. */

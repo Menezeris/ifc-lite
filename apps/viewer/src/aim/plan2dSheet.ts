@@ -60,7 +60,7 @@ export interface PlanSheet {
   /** Outlines of cut surfaces that enclose nothing (an open shell). */
   cutLines: PlanLine[];
   /** Openings of windows above the cut: inside a frame the walls are drawn as they stand at the window. */
-  high: { frames: PlanPoint[][]; walls: PlanPolygon[] };
+  high: { frames: { id: number; ring: PlanPoint[] }[]; walls: PlanPolygon[] };
 }
 
 export class PlanTooBigError extends Error {}
@@ -276,6 +276,6 @@ export function swingDoors(sheet: PlanSheet, symbols: readonly PlanLine[]): void
 export function addHighWindows(sheet: PlanSheet, upper: PlanSheet, windows: readonly HighWindow[]): void {
   const ids = new Set(windows.map((w) => w.id));
   for (const p of upper.polygons) (ids.has(p.id) ? sheet.polygons : sheet.high.walls).push(p);
-  sheet.high.frames.push(...windows.map((w) => w.frame));
+  sheet.high.frames.push(...windows.map((w) => ({ id: w.id, ring: w.frame })));
   for (const l of upper.lines) if (windows.some((w) => inFrame(w.frame, l.a) && inFrame(w.frame, l.b))) sheet.lines.push({ ...l, kind: 'sill' });
 }

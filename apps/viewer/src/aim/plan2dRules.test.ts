@@ -162,6 +162,10 @@ describe('the drawing', () => {
     assert.deepEqual(sheet.high.walls.map((p) => p.id), [1]);
     assert.deepEqual(sheet.lines.map((l) => [l.a.x, l.b.x, l.kind]), [[4, 5, 'sill']]);
     assert.equal(hitSheet(sheet, { x: 4.5, y: 0.15 }, 0, ALL), 7);
+    // Beside its panes too: the wall is not drawn there. A hidden window gives the wall back.
+    assert.equal(hitSheet(sheet, { x: 4.5, y: 0.02 }, 0, ALL), 7);
+    assert.equal(hitSheet(sheet, { x: 4.5, y: 0.02 }, 0, { hidden: new Set([7]), isolated: null }), 1);
+    assert.equal(hitSheet(sheet, { x: 2, y: 0.15 }, 0, ALL), 1);
   });
   it('is made in batches that never split an element, and stops when a newer one is asked for', async () => {
     const mesh = (expressId: number) => ({ expressId });
