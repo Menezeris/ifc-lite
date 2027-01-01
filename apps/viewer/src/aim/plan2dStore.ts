@@ -12,10 +12,9 @@
 import { create } from 'zustand';
 import type { RenderOptions } from '@ifc-lite/renderer';
 import type { StoreyOption } from '@/hooks/useFloorplanView';
+import { PLAN_CUT, type PlanLook } from './planProtocol.js';
 
-/** `clean` = dark cut walls on white paper, `model` = the model in its colours from above. */
-export type PlanLook = 'clean' | 'model';
-export const PLAN_LOOKS: readonly PlanLook[] = ['clean', 'model'];
+export { PLAN_LOOKS, type PlanLook } from './planProtocol.js';
 
 /** The clean drawing: being made, on screen, or not possible (the model stays visible then). */
 export type PlanDrawingState = 'idle' | 'working' | 'ready' | 'too-big' | 'failed';
@@ -26,13 +25,15 @@ interface Plan2dStore {
   /** Storey shown last, the next click on 2D returns to it. */
   lastGuid: string | null;
   look: PlanLook;
+  /** Height of the cut above the floor of the storey, m; the next storey opens at it too. */
+  cutM: number;
   drawing: PlanDrawingState;
   /** The storey's calibrated drawing lies under the cut. */
   pdfUnder: boolean;
 }
 
 export const usePlan2d = create<Plan2dStore>(() => ({
-  storey: null, lastGuid: null, look: 'clean', drawing: 'idle', pdfUnder: false,
+  storey: null, lastGuid: null, look: 'clean', cutM: PLAN_CUT.standard, drawing: 'idle', pdfUnder: false,
 }));
 
 /** In 2D a drag moves the plan instead of turning it. */

@@ -11,7 +11,7 @@ import type { CameraViewpoint } from '@/store/types';
 import type { StoreyOption } from '@/hooks/useFloorplanView';
 import { fixtureModel } from '@/test/store-fixture.js';
 import { emptyPlacementState } from '@/lib/model-placement/state';
-import { enterPlan, givePlan, leavePlan, planCutY, setPlanStoreys, takePlan } from './plan2d.js';
+import { enterPlan, givePlan, leavePlan, planCutY, planLevels, setPlanStoreys, takePlan } from './plan2d.js';
 import { planPans, usePlan2d } from './plan2dStore.js';
 import { showSectionCut } from '@/store/section-active';
 
@@ -54,14 +54,14 @@ beforeEach(() => {
 });
 afterEach(() => {
   leavePlan();
-  usePlan2d.setState({ lastGuid: null, look: 'clean' });
+  usePlan2d.setState({ lastGuid: null, look: 'clean', cutM: 1 });
   Object.assign(globalThis, { requestAnimationFrame: real.raf, cancelAnimationFrame: real.caf });
 });
 
 describe('into 2D', () => {
-  it('cuts 1.2 m over the floor, looks straight down without perspective, and a drag pans', () => {
+  it('cuts one metre over the floor, looks straight down without perspective, and a drag pans', () => {
     assert.ok(enterPlan(FIRST));
-    assert.ok(Math.abs(planCutY()! - 1.2) < 1e-6);
+    assert.ok(Math.abs(planCutY()! - 1) < 1e-6);
     assert.equal(s().projectionMode, 'orthographic');
     assert.equal(camera.position.x, camera.target.x);
     assert.ok(camera.position.y > camera.target.y);
@@ -75,8 +75,16 @@ describe('into 2D', () => {
     camera = { ...camera, position: { ...camera.position, x: 7 }, target: { ...camera.target, x: 7 } };
     enterPlan(SECOND);
     assert.equal(camera.target.x, 7);
-    assert.ok(Math.abs(planCutY()! - 4.2) < 1e-6);
+    assert.ok(Math.abs(planCutY()! - 4) < 1e-6);
     assert.equal(usePlan2d.getState().storey?.guid, '2');
+  });
+  it('a height the person sets holds for the next storey too, and the drawing knows its floor and the next one', () => {
+    enterPlan(FIRST, { cutM: 1.5 });
+    assert.ok(Math.abs(planCutY()! - 1.5) < 1e-6);
+    assert.deepEqual(planLevels() && Object.values(planLevels()!).map((v) => Math.round(v * 100) / 100), [1.5, 0, 3]);
+    enterPlan(SECOND);
+    assert.ok(Math.abs(planCutY()! - 4.5) < 1e-6);
+    assert.equal(planLevels()?.topY, 6);
   });
   it('waits while the model has no height range', () => {
     useViewerStore.setState({ models: new Map() });
@@ -127,6 +135,7 @@ describe('out of 2D', () => {
     showSectionCut(useViewerStore.getState, { axis: 'down', position: 45, flipped: false });
     tick();
     assert.equal(usePlan2d.getState().storey?.guid, '2');
+    assert.equal(usePlan2d.getState().cutM, 1.5);
   });
 });
 

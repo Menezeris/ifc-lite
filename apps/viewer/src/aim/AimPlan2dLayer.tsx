@@ -20,7 +20,7 @@ import { useViewerStore } from '@/store';
 import { fromGlobalIdFromModels } from '@/store/globalId';
 import { cutsRoom, spaceFootprint } from './aimRoomFill.js';
 import { meshesOf } from './aimRoomMeshes.js';
-import { planCutY } from './plan2d.js';
+import { planLevels } from './plan2d.js';
 import { pickFromPlan } from './plan2dHit.js';
 import { planTransform, type PlanToScreen } from './plan2dPick.js';
 import { PlanPainter, type RoomLabel } from './plan2dPaint.js';
@@ -83,16 +83,17 @@ export function AimPlan2dLayer() {
   const types = useViewerStore((s) => s.typeVisibility);
   const structural = useViewerStore((s) => s.structuralViewMode);
   const plane = useViewerStore((s) => s.sectionPlane);
+  const storey = usePlan2d((s) => s.storey);
   const retyped = useRetypedClasses();
   const shards = useInstancedDrawingRevision();
 
   const wanted = useMemo(() => {
     const s = useViewerStore.getState();
-    const cutY = planCutY(s);
-    return cutY === null ? null : { cutY, key: sheetKey(s, cutY, retyped) };
-  }, [models, geometry, content, mutations, placement, types, structural, plane, retyped, shards]);
+    const levels = planLevels(s);
+    return levels && { levels, key: sheetKey(s, levels, retyped) };
+  }, [storey, models, geometry, content, mutations, placement, types, structural, plane, retyped, shards]);
   const key = wanted?.key ?? null;
-  const cutY = wanted?.cutY ?? null;
+  const cutY = wanted?.levels.cutY ?? null;
 
   const rooms = useMemo(() => meshesOf(useViewerStore.getState()), [models, geometry, content]);
   useEffect(() => {
@@ -100,24 +101,26 @@ export function AimPlan2dLayer() {
     getGlobalRenderer()?.requestRender();
   }, [rooms, cutY, mutations]);
 
-  // The drawing of this cut: a kept one at once, else made in the background.
+  // The drawing of this cut: a kept one at once, else made in the background. The key holds everything of `wanted`.
   useEffect(() => {
-    if (key === null || cutY === null) return;
+    if (!wanted) return;
+    const { key: made, levels } = wanted;
+    const { cutY: at } = levels;
     const now = shown.current;
     // Another height is another plan; after an edit the last plan stays until the new one is ready.
-    if (now.cutY !== cutY) Object.assign(now, { sheet: null, painter: null, cutY, emptyUntil: performance.now() + EMPTY_MS });
+    if (now.cutY !== at) Object.assign(now, { sheet: null, painter: null, cutY: at, emptyUntil: performance.now() + EMPTY_MS });
     const show = (sheet: PlanSheet) => {
       now.sheet = sheet;
       now.painter = new PlanPainter(sheet);
       usePlan2d.setState({ drawing: 'ready' });
       getGlobalRenderer()?.requestRender();
     };
-    const ready = keptSheet(key);
+    const ready = keptSheet(made);
     if (ready) return show(ready);
     let current = true;
     usePlan2d.setState({ drawing: 'working' });
     const start = setTimeout(() => {
-      void makeSheet(key, cutY, retyped, () => current, show).catch((error: unknown) => {
+      void makeSheet(made, levels, retyped, () => current, show).catch((error: unknown) => {
         if (!current) return;
         // Geometry still on its way to the graphics card comes with a new key; anything else is said in the bar.
         const waits = error instanceof Error && error.name === 'DrawingGeometryPendingError';
@@ -130,7 +133,7 @@ export function AimPlan2dLayer() {
     // The model comes back if the first drawing takes long.
     const interim = setTimeout(() => getGlobalRenderer()?.requestRender(), EMPTY_MS + 20);
     return () => { current = false; clearTimeout(start); clearTimeout(interim); };
-  }, [key, cutY, retyped]);
+  }, [key, retyped]);
 
   useEffect(() => {
     const renderer = getGlobalRenderer();

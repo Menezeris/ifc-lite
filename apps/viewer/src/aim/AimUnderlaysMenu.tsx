@@ -3,33 +3,33 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Ribbon - karta AIM - "Podklady" ako rozbaľovací zoznam (AIM profil `?ui=aim`; doc "Podklady výkresov:
- * ifc-lite vs AIM", doplnok 16. 12. 13:03, Samuel 18 Dec "rozbehni to, všetky"): v AIM nie je náš panel
- * v pravom paneli, podklady sa ovládajú odtiaľto.
+ * Podklady na karte modelu (AIM D-488, Samuel 1 Jan; predtým zoznam na karte AIM, 18 Dec): tlačidlo s počtom zapnutých
+ * výkresov a zoznam výkresov podľa podlaží.
  *
- *   - navrchu prepínač "Zobraziť v 3D" (ten istý stav ako `SET_UNDERLAYS_3D` z chatu, `aimUnderlays3d.ts`);
  *   - výkresy zoskupené podľa podlažia kalibrácie (od najvyššieho), potom podlažia mimo scény, rezy a
- *     neumiestnené (`underlayGroups.ts`); oko pri výkrese = podklad v 3D v tejto relácii (bez zápisu do DB,
- *     ako oko v paneli);
+ *     neumiestnené (`underlayGroups.ts`); zaškrtnutie = podklad v modeli v tejto relácii (bez zápisu do DB,
+ *     ten istý stav ako ikona na karte výkresu a `SET_UNDERLAYS_3D` z chatu, `aimUnderlays3d.ts`);
+ *   - "vedľa" dá výkres do dlaždice vedľa modelu, "otvoriť" na vlastnú kartu;
  *   - neumiestnený výkres: "Umiestniť do modelu" otvorí panel podkladov rovno v kalibrácii; prekalibrovanie,
  *     jemné doladenie a priehľadnosť sú v paneli ("Spravovať podklady").
  *
- * Výkres sa nahráva v Registri (dokument s podlažím), nie tu. Lenivo z `DocumentsRibbonTab`, ktorý podá
- * primitíva ribbonu a menu zo vstupného chunku (docs/FORK_MAINTENANCE.md).
+ * Výkres sa nahráva v Registri (dokument s podlažím), nie tu.
  */
 
 import { useMemo, type ComponentType, type ReactNode } from 'react';
-import { FileText } from 'lucide-react';
+import { ChevronDown, Columns2, FileText, Layers } from 'lucide-react';
+import * as dropdown from '@/components/ui/dropdown-menu';
 import type { RibbonGroup, RibbonContentLargeButton } from '@/components/viewer/ribbon/primitives';
 import { useViewerStore } from '@/store';
 import { useFloorplanView } from '@/hooks/useFloorplanView';
 import { useTranslation, type TranslationKey } from '@/i18n';
 import { useAimUnderlays3d } from './aimUnderlays3d.js';
 import { underlayOn } from './underlaysPlan.js';
-import { toggleAimUnderlay } from './AimUnderlayRowNoteLive';
 import { openUnderlayPanel, requestUnderlayCalibration } from './aimUnderlayPanel';
 import { groupUnderlaysByStorey, type UnderlayGroupKind } from './underlayGroups';
-import { openUnderlayDocument } from './underlayDocument.js';
+import { ensureUnderlayDocument, openUnderlayDocument } from './underlayDocument.js';
+import { docBeside } from './viewTabsApply.js';
+import { cn } from '@/lib/utils';
 import {
   UNDERLAY_STATUSES,
   packageOptions,
@@ -54,35 +54,33 @@ export interface UnderlaysMenuUi {
       className?: string;
       children: ReactNode;
     }>;
-    Item: ComponentType<{ onSelect?: (event: Event) => void; disabled?: boolean; className?: string; children: ReactNode }>;
+    Item: ComponentType<{ onSelect?: (event: Event) => void; disabled?: boolean; className?: string; title?: string; children: ReactNode }>;
     Label: ComponentType<{ className?: string; children: ReactNode }>;
     Separator: ComponentType<Record<string, never>>;
   };
   icon: ComponentType;
 }
 
-/**
- * Výkres aj ako samostatná karta PDF (Samuel 20. 12.): tlačidlo v riadku nezapne podklad, len otvorí kartu.
- */
-function PdfButton({ id, label }: { id: string; label: string }) {
-  return (
-    <button
-      type="button"
-      className="ml-1 inline-flex shrink-0 items-center gap-1 rounded px-1 text-2xs text-muted-foreground hover:bg-muted hover:text-foreground"
-      title={label}
-      aria-label={label}
-      data-aim-underlay-pdf={id}
-      onPointerDown={(e) => e.stopPropagation()}
-      onPointerUp={(e) => e.stopPropagation()}
-      onClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openUnderlayDocument(id);
-      }}
+/** Tlačidlá v riadku výkresu (Samuel 20. 12.): podklad nezapnú, len ukážu PDF vedľa modelu alebo na karte. */
+function RowButtons({ id, Item }: { id: string; Item: UnderlaysMenuUi['menu']['Item'] }) {
+  const { t } = useTranslation();
+  const button = (kind: 'beside' | 'open', Icon: typeof FileText, run: () => void) => (
+    <Item
+      className="inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-2xs text-muted-foreground"
+      title={t(kind === 'open' ? 'aimFork.underlays.openPdf' : 'aimFork.underlays.besideHint')}
+      onSelect={run}
     >
-      <FileText className="h-3 w-3" aria-hidden="true" />
-      PDF
-    </button>
+      <Icon className="h-3 w-3" aria-hidden="true" />
+      <span {...{ [`data-aim-underlay-${kind}`]: id }}>{t(`aimFork.underlays.${kind}`)}</span>
+    </Item>
+  );
+  return (
+    <>
+      {button('beside', Columns2, () => {
+        if (ensureUnderlayDocument(id)) void docBeside(id, (issue) => console.warn('[aim-underlays]', issue));
+      })}
+      {button('open', FileText, () => openUnderlayDocument(id))}
+    </>
   );
 }
 
@@ -154,15 +152,18 @@ const GROUP_LABEL: Record<Exclude<UnderlayGroupKind, 'storey'>, TranslationKey> 
   unplaced: 'aimFork.underlays.groupUnplaced',
 };
 
-export function AimUnderlaysMenu({ ui }: { ui: UnderlaysMenuUi }) {
-  const { Button, menu, icon } = ui;
+const MENU = {
+  Menu: dropdown.DropdownMenu, Trigger: dropdown.DropdownMenuTrigger, Content: dropdown.DropdownMenuContent,
+  CheckboxItem: dropdown.DropdownMenuCheckboxItem, Item: dropdown.DropdownMenuItem, Label: dropdown.DropdownMenuLabel, Separator: dropdown.DropdownMenuSeparator,
+};
+
+/** `menu` is replaced only by the tests (no portal there). */
+export function AimUnderlaysMenu({ menu = MENU as UnderlaysMenuUi['menu'] }: { menu?: UnderlaysMenuUi['menu'] }) {
   const { t } = useTranslation();
   const drawings = useViewerStore((s) => s.underlayDrawings);
-  const panelOpen = useViewerStore((s) => s.underlayPanelVisible);
   const { storeyOptions } = useFloorplanView();
   const hidden = useAimUnderlays3d((s) => s.hidden);
   const overrides = useAimUnderlays3d((s) => s.overrides);
-  const setShown = useAimUnderlays3d((s) => s.setShown);
   const setUnderlaysOn = useAimUnderlays3d((s) => s.setUnderlaysOn);
   const meta = useUnderlayMeta((s) => s.meta);
   const pkg = useUnderlayMeta((s) => s.pkg);
@@ -193,32 +194,28 @@ export function AimUnderlaysMenu({ ui }: { ui: UnderlaysMenuUi }) {
   const statusChoices: StatusFilter[] = ['all', ...UNDERLAY_STATUSES.filter((s) => statuses.has(s))];
   const filtered = pkg !== 'all' || status !== 'all';
   const placed = shown.filter((d) => d.placement).map((d) => d.id);
-  const allOn = !hidden && placed.every((id) => underlayOn(overrides[id]));
-  const anyOn = !hidden && Object.values(overrides).some((o) => underlayOn(o));
+  const isOn = (id: string) => !hidden && underlayOn(overrides[id]);
+  const on = [...drawings.values()].filter((d) => d.placement && isOn(d.id)).map((d) => d.id);
 
   return (
     <menu.Menu>
       <menu.Trigger asChild>
-        <Button
-          icon={icon}
-          contentLabel={t('aimFork.underlays.menuLabel')}
-          contentSource="extension"
-          contentId="aim-underlays-menu"
-          data-ribbon-extension="aim-underlays-menu"
-          tooltip={t('aimFork.underlays.menuHint')}
-          active={anyOn || panelOpen}
-          hasMenu
-        />
+        <button
+          type="button"
+          title={t('aimFork.underlays.menuHint')}
+          aria-label={`${t('aimFork.underlays.menuLabel')} (${on.length})`}
+          className={cn(
+            'flex h-5 shrink-0 items-center gap-0.5 rounded border px-1 text-2xs',
+            on.length > 0 ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'text-muted-foreground hover:bg-muted',
+          )}
+          data-testid="aim-underlays-menu"
+        >
+          <Layers className="size-3" aria-hidden />
+          {on.length > 0 && on.length}
+          <ChevronDown className="size-3" aria-hidden />
+        </button>
       </menu.Trigger>
-      <menu.Content align="start" className="max-h-[28rem] w-80 overflow-y-auto">
-        <menu.CheckboxItem checked={!hidden} onSelect={keepOpen} onCheckedChange={(on) => setShown(on)}>
-          {t('aimFork.underlays3d.label')}
-        </menu.CheckboxItem>
-        {placed.length > 1 && (
-          <menu.CheckboxItem checked={allOn} onSelect={keepOpen} onCheckedChange={() => setUnderlaysOn(placed, !allOn)}>
-            <span data-aim-underlays-all>{t('aimFork.underlays.all', { count: placed.length })}</span>
-          </menu.CheckboxItem>
-        )}
+      <menu.Content align="start" className="max-h-[28rem] w-96 overflow-y-auto">
         {filterable && (
           <div className="space-y-1.5 px-2 py-1.5" data-testid="aim-underlays-filter">
             {packages.length > 0 && (
@@ -260,38 +257,47 @@ export function AimUnderlaysMenu({ ui }: { ui: UnderlaysMenuUi }) {
             {filtered && drawings.size > 0 ? t('aimFork.underlays.filterEmpty') : t('aimFork.underlays.empty')}
           </p>
         )}
-        {groups.map((group) => (
+        {groups.map((group, i) => (
           <div key={group.key} data-aim-underlay-group={group.kind}>
-            <menu.Separator />
+            {(i > 0 || filterable) && <menu.Separator />}
             <menu.Label className="text-xs text-muted-foreground">
               {group.storey ? group.storey.name : t(GROUP_LABEL[group.kind as Exclude<UnderlayGroupKind, 'storey'>])}
             </menu.Label>
             {group.items.map((d) =>
               d.placement ? (
-                <menu.CheckboxItem
-                  key={d.id}
-                  checked={underlayOn(overrides[d.id])}
-                  onSelect={keepOpen}
-                  onCheckedChange={() => toggleAimUnderlay(d.id)}
-                >
-                  <span className="min-w-0 flex-1 truncate" title={d.name} data-aim-underlay={d.id}>{d.name}</span>
-                  {filterable && <RowStatus status={meta.get(d.id)?.status ?? 'reference'} />}
-                  <PdfButton id={d.id} label={t('aimFork.underlays.openPdf')} />
-                </menu.CheckboxItem>
-              ) : (
-                <menu.Item key={d.id} onSelect={() => requestUnderlayCalibration(d.id)} className="pl-8">
-                  <span className="flex min-w-0 flex-1 items-center gap-2" data-aim-underlay={d.id}>
-                    <span className="min-w-0 flex-1 truncate" title={d.name}>{d.name}</span>
-                    <span className="shrink-0 text-2xs text-primary">{t('aimFork.underlays.place')}</span>
+                <div key={d.id} className="flex items-center">
+                  <menu.CheckboxItem
+                    checked={isOn(d.id)}
+                    onSelect={keepOpen}
+                    onCheckedChange={() => setUnderlaysOn([d.id], !isOn(d.id))}
+                    className="min-w-0 flex-1"
+                  >
+                    <span className="min-w-0 flex-1 truncate" title={d.name} data-aim-underlay={d.id}>{d.name}</span>
                     {filterable && <RowStatus status={meta.get(d.id)?.status ?? 'reference'} />}
-                    <PdfButton id={d.id} label={t('aimFork.underlays.openPdf')} />
-                  </span>
-                </menu.Item>
+                  </menu.CheckboxItem>
+                  <RowButtons id={d.id} Item={menu.Item} />
+                </div>
+              ) : (
+                <div key={d.id} className="flex items-center">
+                  <menu.Item onSelect={() => requestUnderlayCalibration(d.id)} className="min-w-0 flex-1 pl-8">
+                    <span className="flex min-w-0 flex-1 items-center gap-2" data-aim-underlay={d.id}>
+                      <span className="min-w-0 flex-1 truncate" title={d.name}>{d.name}</span>
+                      {filterable && <RowStatus status={meta.get(d.id)?.status ?? 'reference'} />}
+                      <span className="shrink-0 text-2xs text-primary">{t('aimFork.underlays.place')}</span>
+                    </span>
+                  </menu.Item>
+                  <RowButtons id={d.id} Item={menu.Item} />
+                </div>
               ),
             )}
           </div>
         ))}
         <menu.Separator />
+        {on.length > 0 ? (
+          <menu.Item onSelect={() => setUnderlaysOn(on, false)}>{t('aimFork.underlays.allOff')}</menu.Item>
+        ) : placed.length > 1 && (
+          <menu.Item onSelect={() => setUnderlaysOn(placed, true)}>{t('aimFork.underlays.all', { count: placed.length })}</menu.Item>
+        )}
         <menu.Item onSelect={() => openUnderlayPanel()}>{t('aimFork.underlays.manage')}</menu.Item>
       </menu.Content>
     </menu.Menu>

@@ -154,13 +154,13 @@ export function useAimViewCommands(bim: BimContext) {
   }, [bim]);
   /**
    * 2D podlažia (`mode=2d`) = ten istý prepínač 3D | 2D ako v lište nad modelom (AIM D-477): kamera zhora a rez
-   * 1,2 m nad podlahou na živom 3D, bez zámku. Uložený pohľad podlažia sa otvára menom (`view`), nie namiesto 2D.
+   * `cutM` nad podlahou (bez neho posledná výška, štandard 1 m) na živom 3D, bez zámku. Uložený pohľad podlažia sa otvára menom (`view`), nie namiesto 2D.
    */
-  const openTop = async (guid: string | undefined, note: (issue: string) => void, look?: PlanLook): Promise<void> => {
+  const openTop = async (guid: string | undefined, note: (issue: string) => void, look?: PlanLook, cutM?: number): Promise<void> => {
     const plan = await loadPlan();
     const target = guid ? storeys.find((s) => s.guid === guid) : plan.planStorey(storeys);
     if (!target) return note(guid ? 'SET_VIEW_MODE: podlažie sa vo vieweri nenašlo' : 'SET_VIEW_MODE: model nemá podlažia');
-    if (!plan.enterPlan(target, { look })) note('SET_VIEW_MODE: rozsah modelu pre rez nie je známy');
+    if (!plan.enterPlan(target, { look, cutM })) note('SET_VIEW_MODE: rozsah modelu pre rez nie je známy');
   };
   const run = (msg: ViewInboundMessage, origin = '*') => {
     switch (msg.type) {
@@ -271,7 +271,7 @@ export function useAimViewCommands(bim: BimContext) {
         const p = withTabs((m) => {
           m.activate('3d');
           if (msg.mode === '3d') { m.beside(null, noteIssue); return; }
-          const top = openTop(storey?.guid, noteIssue, msg.look);
+          const top = openTop(storey?.guid, noteIssue, msg.look, msg.cutM);
           if (msg.mode !== 'split') return top;
           return top.then(() => {
             const shown = usePlan2d.getState().storey;

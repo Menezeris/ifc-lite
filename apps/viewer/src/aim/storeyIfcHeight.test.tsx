@@ -44,7 +44,7 @@ END-ISO-10303-21;`;
 
 afterEach(() => cleanup());
 
-it('a storey 203 m above sea level is listed at 203 m and cut 1.2 m above its floor', async () => {
+it('a storey 203 m above sea level is listed at 203 m and cut at the asked height above its floor', async () => {
   const ifcDataStore = await new IfcParser().parseColumnar(new TextEncoder().encode(STEP).buffer as ArrayBuffer, { disableWorkerScan: true });
   const box = { min: { x: 0, y: 0, z: 0 }, max: { x: 10, y: 8, z: 8 } };
   const model = {
