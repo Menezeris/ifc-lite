@@ -9,6 +9,7 @@ export const aimForkDraftsFr = {
   'aimFork.drafts.title': "Proposition de l'IA",
   'aimFork.drafts.hint': "Une forme grossière seulement, rien n'est encore dans la maquette. Faites-la glisser à sa place, puis approuvez-la.",
   'aimFork.drafts.hintRemove': "Cet élément serait supprimé. Rien n'a encore changé dans la maquette.",
+  'aimFork.drafts.hintFixed': "Conduites et appareils de la proposition à leur taille réelle. Approuvez-la ou renvoyez-la avec une note sur ce qu'il faut changer.",
   'aimFork.drafts.onlyLook': "Une forme grossière seulement. La place est approuvée par une personne qui peut modifier la maquette.",
   'aimFork.drafts.returned': "Renvoyé à l'IA avec la note :",
   'aimFork.drafts.approved': "La place est approuvée. L'IA y dessine l'élément dès que vous lui dites de continuer.",

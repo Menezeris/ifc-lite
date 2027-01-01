@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Crosshair, ExternalLink, Loader2, MessageSquareText, Sparkles, X } from 'lucide-react';
 
 import { type TranslationKey, useTranslation } from '@/i18n';
-import { canCancel, carried, type DraftPart, gripOf, isOpen, type ModelDraft, normalTurn, turned } from './modelDraft.js';
+import { canCancel, carried, type DraftPart, gripOf, isOpen, type ModelDraft, normalTurn, stays, turned } from './modelDraft.js';
 import { closeDraft, decide, place, useModelDrafts } from './modelDraftsStore.js';
 
 const NOTE_MAX = 1000;
@@ -20,7 +20,7 @@ const APPROVE = `${BUTTON} border-green-600/40 bg-green-600/10 text-green-800 ho
 const RETURN = `${BUTTON} border-amber-600/40 bg-amber-500/10 text-amber-800 hover:bg-amber-500/20 dark:text-amber-300`;
 const PLAIN = `${BUTTON} border-border hover:bg-muted`;
 
-function says(draft: ModelDraft, removes: boolean): TranslationKey {
+function says(draft: ModelDraft, removes: boolean, still: boolean): TranslationKey {
   if (!draft.can_decide && isOpen(draft)) return 'aimFork.drafts.onlyLook';
   switch (draft.status) {
     case 'returned': return 'aimFork.drafts.returned';
@@ -28,7 +28,7 @@ function says(draft: ModelDraft, removes: boolean): TranslationKey {
     case 'building': return 'aimFork.drafts.building';
     case 'done': return draft.confirm_url ? 'aimFork.drafts.confirm' : 'aimFork.drafts.done';
     case 'failed': return 'aimFork.drafts.failed';
-    default: return removes ? 'aimFork.drafts.hintRemove' : 'aimFork.drafts.hint';
+    default: return removes ? 'aimFork.drafts.hintRemove' : still ? 'aimFork.drafts.hintFixed' : 'aimFork.drafts.hint';
   }
 }
 
@@ -69,7 +69,7 @@ export function AimModelDraftCard({ draft, parts, held, drafts, movable, onShow 
   const index = drafts.findIndex((d) => d.id === draft.id);
   const go = (by: number) => useModelDrafts.setState({ selected: drafts[(index + by + drafts.length) % drafts.length].id, part: null });
   const removes = parts.every((p) => p.removes);
-  const carriedParts = parts.filter((p) => !p.removes);
+  const carriedParts = parts.filter((p) => !stays(p));
   const grip = gripOf(held.length > 0 ? held : parts);
   const ids = new Set(held.map((p) => p.id));
   const put = (next: DraftPart[]) => { place(draft.id, next); decide(draft, 'move'); };
@@ -105,7 +105,7 @@ export function AimModelDraftCard({ draft, parts, held, drafts, movable, onShow 
       </div>
       {draft.note && <p>{draft.note}</p>}
       <p role="status" className="text-muted-foreground" data-aim-draft-says>
-        {t(says(draft, removes))}{draft.status === 'returned' && draft.comment ? ` "${draft.comment}"` : ''}
+        {t(says(draft, removes, carriedParts.length === 0))}{draft.status === 'returned' && draft.comment ? ` "${draft.comment}"` : ''}
       </p>
       {draft.error && draft.status === 'failed' && <p className="text-destructive">{draft.error}</p>}
       {problem && <p className="text-destructive" data-aim-draft-problem>{t(problem === 'draft_changed' ? 'aimFork.drafts.changed' : 'aimFork.drafts.problem')}</p>}

@@ -27,6 +27,8 @@ export interface DraftPart {
   can_turn: boolean;
   /** Marks an element that goes away; it stays where it is. */
   removes?: boolean;
+  /** A piece of a network (AIM D-495): it stands where its description says. */
+  fixed?: boolean;
 }
 
 export type DraftStatus = 'proposed' | 'returned' | 'approved' | 'building' | 'done' | 'failed' | 'cancelled';
@@ -90,14 +92,17 @@ export const ringOf = (part: DraftPart): Vec2[] => part.outline.map((p) => {
   return [x + part.at[0], y + part.at[1]];
 });
 
-/** `ids` = the parts that move; a marker of a removal never does. */
+/** A marker of a removal and a piece of a network stay where they are. */
+export const stays = (p: Pick<DraftPart, 'removes' | 'fixed'>) => p.removes === true || p.fixed === true;
+
+/** `ids` = the parts that move. */
 export const carried = (parts: readonly DraftPart[], ids: ReadonlySet<string>, by: Vec3): DraftPart[] =>
-  parts.map((p) => (ids.has(p.id) && !p.removes ? { ...p, at: [mm(p.at[0] + by[0]), mm(p.at[1] + by[1]), mm(p.at[2] + by[2])] } : p));
+  parts.map((p) => (ids.has(p.id) && !stays(p) ? { ...p, at: [mm(p.at[0] + by[0]), mm(p.at[1] + by[1]), mm(p.at[2] + by[2])] } : p));
 
 /** Turned together around one point, so several parts keep their arrangement. */
 export const turned = (parts: readonly DraftPart[], ids: ReadonlySet<string>, pivot: Vec2, deg: number): DraftPart[] =>
   parts.map((p) => {
-    if (!ids.has(p.id) || p.removes) return p;
+    if (!ids.has(p.id) || stays(p)) return p;
     const [x, y] = rotate([p.at[0] - pivot[0], p.at[1] - pivot[1]], deg);
     return { ...p, at: [mm(pivot[0] + x), mm(pivot[1] + y), p.at[2]], turn: normalTurn(p.turn + deg) };
   });
