@@ -27,7 +27,7 @@ export interface DraftPart {
   can_turn: boolean;
   /** Marks an element that goes away; it stays where it is. */
   removes?: boolean;
-  /** A piece of a network (AIM D-495): it stands where its description says. */
+  /** A piece of a network (AIM D-513): it stands where its description says. */
   fixed?: boolean;
 }
 

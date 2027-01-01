@@ -35,7 +35,7 @@ describe('the shape of a draft (AIM D-480)', () => {
     assert.deepEqual(ringOf(a)[0].map((v) => Math.round(v * 10) / 10), [2.5, -3]);
   });
 
-  it('leaves the pieces of a network where they are (AIM D-495)', () => {
+  it('leaves the pieces of a network where they are (AIM D-513)', () => {
     const parts = [box({ fixed: true, can_turn: false }), box({ id: 'p2' })];
     assert.deepEqual(carried(parts, all('p1', 'p2'), [1, 0, 0]).map((p) => p.at[0]), [10, 11]);
     assert.equal(turned(parts, all('p1', 'p2'), [0, 0], 90)[0].turn, 0);
