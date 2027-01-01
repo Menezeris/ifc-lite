@@ -7,6 +7,7 @@ import { useTranslation } from '@/i18n';
 import { useViewerStore, type EntityRef } from '@/store';
 import { presentationLayerOwner } from './presentationLayerOwner';
 import { useProductPresentationLayers, type PresentationLayerLoader } from './useProductPresentationLayers';
+import { sendTree } from '@/aim/aimHostActions'; // AIM-FORK
 import { liftStartFold } from '../welcome/useEmptyStartFold';
 
 /** Current model-local layer membership, including authored edits (#9273). */
@@ -29,6 +30,7 @@ export function PresentationLayersSection({ entityRef, loadLookup }: { entityRef
     {layers?.map(layer => <Button key={layer.expressId} type="button" variant="ghost" size="sm"
       className="h-auto w-full justify-start px-0 py-1 text-left font-normal text-primary hover:bg-muted/50 hover:text-primary"
       onClick={() => {
+        if (sendTree('layer')) return; // AIM-FORK: D-497
         const state = useViewerStore.getState();
         state.setHierarchyMode('presentation-layers');
         state.setPanelShownInSidebar('hierarchy', true);

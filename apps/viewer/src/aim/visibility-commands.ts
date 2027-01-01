@@ -15,6 +15,7 @@ import { useViewerStore } from '../store/index.js';
 import { fromGlobalIdFromModels, toGlobalIdFromModels } from '../store/globalId.js';
 import type { InboundMessage, OpsSelector, resolveGuids, resolveSelector } from './bridge-protocol.js';
 import { nextIsolation, type CommandInboundMessage } from './command-protocol.js';
+import { hostShowsProperties } from './aimHostActions.js';
 import { keepSceneForHostSelect } from './host-select-scene.js';
 import { frameRefs, revealGatesForRefs } from './frame-refs.js';
 import { applyPanelView } from './aimPanelView.js';
@@ -193,7 +194,7 @@ export function runVisibilityCommand(
           // Kamera ostáva ako pri kliku: ďalší pokyn ("a ten vedľa") platí na ten istý pohľad.
           clearFocus(bim);
           d.selectPickedGlobalId(toGlobalIdFromModels(useViewerStore.getState().models, found.ref.modelId, found.ref.expressId));
-          if (!keepSceneForHostSelect(Boolean(panel))) useViewerStore.getState().openPanelInHome('properties', 'programmatic');
+          if (!keepSceneForHostSelect(Boolean(panel)) && !hostShowsProperties()) useViewerStore.getState().openPanelInHome('properties', 'programmatic');
           if (panel) return applyPanelView(panel, found.ref, d.noteIssue);
         }));
         return true;
@@ -235,7 +236,7 @@ export function runVisibilityCommand(
       // AIM check 31 Dec (11): a row picked in the host whose element is hidden or outside the isolation comes into view;
       // otherwise the camera flew to an empty place and nothing said the element is hidden.
       if (msg.visible !== true) revealSelected(bim, refs);
-      if (!keepSceneForHostSelect(Boolean(panel))) useViewerStore.getState().openPanelInHome('properties', 'programmatic');
+      if (!keepSceneForHostSelect(Boolean(panel)) && !hostShowsProperties()) useViewerStore.getState().openPanelInHome('properties', 'programmatic');
       d.track(frameRefs(bim, refs, 'SELECT', d.noteIssue));
       if (panel) d.track(applyPanelView(panel, ref, d.noteIssue));
       return true;

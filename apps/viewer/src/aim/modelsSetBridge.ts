@@ -19,7 +19,8 @@ import type { ModelsSetRunner } from './modelsSet.js';
 import { handleEditAllowed } from './aimEditGate.js';
 import { setSavableVersions } from './aimVersionSave.js';
 import { setAimEditAllowed } from './aimUiProfile';
-import { announcedRegister, announcesDigitization, announcesElementHistory, announcesModelCheck, announcesQrLabel, announcesQuickRecord, announcesRecordsGallery, parseHostActions, setHostActionPost, setHostActions } from './aimHostActions.js';
+import { foldPropertiesOfHost } from './ownProperties.js';
+import { announcedRegister, announcesDigitization, announcesElementHistory, announcesModelCheck, announcesProperties, announcesTree, announcesQrLabel, announcesQuickRecord, announcesRecordsGallery, parseHostActions, setHostActionPost, setHostActions } from './aimHostActions.js';
 import { announceModelCheck } from './aimModelCheckStore.js';
 import { handleSiteNotePick } from './siteNotePlace.js';
 
@@ -52,6 +53,7 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
   let runner: ModelsSetRunner | null = null;
   const { models } = bridge;
   setHostActionPost(bridge.post);
+  const unfold = foldPropertiesOfHost(); // AIM D-497
 
   const run = (raw: unknown) => {
     loadModelsSet().then((m) => {
@@ -76,7 +78,7 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
     if (handleSiteNotePick(data)) return true;
     if (typed(data, 'HOST_ACTIONS')) {
       const actions = parseHostActions(data);
-      if (actions) setHostActions(actions, announcesRecordsGallery(data), announcedRegister(data), announcesDigitization(data), announcesQrLabel(data), announcesElementHistory(data), announcesQuickRecord(data));
+      if (actions) setHostActions(actions, announcesRecordsGallery(data), announcedRegister(data), announcesDigitization(data), announcesQrLabel(data), announcesElementHistory(data), announcesQuickRecord(data), announcesProperties(data), announcesTree(data));
       announceModelCheck(announcesModelCheck(data)); // AIM D-405
       return true;
     }
@@ -100,6 +102,7 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
   return {
     handle,
     dispose: () => {
+      unfold();
       setHostActionPost(null);
       void visible?.then((m) => m.stopVisibleWatch());
       announceModelCheck(false);

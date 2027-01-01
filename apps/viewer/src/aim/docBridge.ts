@@ -19,6 +19,7 @@ import { openSheetFromHost, setActive as setDigitizeDoc, useAimDigitize } from '
 import { useViewerStore } from '../store/index.js';
 import { toGlobalIdFromModels } from '../store/globalId.js';
 import { SOURCE, resolveGuids, type InboundMessage, type OutboundMessage } from './bridge-protocol.js';
+import { hostShowsProperties } from './aimHostActions.js';
 import { noteIssue, track } from './command-gate.js';
 import { documentLayout } from './tabs-protocol.js';
 import { useAimViewTabs, withTabs } from './viewTabsStore.js';
@@ -141,7 +142,7 @@ function selectAsClick(guid: string, selectPickedGlobalId: (globalId: number) =>
   const [ref] = resolveGuids(state.models, [guid]);
   if (!ref) return false;
   selectPickedGlobalId(toGlobalIdFromModels(state.models, ref.modelId, ref.expressId));
-  useViewerStore.getState().openPanelInHome('properties', 'programmatic');
+  if (!hostShowsProperties()) useViewerStore.getState().openPanelInHome('properties', 'programmatic');
   return true;
 }
 

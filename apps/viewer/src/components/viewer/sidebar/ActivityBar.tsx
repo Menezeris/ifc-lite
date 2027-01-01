@@ -60,6 +60,7 @@ import { useRightPaneEmpty } from '@/aim/useRightPaneEmpty';
 // <<< AIM-FORK
 // >>> AIM-FORK: less used panels wait in More in the AIM profile (aim/aimUiProfile.ts)
 import { isAimMorePanel, isAimUiProfile } from '@/aim/aimUiProfile';
+import { sendProperties } from '@/aim/aimHostActions';
 // <<< AIM-FORK
 const CustomizeSidebar = lazyChunk(() => import('./CustomizeSidebar').then(module => ({ default: module.CustomizeSidebar })));
 
@@ -112,6 +113,7 @@ export function ActivityBar() {
   const paneEmpty = useRightPaneEmpty();
   const paneClosed = mode === 'collapsed' || paneEmpty;
   const togglePane = () => {
+    if (paneClosed && (paneEmpty || activePanel === 'properties') && sendProperties()) return; // the host has its own (D-497)
     setSidebarMode(paneClosed ? 'expanded' : 'collapsed');
     if (paneEmpty) openInHome('properties');
   };

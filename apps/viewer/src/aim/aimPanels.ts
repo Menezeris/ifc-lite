@@ -8,6 +8,8 @@
  * stavu sú v `aimPanelsPlan.ts`; tento modul sa načíta lenivo prvou správou.
  */
 
+import { sendTree } from './aimHostActions.js';
+import { openPropertiesSlot } from './ownProperties.js';
 import { useViewerStore } from '../store/index.js';
 import { closePanelWindow } from '../services/panel-windows.js';
 import { SIDEBAR_PANEL_FLAGS } from '../store/store-sync.js';
@@ -82,7 +84,8 @@ function closeGenericPanel(s: Store, id: ReturnType<typeof panelIdOf>): void {
 
 function openPanel(s: Store, key: PanelKey): void {
   const id = panelIdOf(key);
-  if (id === 'hierarchy') s.setLeftPanelCollapsed(false);
+  if (id === 'hierarchy') { if (!sendTree('spatial')) s.setLeftPanelCollapsed(false); } // the host may have the tree (D-497)
+  else if (id === 'properties') openPropertiesSlot();
   else s.showWorkspacePanel(id, 'programmatic');
 }
 

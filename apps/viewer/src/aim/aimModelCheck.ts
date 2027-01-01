@@ -8,6 +8,7 @@
  * are those of the person in the platform. State is in `aimModelCheckStore.ts`.
  */
 
+import { openPropertiesSlot } from './ownProperties.js';
 import { useViewerStore } from '@/store';
 import { liftStartFold } from '@/components/viewer/welcome/useEmptyStartFold';
 import { mobilePanelHost } from '@/lib/layout/form-factor';
@@ -190,7 +191,7 @@ export const looksAt = (w: CheckWaiting): boolean =>
 let lifted = false;
 const openColumn = () => {
   lifted = liftStartFold('right') || lifted;
-  useViewerStore.getState().openPanelInHome('properties', 'programmatic');
+  openPropertiesSlot();
 };
 
 /** The run the button opens by itself: of the model in the scene, else the only one somebody waits for, else the only one. One that waits goes first. */

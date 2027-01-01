@@ -8,6 +8,7 @@
  * are those of the person in the platform.
  */
 
+import { openPropertiesSlot } from './ownProperties.js';
 import { useViewerStore } from '@/store';
 import { liftStartFold } from '@/components/viewer/welcome/useEmptyStartFold';
 import { mobilePanelHost } from '@/lib/layout/form-factor';
@@ -82,7 +83,7 @@ function openWanted(docId: string): void {
 let lifted = false;
 export const openList = () => {
   lifted = liftStartFold('right') || lifted;
-  useViewerStore.getState().openPanelInHome('properties', 'programmatic');
+  openPropertiesSlot();
 };
 const foldBack = () => {
   const { startFoldLifted, setStartFoldLifted } = useViewerStore.getState();
