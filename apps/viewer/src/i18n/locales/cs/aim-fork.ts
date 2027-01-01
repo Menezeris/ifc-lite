@@ -222,8 +222,6 @@ export const aimForkCs = {
   "aimFork.docBar.placeHint": "Umístit výkres do modelu: dva body na výkresu a tytéž dva ve 3D",
   "aimFork.docBar.placeNoModel": "Nejprve načtěte model: výkres se umisťuje na některé jeho podlaží",
   "aimFork.docBar.issue": "Téma BCF",
-  "aimFork.docBar.cut": "Řez podle výkresu",
-  "aimFork.docBar.cutHint": "Vodorovný řez 1 m nad podlažím {storey}, kde je výkres umístěn",
   "aimFork.listExport.action": "Stáhnout {format}",
   "aimFork.listExport.hint": "Vyžádáno z chatu AIM: kliknutím stáhnete",
   "aimFork.listExport.dismiss": "Odmítnout nabídku ke stažení",

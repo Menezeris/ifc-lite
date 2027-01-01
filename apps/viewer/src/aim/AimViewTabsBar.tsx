@@ -29,6 +29,8 @@ import { photoTitle } from './siteRecordList.js';
 import { AimPlan2dBar } from './AimPlan2dBar.js';
 import { enterPlan, leavePlan, setPlanPdf } from './plan2d.js';
 import { usePlan2d } from './plan2dStore.js';
+import { AimModelTab, modelTabWidth } from './AimModelTab.js';
+import { isSceneTab } from './viewTabsLayout.js';
 import { AimDocTabActions, docTabActionCount } from './AimDocTabActions.js';
 
 const AimTileGrid = lazy(() => import('./AimTileGrid.js').then((m) => ({ default: m.AimTileGrid })));
@@ -98,11 +100,14 @@ export function AimViewTabsBar() {
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
   }, [moreOpen]);
+  // A document over the whole window hides the model: its tab keeps only 3D | 2D, unlit (check 31 Dec, 25; D-488).
+  const covered = layout === 'single' && !isSceneTab(allTabs.find((x) => x.id === activeId)) && !isSceneTab(allTabs.find((x) => x.id === besideId));
+  const planName = usePlan2d((s) => s.storey?.name ?? null);
   // A document tab is as wide as its name plus its drawing actions (Samuel 16 Dec: the full name readable).
   const underlayDrawings = useViewerStore((s) => s.underlayDrawings);
   const widths = useMemo(
-    () => tabs.map((t) => (t.kind === 'doc' ? docTabWidth(t.label, docTabActionCount(t.docId ? underlayDrawings.get(t.docId)?.placement : null)) : t.kind === 'photo' ? docTabWidth(t.label, 0) : SLOT_PX)),
-    [tabs, underlayDrawings],
+    () => tabs.map((t) => (t.kind === 'doc' ? docTabWidth(t.label, docTabActionCount(t.docId ? underlayDrawings.get(t.docId)?.placement : null)) : t.kind === 'photo' ? docTabWidth(t.label, 0) : t.kind === '3d' ? modelTabWidth(covered, planName) : SLOT_PX)),
+    [tabs, underlayDrawings, covered, planName],
   );
   const fit = useMemo(
     () => fitTabs({
@@ -142,6 +147,8 @@ export function AimViewTabsBar() {
           const Icon = ICON[tab.kind];
           const isActive = tab.id === activeId;
           const isBeside = tab.id === besideId;
+          // For people the tab is the model (D-488); the host and the AI keep calling it 3D.
+          const label = tab.kind === '3d' ? t('aimFork.tabs.model') : tab.label;
           return (
             <div
               key={tab.id}
@@ -155,7 +162,7 @@ export function AimViewTabsBar() {
                 type="button"
                 role="tab"
                 aria-selected={isActive}
-                title={isBeside ? `${tab.label} (vedľa)` : tab.label}
+                title={isBeside ? `${label} (vedľa)` : label}
                 onClick={() => activate(tab.id)}
                 onAuxClick={(e) => { if (e.button === 1 && tab.kind !== '3d') close(tab.id); }}
                 className={cn(
@@ -165,9 +172,10 @@ export function AimViewTabsBar() {
                 )}
               >
                 <Icon className="size-3 shrink-0" aria-hidden />
-                <span className="truncate">{tab.label}</span>
+                <span className="truncate">{label}</span>
                 {isBeside && <span className="text-2xs text-muted-foreground">vedľa</span>}
               </button>
+              {tab.kind === '3d' && <AimModelTab covered={covered} />}
               {tab.kind === 'doc' && tab.docId && <AimDocTabActions docId={tab.docId} />}
               {tab.kind !== '3d' && (
                 <button

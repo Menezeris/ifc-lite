@@ -222,8 +222,6 @@ export const aimForkFr = {
   "aimFork.docBar.placeHint": "Placer ce dessin dans le modèle : deux points sur le dessin et les mêmes deux en 3D",
   "aimFork.docBar.placeNoModel": "Chargez d'abord un modèle : le dessin est placé sur l'un de ses niveaux",
   "aimFork.docBar.issue": "Sujet BCF",
-  "aimFork.docBar.cut": "Coupe selon le dessin",
-  "aimFork.docBar.cutHint": "Coupe horizontale 1 m au-dessus du niveau {storey}, où le dessin est placé",
   "aimFork.listExport.action": "Télécharger {format}",
   "aimFork.listExport.hint": "Demandé depuis le chat AIM : cliquez pour télécharger",
   "aimFork.listExport.dismiss": "Ignorer l’offre de téléchargement",

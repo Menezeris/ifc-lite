@@ -8,6 +8,7 @@
  * write, D-133 start off). A host PDF that is not placed yet starts the 2-point calibration on the document's storey,
  * exactly as the list's Calibrate does (drawing view + calibration draft), and opens the underlay panel that holds
  * the calibration steps until the in-scene calibration tool replaces it.
+ * With the tab bar the switch is on the tab (`placedToo` false, AimDocTabActions.tsx, D-488).
  * Rendered only inside the AIM host.
  */
 
@@ -22,7 +23,7 @@ import { underlayOn } from './underlaysPlan.js';
 import { docBarUnderlayMode, placeTargetStorey } from './docBarUnderlay.js';
 import { DOC_ICON, docButtonClass } from './docToolbar.js';
 
-export function AimDocumentUnderlayToggle({ docId }: { docId: string }) {
+export function AimDocumentUnderlayToggle({ docId, placedToo }: { docId: string; placedToo: boolean }) {
   const { t } = useTranslation();
   const embedded = useAimPanelStore((s) => s.embedded);
   const doc = useViewerStore((s) => s.viewerDocuments.get(docId));
@@ -32,6 +33,7 @@ export function AimDocumentUnderlayToggle({ docId }: { docId: string }) {
   const mode = embedded ? docBarUnderlayMode({ docId, kind: doc?.kind, placed }) : null;
   if (!mode || !doc) return null;
 
+  if (mode === 'toggle' && !placedToo) return null;
   if (mode === 'toggle') {
     return (
       <button

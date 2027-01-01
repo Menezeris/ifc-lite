@@ -9,7 +9,7 @@ import type { Renderer } from '@ifc-lite/renderer';
 import { hitSheet, pickFromPlan, sheetInRect } from './plan2dHit.js';
 import { cutLook, isShown } from './plan2dPaint.js';
 import { calibratedPlan, defaultStorey, planTransform, sameStorey, sheetUp, storeyAt } from './plan2dPick.js';
-import { inBatches, isPlanType, nearCut, toSheet, type PlanPolygon } from './plan2dSheet.js';
+import { addHighWindows, inBatches, inPlan, isHighWindow, isPlanType, swingDoors, toSheet, type PlanLine, type PlanPolygon, type PlanSheet } from './plan2dSheet.js';
 import { panWithPointer } from './planPan.js';
 
 const level = (guid: string, name: string, elevation: number) => ({ guid, name, elevation });
@@ -95,7 +95,7 @@ describe('a click on the plan', () => {
     const pickRect = async () => new Set([77]);
     const renderer = { pick, pickRect } as Pick<Renderer, 'pick' | 'pickRect'> as Renderer;
     let on = true;
-    const back = pickFromPlan(renderer, () => (on ? { sheet: { ...sheet, lines: [], cutLines: [] }, toScreen: [10, 0, 0, 10, 0, 0], cutY: 1.2 } : null));
+    const back = pickFromPlan(renderer, () => (on ? { sheet: { ...sheet, lines: [], cutLines: [], high: { frames: [], walls: [] } }, toScreen: [10, 0, 0, 10, 0, 0], cutY: 1.2 } : null));
     assert.deepEqual(await renderer.pick(10, 1), { expressId: 1, worldXYZ: { x: 1, y: 1.2, z: 0.1 } });
     assert.deepEqual(await renderer.pick(150, 150), { expressId: 77 });
     assert.deepEqual([...await renderer.pickRect(195, 195, 220, 220)], [77, 4]);
@@ -109,12 +109,21 @@ describe('a click on the plan', () => {
 
 describe('the drawing', () => {
   it('takes what the cut touches or stands under it, not spaces and openings', () => {
-    const at = (low: number, high: number, oy = 0) => ({ positions: new Float32Array([0, low, 0, 1, high, 1]), origin: [0, oy, 0] as [number, number, number] });
-    assert.ok(nearCut(at(0, 3), 1.2));
-    assert.ok(nearCut(at(0, 0.8), 1.2));
-    assert.ok(!nearCut(at(2, 3), 1.2));
-    assert.ok(!nearCut(at(-3, -0.3), 1.2));
-    assert.ok(nearCut(at(0, 3, 200), 201.2));
+    const at = (low: number, high: number) => [0, low, 0, 1, high, 1] as const;
+    const first = { cutY: 1, floorY: 0, topY: 3 };
+    assert.ok(inPlan(at(0, 3), 'IfcWall', first));
+    assert.ok(inPlan(at(0, 0.8), 'IfcFurniture', first));
+    assert.ok(!inPlan(at(2, 3), 'IfcBeam', first));
+    // Outdoor stairs and a terrace lie under the floor, the storey below and foundations are not looked at.
+    assert.ok(inPlan(at(-1, -0.3), 'IfcStair', first));
+    assert.ok(!inPlan(at(-4, -1.5), 'IfcWall', first));
+    assert.ok(!inPlan(at(-1, -0.3), 'IfcFooting', first));
+    // The floor leads, not the cut: a higher cut still sees down to it.
+    assert.ok(inPlan(at(-1, -0.3), 'IfcStair', { ...first, cutY: 2.4 }));
+    assert.ok(isHighWindow(at(1.8, 2.4), 'IfcWindow', first));
+    assert.ok(!isHighWindow(at(0.9, 2.4), 'IfcWindow', first));
+    assert.ok(!isHighWindow(at(3.9, 5.4), 'IfcWindow', first));
+    assert.ok(!isHighWindow(at(1.8, 2.4), 'IfcDoor', first));
     assert.ok(isPlanType('IfcWall') && !isPlanType('IfcSpace') && !isPlanType('IfcOpeningElement'));
   });
   it('keeps edges under the cut and drops the hidden ones and doubled outlines', () => {
@@ -124,7 +133,35 @@ describe('the drawing', () => {
       cutPolygons: [{ entityId: 5, ifcType: 'IfcWall', polygon: { outer: [{ x: 0, y: 0 }], holes: [] } }],
       lines: [line(1, 'projection'), line(2, 'cut'), line(3, 'cut', 'visible', true), line(4, 'projection', 'hidden')],
     } as unknown as Parameters<typeof toSheet>[0]);
+    assert.ok(sheet.lines.every((l) => !l.kind));
     assert.deepEqual([sheet.polygons.map((p) => p.id), sheet.lines.map((l) => l.id), sheet.cutLines.map((l) => l.id)], [[5], [1], [3]]);
+  });
+  it('knows a sill from the line where the wall stands', () => {
+    const line = (entityId: number, ifcType: string, depth: number, depthEnd?: number) =>
+      ({ entityId, ifcType, depth, depthEnd, category: 'projection', visibility: 'visible', line: { start: { x: 0, y: 0 }, end: { x: 1, y: 0 } } });
+    const sheet = toSheet({ cutPolygons: [], lines: [line(1, 'IfcWall', 0.1), line(2, 'IfcWall', 1), line(3, 'IfcStair', 0.1), line(4, 'IfcWall', 0.1, 1), line(5, 'IfcCovering', 0.2)] } as unknown as Parameters<typeof toSheet>[0], 0.95);
+    assert.deepEqual(sheet.lines.filter((l) => l.kind === 'sill').map((l) => l.id), [1, 5]);
+  });
+  it('a door with a symbol keeps its body for clicks only, the others keep their edges', () => {
+    const edge = (id: number, kind?: PlanLine['kind']): PlanLine => ({ id, a: { x: 0, y: 0 }, b: { x: 1, y: 0 }, ...(kind ? { kind } : {}) });
+    const sheet: PlanSheet = { polygons: [rect(1, 'IfcDoor', 0, 0, 1, 0.1), rect(2, 'IfcDoor', 5, 0, 6, 0.1)], lines: [edge(1), edge(2)], cutLines: [], high: { frames: [], walls: [] } };
+    swingDoors(sheet, [edge(1, 'symbol')]);
+    assert.deepEqual(sheet.polygons.map((p) => p.quiet), [true, undefined]);
+    assert.deepEqual(sheet.lines.map((l) => [l.id, l.kind]), [[2, undefined], [1, 'symbol']]);
+    assert.equal(hitSheet(sheet, { x: 0.5, y: 0.05 }, 0, ALL), 1);
+  });
+  it('a window above the cut comes with its sill and the walls beside it, and nothing from further away', () => {
+    const empty = (): PlanSheet => ({ polygons: [], lines: [], cutLines: [], high: { frames: [], walls: [] } });
+    const sheet = { ...empty(), polygons: [rect(1, 'IfcWall', 0, 0, 10, 0.3)] };
+    const frame = rect(0, '', 4, -0.5, 5, 0.8).rings[0];
+    const upper = { ...empty(), polygons: [rect(1, 'IfcWall', 0, 0, 4, 0.3), rect(7, 'IfcWindow', 4, 0.1, 5, 0.2)], lines: [
+      { id: 1, a: { x: 4, y: 0 }, b: { x: 5, y: 0 } }, { id: 1, a: { x: 0, y: 0 }, b: { x: 5, y: 0 } },
+    ] };
+    addHighWindows(sheet, upper, [{ id: 7, low: 1.8, high: 2.4, frame }]);
+    assert.deepEqual(sheet.polygons.map((p) => p.id), [1, 7]);
+    assert.deepEqual(sheet.high.walls.map((p) => p.id), [1]);
+    assert.deepEqual(sheet.lines.map((l) => [l.a.x, l.b.x, l.kind]), [[4, 5, 'sill']]);
+    assert.equal(hitSheet(sheet, { x: 4.5, y: 0.15 }, 0, ALL), 7);
   });
   it('is made in batches that never split an element, and stops when a newer one is asked for', async () => {
     const mesh = (expressId: number) => ({ expressId });

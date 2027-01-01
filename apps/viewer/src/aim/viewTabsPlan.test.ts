@@ -136,6 +136,7 @@ describe('záložky viewera (AIM D-132, od D-161 len 3D a dokumenty)', () => {
   it('odkaz z chatu: id, menovka bez veľkosti písmen, id dokumentu', () => {
     const s = syncDocTabs(initialTabs(), [doc('D1')], null);
     assert.strictEqual(resolveTabRef(s, '3D')?.id, '3d');
+    assert.strictEqual(resolveTabRef(s, 'Model')?.id, '3d');
     assert.strictEqual(resolveTabRef(s, 'd1.PDF')?.id, 'doc:D1');
     assert.strictEqual(resolveTabRef(s, 'D1')?.id, 'doc:D1');
     assert.strictEqual(resolveTabRef(s, 'nič'), undefined);

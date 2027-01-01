@@ -235,8 +235,6 @@ export const aimForkEn = {
   'aimFork.docBar.placeHint': 'Place this drawing in the model: pick two points on the drawing and the same two in 3D',
   'aimFork.docBar.placeNoModel': 'Load a model first: the drawing is placed on one of its storeys',
   'aimFork.docBar.issue': 'BCF topic',
-  'aimFork.docBar.cut': 'Cut by drawing',
-  'aimFork.docBar.cutHint': 'Horizontal section 1 m above storey {storey}, where the drawing is placed',
   /** Highlighted download button after an export request from the AIM chat (AIM D-149): the browser needs the user's click. */
   'aimFork.listExport.action': 'Download {format}',
   'aimFork.listExport.hint': 'Requested from the AIM chat: click to download',

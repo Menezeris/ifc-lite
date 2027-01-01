@@ -204,8 +204,8 @@ function drawingOverlayOn(state: State): boolean {
 
 /** 2D z prepínača 3D | 2D: podlažie, vzhľad, výkres pod rezom a stav čistého pôdorysu. */
 function planInfo() {
-  const { storey, look, pdfUnder, drawing } = usePlan2d.getState();
-  return storey ? { storey: storey.name, storey_guid: storey.guid, look, pdf_under: pdfUnder, ...(look === 'clean' ? { drawing } : {}) } : null;
+  const { storey, look, cutM, pdfUnder, drawing } = usePlan2d.getState();
+  return storey ? { storey: storey.name, storey_guid: storey.guid, cut_m: cutM, look, pdf_under: pdfUnder, ...(look === 'clean' ? { drawing } : {}) } : null;
 }
 
 /** `QUERY view_state`: rez, kamera, aktívny pohľad, výber a viditeľnosť (počty aj GUIDy skrytých a izolovaných). Režim 2D/split od D-161 nie je. */

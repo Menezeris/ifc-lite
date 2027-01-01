@@ -12,6 +12,7 @@ import { showSectionCut } from '@/store/section-active';
 import { sectionAxisRange } from '@/lib/section/section-distance';
 import { placementCoordinateInfo } from '@/lib/section/placement-coordinate-info';
 import { totalYupOffset } from '@/lib/geo/coordinate-frame';
+import { PLAN_CUT } from './planProtocol.js';
 import { storeyCutPercent } from './viewCommands.js';
 import { sectionRenderBounds as sectionBoundsWith } from './sectionRange.js';
 import { followStoreyCut, type StoreyCutPlace } from './storeyCutFollow.js';
@@ -21,8 +22,8 @@ type State = ReturnType<typeof useViewerStore.getState>;
 /** Obálka, voči ktorej renderer reže (#63). */
 export const sectionRenderBounds = (state: Parameters<typeof sectionBoundsWith>[0]) => sectionBoundsWith(state, placementCoordinateInfo);
 
-/** Výška rezu nad podlahou pre pohľad zhora, m: štandardný rez pôdorysu. */
-export const TOP_VIEW_CUT_M = 1.2;
+/** Výška rezu nad podlahou pre pohľad zhora, m: štandardný rez pôdorysu (D-488, Samuel 1 Jan: meter nad podlahou). */
+export const TOP_VIEW_CUT_M = PLAN_CUT.standard;
 
 /** Podlažie pre rez: výška podlahy v IFC (m, z `useFloorplanView`) a model, z ktorého je. */
 export interface CutStorey { elevation: number; info: { modelId: string } }
