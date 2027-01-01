@@ -8,6 +8,7 @@
  * are those of the person in the platform. State is in `aimModelCheckStore.ts`.
  */
 
+import { hostShowsProperties } from './aimHostActions.js';
 import { openPropertiesSlot } from './ownProperties.js';
 import { useViewerStore } from '@/store';
 import { liftStartFold } from '@/components/viewer/welcome/useEmptyStartFold';
@@ -320,6 +321,8 @@ export async function showElements(guids: readonly string[], question: string | 
 }
 
 function selected(): void {
+  // the properties of the element are in the panel of the host, the list stays (AIM D-497)
+  if (hostShowsProperties()) return;
   const { open, view } = get();
   const { selectedEntity, models } = useViewerStore.getState();
   if (!open || view === 'element' || !selectedEntity) return;

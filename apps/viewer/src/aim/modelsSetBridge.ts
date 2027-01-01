@@ -18,7 +18,7 @@ import type { BridgeModelsDeps } from './AimBridgeMount.js';
 import type { ModelsSetRunner } from './modelsSet.js';
 import { handleEditAllowed } from './aimEditGate.js';
 import { setSavableVersions } from './aimVersionSave.js';
-import { setAimEditAllowed } from './aimUiProfile';
+import { isAimEditAllowed, setAimEditAllowed } from './aimUiProfile';
 import { foldPropertiesOfHost } from './ownProperties.js';
 import { announcedRegister, announcesDigitization, announcesElementHistory, announcesModelCheck, announcesProperties, announcesTree, announcesQrLabel, announcesQuickRecord, announcesRecordsGallery, parseHostActions, setHostActionPost, setHostActions } from './aimHostActions.js';
 import { announceModelCheck } from './aimModelCheckStore.js';
@@ -28,6 +28,8 @@ let modelsSet: Promise<typeof import('./modelsSet.js')> | null = null;
 const loadModelsSet = () => (modelsSet ??= import('./modelsSet.js'));
 
 let scans: Promise<typeof import('./scansRunner.js')> | null = null;
+let elementTool: Promise<typeof import('./elementTool.js')> | null = null;
+const loadElementTool = () => (elementTool ??= import('./elementTool.js'));
 let visible: Promise<typeof import('./visibleWatchBridge.js')> | null = null;
 const loadVisible = () => (visible ??= import('./visibleWatchBridge.js'));
 
@@ -73,7 +75,15 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
 
   const handle = (data: unknown): boolean => {
     // AIM D-291 point 16: the Author tab and edit tools only for a model open for edits.
-    if (handleEditAllowed(data)) return true;
+    if (handleEditAllowed(data)) {
+      // AIM D-497: the host's Properties show what was changed here and not saved yet
+      if (isAimEditAllowed()) void loadElementTool().then((m) => m.watchEdits(bridge.post)).catch((err: unknown) => console.warn('[aim-bridge] edits failed', err));
+      return true;
+    }
+    if (typed(data, 'ELEMENT_TOOL')) {
+      void loadElementTool().then((m) => m.runElementTool(data, bridge.post)).catch((err: unknown) => console.warn('[aim-bridge] ELEMENT_TOOL failed', err));
+      return true;
+    }
     // AIM D-404: the Quick record asks for the exact place of a record.
     if (handleSiteNotePick(data)) return true;
     if (typed(data, 'HOST_ACTIONS')) {
@@ -107,6 +117,7 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
       void visible?.then((m) => m.stopVisibleWatch());
       announceModelCheck(false);
       setAimEditAllowed(false);
+      void elementTool?.then((m) => m.stopElementTool());
       void scans?.then((m) => m.stopScans());
       setSavableVersions([]);
     },
