@@ -42,7 +42,9 @@ describe('outlines of fittings in the plan', () => {
 
   it('draws the whole outline of a basin, nothing of it hidden by the basin', async () => {
     const whole = 2 * SEGMENTS * Math.sin(Math.PI / SEGMENTS);
-    assert.ok(Math.abs(await visibleEdges('IfcSanitaryTerminal') - whole) < 0.01);
+    const calls: string[] = [];
+    assert.ok(Math.abs(await visibleEdges('IfcSanitaryTerminal', calls) - whole) < 0.01);
+    assert.deepEqual(calls, ['IfcSanitaryTerminal']);
   });
 
   it('leaves a stair its own edges', async () => {
