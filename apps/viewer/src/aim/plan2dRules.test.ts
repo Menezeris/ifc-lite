@@ -181,6 +181,14 @@ describe('the drawing', () => {
     assert.equal(sizes.reduce((a, b) => a + b), 300);
     await assert.rejects(async () => { for await (const _ of inBatches(source, () => false, async () => {}).pass('cut' as never)); }, { name: 'AbortError' });
   });
+  it('rests by the time worked, not after every batch: the source gives each duct alone', async () => {
+    const source = { async *pass() { for (let i = 0; i < 1000; i++) yield [{ expressId: i }]; } } as unknown as Parameters<typeof inBatches>[0];
+    let [clock, rests, batches] = [0, 0, 0];
+    const rest = async () => { rests++; clock += 4; };
+    for await (const _ of inBatches(source, () => true, rest, () => clock).pass('cut' as never)) { batches++; clock += 1; }
+    assert.equal(batches, 1000);
+    assert.ok(rests >= 30 && rests <= 45, `${rests} rests in a second of work`);
+  });
   it('paints walls dark, slabs grey, and respects hiding and isolation', () => {
     assert.deepEqual(['IfcWallStandardCase', 'IfcColumn', 'IfcSlab', 'IfcDoor'].map(cutLook), ['wall', 'wall', 'slab', 'light']);
     assert.ok(!isShown(1, { hidden: new Set([1]), isolated: null }));

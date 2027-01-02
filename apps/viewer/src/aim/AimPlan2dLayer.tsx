@@ -72,11 +72,11 @@ function roomLabels(state: State, meshes: ReadonlyMap<number, MeshData[]>, cutY:
 }
 
 /** What the painter needs in the frame; refs, because a frame is not a render of React. */
-interface Shown { sheet: PlanSheet | null; painter: PlanPainter | null; cutY: number; labels: RoomLabel[]; written: readonly LabelBox[]; emptyUntil: number }
+interface Shown { sheet: PlanSheet | null; painter: PlanPainter | null; cutY: number; floorY: number | null; labels: RoomLabel[]; written: readonly LabelBox[]; emptyUntil: number }
 
 export function AimPlan2dLayer() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const shown = useRef<Shown>({ sheet: null, painter: null, cutY: 0, labels: [], written: [], emptyUntil: 0 });
+  const shown = useRef<Shown>({ sheet: null, painter: null, cutY: 0, floorY: null, labels: [], written: [], emptyUntil: 0 });
   const models = useViewerStore((s) => s.models);
   const geometry = useViewerStore((s) => s.geometryResult);
   const content = useViewerStore((s) => s.geometryContentVersion);
@@ -107,27 +107,29 @@ export function AimPlan2dLayer() {
   useEffect(() => {
     if (!wanted) return;
     const { key: made, levels } = wanted;
-    const { cutY: at } = levels;
+    const { cutY: at, floorY } = levels;
     const now = shown.current;
-    // Another height is another plan; after an edit the last plan stays until the new one is ready.
-    if (now.cutY !== at) Object.assign(now, { sheet: null, painter: null, cutY: at, emptyUntil: performance.now() + EMPTY_MS });
-    const show = (sheet: PlanSheet) => {
+    // Another storey is another plan; after an edit or at another height of the cut the last plan stays until the whole new one is ready.
+    if (now.floorY !== floorY) Object.assign(now, { sheet: null, painter: null, cutY: at, floorY, emptyUntil: performance.now() + EMPTY_MS });
+    const show = (sheet: PlanSheet, full: boolean) => {
       now.sheet = sheet;
+      now.cutY = at;
       now.painter = new PlanPainter(sheet, footprints(placedMeshes, (low, high, type) => (type === 'IfcSpace' ? low <= at && high >= at : inPlan([0, low, 0, 0, high, 0], type, levels))));
-      usePlan2d.setState({ drawing: 'ready' });
+      usePlan2d.setState({ drawing: full ? 'ready' : 'updating' });
       getGlobalRenderer()?.requestRender();
     };
     const ready = keptSheet(made);
-    if (ready) return show(ready);
+    if (ready) return show(ready, true);
     let current = true;
-    usePlan2d.setState({ drawing: 'working' });
+    const fresh = now.painter === null;
+    usePlan2d.setState({ drawing: fresh ? 'working' : 'updating' });
     const start = setTimeout(() => {
-      void makeSheet(made, levels, retyped, () => current, show).catch((error: unknown) => {
+      void makeSheet(made, levels, retyped, () => current, fresh, show).catch((error: unknown) => {
         if (!current) return;
         // Geometry still on its way to the graphics card comes with a new key; anything else is said in the bar.
         const waits = error instanceof Error && error.name === 'DrawingGeometryPendingError';
-        now.sheet = now.painter = null;
-        usePlan2d.setState({ drawing: waits ? 'working' : error instanceof PlanTooBigError ? 'too-big' : 'failed' });
+        if (!waits) now.sheet = now.painter = null;
+        usePlan2d.setState({ drawing: waits ? (now.painter ? 'updating' : 'working') : error instanceof PlanTooBigError ? 'too-big' : 'failed' });
         if (!waits && !(error instanceof PlanTooBigError)) console.warn('[aim-plan-2d] the floor plan could not be drawn', error);
         getGlobalRenderer()?.requestRender();
       });
