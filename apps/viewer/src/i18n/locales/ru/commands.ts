@@ -65,7 +65,7 @@ export const commandsRu = {
   "commands.script.save": "Сохранить скрипт (в редакторе скриптов)",
   "commands.script.undo": "Отменить действие в редакторе скриптов",
   "commands.script.redo": "Повторить действие в редакторе скриптов",
-  "commands.selection.whole": "Выбрать всю сборку или систему, к которой относится часть; с Shift назад",
+  "commands.selection.whole": "Выбрать то, к чему относится часть (сборка, система, группа); с Shift назад",
   "commands.selection.escape": "Отменить текущий шаг, выйти из инструмента, затем очистить выделение (сохраняет видимость)",
   "commands.visibility.hideSelection": "Скрыть выделенное",
   "commands.visibility.showAll": "Показать всё",

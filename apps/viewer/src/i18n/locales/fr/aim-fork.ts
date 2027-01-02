@@ -11,6 +11,7 @@ export const aimForkFr = {
   "aimFork.boxCut.failed": "Échec de la découpe en boîte : l’élément n’a pas de géométrie ou la limite de plans de coupe est atteinte.",
   "aimFork.whole.assembly": "Assemblage entier",
   "aimFork.whole.system": "Système entier",
+  "aimFork.whole.group": "Groupe entier",
   "aimFork.whole.part": "Retour à la partie",
   "aimFork.mobileScene.show3d": "Afficher la vue 3D, les documents restent ouverts",
   "aimFork.mobileScene.backToDocument": "Retour au document ouvert",

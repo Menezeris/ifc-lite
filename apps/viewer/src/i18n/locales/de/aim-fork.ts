@@ -11,6 +11,7 @@ export const aimForkDe = {
   "aimFork.boxCut.failed": "Boxschnitt fehlgeschlagen: Das Element hat keine Geometrie oder die Grenze der Schnittebenen ist erreicht.",
   "aimFork.whole.assembly": "Ganze Baugruppe",
   "aimFork.whole.system": "Ganzes System",
+  "aimFork.whole.group": "Ganze Gruppe",
   "aimFork.whole.part": "Zurück zum Teil",
   "aimFork.mobileScene.show3d": "3D-Ansicht zeigen, die Dokumente bleiben geöffnet",
   "aimFork.mobileScene.backToDocument": "Zurück zum geöffneten Dokument",

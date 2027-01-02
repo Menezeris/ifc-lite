@@ -11,6 +11,7 @@
 import { useViewerStore } from '@/store';
 import { activeSectionPlane } from '@/store/section-active';
 import { AUTO_COLOR_FROM_LIST_ID } from '@/lib/lens/persistence';
+import { selectedGlobalIds } from './selectWhole.js';
 import { describeViewChanges, sectionLabel, type ViewSnapshot } from './viewDelta.js';
 
 /** Stav pohľadu na porovnanie; kamera nie (používateľ ňou hýbe stále). */
@@ -23,7 +24,7 @@ function viewSnapshot(): ViewSnapshot {
     xray: s.ghostExceptEntities ? s.ghostExceptEntities.size : null,
     hidden: s.hiddenEntities.size,
     section: sectionLabel(activeSectionPlane(s)),
-    selection: s.selectedEntityIds.size > 0 ? s.selectedEntityIds.size : s.selectedEntityId !== null ? 1 : 0,
+    selection: selectedGlobalIds(s).length,
     lens: s.activeLensId === null ? null
       : s.activeLensId === AUTO_COLOR_FROM_LIST_ID && lens ? `${lens.name} (${rules} pravidiel)` : (lens?.name ?? s.activeLensId),
   };

@@ -79,7 +79,7 @@ export const commandsEn = {
   'commands.script.redo': 'Redo in the script editor',
 
   // Selection
-  'commands.selection.whole': 'Select the whole assembly or system of the selected part; with Shift back',
+  'commands.selection.whole': 'Select what the selected part belongs to (assembly, system, group); with Shift back',
   'commands.selection.escape': 'Cancel the current step, leave the tool, then clear the selection (keeps visibility)',
 
   // Visibility

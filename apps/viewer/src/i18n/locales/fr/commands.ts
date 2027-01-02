@@ -65,7 +65,7 @@ export const commandsFr = {
   "commands.script.save": "Enregistrer le script (éditeur de scripts)",
   "commands.script.undo": "Annuler dans l’éditeur de scripts",
   "commands.script.redo": "Rétablir dans l’éditeur de scripts",
-  "commands.selection.whole": "Sélectionner l’assemblage ou le système entier de la partie choisie ; avec Maj, retour",
+  "commands.selection.whole": "Sélectionner ce à quoi la partie appartient (assemblage, système, groupe) ; avec Maj, retour",
   "commands.selection.escape": "Annuler l’étape en cours, quitter l’outil, puis effacer la sélection (conserve la visibilité)",
   "commands.visibility.hideSelection": "Masquer la sélection",
   "commands.visibility.showAll": "Tout afficher",

@@ -11,6 +11,7 @@ export const aimForkSk = {
   "aimFork.boxCut.failed": "Rez kvádrom zlyhal: prvok nemá geometriu alebo je dosiahnutý limit rovín rezu.",
   "aimFork.whole.assembly": "Celá zostava",
   "aimFork.whole.system": "Celý systém",
+  "aimFork.whole.group": "Celá skupina",
   "aimFork.whole.part": "Späť na časť",
   "aimFork.mobileScene.show3d": "Zobraziť 3D, dokumenty ostanú otvorené",
   "aimFork.mobileScene.backToDocument": "Späť na otvorený dokument",

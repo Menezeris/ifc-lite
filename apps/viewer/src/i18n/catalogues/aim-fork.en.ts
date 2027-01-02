@@ -13,6 +13,7 @@ export const aimForkEn = {
   'aimFork.boxCut.failed': 'Box cut failed: the element has no geometry or the limit of cutting planes is reached.',
   'aimFork.whole.assembly': 'Whole assembly',
   'aimFork.whole.system': 'Whole system',
+  'aimFork.whole.group': 'Whole group',
   'aimFork.whole.part': 'Back to the part',
   'aimFork.mobileScene.show3d': 'Show the 3D view, the documents stay open',
   'aimFork.mobileScene.backToDocument': 'Back to the open document',

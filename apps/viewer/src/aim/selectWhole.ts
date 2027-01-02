@@ -9,7 +9,8 @@
  */
 
 import { isPressableTarget } from '../lib/keyboard-event.js';
-import { toGlobalIdFromModels } from '../store/globalId.js';
+import { stringToEntityRef } from '../store/entity-ref.js';
+import { fromGlobalIdFromModels, toGlobalIdFromModels } from '../store/globalId.js';
 import { useViewerStore } from '../store/index.js';
 import type { EntityRef } from '../store/types.js';
 import { nextStep, partsOfWhole, wholeSteps, type WholeGraph } from './wholeOf.js';
@@ -19,8 +20,9 @@ let start: { part: EntityRef; now: EntityRef } | null = null;
 
 const same = (a: EntityRef, b: EntityRef) => a.modelId === b.modelId && a.expressId === b.expressId;
 
-function read(modelId: string): { graph: WholeGraph; typeOf: (id: number) => string } | null {
-  const state = useViewerStore.getState();
+type State = ReturnType<typeof useViewerStore.getState>;
+
+function read(modelId: string, state = useViewerStore.getState()): { graph: WholeGraph; typeOf: (id: number) => string } | null {
   const store = state.models.get(modelId)?.ifcDataStore ?? (state.models.size === 0 ? state.ifcDataStore : null);
   return store?.relationships ? { graph: store.relationships, typeOf: (id) => store.entities.getTypeName(id) || '' } : null;
 }
@@ -42,6 +44,25 @@ export function selectWithParts(ref: EntityRef): EntityRef[] {
   state.setSelectedEntityId(own);
   state.setSelectedEntity(ref);
   return members.length > 0 ? members.map((expressId) => ({ modelId: ref.modelId, expressId })) : [ref];
+}
+
+/**
+ * What is selected, as global ids: the parts a selected whole is drawn by are lit in `selectedEntityIds`, yet they are not
+ * selected (Samuel 2 Jan: the panel listed 38 elements instead of the one curtain wall). A part picked on its own stays.
+ */
+export function selectedGlobalIds(state: Pick<State, 'models' | 'ifcDataStore' | 'selectedEntityId' | 'selectedEntityIds' | 'selectedEntitiesSet'>): number[] {
+  const { models, selectedEntityId: primary, selectedEntityIds: lit } = state;
+  if (lit.size === 0) return primary === null ? [] : [primary];
+  const refs = [...state.selectedEntitiesSet].map(stringToEntityRef);
+  const picked = refs.length > 0 ? refs.map((ref) => toGlobalIdFromModels(models, ref.modelId, ref.expressId))
+    : primary !== null && lit.has(primary) ? [primary] : [];
+  const drawnBy = new Set<number>();
+  for (const id of picked) {
+    const ref = fromGlobalIdFromModels(models, id);
+    const model = ref && read(ref.modelId, state as State);
+    if (model) for (const part of partsOfWhole(model.graph, model.typeOf, ref.expressId)) drawnBy.add(toGlobalIdFromModels(models, ref.modelId, part));
+  }
+  return [...new Set([...picked, ...[...lit].filter((id) => !drawnBy.has(id))])];
 }
 
 /** Where the next step from the current selection leads; null = several elements, nothing, or nothing above. */

@@ -11,6 +11,7 @@ export const aimForkIt = {
   "aimFork.boxCut.failed": "Taglio a scatola non riuscito: l’elemento non ha geometria oppure è stato raggiunto il limite dei piani di taglio.",
   "aimFork.whole.assembly": "Assieme intero",
   "aimFork.whole.system": "Sistema intero",
+  "aimFork.whole.group": "Gruppo intero",
   "aimFork.whole.part": "Torna alla parte",
   "aimFork.mobileScene.show3d": "Mostra la vista 3D, i documenti restano aperti",
   "aimFork.mobileScene.backToDocument": "Torna al documento aperto",

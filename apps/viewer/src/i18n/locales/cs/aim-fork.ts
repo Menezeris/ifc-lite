@@ -11,6 +11,7 @@ export const aimForkCs = {
   "aimFork.boxCut.failed": "Řez kvádrem selhal: prvek nemá geometrii nebo je dosažen limit rovin řezu.",
   "aimFork.whole.assembly": "Celá sestava",
   "aimFork.whole.system": "Celý systém",
+  "aimFork.whole.group": "Celá skupina",
   "aimFork.whole.part": "Zpět na část",
   "aimFork.mobileScene.show3d": "Zobrazit 3D, dokumenty zůstanou otevřené",
   "aimFork.mobileScene.backToDocument": "Zpět na otevřený dokument",

@@ -65,7 +65,7 @@ export const commandsIt = {
   "commands.script.save": "Salva lo script (editor degli script)",
   "commands.script.undo": "Annulla nell'editor degli script",
   "commands.script.redo": "Ripristina nell'editor degli script",
-  "commands.selection.whole": "Seleziona l’intero assieme o sistema della parte scelta; con Maiusc indietro",
+  "commands.selection.whole": "Seleziona ciò a cui appartiene la parte (assieme, sistema, gruppo); con Maiusc indietro",
   "commands.selection.escape": "Annulla il passaggio attuale, esci dallo strumento, poi cancella la selezione (mantiene la visibilità)",
   "commands.visibility.hideSelection": "Nascondi selezione",
   "commands.visibility.showAll": "Mostra tutto",

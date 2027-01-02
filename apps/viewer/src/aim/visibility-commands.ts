@@ -249,7 +249,7 @@ export function runVisibilityCommand(
       if (refs.length === 1) {
         // AIM D-525: an assembly or a system has no shape of its own, its parts light up and the camera goes to them.
         const whole = msg.whole === true ? selectWholeOf(ref) : null;
-        if (msg.whole === true && !whole) d.noteIssue('SELECT whole: prvok nie je súčasťou zostavy ani systému, vybraný je len on');
+        if (msg.whole === true && !whole) d.noteIssue('SELECT whole: prvok nie je súčasťou zostavy, systému ani skupiny, vybraný je len on');
         refs = whole ?? selectWithParts(ref);
       } else {
         // Ostatné naraz: rad Ctrl+klikov bol pri stovkách prvkov O(N^2) a APPLIED meškalo (#273).

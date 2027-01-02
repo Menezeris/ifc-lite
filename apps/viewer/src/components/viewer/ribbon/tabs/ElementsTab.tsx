@@ -6,11 +6,12 @@
  * Ribbon · Elements tab — selection actions and class visibility.
  */
 
-import { useCallback, useContext } from 'react';
+import { useCallback, useContext, useMemo } from 'react';
 import { ClassVisibility, CopyGuid, ElementTooltips, EntityActions, FocusSelected, HideSelected, IsolateSelected, Search, Select, DisplayAll, Spatial, Class, Type, Material, Group, Layer } from '@/icons';
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { openSelectedEntityActions, selectedEntityActionTarget } from '../../selected-entity-actions';
 import { useViewerStore } from '@/store';
+import { selectedGlobalIds } from '@/aim/selectWhole'; // AIM-FORK (D-525)
 import { useTranslation } from '@/i18n';
 import { useCopyGlobalId } from '../../properties/useCopyValue';
 import { BimReactContext } from '@/sdk/BimProvider';
@@ -42,9 +43,12 @@ export function ElementsTab() {
   // Selection size uses the multi-select set when present; falls back to
   // the single legacy `selectedEntityId` so the count still reads "1"
   // for the click-to-pick flow that hasn't migrated.
-  const selectionCount = selectedEntityIds.size > 0
-    ? selectedEntityIds.size
-    : (selectedEntityId !== null ? 1 : 0);
+  // AIM-FORK (D-525): the lit parts of a selected assembly or system are not selected themselves.
+  const selectedEntitiesSet = useViewerStore((state) => state.selectedEntitiesSet);
+  const selectionCount = useMemo(
+    () => selectedGlobalIds({ ...useViewerStore.getState(), selectedEntityId, selectedEntityIds, selectedEntitiesSet }).length,
+    [selectedEntityId, selectedEntityIds, selectedEntitiesSet],
+  );
   const hasSelection = selectionCount > 0;
   const hasEntityActionTarget = useViewerStore((state) => selectedEntityActionTarget(state) !== null);
 

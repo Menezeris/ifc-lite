@@ -18,8 +18,9 @@ export function AimWholeChip() {
   if (!step) return null;
   const store = useViewerStore.getState().models.get(step.ref.modelId)?.ifcDataStore;
   const back = step.ref.expressId === step.part.expressId;
-  const system = /(System|Circuit)$/.test(store?.entities.getTypeName(step.ref.expressId) ?? '');
-  const label = t(back ? 'aimFork.whole.part' : system ? 'aimFork.whole.system' : 'aimFork.whole.assembly');
+  const type = store?.entities.getTypeName(step.ref.expressId) ?? '';
+  const kind = /(System|Circuit)$/.test(type) ? 'aimFork.whole.system' : /(Group|Zone|Asset|Inventory)$/.test(type) ? 'aimFork.whole.group' : 'aimFork.whole.assembly';
+  const label = t(back ? 'aimFork.whole.part' : kind);
   const name = back ? '' : store?.entities.getName(step.ref.expressId);
   return (
     <button

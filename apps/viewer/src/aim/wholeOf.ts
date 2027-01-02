@@ -4,9 +4,9 @@
 
 /**
  * What a part belongs to (AIM D-525): the steps Tab goes through from a picked element. Pure, over the relationships of
- * the loaded file: first the assemblies above it (`IfcRelAggregates`: member -> curtain wall, flight -> stair), then the
- * systems it is assigned to (`IfcRelAssignsToGroup`: duct -> distribution system). Storeys and rooms are places, zones and
- * plain groups are lists, neither is a whole made of parts.
+ * the loaded file, one rule whatever the class: first what it is a part of (`IfcRelAggregates`, `IfcRelNests`: member ->
+ * curtain wall, flight -> stair), then every group it is assigned to (`IfcRelAssignsToGroup`: system, zone, plain group)
+ * and the groups of those groups. Storeys and the other places of the spatial structure are where a part is, not a whole.
  */
 
 import { RelationshipType, collectAggregatedDescendants } from '@ifc-lite/data';
@@ -16,7 +16,6 @@ export interface WholeGraph {
 }
 
 const PLACES = /^Ifc(Project|ProjectLibrary|Site|Building|BuildingStorey|Space|SpatialZone|Facility|FacilityPart\w*|Bridge|BridgePart|Road|RoadPart|Railway|RailwayPart|MarineFacility|MarinePart|ExternalSpatialElement)$/i;
-const SYSTEMS = /^Ifc(System|DistributionSystem|DistributionCircuit|BuiltSystem|BuildingSystem)$/i;
 const isPort = (type: string) => /^Ifc(Distribution)?Port$/i.test(type);
 
 /** The element itself, then each whole above it, the nearest first. */
@@ -28,26 +27,27 @@ export function wholeSteps(graph: WholeGraph, typeOf: (id: number) => string, id
     steps.push(parent);
     at = parent;
   }
-  for (const member of steps.slice()) {
+  // `steps` grows while it is read: the groups of an assembly and the group of a group follow in turn.
+  for (const member of steps) {
     for (const group of graph.getRelated(member, RelationshipType.AssignsToGroup, 'inverse')) {
-      if (SYSTEMS.test(typeOf(group)) && !steps.includes(group)) steps.push(group);
+      if (!steps.includes(group)) steps.push(group);
     }
   }
   return steps;
 }
 
-/** The elements a whole is drawn by: its parts, for a system its members with their parts. Ports have no shape. */
+/** The elements a whole is drawn by: its parts, for a group its members with theirs. Ports and inner groups have no shape. */
 export function partsOfWhole(graph: WholeGraph, typeOf: (id: number) => string, id: number): number[] {
-  const parts = new Set(collectAggregatedDescendants(graph, id));
-  if (SYSTEMS.test(typeOf(id))) {
-    for (const member of graph.getRelated(id, RelationshipType.AssignsToGroup, 'forward')) {
-      if (isPort(typeOf(member))) continue;
-      parts.add(member);
-      for (const part of collectAggregatedDescendants(graph, member)) parts.add(part);
+  const parts = new Set<number>();
+  const seen = new Set([id]);
+  for (const at of seen) {
+    const members = graph.getRelated(at, RelationshipType.AssignsToGroup, 'forward');
+    for (const part of [...collectAggregatedDescendants(graph, at), ...members]) {
+      if (!isPort(typeOf(part))) seen.add(part);
     }
+    if (at !== id && members.length === 0) parts.add(at);
   }
-  parts.delete(id);
-  return [...parts].filter((part) => !isPort(typeOf(part)));
+  return [...parts];
 }
 
 /** The next step of the circle, `back` the other way; null when there is nothing above the element. */

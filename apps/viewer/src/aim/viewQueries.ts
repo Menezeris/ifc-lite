@@ -23,6 +23,7 @@ import { percentToWorld, sectionAxisRange } from '@/lib/section/section-distance
 import type { AxisBounds } from '@/lib/section/section-distance';
 import { expandToGeometryBearingIds } from '@/utils/aggregation';
 import { RelationshipType } from '@ifc-lite/data';
+import { selectedGlobalIds } from './selectWhole.js';
 import { summarizeSelection, visibilityGuids, type SelectedEntityInfo } from './selectionSummary.js';
 import { describePanels } from './aimPanelsPlan.js';
 import { panelViewState } from './aimPanelScroll.js';
@@ -230,12 +231,11 @@ export function queryViewState(state: State, g: GuidHelpers) {
     }
   }
   const camera = getGlobalRenderer()?.getCamera();
-  const selected = state.selectedEntityIds.size > 0
-    ? [...state.selectedEntityIds]
-    : state.selectedEntityId !== null ? [state.selectedEntityId] : [];
-  // AIM D-525: several lit elements without the multi-selection are the parts of one selected whole, which is the primary one.
-  const wholeId = selected.length > 1 && state.selectedEntitiesSet.size === 0 ? state.selectedEntityId : null;
-  const bbox = renderBoundsOfIds(state, selected);
+  // AIM D-525: a selected whole is one element; what it is drawn by counts only for its box.
+  const selected = selectedGlobalIds(state);
+  const lit = state.selectedEntityIds.size > 0 ? [...state.selectedEntityIds] : selected;
+  const wholeParts = selected.length === 1 ? lit.length - 1 : 0;
+  const bbox = renderBoundsOfIds(state, lit);
   const guidOf = (id: number) => g.guidForEntity(state.models, resolveEntityRef(id));
   return {
     frame: 'ifc_world', units: 'm',
@@ -244,7 +244,7 @@ export function queryViewState(state: State, g: GuidHelpers) {
     plan_2d: planInfo(),
     section,
     camera: camera ? describeCamera(camera, offset, state.projectionMode) : null,
-    selection: { ...summarizeSelection(selected.map((id) => selectedEntityInfo(state, id, g)), wholeId === null ? null : selectedEntityInfo(state, wholeId, g)), ...(bbox ? { bbox: describeBox(renderBoxToIfc(bbox, offset)) } : {}) },
+    selection: { ...summarizeSelection(selected.map((id) => selectedEntityInfo(state, id, g)), wholeParts), ...(bbox ? { bbox: describeBox(renderBoxToIfc(bbox, offset)) } : {}) },
     hidden_count: state.hiddenEntities.size,
     isolated_count: state.isolatedEntities ? state.isolatedEntities.size : null,
     // GUIDy do stropu mosta: host z nich uloží a obnoví pohľad (AIM D-122); APPLIED ich nenesie.

@@ -65,7 +65,7 @@ export const commandsCs = {
   "commands.script.save": "Uložit skript (editor skriptů)",
   "commands.script.undo": "Zpět v editoru skriptů",
   "commands.script.redo": "Znovu v editoru skriptů",
-  "commands.selection.whole": "Vybrat celou sestavu nebo systém, do kterého část patří; se Shift zpět",
+  "commands.selection.whole": "Vybrat to, do čeho část patří (sestava, systém, skupina); se Shift zpět",
   "commands.selection.escape": "Zrušit aktuální krok, opustit nástroj, potom zrušit výběr (viditelnost zůstane)",
   "commands.visibility.hideSelection": "Skrýt výběr",
   "commands.visibility.showAll": "Zobrazit vše",
