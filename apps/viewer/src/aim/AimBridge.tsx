@@ -312,7 +312,7 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
       setFocusProvider(undefined);
       setChangesProvider(undefined);
       resetCommandState(); // problémy a kroky z predošlej relácie nepatria do ďalšieho APPLIED
-      void visibility?.then((m) => m.forgetFocus());
+      void visibility?.then((m) => m.forgetCommands());
     };
   }, [bim]);
 

@@ -17,6 +17,7 @@ import type { InboundMessage, OpsSelector, resolveGuids, resolveSelector } from 
 import { nextIsolation, type CommandInboundMessage } from './command-protocol.js';
 import { hostShowsProperties } from './aimHostActions.js';
 import { keepSceneForHostSelect } from './host-select-scene.js';
+import { forgetScene, keepScene, returnScene } from './sceneKeep.js';
 import { returnLentRooms } from './provisions.js';
 import { frameRefs, revealGatesForGroup, revealGatesForRefs } from './frame-refs.js';
 import { applyPanelView } from './aimPanelView.js';
@@ -72,6 +73,12 @@ export function focusSummary(): { count: number; guids: string[] } {
 export function forgetFocus(): void {
   focused = [];
   useAimFocusRoomsStore.getState().setFocus([], '');
+}
+
+/** The bridge went away: nothing of its commands holds for the next scene. */
+export function forgetCommands(): void {
+  forgetFocus();
+  forgetScene();
 }
 
 export function clearFocus(bim: BimContext): void {
@@ -300,6 +307,23 @@ export function runVisibilityCommand(
       const refs = refsForOp(d, msg.type, msg);
       if (msg.type === 'ISOLATE_ADD') revealGatesForRefs(refs);
       if (refs.length > 0) changeIsolation(bim, refs, msg.type === 'ISOLATE_ADD' ? 'add' : 'remove');
+      return true;
+    }
+    case 'SCENE_KEEP':
+      keepScene(msg.rest);
+      return true;
+    case 'SCENE_FORGET':
+      forgetScene();
+      return true;
+    case 'SCENE_RETURN':
+      bim.viewer.resetColors();
+      returnScene();
+      // the camera goes back, so an orange highlight of the group does not stay behind it
+      forgetFocus();
+      return true;
+    case 'SCENE_FRAME': {
+      const refs = refsForOp(d, msg.type, msg);
+      if (refs.length > 0) d.track(frameRefs(bim, refs, 'SCENE_FRAME', d.noteIssue, undefined, true));
       return true;
     }
     case 'SHOW_ALL':

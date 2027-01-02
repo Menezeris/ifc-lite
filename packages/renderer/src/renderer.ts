@@ -2712,9 +2712,9 @@ export class Renderer {
                 const instancedTransparent = (instancePool !== null || visibleInstanced.length > 0) && this.scene.hasTransparentInstances() && instancedTransparentPipeline !== null;
                 holdGlass(transparentBatches.length + transparentMeshes.length > 0 || instancedTransparent);
                 if (instancedTransparent) {
-                    this.pipeline.writeRawUniforms(tpl, MESH_FLAG_RTE_DRAWABLE | 0x4 | 0x8);
+                    this.pipeline.writeRawUniforms(tpl, MESH_FLAG_RTE_DRAWABLE | 0x4 | 0x8, this.pipeline.instancedTransparentUniforms.target()); // AIM-FORK (D-520)
                     bindPipeline(instancedTransparentPipeline);
-                    pass.setBindGroup(0, this.pipeline.getBindGroup());
+                    pass.setBindGroup(0, this.pipeline.instancedTransparentUniforms.group());
                     pass.setBindGroup(1, this.pipeline.getEnvironmentBindGroup());
                     bindSectionExclusions(pass, device, 2);
                     if (instancePool) frameDrawCalls += instancePool.draw(pass);

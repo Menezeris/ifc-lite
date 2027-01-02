@@ -18,9 +18,10 @@ export const SOURCE = 'aim-bridge' as const;
  * viewer; `host_actions` = the AIM ribbon group "Models" sends HOST_ACTION; `aim_properties` = AIM_PROPERTIES_LOAD
  * is read (D-249); `note_place` = SITE_NOTE_PICK begins the place mode of a record (D-404);
  * `visible_watch` = VISIBLE_WATCH is answered by VISIBLE_ELEMENTS (D-424); `model_drafts` = AIM_MODEL_DRAFTS is
- * drawn and answered by MODEL_DRAFT_DECIDE (D-480). Additive, older hosts ignore it.
+ * drawn and answered by MODEL_DRAFT_DECIDE (D-480); `scene_return` = SCENE_KEEP, SCENE_RETURN, SCENE_FORGET and
+ * SCENE_FRAME are read (D-520). Additive, older hosts ignore it.
  */
-export const VIEWER_CAPABILITIES = ['models_set', 'host_actions', 'aim_properties', 'photo_camera', 'note_place', 'visible_watch', 'model_drafts'] as const;
+export const VIEWER_CAPABILITIES = ['models_set', 'host_actions', 'aim_properties', 'photo_camera', 'note_place', 'visible_watch', 'model_drafts', 'scene_return'] as const;
 
 export type ViewerCapability = (typeof VIEWER_CAPABILITIES)[number];
 

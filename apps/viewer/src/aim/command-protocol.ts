@@ -21,6 +21,11 @@ export type CommandInboundMessage =
   | { source: typeof SOURCE; type: 'ACK_REQUEST'; cmdId: string }
   | { source: typeof SOURCE; type: 'CLEAR_FOCUS' }
   | { source: typeof SOURCE; type: 'CLEAR_SELECTION' }
+  /** AIM D-520: the scene before the host shows a group alone, and its way back (`sceneKeep.ts`). `rest` = the group hides or fades the rest. */
+  | { source: typeof SOURCE; type: 'SCENE_KEEP'; rest: boolean }
+  | { source: typeof SOURCE; type: 'SCENE_FORGET' | 'SCENE_RETURN' }
+  /** AIM D-520: moves the camera to the elements, without colouring or selecting them. */
+  | { source: typeof SOURCE; type: 'SCENE_FRAME'; guids: string[] }
   | { source: typeof SOURCE; type: 'ISOLATE_ADD' | 'ISOLATE_REMOVE'; guids?: string[]; selector?: OpsSelector };
 
 /** Viewer -> host: príkazy pred `ACK_REQUEST` sú vykonané; `issues` = čo sa vykonať nedalo. */
@@ -44,7 +49,13 @@ export function isCommandMessage(data: unknown): data is CommandInboundMessage {
       return isCmdId(m.cmdId);
     case 'CLEAR_FOCUS':
     case 'CLEAR_SELECTION':
+    case 'SCENE_FORGET':
+    case 'SCENE_RETURN':
       return true;
+    case 'SCENE_KEEP':
+      return typeof m.rest === 'boolean';
+    case 'SCENE_FRAME':
+      return Array.isArray(m.guids) && m.guids.length > 0 && isInboundMessage({ ...m, type: 'ISOLATE' });
     case 'ISOLATE_ADD':
     case 'ISOLATE_REMOVE':
       // Cieľ ako pri ISOLATE (GUIDy alebo selektor) - tá istá kontrola; tu je povinný.

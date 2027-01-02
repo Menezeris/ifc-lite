@@ -10,6 +10,7 @@ import { sectionExclusions, withSectionExclusions } from './section-exclusions.j
 import { WebGPUDevice } from './device.js';
 import { OpaqueVisibilityPass } from './opaque-visibility-pass.js';
 import { mainShaderSource } from './shaders/main.wgsl.js';
+import { InstancedTransparentUniforms } from './instanced-pass-uniforms.js';
 import { ghostShaderSource } from './shaders/ghost.wgsl.js';
 import { INSTANCED_VERTEX_BUFFERS, MESH_VERTEX_BUFFERS, QUANTIZED_VERTEX_BUFFERS, TEXTURED_HIGHLIGHT_VERTEX_BUFFERS } from './instanced-vertex-layout.js';
 import { OpaqueDrawVariants, type OpaqueDrawKind, type OpaqueDrawMode } from './opaque-draw-variants.js';
@@ -81,6 +82,7 @@ export class RenderPipeline {
     private sampleCount: number = 4;  // MSAA sample count
     private uniformBuffer: GPUBuffer;
     private bindGroup: GPUBindGroup;
+    readonly instancedTransparentUniforms: InstancedTransparentUniforms; // AIM-FORK (D-520): the sub-pass's own row, instanced-pass-uniforms.ts
     private bindGroupLayout: GPUBindGroupLayout;  // Explicit layout shared between pipelines
     // Global lighting environment at group(1): one small uniform buffer,
     // bound once per pass, shared by every pipeline derived from the main
@@ -512,7 +514,7 @@ export class RenderPipeline {
             },
             multisample: { count: this.sampleCount },
         } as GPURenderPipelineDescriptor, texturedShaderSource);
-        // Create bind group using the explicit bind group layout
+        this.instancedTransparentUniforms = new InstancedTransparentUniforms(this.device, this.bindGroupLayout, this.getUniformBufferSize());
         this.bindGroup = this.device.createBindGroup({
             layout: this.bindGroupLayout,
             entries: [
@@ -614,19 +616,15 @@ export class RenderPipeline {
         return this.quantizedPipelines[kind] ?? null;
     }
 
-    writeRawUniforms(data: Float32Array, extraFlagsX = 0): void {
-        this.device.queue.writeBuffer(this.uniformBuffer, 0, data);
+    writeRawUniforms(data: Float32Array, extraFlagsX = 0, buffer = this.uniformBuffer): void {
+        this.device.queue.writeBuffer(buffer, 0, data);
         // OR extra bits into flags.x (u32 at byte 176) WITHOUT mutating the caller's
         // shared template buffer. Used to mark the instanced passes: bit 2 = instanced
         // pass, bit 3 = transparent instanced sub-pass (the shader routes per-instance
         // opacity off these).
         if (extraFlagsX !== 0) {
             const baseFlagsX = new Uint32Array(data.buffer, data.byteOffset + MESH_FLAGS_BYTE_OFFSET, 1)[0];
-            this.device.queue.writeBuffer(
-                this.uniformBuffer,
-                MESH_FLAGS_BYTE_OFFSET,
-                new Uint32Array([baseFlagsX | extraFlagsX]),
-            );
+            this.device.queue.writeBuffer(buffer, MESH_FLAGS_BYTE_OFFSET, new Uint32Array([baseFlagsX | extraFlagsX]));
         }
     }
 
@@ -940,7 +938,7 @@ export class RenderPipeline {
         this.multisampleTexture?.destroy();
         this.multisampleTexture = null;
         this.multisampleTextureView = null;
-        this.uniformBuffer.destroy();
+        this.uniformBuffer.destroy(); this.instancedTransparentUniforms.destroy();
         this.environmentBuffer.destroy();
         this.shadowUniformBuffer.destroy();
         this.selectionColorUniform.destroy();
