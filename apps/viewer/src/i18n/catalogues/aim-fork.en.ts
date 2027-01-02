@@ -303,7 +303,7 @@ export const aimForkEn = {
   'aimFork.platformValues.assetCode': 'Asset code',
   'aimFork.platformValues.earlierGuid': 'Earlier GlobalId',
   'aimFork.platformValues.earlierGuidHint': 'The element had another GlobalId in an earlier version of the model',
-  'aimFork.records.pinsLost': "No pin: {count}. The place of these records is in none of the loaded models. Find them in the information register.",
+  'aimFork.records.pinsLost': "Photos and notes with no place in the model: {count}. Find them in the information register.",
   'aimFork.records.pinsLostClose': "Close",
   'aimFork.records.moveHint': "Click the new place or drag the pin.",
   'aimFork.records.moveHintInside': "Click the new place or drag the pin. It stays inside its room or element.",

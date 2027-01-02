@@ -94,19 +94,27 @@ export function AimPlanSiteNotePins({ docId, page }: { docId: string; page: numb
   );
 }
 
-/** The "Pins" toggle is on and some records have no place in the scene: say how many and where to find them (D-362). */
+/**
+ * Some photos and notes have no place in the scene: say how many and where to find them (D-362). Only as an answer to
+ * the person, who has just switched the pins on or asked to move such a pin; never by itself (D-526).
+ */
 export function AimLostPinsNotice({ lost }: { lost: number }) {
   const { t } = useTranslation();
-  const visible = useCapturePinsStore((s) => s.visible);
+  const asked = useCapturePinsStore((s) => s.visible && s.sayLost);
+  const closeLost = useCapturePinsStore((s) => s.closeLost);
   // The host asked to move a pin that has no place: the edit cannot begin, so say why.
-  const editing = useCapturePinEdit((s) => s.id !== null && s.draft === null);
+  const editing = useCapturePinEdit((s) => (s.draft === null ? s.id : null));
   // The card of a running edit stands at the same spot.
   const moving = useCapturePinEdit((s) => s.draft !== null);
   const loading = useViewerStore((s) => s.loading);
   const hasModel = useViewerStore((s) => s.models.size > 0);
-  const [closedAt, setClosedAt] = useState(0);
-  // Closed for this many records; a further one says it again.
-  if (!(visible || editing) || moving || loading || !hasModel || lost <= closedAt) return null;
+  const [closedEdit, setClosedEdit] = useState<string | null>(null);
+  const stuck = editing !== null && editing !== closedEdit;
+  if (!(asked || stuck) || moving || loading || !hasModel || lost === 0) return null;
+  const close = () => {
+    closeLost();
+    setClosedEdit(editing);
+  };
   return (
     <div
       className="pointer-events-auto absolute bottom-3 left-1/2 z-20 flex max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-md border bg-background/95 px-3 py-1.5 text-xs shadow"
@@ -115,7 +123,7 @@ export function AimLostPinsNotice({ lost }: { lost: number }) {
     >
       <MapPinOff className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
       <span>{t('aimFork.records.pinsLost', { count: lost })}</span>
-      <button type="button" onClick={() => setClosedAt(lost)} aria-label={t('aimFork.records.pinsLostClose')} className="rounded p-0.5 hover:bg-muted">
+      <button type="button" onClick={close} aria-label={t('aimFork.records.pinsLostClose')} className="rounded p-0.5 hover:bg-muted">
         <X className="size-3.5" aria-hidden />
       </button>
     </div>

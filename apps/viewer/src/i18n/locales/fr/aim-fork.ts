@@ -285,7 +285,7 @@ export const aimForkFr = {
   "aimFork.platformValues.assetCode": "Code du bien",
   "aimFork.platformValues.earlierGuid": "GlobalId précédent",
   "aimFork.platformValues.earlierGuidHint": "L'élément avait un autre GlobalId dans une version antérieure du modèle",
-  "aimFork.records.pinsLost": "Sans repère : {count}. Le lieu de ces notes n'est dans aucun des modèles chargés. Elles sont dans le registre d'informations.",
+  "aimFork.records.pinsLost": "Photos et notes sans lieu dans le modèle : {count}. Elles sont dans le registre d'informations.",
   "aimFork.records.pinsLostClose": "Fermer",
   'aimFork.records.moveHint': "Cliquez sur le nouvel emplacement ou faites glisser le repère.",
   'aimFork.records.moveHintInside': "Cliquez sur le nouvel emplacement ou faites glisser le repère. Il reste dans sa pièce ou son élément.",
