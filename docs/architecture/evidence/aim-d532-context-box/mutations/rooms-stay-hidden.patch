@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/sceneKeep.ts a/apps/viewer/src/aim/sceneKeep.ts
+index 369361d5..798675d2 100644
+--- b/apps/viewer/src/aim/sceneKeep.ts
++++ a/apps/viewer/src/aim/sceneKeep.ts
+@@ -69,7 +69,7 @@ export function returnScene(): boolean {
+   state.restoreVisibilityState(before);
+   const typeVisibility = { ...state.typeVisibility };
+   // The box switches the rooms off itself, so after it both states come back.
+-  for (const key of ROOM_CLASSES) if (!before.rooms[key]) typeVisibility[key] = before.rooms[key];
++  for (const key of ROOM_CLASSES) if (!before.rooms[key] || before.cuts) typeVisibility[key] = before.rooms[key];
+   useViewerStore.setState({ typeVisibility });
+   if (before.cuts) {
+     useViewerStore.setState({ sectionPlane: before.cuts.active, inactiveSectionPlanes: [...before.cuts.others], sectionUndo: null });

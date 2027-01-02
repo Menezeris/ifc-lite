@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/sceneKeep.ts a/apps/viewer/src/aim/sceneKeep.ts
+index b28793e9..798675d2 100644
+--- b/apps/viewer/src/aim/sceneKeep.ts
++++ a/apps/viewer/src/aim/sceneKeep.ts
+@@ -51,7 +51,7 @@ export function keepScene(rest: boolean): void {
+ export function keepCuts(): void {
+   if (!kept || kept.cuts) return;
+   const { sectionPlane, inactiveSectionPlanes } = useViewerStore.getState();
+-  kept.cuts = { active: sectionPlane, others: [] };
++  kept.cuts = { active: sectionPlane, others: inactiveSectionPlanes };
+ }
+ 
+ /** Another command took the scene over, or the bridge ended: what was before no longer matters. */
