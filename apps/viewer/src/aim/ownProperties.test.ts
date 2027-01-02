@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { useViewerStore } from '../store/index.js';
 import { announcesProperties, announcesTree, sendProperties, sendTree, setHostActionPost, setHostActions } from './aimHostActions.js';
+import { formFactorState } from '../test/form-factor-state.js';
 import { foldPropertiesOfHost, openPropertiesSlot, showsViewerProperties } from './ownProperties.js';
 
 const state = () => useViewerStore.getState();
@@ -61,6 +62,24 @@ describe('Properties of the host (AIM D-497)', () => {
     state().setSidebarMode('collapsed');
     state().showWorkspacePanel('properties');
     assert.equal(showsViewerProperties(state()), false);
+  });
+
+  it('does the same with the sheet of a phone', () => {
+    useViewerStore.setState({ ...formFactorState(true) });
+    try {
+      announce(true);
+      state().showWorkspacePanel('properties');
+      assert.equal(state().rightPanelCollapsed, true);
+      state().showWorkspacePanel('bcf');
+      assert.equal(state().rightPanelCollapsed, false);
+      openPropertiesSlot();
+      assert.equal(state().rightPanelCollapsed, false);
+      state().setRightPanelCollapsed(true);
+      state().showWorkspacePanel('properties');
+      assert.equal(state().rightPanelCollapsed, true);
+    } finally {
+      useViewerStore.setState({ ...formFactorState(false) });
+    }
   });
 
   it('folds Hierarchy while the host has the tree, and asks the host for it in an order (AIM D-497)', () => {

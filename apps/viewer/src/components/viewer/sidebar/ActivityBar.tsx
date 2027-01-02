@@ -60,7 +60,7 @@ import { useRightPaneEmpty } from '@/aim/useRightPaneEmpty';
 // <<< AIM-FORK
 // >>> AIM-FORK: less used panels wait in More in the AIM profile (aim/aimUiProfile.ts)
 import { isAimMorePanel, isAimUiProfile } from '@/aim/aimUiProfile';
-import { sendProperties } from '@/aim/aimHostActions';
+import { hostShowsTree, sendProperties, useAimHostActions } from '@/aim/aimHostActions';
 // <<< AIM-FORK
 const CustomizeSidebar = lazyChunk(() => import('./CustomizeSidebar').then(module => ({ default: module.CustomizeSidebar })));
 
@@ -76,6 +76,7 @@ const ALT_KEY = new Map<WorkspacePanelId, string>(
  *  viewer: the registry's takeover gate, plus Properties and Hierarchy whose
  *  own empty states the welcome tour anchors (`panelModelGateMode`). */
 function needsModel(id: WorkspacePanelId): boolean {
+  if (id === 'hierarchy' && hostShowsTree()) return false; // AIM-FORK: the tree of the host is there without a model (D-497)
   return panelModelGateMode(id) === 'takeover' || id === 'properties' || id === 'hierarchy' || id === 'measurements';
 }
 
@@ -105,6 +106,7 @@ export function ActivityBar() {
   const setPanelShownInSidebar = useViewerStore((s) => s.setPanelShownInSidebar);
   const reorder = useViewerStore((s) => s.reorderSidebarPanel);
   const viewerEmpty = useViewerStore(isViewerEmpty);
+  const hostTree = useAimHostActions((s) => s.hostTree); // AIM-FORK: read by needsModel
 
   const { isOpen, panelLocation, toggle, openInHome, floatPanel, popOutPanel, activePanel, floatingIds, poppedIds } = usePanelControls();
   // The start screen folds a Properties-only pane (`SidebarDock`).
@@ -176,7 +178,7 @@ export function ActivityBar() {
         waits: viewerEmpty || isAimUiProfile() ? (id) => (viewerEmpty && needsModel(id)) || isAimMorePanel(id) : null,
         // <<< AIM-FORK
       })),
-    [customizing, entries, listHeight, primaryId, rendered, tourRailAnchor, viewerEmpty],
+    [customizing, entries, listHeight, primaryId, rendered, tourRailAnchor, viewerEmpty, hostTree], // AIM-FORK: hostTree
   );
 
   const onIconClick = (id: WorkspacePanelId) => {

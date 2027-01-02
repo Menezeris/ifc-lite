@@ -27,6 +27,7 @@ import type { EntityRef } from '@ifc-lite/sdk';
 import { revealGatesForGroup, revealGatesForRefs } from './frame-refs.js';
 import { legendPanelRect, type LegendSize } from './aimLensPlan.js';
 import { useAimLegendStore } from './aimLegendStore.js';
+import { returnLentRooms } from './provisions.js';
 
 type State = ReturnType<typeof useViewerStore.getState>;
 
@@ -41,8 +42,10 @@ export function revealGatesFor(globalIds: Iterable<number>, group = false): void
     const ref = fromGlobalIdFromModels(models, id);
     if (ref) refs.push(ref);
   }
-  if (group) revealGatesForGroup(refs);
-  else revealGatesForRefs(refs);
+  if (group) {
+    returnLentRooms();
+    revealGatesForGroup(refs);
+  } else revealGatesForRefs(refs);
 }
 
 /**

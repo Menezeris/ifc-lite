@@ -174,7 +174,7 @@ export function runVisibilityCommand(
       // Priesvitný objem splynie s farbou miestnosti, preto aj nepriesvitná výplň podstavy (3D aj zhora, #319).
       const state = useViewerStore.getState();
       useAimFocusRoomsStore.getState().setFocus(volumes.map((r) => toGlobalIdFromModels(state.models, r.modelId, r.expressId)), d.FOCUS_COLOR);
-      if (msg.frame !== false) d.track(frameRefs(bim, refs, 'FOCUS', d.noteIssue));
+      if (msg.frame !== false) d.track(frameRefs(bim, refs, 'FOCUS', d.noteIssue, undefined, true));
       return true;
     }
     case 'SELECT': {
@@ -288,6 +288,8 @@ export function runVisibilityCommand(
     }
     case 'ISOLATE': {
       const refs = refsForOp(d, msg.type, msg);
+      // The rooms the group before brought (a zone) do not stay over the next one.
+      returnLentRooms();
       revealGatesForGroup(refs);
       if (refs.length > 0) isolateExactly(bim, refs);
       if (refs.length > 0 && msg.frame === true) d.track(frameRefs(bim, refs, 'ISOLATE', d.noteIssue, undefined, true));

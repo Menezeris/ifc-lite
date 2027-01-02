@@ -10,6 +10,7 @@
  * reset of the layout), it folds while the host has the tree; who asks for the tree gets the host's (`sendTree`).
  */
 
+import { activeBottomPanel } from '../lib/panels/bottom-panels.js';
 import { useViewerStore } from '../store/index.js';
 import { hostShowsProperties, hostShowsTree, useAimHostActions } from './aimHostActions.js';
 import { sideDockedPanels } from './aimSideDock.js';
@@ -26,6 +27,14 @@ export function showsViewerProperties(s: State): boolean {
   return primary === 'properties' && secondary === null;
 }
 
+/** Whether the phone layout shows Properties: one sheet for all, where a panel of the bottom strip comes first. */
+function showsSheetProperties(s: State): boolean {
+  return s.isMobile && !s.rightPanelCollapsed && activeBottomPanel(s) === null && s.sidebarActivePanel === 'properties';
+}
+
+/** The slot is in sight, in the column of the desktop or in the sheet of the phone. */
+const showsSlot = (s: State): boolean => (s.isMobile ? showsSheetProperties(s) : showsViewerProperties(s));
+
 /** Opens the slot of Properties in the viewer although the host has its own panel. */
 export function openPropertiesSlot(): void {
   wanted = true;
@@ -35,11 +44,14 @@ export function openPropertiesSlot(): void {
 /** Folds the column whenever it falls back to Properties the host shows; returns the end of it. */
 export function foldPropertiesOfHost(): () => void {
   const fold = (s: State) => {
-    if (hostShowsProperties() && !wanted && showsViewerProperties(s)) s.setSidebarMode('collapsed');
+    if (hostShowsProperties() && !wanted && showsSlot(s)) {
+      if (s.isMobile) s.setRightPanelCollapsed(true);
+      else s.setSidebarMode('collapsed');
+    }
     if (hostShowsTree() && !s.leftPanelCollapsed) s.setLeftPanelCollapsed(true);
   };
   const offStore = useViewerStore.subscribe((s, prev) => {
-    if (wanted && showsViewerProperties(prev) && !showsViewerProperties(s)) wanted = false;
+    if (wanted && showsSlot(prev) && !showsSlot(s) && prev.isMobile === s.isMobile) wanted = false;
     fold(s);
   });
   const offActions = useAimHostActions.subscribe(() => fold(useViewerStore.getState()));
