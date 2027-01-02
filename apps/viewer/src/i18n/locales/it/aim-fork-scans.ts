@@ -36,4 +36,10 @@ export const aimForkScansIt = {
   "aimFork.scans.restart": "Ricomincia",
   "aimFork.scans.flip": "La scansione è coricata",
   "aimFork.scans.cancel": "Annulla",
+  "aimFork.scans.card": "Scansione",
+  "aimFork.scans.hide": "Nascondi",
+  "aimFork.scans.hideHint": "Nasconde la scansione. Resta caricata e torna subito.",
+  "aimFork.scans.remove": "Rimuovi",
+  "aimFork.scans.removeHint": "Rimuove la scansione dalla vista. Il file resta nel registro.",
+  "aimFork.scans.close": "Chiudi",
 } satisfies Catalogue;

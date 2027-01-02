@@ -2295,6 +2295,10 @@
     "value": "Surface",
     "reason": "The French word is spelled the same."
   },
+  "aimFork.scans.card": {
+    "value": "Scan",
+    "reason": "The French word is spelled the same."
+  },
   "aimFork.scans.points": {
     "value": "Points",
     "reason": "The French word is spelled the same."

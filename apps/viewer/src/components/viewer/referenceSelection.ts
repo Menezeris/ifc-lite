@@ -4,6 +4,7 @@
 import { refuseCaptureHeldPick } from '@/lib/viewport-capture';
 import type { PickOptions, PickResult, Renderer } from '@ifc-lite/renderer';
 import { useViewerStore } from '@/store';
+import { useAimScans } from '@/aim/aimScans'; // AIM-FORK: this line, a click on a scan (AIM D-479)
 import { referenceFrameStatus } from '@/lib/appearance/reference-runtime/frame.js';
 import { pickLandXmlOverlayLine } from './landXmlOverlayPick.js';
 import { captureViewportPick, invalidateViewportPick } from './viewportPickOwnership.js';
@@ -67,8 +68,13 @@ export async function selectViewportTarget(options: {
     }
   }
   if (refuseCaptureHeldPick(renderer)) { options.onRefused?.(); return; }
-  const pick = await renderer.pick(x, y, pickOptions);
+  // >>> AIM-FORK: a click on a LiDAR scan selects the scan, not an element (AIM D-479)
+  const picked = await renderer.pick(x, y, pickOptions);
   if (!current()) return;
+  const scanPick = useAimScans.getState().pick;
+  const pick = scanPick ? scanPick(renderer, x, y, picked, pickOptions) : picked;
+  if (pick === 'scan') { useViewerStore.getState().selectAppearanceReference(null); options.onReference?.(); return; }
+  // <<< AIM-FORK
   useViewerStore.getState().selectAppearanceReference(null);
   if (!pick) {
     const sourceRef = pickLandXmlOverlayLine(useViewerStore.getState(), camera, x, y, rect.width, rect.height);

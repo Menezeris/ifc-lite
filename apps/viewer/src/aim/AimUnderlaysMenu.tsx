@@ -6,6 +6,7 @@
  * Podklady na karte modelu (AIM D-488, Samuel 1 Jan; predtým zoznam na karte AIM, 18 Dec): tlačidlo s počtom zapnutých
  * výkresov a zoznam výkresov podľa podlaží.
  *
+ *   - skeny, ktoré sú na scéne (D-479): vypnúť alebo odobrať z pohľadu (`AimScanRows.tsx`);
  *   - výkresy zoskupené podľa podlažia kalibrácie (od najvyššieho), potom podlažia mimo scény, rezy a
  *     neumiestnené (`underlayGroups.ts`); zaškrtnutie = podklad v modeli v tejto relácii (bez zápisu do DB,
  *     ten istý stav ako ikona na karte výkresu a `SET_UNDERLAYS_3D` z chatu, `aimUnderlays3d.ts`);
@@ -16,13 +17,14 @@
  * Výkres sa nahráva v Registri (dokument s podlažím), nie tu.
  */
 
-import { useMemo, type ComponentType, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, type ComponentType, type ReactNode } from 'react';
 import { ChevronDown, Columns2, FileText, Layers } from 'lucide-react';
 import * as dropdown from '@/components/ui/dropdown-menu';
 import type { RibbonGroup, RibbonContentLargeButton } from '@/components/viewer/ribbon/primitives';
 import { useViewerStore } from '@/store';
 import { useFloorplanView } from '@/hooks/useFloorplanView';
 import { useTranslation, type TranslationKey } from '@/i18n';
+import { isScanLoaded, isScanShown, useAimScans } from './aimScans.js';
 import { useAimUnderlays3d } from './aimUnderlays3d.js';
 import { underlayOn } from './underlaysPlan.js';
 import { openUnderlayPanel, requestUnderlayCalibration } from './aimUnderlayPanel';
@@ -39,6 +41,9 @@ import {
   type StatusFilter,
   type UnderlayStatus,
 } from './underlayMeta.js';
+
+/** Scans on the scene (D-479): module only when there is one. */
+const AimScanRows = lazy(() => import('./AimScanRows.js').then((m) => ({ default: m.AimScanRows })));
 
 export interface UnderlaysMenuUi {
   Group: typeof RibbonGroup;
@@ -196,6 +201,9 @@ export function AimUnderlaysMenu({ menu = MENU as UnderlaysMenuUi['menu'] }: { m
   const placed = shown.filter((d) => d.placement).map((d) => d.id);
   const isOn = (id: string) => !hidden && underlayOn(overrides[id]);
   const on = [...drawings.values()].filter((d) => d.placement && isOn(d.id)).map((d) => d.id);
+  const hasScans = useAimScans((s) => s.scans.some((x) => isScanLoaded(x.documentId, s.states)));
+  const scansOn = useAimScans((s) => s.scans.filter((x) => isScanShown(x.documentId, s.states)).length);
+  const count = on.length + scansOn;
 
   return (
     <menu.Menu>
@@ -203,19 +211,20 @@ export function AimUnderlaysMenu({ menu = MENU as UnderlaysMenuUi['menu'] }: { m
         <button
           type="button"
           title={t('aimFork.underlays.menuHint')}
-          aria-label={`${t('aimFork.underlays.menuLabel')} (${on.length})`}
+          aria-label={`${t('aimFork.underlays.menuLabel')} (${count})`}
           className={cn(
             'flex h-5 shrink-0 items-center gap-0.5 rounded border px-1 text-2xs',
-            on.length > 0 ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'text-muted-foreground hover:bg-muted',
+            count > 0 ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'text-muted-foreground hover:bg-muted',
           )}
           data-testid="aim-underlays-menu"
         >
           <Layers className="size-3" aria-hidden />
-          {on.length > 0 && on.length}
+          {count > 0 && count}
           <ChevronDown className="size-3" aria-hidden />
         </button>
       </menu.Trigger>
       <menu.Content align="start" className="max-h-[28rem] w-96 overflow-y-auto">
+        {hasScans && <Suspense fallback={null}><AimScanRows menu={menu} /></Suspense>}
         {filterable && (
           <div className="space-y-1.5 px-2 py-1.5" data-testid="aim-underlays-filter">
             {packages.length > 0 && (

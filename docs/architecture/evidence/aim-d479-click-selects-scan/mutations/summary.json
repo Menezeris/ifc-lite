@@ -1,0 +1,346 @@
+{
+  "click-goes-through-the-scan": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 7,
+      "total": 7
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 5,
+      "failed": 2,
+      "total": 7,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/scanSelect.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/scanSelect.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/scanSelect.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 7,
+          "failed": 0,
+          "total": 7,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/scanSelect.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 5,
+          "failed": 2,
+          "total": 7,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/scanSelect.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/scanSelect.test.ts; that file has a green, attributable baseline.",
+    "base": "243ab13980f6213c60b34fe4c086ec7be5114f19",
+    "head": "5a8b4c6efd3f9baeb88f8e94ecbf87630bd0d56e",
+    "production": [
+      "apps/viewer/src/aim/scanSelect.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/scanSelect.test.ts"
+    ],
+    "invocationId": "d7318f2f-5812-410f-b78f-67b56fb9ec2b",
+    "timing": {
+      "startedAt": "2027-01-02T14:42:16.660Z",
+      "finishedAt": "2027-01-02T14:42:40.885Z"
+    },
+    "restoration": "verified"
+  },
+  "element-under-the-scan-is-lost": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 7,
+      "total": 7
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 5,
+      "failed": 2,
+      "total": 7,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/scanSelect.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/scanSelect.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/scanSelect.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 7,
+          "failed": 0,
+          "total": 7,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/scanSelect.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 5,
+          "failed": 2,
+          "total": 7,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/scanSelect.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/scanSelect.test.ts; that file has a green, attributable baseline.",
+    "base": "243ab13980f6213c60b34fe4c086ec7be5114f19",
+    "head": "5a8b4c6efd3f9baeb88f8e94ecbf87630bd0d56e",
+    "production": [
+      "apps/viewer/src/aim/scanSelect.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/scanSelect.test.ts"
+    ],
+    "invocationId": "19c22a6c-e436-4ca7-a13f-ae7802883991",
+    "timing": {
+      "startedAt": "2027-01-02T14:42:40.943Z",
+      "finishedAt": "2027-01-02T14:42:56.967Z"
+    },
+    "restoration": "verified"
+  },
+  "hidden-scan-keeps-its-card": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 7,
+      "total": 7
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 6,
+      "failed": 1,
+      "total": 7,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/scanSelect.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/scanSelect.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/scanSelect.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 7,
+          "failed": 0,
+          "total": 7,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/scanSelect.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 6,
+          "failed": 1,
+          "total": 7,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/scanSelect.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/scanSelect.test.ts; that file has a green, attributable baseline.",
+    "base": "243ab13980f6213c60b34fe4c086ec7be5114f19",
+    "head": "5a8b4c6efd3f9baeb88f8e94ecbf87630bd0d56e",
+    "production": [
+      "apps/viewer/src/aim/scanSelect.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/scanSelect.test.ts"
+    ],
+    "invocationId": "b5f9ab88-f144-4e7f-91a7-2483cd6ed8f8",
+    "timing": {
+      "startedAt": "2027-01-02T14:42:57.017Z",
+      "finishedAt": "2027-01-02T14:43:12.814Z"
+    },
+    "restoration": "verified"
+  },
+  "take-off-leaves-the-points": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 7,
+      "total": 7
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 6,
+      "failed": 1,
+      "total": 7,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/scanSelect.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/scanSelect.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/scanSelect.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 7,
+          "failed": 0,
+          "total": 7,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/scanSelect.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 6,
+          "failed": 1,
+          "total": 7,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/scanSelect.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/scanSelect.test.ts; that file has a green, attributable baseline.",
+    "base": "243ab13980f6213c60b34fe4c086ec7be5114f19",
+    "head": "5a8b4c6efd3f9baeb88f8e94ecbf87630bd0d56e",
+    "production": [
+      "apps/viewer/src/aim/scanSelect.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/scanSelect.test.ts"
+    ],
+    "invocationId": "13fc494b-d8cf-4574-a55c-b360ae194a76",
+    "timing": {
+      "startedAt": "2027-01-02T14:43:12.862Z",
+      "finishedAt": "2027-01-02T14:43:28.066Z"
+    },
+    "restoration": "verified"
+  }
+}

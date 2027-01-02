@@ -14,6 +14,7 @@
  * is in `scansRunner.ts`, loaded on the first use.
  */
 
+import type { PickOptions, PickResult, Renderer } from '@ifc-lite/renderer';
 import { create } from 'zustand';
 import type { Point3, ScanPlacement, ScanUpAxis } from './scanPlacement.js';
 
@@ -78,8 +79,13 @@ interface ScansState {
   states: Record<string, ScanState>;
   views: Record<string, ScanView>;
   align: ScanAlignment | null;
+  /** The scan a click selected (`scanSelect.ts`). */
+  selected: string | null;
+  /** Does a click belong to a scan; null until there are scans. */
+  pick: ((renderer: Renderer, x: number, y: number, hit: PickResult | null, options: PickOptions) => PickResult | null | 'scan') | null;
   setState: (key: string, state: ScanState | null) => void;
   setAlign: (align: ScanAlignment | null) => void;
+  select: (documentId: string | null) => void;
 }
 
 export const useAimScans = create<ScansState>((set) => ({
@@ -88,15 +94,26 @@ export const useAimScans = create<ScansState>((set) => ({
   states: {},
   views: {},
   align: null,
+  selected: null,
+  pick: null,
   setState: (key, state) => set((s) => {
     const { [key]: _old, ...rest } = s.states;
     return { states: state ? { ...rest, [key]: state } : rest };
   }),
   setAlign: (align) => set({ align }),
+  select: (selected) => set((s) => (s.selected === selected ? s : { selected })),
 }));
 
+/** Points or surface of the scan are seen now. */
+export const isScanShown = (documentId: string, states: Record<string, ScanState>): boolean =>
+  states[documentId]?.status === 'on' || states[`${documentId}#surface`]?.status === 'on';
+
+/** Points or surface are on the scene, seen or hidden, or on their way there. */
+export const isScanLoaded = (documentId: string, states: Record<string, ScanState>): boolean =>
+  documentId in states || `${documentId}#surface` in states;
+
 /** For the chat (`get_viewer_state.scans`, D-479): what there is, what is shown and what it can be switched to. */
-export function describeScans({ scans, states, views }: Pick<ScansState, 'scans' | 'states' | 'views'>) {
+export function describeScans({ scans, states, views, selected }: Pick<ScansState, 'scans' | 'states' | 'views'> & { selected?: string | null }) {
   return scans.map((scan) => {
     const view = scanViewOf(scan, views);
     const state = states[scanKey(scan.documentId, view)];
@@ -105,6 +122,7 @@ export function describeScans({ scans, states, views }: Pick<ScansState, 'scans'
       status: state?.status ?? 'off', view,
       views: [...(scan.surface ? ['surface'] : []), ...(hasPoints(scan) ? ['points'] : [])],
       aligned: scan.placement !== null,
+      ...(selected === scan.documentId ? { selected: true } : {}),
       ...(scan.surfaceProgress ? { surface: scan.surfaceProgress } : {}),
       ...(state?.status === 'error' ? { error: state.message } : {}),
     };

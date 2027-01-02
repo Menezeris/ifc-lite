@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/scanSelect.ts a/apps/viewer/src/aim/scanSelect.ts
+index 3e06505c..2e47398d 100644
+--- b/apps/viewer/src/aim/scanSelect.ts
++++ a/apps/viewer/src/aim/scanSelect.ts
+@@ -81,7 +81,7 @@ let stop: (() => void) | null = null;
+ export function removeScan(documentId: string): void {
+   const { states, align } = useAimScans.getState();
+   if (align) return;
+-  for (const view of ['surface'] as const) {
++  for (const view of ['surface', 'points'] as const) {
+     const state = states[scanKey(documentId, view)];
+     if (state && 'modelId' in state) models?.removeModel(state.modelId); // the watchers forget its state
+     else if (state?.status === 'error') useAimScans.getState().setState(scanKey(documentId, view), null);

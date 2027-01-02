@@ -20,6 +20,7 @@ import { hasPoints, isScanModel, parseScansLoad, scanKey, scanViewOf, useAimScan
 import { SOURCE } from './bridge-core.js';
 import { downloadScan, inScanQueue, scanQueue } from './scanFiles.js';
 import { modelPointAt, modelPointOnScene, parseScanPlacement, scanPointAt, scanPointOnScene, upright, type ScanPlacement, type ScanUpAxis } from './scanPlacement.js';
+import { startScanSelect, stopScanSelect } from './scanSelect.js';
 import { solveScanPlacement } from './scanSolve.js';
 import { followSurfaces, forgetSurfaces, replaceSurfaces, toggleSurface } from './scanSurfaceRunner.js';
 import { guessUpAxis } from './scanUpAxis.js';
@@ -235,7 +236,7 @@ export async function startAlignment(documentId: string): Promise<void> {
   const modelId = modelIdOf(documentId);
   if (!modelId || scans().align) return;
   backToSurface = wasSurface;
-  scans().setAlign(start(documentId, placed.get(documentId)?.placement?.up ?? 'z'));
+  scans().select(null); scans().setAlign(start(documentId, placed.get(documentId)?.placement?.up ?? 'z'));
   showSide('scan', modelId);
 }
 
@@ -362,6 +363,7 @@ function onSaved(data: { documentId?: unknown; ok?: unknown; error?: unknown }):
 export function handleScansMessage(data: { type?: unknown; documentId?: unknown; show?: unknown; view?: unknown; ok?: unknown; error?: unknown }, next: Channel): void {
   channel = next;
   watchModels();
+  startScanSelect(next.models);
   if (data.type === 'SCAN_SAVED') return onSaved(data);
   if (data.type === 'SCAN_SHOW') {
     const view = data.view === 'surface' || data.view === 'points' ? data.view : null;
@@ -369,10 +371,7 @@ export function handleScansMessage(data: { type?: unknown; documentId?: unknown;
     return showWanted();
   }
   const parsed = parseScansLoad(data);
-  if (!parsed) {
-    console.warn('[aim-bridge] SCANS_LOAD: invalid message');
-    return;
-  }
+  if (!parsed) return console.warn('[aim-bridge] SCANS_LOAD: invalid message');
   const { views, states } = scans(); // points somebody looks at stay when a surface was just made
   const looked = parsed.scans.filter((s) => s.surface && !views[s.documentId] && states[s.documentId]);
   useAimScans.setState({ ...parsed, views: { ...views, ...Object.fromEntries(looked.map((s) => [s.documentId, 'points' as const])) } });
@@ -391,10 +390,9 @@ export function handleScansMessage(data: { type?: unknown; documentId?: unknown;
 export function stopScans(): void {
   channel = null; // first: the end of an alignment would load the surface again
   if (scans().align) endAlignment();
-  stopWatching?.();
-  stopWatching = null;
+  stopWatching?.(); stopWatching = null;
   placed.clear();
-  forgetSurfaces();
+  forgetSurfaces(); stopScanSelect();
   wanted = null;
   useAimScans.setState({ scans: [], canEdit: false, states: {}, views: {}, align: null });
 }

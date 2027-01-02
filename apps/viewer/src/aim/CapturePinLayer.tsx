@@ -41,11 +41,13 @@ function AimCapturePinEditSlot() {
   const editing = useCapturePinEdit((s) => s.id !== null);
   return editing ? <Suspense fallback={null}><AimCapturePinEdit /></Suspense> : null;
 }
-/** Two-point alignment of a LiDAR scan (AIM D-345) - module only while it runs. */
+/** Two-point alignment of a LiDAR scan (AIM D-345) and the card of a clicked one (D-479) - modules only while shown. */
+const AimScanCard = lazy(() => import('./AimScanCard.js').then((m) => ({ default: m.AimScanCard })));
 const AimScanAlign = lazy(() => import('./AimScanAlign.js').then((m) => ({ default: m.AimScanAlign })));
 function AimScanAlignSlot() {
   const running = useAimScans((s) => s.align !== null);
-  return running ? <Suspense fallback={null}><AimScanAlign /></Suspense> : null;
+  const selected = useAimScans((s) => s.selected !== null);
+  return running || selected ? <Suspense fallback={null}>{running ? <AimScanAlign /> : <AimScanCard />}</Suspense> : null;
 }
 /** The camera of a linked 360 photo (D-371) - module only while a photo is linked. */
 const AimPhotoCamera = lazy(() => import('./AimPhotoCamera.js').then((m) => ({ default: m.AimPhotoCamera })));
