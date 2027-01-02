@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/contextBox.ts a/apps/viewer/src/aim/contextBox.ts
+index ca254ea2..e7824ddf 100644
+--- b/apps/viewer/src/aim/contextBox.ts
++++ a/apps/viewer/src/aim/contextBox.ts
+@@ -44,7 +44,7 @@ export async function showInContext(ids: readonly number[], around: SectionBox):
+   useViewerStore.setState((s) => ({ typeVisibility: { ...s.typeVisibility, ...Object.fromEntries(ROOM_CLASSES.map((key) => [key, false])) } }));
+   state.clearSectionPlanes();
+   state.dismissSectionUndo();
+-  const box = around;
++  const box = openedBox(around, spaceTop(ids));
+   state.setSectionBox(box);
+   state.setSectionVisible(true);
+   const [x0, y0, z0] = box.min;

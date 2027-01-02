@@ -27,11 +27,17 @@ export interface SectionBoxMessage {
    * stenami. Vylučuje sa s `marginM`; bez oboch ostáva okraj 0,5 m (starý host).
    */
   auto?: boolean;
+  /**
+   * With `auto`: the element with its surroundings (AIM D-532). Nothing is isolated, a room is open from above, the
+   * camera goes to the box and SCENE_RETURN puts back the scene, the cuts and the camera (`contextBox.ts`).
+   */
+  context?: boolean;
   /** Presná obálka v IFC svete (Z hore, m). */
   box?: { min: Vec3Wire; max: Vec3Wire };
 }
 
-const MAX_GUIDS = 100;
+/** A type or a system has thousands of elements; the box is around all of them. */
+const MAX_GUIDS = 30_000;
 export const BOX_MARGIN_RANGE = { min: 0, max: 20 } as const;
 const LIMIT = 1e7;
 const num = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
@@ -51,6 +57,7 @@ export function isSectionBoxMessage(data: unknown): data is SectionBoxMessage {
     && box.min.x < box.max.x && box.min.y < box.max.y && box.min.z < box.max.z;
   if (byGuids === byBox) return false; // práve jeden cieľ
   if (m.auto !== undefined && (m.auto !== true || !byGuids || m.marginM !== undefined)) return false;
+  if (m.context !== undefined && (m.context !== true || m.auto !== true)) return false;
   return m.marginM === undefined || (byGuids && num(m.marginM, BOX_MARGIN_RANGE.min, BOX_MARGIN_RANGE.max));
 }
 

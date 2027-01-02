@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/contextBox.ts a/apps/viewer/src/aim/contextBox.ts
+index 3d6a6b28..e7824ddf 100644
+--- b/apps/viewer/src/aim/contextBox.ts
++++ a/apps/viewer/src/aim/contextBox.ts
+@@ -39,7 +39,7 @@ export async function showInContext(ids: readonly number[], around: SectionBox):
+   const state = useViewerStore.getState();
+   const hidden = new Set(state.hiddenEntities);
+   for (const id of ids) hidden.delete(id);
+-  state.restoreVisibilityState({ isolated: state.isolatedEntities, ghostExcept: null, hidden });
++  state.restoreVisibilityState({ isolated: null, ghostExcept: null, hidden });
+   // The volume of a room would cover what stands in it.
+   useViewerStore.setState((s) => ({ typeVisibility: { ...s.typeVisibility, ...Object.fromEntries(ROOM_CLASSES.map((key) => [key, false])) } }));
+   state.clearSectionPlanes();
