@@ -46,6 +46,8 @@ export interface ViewerSelectionReply {
   guids: string[];
   items: SelectionItem[];
   truncated: boolean;
+  /** AIM D-525: one assembly or system is selected, the rest of the list are the parts it is drawn by. */
+  whole?: SelectionItem;
   summary: {
     of: number;
     by_ifc_type: SummaryGroup[];
@@ -56,9 +58,11 @@ export interface ViewerSelectionReply {
 }
 
 /** Selection in the state after a command: a single element says who it is, so the host need not ask again (AIM D-422). */
-export function appliedSelection(selection: Pick<ViewerSelectionReply, 'count' | 'items'>): { selection_count: number; selected?: SelectionItem } {
+export function appliedSelection(selection: Pick<ViewerSelectionReply, 'count' | 'items' | 'whole'>): { selection_count: number; selected?: SelectionItem; whole_parts?: number } {
+  const { count, whole } = selection;
   const [item] = selection.items;
-  return { selection_count: selection.count, ...(selection.count === 1 && item ? { selected: item } : {}) };
+  if (whole) return { selection_count: 1, selected: whole, whole_parts: count - 1 };
+  return { selection_count: count, ...(count === 1 && item ? { selected: item } : {}) };
 }
 
 const UNKNOWN = '(neznáme)';
@@ -117,7 +121,7 @@ function toItem(info: SelectedEntityInfo & { guid: string }, withModel: boolean)
  * `infos` = celý výber v poradí viewera. Súhrn je nad všetkými prvkami (aj bez
  * GUID), zoznamy len do stropov; `truncated` = zoznam GUID nie je celý.
  */
-export function summarizeSelection(infos: readonly SelectedEntityInfo[]): ViewerSelectionReply {
+export function summarizeSelection(infos: readonly SelectedEntityInfo[], whole: SelectedEntityInfo | null = null): ViewerSelectionReply {
   const withGuid = infos.filter((i): i is SelectedEntityInfo & { guid: string } => !!i.guid);
   const models = new Set(infos.map((i) => i.model ?? ''));
   const multiModel = models.size > 1;
@@ -127,6 +131,7 @@ export function summarizeSelection(infos: readonly SelectedEntityInfo[]): Viewer
     guids,
     items: withGuid.slice(0, MAX_SELECTION_ITEMS).map((i) => toItem(i, multiModel)),
     truncated: guids.length < infos.length,
+    ...(whole?.guid ? { whole: toItem({ ...whole, guid: whole.guid }, multiModel) } : {}),
     summary: {
       of: infos.length,
       by_ifc_type: group(infos.map((i) => i.ifc_type)),

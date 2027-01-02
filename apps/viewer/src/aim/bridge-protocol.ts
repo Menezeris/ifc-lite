@@ -142,7 +142,7 @@ export type InboundMessage =
   // Výber ako klik myšou (D-082 v AIM repe): selekcia, panel a kamera; ENTITY_SELECTED sa echuje hostovi.
   // `panel` (D-113): sekcia a zvýraznená vlastnosť (validuje lenivý SELECT); `guids` = viac prvkov (#217);
   // `visible: true` bez `guid` = všetky práve viditeľné prvky (#315); `at` = podľa miesta na obrazovke (D-422, selectAtPlan.ts); `still` = výber iného okna platformy (D-434), kamera a panely ostanú.
-  | { source: typeof SOURCE; type: 'SELECT'; guid?: string; guids?: string[]; visible?: boolean; at?: unknown; selector?: OpsSelector; panel?: unknown; still?: true }
+  | { source: typeof SOURCE; type: 'SELECT'; guid?: string; guids?: string[]; visible?: boolean; at?: unknown; selector?: OpsSelector; panel?: unknown; still?: true; /** AIM D-525: the assembly or system above the element; without `guid` above the current selection */ whole?: true }
   | { source: typeof SOURCE; type: 'HIGHLIGHT_FILTER'; guids: string[] }
   | { source: typeof SOURCE; type: 'CLEAR_FILTER' }
   // AI dock viewer ops (D-066 in the AIM repo) — colorize/visibility over
@@ -297,7 +297,7 @@ export function isInboundMessage(data: unknown): data is InboundMessage {
     guids?: unknown;
     selector?: unknown;
     color?: unknown;
-    guid?: unknown; visible?: unknown; at?: unknown;
+    guid?: unknown; visible?: unknown; at?: unknown; whole?: unknown;
     data?: unknown;
     reason?: unknown;
     drawings?: unknown;
@@ -312,7 +312,8 @@ export function isInboundMessage(data: unknown): data is InboundMessage {
     case 'FOCUS':
       return isStringArray(msg.guids) && (msg.selector === undefined || (msg.guids.length === 0 && isOpsSelector(msg.selector)));
     case 'HIGHLIGHT_FILTER': return isStringArray(msg.guids);
-    case 'SELECT': if (msg.selector !== undefined) return isOpsSelector(msg.selector) && [msg.guid, msg.guids, msg.visible, msg.at].every((v) => v === undefined);
+    case 'SELECT': if (msg.whole !== undefined && (msg.whole !== true || [msg.guids, msg.visible, msg.at, msg.selector].some((v) => v !== undefined))) return false; else if (msg.whole === true && msg.guid === undefined) return true;
+      if (msg.selector !== undefined) return isOpsSelector(msg.selector) && [msg.guid, msg.guids, msg.visible, msg.at].every((v) => v === undefined);
       if (msg.at !== undefined) return !!msg.at && typeof msg.at === 'object' && [msg.guid, msg.guids, msg.visible].every((v) => v === undefined);
       return msg.visible !== undefined ? msg.visible === true && msg.guid === undefined && msg.guids === undefined : typeof msg.guid === 'string' && msg.guid.length > 0 && (msg.guids === undefined || isStringArray(msg.guids));
     case 'CLEAR_FILTER': case 'SHOW_ALL': case 'RESET_COLORS':

@@ -27,6 +27,7 @@ import { addGlobalIdsToSelection } from './aimMultiSelect.js';
 import { getVisibleBasketEntityRefsFromStore } from '../store/basketVisibleSet.js';
 import { findAt } from './selectAt.js';
 import { parseSelectAt } from './selectAtPlan.js';
+import { selectWholeOf, selectWithParts } from './selectWhole.js';
 import { isClickGesture, isDismissKey, isSceneTarget } from './focus-dismiss.js';
 
 /** Funkcie z modulov vstupného balíka - lenivý modul ich neimportuje (pravidlo balíka forku). */
@@ -211,7 +212,14 @@ export function runVisibilityCommand(
       // `visible: true` (#315): všetko, čo je teraz vidieť (po izolácii, Lens, skrytí, rezoch podlaží); inak
       // prvý GUID nesie panel a ďalšie (AIM #217) sa pridajú ako Ctrl+klik. Neznáme sa preskočia.
       let refs: EntityRef[];
-      if (msg.visible === true) {
+      if (msg.whole === true && msg.guid === undefined) {
+        // AIM D-525: the whole above what the user has selected ("the whole curtain wall").
+        if (!state.selectedEntity) {
+          d.noteIssue('SELECT whole: nič nie je vybrané');
+          return true;
+        }
+        refs = [state.selectedEntity];
+      } else if (msg.visible === true) {
         refs = getVisibleBasketEntityRefsFromStore();
         if (refs.length === 0) {
           d.noteIssue('SELECT: nič nie je viditeľné');
@@ -238,8 +246,15 @@ export function runVisibilityCommand(
       const [ref] = refs;
       clearFocus(bim); // oranžová by prekryla selekčné zvýraznenie
       d.selectPickedGlobalId(toGlobalIdFromModels(state.models, ref.modelId, ref.expressId));
-      // Ostatné naraz: rad Ctrl+klikov bol pri stovkách prvkov O(N^2) a APPLIED meškalo (#273).
-      addGlobalIdsToSelection(refs.slice(1).map((extra) => toGlobalIdFromModels(state.models, extra.modelId, extra.expressId)));
+      if (refs.length === 1) {
+        // AIM D-525: an assembly or a system has no shape of its own, its parts light up and the camera goes to them.
+        const whole = msg.whole === true ? selectWholeOf(ref) : null;
+        if (msg.whole === true && !whole) d.noteIssue('SELECT whole: prvok nie je súčasťou zostavy ani systému, vybraný je len on');
+        refs = whole ?? selectWithParts(ref);
+      } else {
+        // Ostatné naraz: rad Ctrl+klikov bol pri stovkách prvkov O(N^2) a APPLIED meškalo (#273).
+        addGlobalIdsToSelection(refs.slice(1).map((extra) => toGlobalIdFromModels(state.models, extra.modelId, extra.expressId)));
+      }
       if (msg.still) return true;
       // AIM check 31 Dec (11): a row picked in the host whose element is hidden or outside the isolation comes into view;
       // otherwise the camera flew to an empty place and nothing said the element is hidden.
