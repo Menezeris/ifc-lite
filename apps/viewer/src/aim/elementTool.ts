@@ -6,7 +6,11 @@
  * What the host's Properties panel needs of the viewer (AIM D-515), loaded with the first message:
  *   ELEMENT_TOOL {tool: 'edit', guid, pset, property, value}  writes one value of the file, `null` takes it away;
  *   ELEMENT_TOOL {tool: 'read', guids}                        answered by ELEMENT_READ (elementRead.ts);
- *   ELEMENT_TOOL {tool: 'verify', guid, target}               draws how a quantity was verified, `null` ends it;
+ *   ELEMENT_TOOL {tool: 'verify', guid, target, shown}        opens how a quantity was verified (section, camera, dimensions),
+ *                                                             `null` closes it; `shown` = more quantities whose dimensions are
+ *                                                             drawn at the same time (AIM D-520); neither ends it all;
+ *   ELEMENT_TOOL {tool: 'focus', guids}                       highlights and frames elements (all of a type, or one the
+ *                                                             calculation uses), the selection stays;
  *   MODEL_EDITS {edits: [{guid, pset, property, value}]}      back to the host: the values changed and not saved yet,
  *                                                             after every change, so Undo of the viewer is told too.
  * The edit goes through the same store action as the viewer's own editor, with its permission gate and its Undo.
@@ -19,18 +23,21 @@ import { guidForEntity } from './bridge-core.js';
 import { resolveGuids } from './bridge-protocol.js';
 import { readElements } from './elementRead.js';
 import { useAimVerify } from './aimVerifyStore.js';
-import { clearShown, forgetVerification, loadVerification, showTarget } from './aimVerify.js';
+import { clearShown, drawMarks, focusElements, forgetVerification, loadVerification, showTarget } from './aimVerify.js';
 
 const GUID = /^[0-9A-Za-z_$]{22}$/;
 const MAX_NAME = 255;
 const MAX_TEXT = 4000;
+/** Quantities of one element drawn at the same time. */
+const MAX_SHOWN = 50;
 /** More edits than this are made by a tool over the whole model; the host then shows only these. */
 export const MAX_EDITS = 5000;
 
 type Scalar = string | number | boolean;
 export type ElementTool =
   | { tool: 'edit'; guid: string; pset: string; property: string; value: Scalar | null }
-  | { tool: 'verify'; guid: string; target: string | null }
+  | { tool: 'verify'; guid: string; target: string | null; shown: string[] }
+  | { tool: 'focus'; guids: string[] }
   | { tool: 'read'; guids: string[] };
 
 export interface ModelEdit { guid: string; pset: string; property: string; value: Scalar | null }
@@ -41,12 +48,15 @@ const isScalar = (v: unknown): v is Scalar =>
 
 export function parseElementTool(raw: unknown): ElementTool | null {
   const m = raw as Record<string, unknown>;
-  if (m.tool === 'read') {
+  if (m.tool === 'read' || m.tool === 'focus') {
     const guids = Array.isArray(m.guids) ? m.guids.filter((g): g is string => typeof g === 'string' && GUID.test(g)).slice(0, MAX_EDITS) : [];
-    return guids.length > 0 ? { tool: 'read', guids } : null;
+    return guids.length > 0 ? { tool: m.tool, guids } : null;
   }
   if (typeof m.guid !== 'string' || !GUID.test(m.guid)) return null;
-  if (m.tool === 'verify') return m.target === null || isName(m.target) ? { tool: 'verify', guid: m.guid, target: m.target } : null;
+  if (m.tool === 'verify') {
+    const shown = Array.isArray(m.shown) ? m.shown.filter(isName).slice(0, MAX_SHOWN) : [];
+    return m.target === null || isName(m.target) ? { tool: 'verify', guid: m.guid, target: m.target, shown } : null;
+  }
   if (m.tool !== 'edit' || !isName(m.pset) || !isName(m.property)) return null;
   return m.value === null || isScalar(m.value) ? { tool: 'edit', guid: m.guid, pset: m.pset, property: m.property, value: m.value } : null;
 }
@@ -126,23 +136,36 @@ export function stopElementTool(): void {
   told = '[]';
 }
 
-async function verify(guid: string, target: string | null): Promise<void> {
-  if (target === null) {
-    if (useAimVerify.getState().open === null) return;
-    useAimVerify.setState({ open: null });
+/** The reading of the kept result, shared by the asks that come while it runs. */
+let reading: { guid: string; done: Promise<void> } | null = null;
+let lastAsk = 0;
+
+async function verify(guid: string, target: string | null, shown: string[]): Promise<void> {
+  const mine = ++lastAsk;
+  if (target === null && shown.length === 0) {
+    const { open, shown: drawn } = useAimVerify.getState();
+    if (open === null && drawn.length === 0) return;
+    useAimVerify.setState({ open: null, shown: [] });
     clearShown();
     forgetVerification();
     return;
   }
-  await loadVerification(guid);
-  useAimVerify.setState({ open: target });
-  showTarget(target);
+  if (reading?.guid !== guid) reading = { guid, done: loadVerification(guid) };
+  await reading.done;
+  if (mine !== lastAsk) return;
+  reading = null;
+  const before = useAimVerify.getState().open;
+  useAimVerify.setState({ open: target, shown });
+  if (target !== null && target !== before) showTarget(target);
+  else if (target === null && before !== null) clearShown();
+  else drawMarks();
 }
 
 export function runElementTool(raw: unknown, answer: (msg: object) => void): void {
   const ask = parseElementTool(raw);
   if (!ask) return console.warn('[aim-bridge] ELEMENT_TOOL: invalid message', raw);
   if (ask.tool === 'read') answer({ source: 'aim-bridge', type: 'ELEMENT_READ', ...readElements(ask.guids) });
-  else if (ask.tool === 'verify') void verify(ask.guid, ask.target);
+  else if (ask.tool === 'verify') void verify(ask.guid, ask.target, ask.shown);
+  else if (ask.tool === 'focus') focusElements(ask.guids);
   else if (!editValue(ask)) console.warn('[aim-bridge] ELEMENT_TOOL: the model is not open for edits', ask.guid);
 }

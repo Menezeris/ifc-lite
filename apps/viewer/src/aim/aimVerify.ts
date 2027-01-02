@@ -146,7 +146,7 @@ let scene: Promise<typeof import('./aimVerifyScene.js')> | null = null;
 const loadScene = () => (scene ??= import('./aimVerifyScene.js'));
 
 /** Kóty rozbaleného detailu a všetkých veličín so zapnutým očkom naraz (D-124 cesta, pripomienka 3). */
-function drawMarks(): void {
+export function drawMarks(): void {
   const { data, open, shown } = useAimVerify.getState();
   const keys = [...new Set([...(open ? [open] : []), ...shown])];
   const segments = data ? segmentsForTargets(data, keys, ifcBox(data.global_id)) : [];
@@ -179,8 +179,8 @@ export function toggleShown(key: string): void {
 }
 
 /** Klik na prvok v bunke: zvýrazní a priblíži len jeho (panel ostane na miestnosti). */
-export function focusElement(guid: string): void {
-  verifyFocus()?.([guid]);
+export function focusElements(guids: string[]): void {
+  verifyFocus()?.(guids);
 }
 
 /** Detail zatvorený: kóty zapnutých veličín ostanú, zvýraznenie a orez sa vrátia. */

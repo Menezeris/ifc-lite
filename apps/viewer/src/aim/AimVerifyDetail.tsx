@@ -33,7 +33,7 @@ const RESULT_ROW: Record<VerifyStatus, string> = {
   grey: 'bg-zinc-50 dark:bg-zinc-900',
 };
 
-const focus = (guid: string) => void import('./aimVerify').then((m) => m.focusElement(guid));
+const focus = (guid: string) => void import('./aimVerify').then((m) => m.focusElements([guid]));
 
 const LINK = 'text-blue-600 underline decoration-dotted dark:text-blue-400';
 
