@@ -18,6 +18,7 @@ import { useEffect, type RefObject } from 'react';
 import { create } from 'zustand';
 import { useAimPanelStore } from './aimPanelStore.js';
 import { SOURCE } from './bridge-protocol.js';
+import { handleDocLabelsMessage, syncLabelLayers, useAimDocLabelsStore } from './docLabels.js';
 import { setLinkDraft } from './docLinkDraftStore.js';
 import { PAN_THRESHOLD_PX } from './docPan.js';
 
@@ -107,7 +108,7 @@ export function listenDocLinks(select: (guid: string) => boolean, ask: (guids: s
   if (listening || typeof window === 'undefined' || window.parent === window) return;
   listening = true;
   window.addEventListener('message', (e) => {
-    if (acceptsDocLinksEvent(e, window.parent, document.referrer)) handleDocLinksMessage(e.data);
+    if (acceptsDocLinksEvent(e, window.parent, document.referrer) && !handleDocLinksMessage(e.data)) handleDocLabelsMessage(e.data);
   });
 }
 
@@ -439,9 +440,11 @@ function markSelected(pageEls: Map<number, HTMLDivElement> | null, guid: string 
 /** Kreslí odkazy z popiskov nad stranami karty (volá useAimDocRegion, AIM-FORK blok). */
 export function useAimDocLinks(docId: string, pageElsRef: RefObject<Map<number, HTMLDivElement>>): void {
   const state = useAimDocLinksStore();
+  const labels = useAimDocLabelsStore((s) => s.shown);
   const selected = useAimPanelStore((s) => (s.panel.status === 'idle' ? null : s.panel.guid));
   useEffect(() => {
     syncLinkLayers(pageElsRef.current, docId, state);
+    syncLabelLayers(pageElsRef.current, docId, labels);
     markSelected(pageElsRef.current, selected);
   });
 }
