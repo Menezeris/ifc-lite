@@ -14,6 +14,7 @@ import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type Point
 import { cn } from '@/lib/utils';
 import { capturePointer } from '@/lib/pointer-capture';
 import { useViewerStore } from '@/store';
+import { useTranslation } from '@/i18n';
 import { PdfDocumentView } from '@/components/documents/PdfDocumentView';
 import { ImageDocumentView } from '@/components/documents/ImageDocumentView';
 import { isSceneTab, type ViewTab } from './viewTabsLayout.js';
@@ -24,7 +25,6 @@ import { viewTabId } from './viewTabsPlan.js';
 import { shotOf } from './tileShots.js';
 import { consumeOwn } from './viewTilesScene.js';
 import { AimPhotoTab } from './AimPhotoLook.js';
-import { AimPlanPositionToggle } from './AimPlanPositionToggle.js';
 
 const pct = (v: number) => `${Math.round(v * 1e4) / 100}%`;
 const place = (r: TileRect) => ({ left: pct(r.x), top: pct(r.y), width: pct(r.w), height: pct(r.h) });
@@ -138,6 +138,7 @@ function DividerHandle({ layout, divider }: { layout: TileLayout; divider: TileD
 
 function TileHeader({ index, tab, tabs, live }: { index: number; tab: ViewTab | undefined; tabs: readonly ViewTab[]; live: boolean }) {
   const views = useViewerStore((s) => s.basketViews);
+  const model = useTranslation().t('aimFork.tabs.model');
   return (
     <div className="pointer-events-auto flex shrink-0 items-center gap-1 border-b bg-muted/60 px-1" style={{ height: TILE_HEADER_PX - 1 }}>
       <select
@@ -147,7 +148,7 @@ function TileHeader({ index, tab, tabs, live }: { index: number; tab: ViewTab | 
         onChange={(e) => putTile(index, e.target.value || null)}
       >
         <option value="">(prázdna)</option>
-        {tabs.filter((t) => t.kind !== 'view' && t.kind !== 'req').map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+        {tabs.filter((t) => t.kind !== 'view' && t.kind !== 'req').map((t) => <option key={t.id} value={t.id}>{t.kind === '3d' ? model : t.label}</option>)}
         {views.length > 0 && (
           <optgroup label="Pohľady">
             {views.map((v) => <option key={v.id} value={viewTabId(v.id)}>{v.name}</option>)}
@@ -157,7 +158,6 @@ function TileHeader({ index, tab, tabs, live }: { index: number; tab: ViewTab | 
       {tab && isSceneTab(tab) && (
         <span className="truncate text-2xs text-muted-foreground">{live ? 'živé 3D' : 'snímka'}</span>
       )}
-      {tab?.docId && <AimPlanPositionToggle docId={tab.docId} />}
     </div>
   );
 }

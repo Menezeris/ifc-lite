@@ -308,18 +308,18 @@ export function hostDrawingDoc(documentId: string | undefined, note: Note): stri
   return null;
 }
 
-/**
- * Pohľad zhora na podlažie a k nemu výkres PDF v dlaždiciach (AIM D-161: nahrádza D-072 split,
- * `SET_VIEW_MODE split`). Bez výkresu podlažia ostane len pohľad zhora a povie sa to.
- */
+/** Pohľad zhora na podlažie a k nemu výkres PDF v dlaždiciach (AIM D-161, `SET_VIEW_MODE split`); bez výkresu len pohľad zhora a povie sa to. */
 export async function splitWithDrawing(storeyGuid: string, note: Note, documentId?: string): Promise<void> {
   const docId = hostDrawingDoc(documentId, note) ?? storeyDrawingDoc(storeyGuid);
   if (!docId) return note('split: podlažie nemá výkres PDF v knižnici dokumentov, ostáva pohľad zhora na 3D');
-  const vs = useViewerStore.getState();
-  vs.openDocument(docId);
-  // Karta dokumentu D-075 -> záložka hneď, aby ju dlaždica našla.
-  commit(syncDocTabs(current(), openDocs(), null));
-  await setLayout('split_h', ['3d', docTabId(docId)], note);
+  await docBeside(docId, note);
+}
+
+/** Dokument z knižnice do dlaždice vedľa modelu; model ostane, kde je. */
+export function docBeside(docId: string, note: Note): Promise<void> | void {
+  useViewerStore.getState().openDocument(docId);
+  commit(syncDocTabs(current(), openDocs(), null)); // Karta dokumentu D-075 -> záložka hneď, aby ju dlaždica našla.
+  return setLayout('split_h', ['3d', docTabId(docId)], note);
 }
 
 /** `VIEW_TABS` z mosta (AIM D-132); overí sa tu, mimo vstupného balíka. */

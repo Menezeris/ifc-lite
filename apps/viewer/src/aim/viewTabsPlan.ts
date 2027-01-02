@@ -165,6 +165,8 @@ export function resolveTabRef(s: ViewTabsState, ref: string): ViewTab | undefine
   if (!want) return undefined;
   return s.tabs.find((t) => t.id.toLowerCase() === want)
     ?? s.tabs.find((t) => t.label.toLowerCase() === want)
+    // The tab is called Model on screen (D-488), 3D stays its name for the host and the AI.
+    ?? (want === 'model' ? s.tabs.find((t) => t.kind === '3d') : undefined)
     ?? s.tabs.find((t) => t.docId?.toLowerCase() === want)
     ?? s.tabs.find((t) => t.viewId?.toLowerCase() === want);
 }

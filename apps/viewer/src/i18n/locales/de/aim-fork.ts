@@ -222,8 +222,6 @@ export const aimForkDe = {
   "aimFork.docBar.placeHint": "Zeichnung im Modell platzieren: zwei Punkte auf der Zeichnung und dieselben zwei in 3D",
   "aimFork.docBar.placeNoModel": "Zuerst ein Modell laden: die Zeichnung wird auf eines seiner Geschosse gelegt",
   "aimFork.docBar.issue": "BCF-Thema",
-  "aimFork.docBar.cut": "Schnitt nach Zeichnung",
-  "aimFork.docBar.cutHint": "Horizontalschnitt 1 m über Geschoss {storey}, auf dem die Zeichnung liegt",
   "aimFork.listExport.action": "{format} herunterladen",
   "aimFork.listExport.hint": "Aus dem AIM-Chat angefordert: zum Herunterladen klicken",
   "aimFork.listExport.dismiss": "Download-Angebot verwerfen",

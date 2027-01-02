@@ -9,8 +9,8 @@
  *
  *   · (Databáza and Súbory left the tab with AIM D-434, the QR label and the Quick record with AIM D-461: every window of
  *     the platform has the menu with all of them, and the selected element links to its rows, AimInspectorTabs.tsx)
- *   · Underlays  — georeferenced PDF drawing underlays (D-072); in the AIM profile one "Podklady" menu
- *     with the drawings by storey, their 3D eyes and "Umiestniť do modelu" (AimUnderlaysMenu.tsx, AIM 18 Dec)
+ *   · Underlays  — georeferenced PDF drawing underlays (D-072); in the AIM profile they are on the tab of the model
+ *     (AimModelTab.tsx, AIM D-488), not here
  *   · Scans: LiDAR scans of the project over the models, on/off and the two-point alignment (AIM D-345), only when
  *     the host sent some
  *   · (Documents and the requirements library left the tab on 12 Dec: the platform shell around the
@@ -83,10 +83,6 @@ const ICDD_UI: IcddRibbonUi = {
 // Lazy: the Models group (AIM D-236), shown once the host announced its actions.
 const AimModelsRibbonGroup = lazy(() =>
   import('./AimModelsRibbonGroup').then((m) => ({ default: m.AimModelsRibbonGroup })),
-);
-// Lazy: the Podklady menu of the AIM profile (AIM 18 Dec), drawings by storey instead of the rail panel.
-const AimUnderlaysMenu = lazy(() =>
-  import('./AimUnderlaysMenu').then((m) => ({ default: m.AimUnderlaysMenu })),
 );
 // Lazy: photos, 360 photos and notes from site with their pins (AIM D-448), the same menu primitives.
 const AimSiteRecordsMenu = lazy(() =>
@@ -245,12 +241,8 @@ export function DocumentsRibbonTab() {
         </>
       )}
 
-      <RibbonGroup label={t('aimFork.library.group')}>
-        {isAimUiProfile() ? (
-          <Suspense fallback={null}>
-            <AimUnderlaysMenu ui={UNDERLAYS_UI} />
-          </Suspense>
-        ) : (
+      {(hasScans || !isAimUiProfile()) && <RibbonGroup label={t('aimFork.library.group')}>
+        {!isAimUiProfile() && (
           <RibbonCommandLargeButton
             commandId="panel:drawing-underlay"
             icon={MapIcon}
@@ -264,7 +256,7 @@ export function DocumentsRibbonTab() {
             <AimScansMenu ui={SCANS_UI} />
           </Suspense>
         )}
-      </RibbonGroup>
+      </RibbonGroup>}
 
       {!isAimUiProfile() && (
         <>

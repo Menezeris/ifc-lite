@@ -3,8 +3,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * The 3D | 2D switch at work (AIM D-477). 2D = the live canvas from above, orthographic, cut 1.2 m over the storey
- * floor. Going in remembers the camera, the cuts, the projection and the tool; the click on 3D gives them back.
+ * The 3D | 2D switch at work (AIM D-477). 2D = the live canvas from above, orthographic, cut over the storey
+ * floor (1 m, `cutM` of the store). Going in remembers the camera, the cuts, the projection and the tool; the click on 3D gives them back.
  * Nothing is locked: turning the model (ViewCube, a command, a saved view) simply ends 2D, and a cut somebody else
  * put on screen in the meantime is theirs and stays.
  */
@@ -18,9 +18,11 @@ import { percentToWorld, sectionAxisRange } from '@/lib/section/section-distance
 import { looksDown } from './aimRoomFill.js';
 import { useAimUnderlays3d } from './aimUnderlays3d.js';
 import { calibratedPlan, defaultStorey, sameStorey, sheetUp, storeyAt } from './plan2dPick.js';
+import type { PlanLevels } from './plan2dSheet.js';
 import { usePlan2d, type PlanLook } from './plan2dStore.js';
+import { toPlanCut } from './planProtocol.js';
 import { applyFacePreset } from './presetFresh.js';
-import { TOP_VIEW_CUT_M, applyDrawingOverlay, cutAtStorey, sectionRenderBounds, storeyFrameY } from './storeyCut.js';
+import { applyDrawingOverlay, cutAtStorey, sectionRenderBounds, storeyFrameY } from './storeyCut.js';
 import { stopStoreyCutFollow } from './storeyCutFollow.js';
 
 type State = ReturnType<typeof useViewerStore.getState>;
@@ -115,18 +117,19 @@ function settleCut(tool: string): void {
 }
 
 /** Show `storey` in 2D; from 3D it also turns the camera, inside 2D the camera stays. False = the model has no range yet. */
-export function enterPlan(storey: StoreyOption, options: { look?: PlanLook; fromTree?: boolean } = {}): boolean {
+export function enterPlan(storey: StoreyOption, options: { look?: PlanLook; cutM?: number; fromTree?: boolean } = {}): boolean {
   const s = get();
+  const cutM = options.cutM ?? usePlan2d.getState().cutM;
   const memo = before ?? remember(s);
   // Tools that need a free camera or draw the cut themselves make no sense from above; measuring goes on.
   const tool = s.activeTool === 'section' || s.activeTool === 'walk' ? 'select' : s.activeTool;
-  if (!cutAtStorey(storey, TOP_VIEW_CUT_M, false, () => settleCut(tool))) return false;
+  if (!cutAtStorey(storey, cutM, false, () => settleCut(tool))) return false;
   const fresh = before === null;
   before = memo;
   applyDrawingOverlay(false);
   // The tree's own pick isolates what the person asked for, also a storey of another model.
   if (!options.fromTree) releaseOtherStorey(storey);
-  usePlan2d.setState({ storey, lastGuid: storey.guid, ...(options.look ? { look: options.look } : {}) });
+  usePlan2d.setState({ storey, cutM, lastGuid: storey.guid, ...(options.look ? { look: options.look } : {}) });
   movePdf(storey);
   if (fresh || !cameraDown()) {
     armed = false;
@@ -219,6 +222,21 @@ export function planCutY(s: State = get()): number | null {
   return range ? percentToWorld(plane.position, range) : null;
 }
 
+/** The storey above is at least this much higher; a half landing or a second model's floor is not it. */
+const NEXT_FLOOR_M = 1.5;
+/** Height of a storey nothing is above, for the windows drawn in its plan. */
+const LAST_STOREY_M = 3;
+
+/** The heights the clean plan is made of; null outside 2D or without a horizontal cut. */
+export function planLevels(s: State = get()): PlanLevels | null {
+  const cutY = planCutY(s);
+  const { storey } = usePlan2d.getState();
+  if (cutY === null || !storey) return null;
+  const floorY = storey.elevation - storeyFrameY(s, storey.info.modelId);
+  const above = known.map((o) => o.elevation - storey.elevation).filter((h) => h >= NEXT_FLOOR_M);
+  return { cutY, floorY, topY: floorY + (above.length > 0 ? Math.min(...above) : LAST_STOREY_M) };
+}
+
 /** One look per frame: cheap, and it sees only settled states, never the middle of a change of the cut. */
 function check(): void {
   const s = get();
@@ -238,6 +256,10 @@ function followCut(s: State): void {
   const cutY = planCutY(s);
   const now = usePlan2d.getState().storey;
   const at = cutY === null || !now ? null : storeyAt(known, cutY + storeyFrameY(s, now.info.modelId));
+  if (cutY !== null && at) {
+    const cutM = toPlanCut(cutY + storeyFrameY(s, at.info.modelId) - at.elevation);
+    if (cutM !== null && cutM !== usePlan2d.getState().cutM) usePlan2d.setState({ cutM });
+  }
   if (!at || !now || at.guid === now.guid || Math.abs(at.elevation - now.elevation) < 0.01) return;
   usePlan2d.setState({ storey: at, lastGuid: at.guid });
   movePdf(at);

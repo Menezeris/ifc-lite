@@ -24,6 +24,13 @@ function revealMarker(docId: string): void {
   }));
 }
 
+/** Zapne alebo vypne polohu; zapnutie posunie otvorený výkres na bodku. */
+export function switchPlanPosition(docId: string): void {
+  const { enabled, setEnabled } = useAimPlanPosition.getState();
+  setEnabled(!enabled);
+  if (!enabled) revealMarker(docId);
+}
+
 export function AimPlanPositionToggle({ docId }: { docId: string }) {
   const { t } = useTranslation();
   const plan = useViewerStore((s) => {
@@ -31,17 +38,13 @@ export function AimPlanPositionToggle({ docId }: { docId: string }) {
     return !!p && !p.plane;
   });
   const enabled = useAimPlanPosition((s) => s.enabled);
-  const setEnabled = useAimPlanPosition((s) => s.setEnabled);
   if (!plan) return null;
   return (
     <button
       type="button"
       role="switch"
       aria-checked={enabled}
-      onClick={() => {
-        setEnabled(!enabled);
-        if (!enabled) revealMarker(docId);
-      }}
+      onClick={() => switchPlanPosition(docId)}
       title={t('aimFork.planPosition.hint')}
       className={docButtonClass(enabled ? 'on' : 'idle')}
       data-aim-plan-position-toggle

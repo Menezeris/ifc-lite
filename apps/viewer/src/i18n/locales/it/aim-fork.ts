@@ -222,8 +222,6 @@ export const aimForkIt = {
   "aimFork.docBar.placeHint": "Posiziona questo disegno nel modello: due punti sul disegno e gli stessi due in 3D",
   "aimFork.docBar.placeNoModel": "Carica prima un modello: il disegno viene posizionato su uno dei suoi piani",
   "aimFork.docBar.issue": "Argomento BCF",
-  "aimFork.docBar.cut": "Sezione dal disegno",
-  "aimFork.docBar.cutHint": "Sezione orizzontale 1 m sopra il piano {storey}, dove il disegno è posizionato",
   "aimFork.listExport.action": "Scarica {format}",
   "aimFork.listExport.hint": "Richiesto dalla chat AIM: fai clic per scaricare",
   "aimFork.listExport.dismiss": "Ignora l’offerta di download",
