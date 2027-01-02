@@ -95,7 +95,7 @@ describe('a click on the plan', () => {
     const pickRect = async () => new Set([77]);
     const renderer = { pick, pickRect } as Pick<Renderer, 'pick' | 'pickRect'> as Renderer;
     let on = true;
-    const back = pickFromPlan(renderer, () => (on ? { sheet: { ...sheet, lines: [], cutLines: [], high: { frames: [], walls: [] } }, toScreen: [10, 0, 0, 10, 0, 0], cutY: 1.2 } : null));
+    const back = pickFromPlan(renderer, () => (on ? { sheet: { ...sheet, lines: [], cutLines: [], high: { frames: [], walls: [] } }, toScreen: [10, 0, 0, 10, 0, 0], cutY: 1.2, labels: [], typeOf: () => undefined } : null));
     assert.deepEqual(await renderer.pick(10, 1), { expressId: 1, worldXYZ: { x: 1, y: 1.2, z: 0.1 } });
     assert.deepEqual(await renderer.pick(150, 150), { expressId: 77 });
     assert.deepEqual([...await renderer.pickRect(195, 195, 220, 220)], [77, 4]);

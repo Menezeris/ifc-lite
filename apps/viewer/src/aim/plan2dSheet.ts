@@ -23,8 +23,9 @@ import type { RetypedClasses } from '@/store/typeVisibilityFilter';
 import { displayedTranslation } from '@/lib/model-placement/state';
 import { placedMesh } from '@/lib/model-placement/placed-geometry';
 import { fromGlobalIdFromModels } from '@/store/globalId';
-import { fittingOutlines } from './plan2dOutlines.js';
-import { doorOperation, doorSymbols, highWindow, inFrame, isDoor, isWallLike, isWindow, overFrame, windowCuts, type Box, type HighWindow } from './plan2dOpenings.js';
+import { fittingOutlines, wallFaces } from './plan2dOutlines.js';
+import { ensureWasm } from '@/lib/wasm/ensure-wasm';
+import { doorOperation, doorSymbols, doorZones, highWindow, inFrame, isDoor, isWallLike, isWindow, overFrame, windowCuts, type Box, type HighWindow } from './plan2dOpenings.js';
 
 /** Heights of one plan in the scene (viewer Y, m). `topY` = the next floor: windows up there belong to another plan. */
 export interface PlanLevels { cutY: number; floorY: number; topY: number }
@@ -51,8 +52,9 @@ export interface PlanPolygon {
   /** A door drawn by its symbol: the body takes clicks, the selection and colours, but is not drawn itself. */
   quiet?: true;
 }
-/** `sill` = the edge of a wall under a window, `symbol` = leaf and arc of a door; both are drawn over the walls. */
-export interface PlanLine { id: number; a: PlanPoint; b: PlanPoint; kind?: 'sill' | 'symbol' }
+/** `sill` = the edge of a wall under a window, `symbol` = leaf and arc of a door; both are drawn over the walls. `opening` = the face of a
+ * wall across a door, drawn under them. */
+export interface PlanLine { id: number; a: PlanPoint; b: PlanPoint; kind?: 'sill' | 'symbol' | 'opening' }
 export interface PlanSheet {
   polygons: PlanPolygon[];
   /** Edges seen under the cut. */
@@ -61,6 +63,8 @@ export interface PlanSheet {
   cutLines: PlanLine[];
   /** Openings of windows above the cut: inside a frame the walls are drawn as they stand at the window. */
   high: { frames: { id: number; ring: PlanPoint[] }[]; walls: PlanPolygon[] };
+  /** Where a click means a door although it hits none of its lines. */
+  doors?: { id: number; ring: PlanPoint[] }[];
 }
 
 export class PlanTooBigError extends Error {}
@@ -227,6 +231,8 @@ export async function makeSheet(key: string, levels: PlanLevels, retypedClasses:
   if (meshes.reduce((sum, m) => sum + m.indices.length / 3, 0) > MAX_TRIANGLES) throw new PlanTooBigError();
   const geometry = await liveDrawingGeometry(meshes, isCurrent, renderer);
   const source = (wanted: (m: Part) => boolean) => inBatches(geometry.source((m) => drawn(m) && wanted(m), { instanced: true }), isCurrent);
+  // A model opened from the browser's cache never started the module the outlines come from. Without it: plain edges.
+  await ensureWasm().catch((error: unknown) => console.warn('[aim-plan-2d] outlines are not available', error));
   const generator = new Drawing2DGenerator();
   await generator.initialize();
   try {
@@ -243,7 +249,10 @@ export async function makeSheet(key: string, levels: PlanLevels, retypedClasses:
     const full = toSheet(seen, cutY - floorY - SILL_FROM_M);
 
     const doors = (await collect(source((m) => isDoor(m.ifcType) && near(m))));
-    swingDoors(full, await doorSymbols(doors, cutY, (id) => operationOf(s, id)));
+    const symbols = await doorSymbols(doors, cutY, (id) => operationOf(s, id));
+    swingDoors(full, symbols);
+    full.doors = doorZones(doors, symbols);
+    full.lines.push(...wallFaces(await collect(source((m) => /^ifcwall/i.test(m.ifcType ?? '') && near(m))), cutY));
 
     const windows = new Map<number, MeshData[]>();
     for (const m of await collect(source(high))) windows.set(m.expressId, [...windows.get(m.expressId) ?? [], m]);

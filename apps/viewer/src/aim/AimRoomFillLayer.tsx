@@ -90,7 +90,9 @@ function viewColors(state: State): Map<number, string> {
 
 /** Farby miestností: Lens, vybrané farbou výberu (D-125), zvýraznené z FOCUS oranžovou (#319). */
 function roomColors(state: State, meshes: Map<number, MeshData[]>): Map<number, string> {
-  const selected = state.selectedEntityIds.size > 0 ? state.selectedEntityIds : state.selectedEntityId !== null ? [state.selectedEntityId] : [];
+  // The floor plan marks the selected room itself (D-488): two marks over each other read as neither.
+  const plan = usePlan2d.getState();
+  const selected = plan.storey !== null && plan.drawing === 'ready' ? [] : state.selectedEntityIds.size > 0 ? state.selectedEntityIds : state.selectedEntityId !== null ? [state.selectedEntityId] : [];
   const focus = useAimFocusRoomsStore.getState();
   return roomColorMap({
     checked: viewColors(state), lens: state.lensColorMap, selected, isRoom: (id) => meshes.has(id), focused: focus.ids,
@@ -197,6 +199,7 @@ export function AimRoomFillLayer() {
   const geometryResult = useViewerStore((s) => s.geometryResult);
   const project = useViewerStore((s) => s.cameraCallbacks.projectToScreen);
   const colored = useColored();
+  const planned = usePlan2d((s) => s.storey !== null && s.drawing === 'ready');
   const planNames = usePlan2d((s) => s.storey !== null && s.look === 'clean' && s.drawing === 'ready' && !s.pdfUnder);
   const tick = useProjectorTick(downCut && colored && !!project);
   const camera = downCut ? getGlobalRenderer()?.getCamera() : null;
@@ -211,7 +214,7 @@ export function AimRoomFillLayer() {
     const state = useViewerStore.getState();
     const cutY = horizontalCut(state);
     return cutY === null ? [] : roomsToFill(state, meshes, footprints, cutY);
-  }, [active, meshes, footprints, lensColorMap, selectedIds, selectedId, focusIds, sectionPlane, roomsView]);
+  }, [active, meshes, footprints, lensColorMap, selectedIds, selectedId, focusIds, sectionPlane, roomsView, planned]);
 
   const fill3d = <AimRoomFill3d off={plan3d} />;
   if (!active || rooms.length === 0 || !project) return fill3d;

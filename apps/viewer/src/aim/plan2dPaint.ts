@@ -21,6 +21,8 @@ export interface PlanState {
   /** Everything else is dimmed; null = nothing is. */
   ghostExcept: ReadonlySet<number> | null;
   selected: ReadonlySet<number>;
+  /** Selected rooms of this plan: their class is hidden as a rule, their mark is not. */
+  rooms?: ReadonlySet<number>;
   colors: ReadonlyMap<number, readonly [number, number, number, number]> | null;
 }
 
@@ -32,6 +34,11 @@ export interface RoomLabel {
   number: string;
   name: string;
 }
+
+/** One written line of a room's name on screen, in CSS px: a click on it means the room. */
+export interface LabelBox { id: number; x0: number; y0: number; x1: number; y1: number }
+const LABEL_PAD_PX = 3;
+const LABEL_HALF_PX = 8;
 
 const WALL = '#374151';
 const WALL_EDGE = '#111827';
@@ -46,14 +53,13 @@ const SILL_PX = 1.1;
 const EDGE_PX = 0.8;
 const SELECTED = '#2563eb';
 const SELECTED_PX = 3;
-const HALO_PX = 6;
 const SELECTED_FILL = 0.85;
 /** Fill of the selection where a PDF or the model shows through it. */
 const SELECTED_SEE = 0.4;
 /** Fill of an element under the cut: what stands on it stays readable. */
-const SELECTED_UNDER = 0.15;
+const SELECTED_UNDER = 0.2;
 /** With more selected than this only their edges are marked. */
-const MAX_FOOTPRINTS = 100;
+const MAX_FOOTPRINTS = 300;
 const DIMMED = 0.18;
 
 export type CutLook = 'wall' | 'slab' | 'light';
@@ -86,7 +92,7 @@ export class PlanPainter {
   private readonly upper: Surface[];
   /** Inside of all the frames of high windows and the outside of each; null without one. */
   private readonly frames: { inside: Path2D; outside: Path2D[] } | null = null;
-  private edges: { state: PlanState; under: LinePaths; over: LinePaths; cut: LinePaths } | null = null;
+  private edges: { state: PlanState; under: LinePaths; over: LinePaths; openings: LinePaths; cut: LinePaths } | null = null;
 
   /** `footprint` = outline of an element that is not cut, for the selection. */
   constructor(private readonly sheet: PlanSheet, private readonly footprint: (id: number) => PlanPoint[][] = () => []) {
@@ -119,25 +125,27 @@ export class PlanPainter {
       }
       return paths;
     };
-    this.edges = { state, under: gather(this.sheet.lines.filter((l) => !l.kind)), over: gather(this.sheet.lines.filter((l) => l.kind)), cut: gather(this.sheet.cutLines) };
+    this.edges = { state, under: gather(this.sheet.lines.filter((l) => !l.kind)), over: gather(this.sheet.lines.filter((l) => l.kind && l.kind !== 'opening')), openings: gather(this.sheet.lines.filter((l) => l.kind === 'opening')), cut: gather(this.sheet.cutLines) };
     return this.edges;
   }
 
   /** `toScreen` is in CSS px, `ratio` = canvas px per CSS px. `overPdf` = the drawing underneath stays readable. */
-  paint(ctx: CanvasRenderingContext2D, toScreen: PlanToScreen, ratio: number, state: PlanState, overPdf: boolean, labels: readonly RoomLabel[]): void {
+  paint(ctx: CanvasRenderingContext2D, toScreen: PlanToScreen, ratio: number, state: PlanState, overPdf: boolean, labels: readonly RoomLabel[]): LabelBox[] {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     ctx.setTransform(...(toScreen.map((n) => n * ratio) as PlanToScreen));
     const scale = Math.sqrt(Math.abs(toScreen[0] * toScreen[3] - toScreen[1] * toScreen[2]));
     const px = (n: number) => n / scale;
     ctx.lineJoin = 'round';
-    const { under, over, cut } = this.lines(state);
+    const { under, over, openings, cut } = this.lines(state);
     const stroke = (path: Path2D, color: string, width: number, alpha = 1) => {
       ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = px(width); ctx.stroke(path);
     };
     const base = overPdf ? 0.45 : 1;
     stroke(under.dimmed, EDGE, EDGE_PX, DIMMED);
     stroke(under.strong, EDGE, EDGE_PX, base);
+    stroke(openings.dimmed, SILL, SILL_PX, DIMMED);
+    stroke(openings.strong, SILL, SILL_PX, base);
     const shown = this.surfaces.filter((s) => isShown(s.id, state));
     const surface = (s: Surface) => {
       const dim = state.ghostExcept !== null && !state.ghostExcept.has(s.id) ? DIMMED : 1;
@@ -170,8 +178,9 @@ export class PlanPainter {
     stroke(over.dimmed, SILL, SILL_PX, DIMMED);
     stroke(over.strong, SILL, SILL_PX, base);
     this.selection(ctx, scale, state, overPdf);
-    if (!overPdf) roomLabels(ctx, toScreen, ratio, labels);
+    const boxes = overPdf ? [] : roomLabels(ctx, toScreen, ratio, labels);
     ctx.globalAlpha = 1;
+    return boxes;
   }
 
   /**
@@ -187,17 +196,26 @@ export class PlanPainter {
     ctx.globalAlpha = 1;
   }
 
-  /** `see` = something has to stay readable under the fill. The outline is blue on white, so it stands out on any drawing. */
+  /**
+   * `see` = something has to stay readable under the fill. Every selected element gets one closed outline: a wall its cut
+   * parts, anything else its whole footprint; only what has neither is marked by its edges.
+   */
   private selection(ctx: CanvasRenderingContext2D, scale: number, state: PlanState, see: boolean): void {
     if (state.selected.size === 0) return;
-    const picked = (id: number) => state.selected.has(id) && isShown(id, state);
-    const edges = new Path2D();
-    for (const lines of [this.sheet.lines, this.sheet.cutLines]) for (const line of lines) if (picked(line.id)) trace(edges, line);
+    const picked = (id: number) => state.selected.has(id) && (isShown(id, state) || state.rooms?.has(id) === true);
     const surfaces = this.surfaces.filter((s) => picked(s.id));
-    const uncut = new Set(state.selected);
-    for (const s of surfaces) uncut.delete(s.id);
+    const closed = new Set(surfaces.map((s) => s.id));
+    const whole = new Set(state.selected);
+    for (const s of surfaces) if (s.framed || s.look === 'wall') whole.delete(s.id);
     const under = new Path2D();
-    if (uncut.size <= MAX_FOOTPRINTS) for (const id of uncut) if (picked(id)) for (const ring of this.footprint(id)) ringPath(under, ring);
+    if (whole.size <= MAX_FOOTPRINTS) for (const id of whole) {
+      const rings = picked(id) ? this.footprint(id) : [];
+      for (const ring of rings) ringPath(under, ring);
+      if (rings.length > 0) closed.add(id);
+    }
+    const edges = new Path2D();
+    for (const line of this.sheet.lines) if (picked(line.id) && line.kind !== 'opening' && (line.kind === 'symbol' || !closed.has(line.id))) trace(edges, line);
+    for (const line of this.sheet.cutLines) if (picked(line.id) && !closed.has(line.id)) trace(edges, line);
     const each = (draw: (path: Path2D) => void) => {
       for (const s of surfaces) {
         ctx.save();
@@ -207,28 +225,24 @@ export class PlanPainter {
         ctx.restore();
       }
     };
-    const outline = (color: string, width: number) => {
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width / scale;
-      ctx.stroke(under);
-      ctx.stroke(edges);
-      each((path) => ctx.stroke(path));
-    };
-    // The white first: inside a thin wall it lies under the fill.
-    outline('#ffffff', HALO_PX);
     ctx.fillStyle = SELECTED;
     ctx.globalAlpha = SELECTED_UNDER;
     ctx.fill(under, 'nonzero');
     ctx.globalAlpha = see ? SELECTED_SEE : SELECTED_FILL;
     each((path) => ctx.fill(path, 'evenodd'));
-    outline(SELECTED, SELECTED_PX);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = SELECTED;
+    ctx.lineWidth = SELECTED_PX / scale;
+    ctx.stroke(under);
+    ctx.stroke(edges);
+    each((path) => ctx.stroke(path));
   }
 }
 
 function roomLabels(
   ctx: CanvasRenderingContext2D, m: PlanToScreen, ratio: number, labels: readonly RoomLabel[],
-): void {
+): LabelBox[] {
+  const boxes: LabelBox[] = [];
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.globalAlpha = 1;
   ctx.textAlign = 'center';
@@ -247,10 +261,13 @@ function roomLabels(
       ctx.fillStyle = color;
       ctx.strokeText(text, x, y + dy);
       ctx.fillText(text, x, y + dy);
+      const half = ctx.measureText(text).width / 2 + LABEL_PAD_PX;
+      boxes.push({ id: room.id, x0: x - half, y0: y + dy - LABEL_HALF_PX, x1: x + half, y1: y + dy + LABEL_HALF_PX });
       return true;
     };
     const both = room.number && room.name && width > 60;
     const wrote = write(room.number || room.name, both ? -7 : 0, '600 12px system-ui, sans-serif', '#111827');
     if (wrote && both) write(room.name, 7, '11px system-ui, sans-serif', '#4b5563');
   }
+  return boxes;
 }

@@ -4,19 +4,20 @@
 
 /**
  * What a click on the floor plan hits (AIM D-477). A cut wall is an open shell seen from above: the pick of the 3D goes
- * through it and answers with the slab below. In 2D the cut surface under the pointer answers first, in both looks;
- * beside every cut the ordinary pick decides (floor, stair, sanitary ware under the cut).
+ * through it and answers with the slab below. In 2D everything drawn answers, in both looks: the name of a room with the
+ * room, then the cut surface under the pointer, then a line beside it, and the swing of a door with the door instead of
+ * the floor in it. Elsewhere the ordinary pick decides (floor, stair, sanitary ware under the cut).
  */
 
 import type { Renderer } from '@ifc-lite/renderer';
 import type { PlanPoint, PlanPolygon, PlanSheet } from './plan2dSheet.js';
 import type { PlanToScreen } from './plan2dPick.js';
 import { inFrame, isWallLike } from './plan2dOpenings.js';
-import { cutLook, isShown, type PlanState } from './plan2dPaint.js';
+import { cutLook, isShown, type LabelBox, type PlanState } from './plan2dPaint.js';
 
 type Shown = Pick<PlanState, 'hidden' | 'isolated'>;
 /** A partition or a pane is a few pixels wide on screen: this near still counts, in CSS px. */
-const NEAR_PX = 3;
+const NEAR_PX = 4;
 
 const boxes = new WeakMap<PlanPolygon, [number, number, number, number]>();
 function box(p: PlanPolygon): [number, number, number, number] {
@@ -71,6 +72,24 @@ export function hitSheet(sheet: Pick<PlanSheet, 'polygons'> & Partial<Pick<PlanS
   return over?.id ?? best?.id ?? null;
 }
 
+/** The element whose drawn line runs within `near` of `at`; the face of a wall across an opening is none of its own. */
+export function hitLine(sheet: Pick<PlanSheet, 'lines'>, at: PlanPoint, near: number, shown: Shown): number | null {
+  let best: { id: number; gap: number } | null = null;
+  for (const { id, a, b, kind } of sheet.lines) {
+    if (kind === 'opening' || Math.min(a.x, b.x) > at.x + near || Math.max(a.x, b.x) < at.x - near || Math.min(a.y, b.y) > at.y + near || Math.max(a.y, b.y) < at.y - near) continue;
+    const gap = distance([[a, b]], at);
+    if (gap <= near && (!best || gap < best.gap) && isShown(id, shown)) best = { id, gap };
+  }
+  return best?.id ?? null;
+}
+
+/** The door whose body or swing lies under `at`. */
+export const hitDoor = (sheet: Pick<PlanSheet, 'doors'>, at: PlanPoint, shown: Shown): number | null =>
+  sheet.doors?.find((d) => isShown(d.id, shown) && inside([d.ring], at))?.id ?? null;
+
+/** What lies under a door's swing without being meant: the floor and the room. */
+const isGround = (ifcType: string | undefined): boolean => !ifcType || /^ifc(slab|covering|space|spatialzone|site|geographicelement|buildingelementproxy)/i.test(ifcType);
+
 /** Shown elements whose cut has a corner in the screen rectangle or crosses it. */
 export function sheetInRect(sheet: Pick<PlanSheet, 'polygons'>, m: PlanToScreen, rect: readonly [number, number, number, number], shown: Shown): number[] {
   const [x0, x1] = [Math.min(rect[0], rect[2]), Math.max(rect[0], rect[2])];
@@ -94,7 +113,14 @@ export function sheetInRect(sheet: Pick<PlanSheet, 'polygons'>, m: PlanToScreen,
 }
 
 /** What the picks need at the moment of a click; null = no plan on screen yet. */
-export interface HitView { sheet: PlanSheet; toScreen: PlanToScreen; cutY: number }
+export interface HitView {
+  sheet: PlanSheet;
+  toScreen: PlanToScreen;
+  cutY: number;
+  /** Room names as they stand on screen. */
+  labels: readonly LabelBox[];
+  typeOf: (id: number) => string | undefined;
+}
 
 /** Every pick of the viewer (click, touch, context menu, hover, rectangle) asks the plan first. Returns the way back. */
 export function pickFromPlan(renderer: Renderer, view: () => HitView | null): () => void {
@@ -107,8 +133,16 @@ export function pickFromPlan(renderer: Renderer, view: () => HitView | null): ()
       const [a, b, c, d, e, f] = v.toScreen;
       const det = a * d - b * c;
       const at = { x: (d * (x - e) - c * (y - f)) / det, y: (a * (y - f) - b * (x - e)) / det };
-      const id = hitSheet(v.sheet, at, NEAR_PX / Math.sqrt(Math.abs(det)), shownBy(options));
-      if (id !== null) return { expressId: id, worldXYZ: { x: at.x, y: v.cutY, z: at.y } };
+      const near = NEAR_PX / Math.sqrt(Math.abs(det));
+      const shown = shownBy(options);
+      const found = (id: number) => ({ expressId: id, worldXYZ: { x: at.x, y: v.cutY, z: at.y } });
+      const id = v.labels.find((l) => x >= l.x0 && x <= l.x1 && y >= l.y0 && y <= l.y1)?.id ?? hitSheet(v.sheet, at, near, shown) ?? hitLine(v.sheet, at, near, shown);
+      if (id !== null) return found(id);
+      const door = hitDoor(v.sheet, at, shown);
+      if (door !== null) {
+        const under = await pick.call(renderer, x, y, options);
+        return under && !isGround(v.typeOf(under.expressId)) ? under : found(door);
+      }
     }
     return pick.call(renderer, x, y, options);
   };

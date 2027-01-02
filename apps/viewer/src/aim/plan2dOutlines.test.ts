@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Drawing2DGenerator, createSectionConfig } from '@ifc-lite/drawing-2d';
 import type { MeshData } from '@ifc-lite/geometry';
-import { fittingOutlines, footprints, isFitting } from './plan2dOutlines.js';
+import { fittingOutlines, footprints, isFitting, wallFaces } from './plan2dOutlines.js';
 
 const SEGMENTS = 24;
 /** A bowl whose rim lies lower than its middle, so its own surface covers the rim. */
@@ -56,9 +56,20 @@ describe('outlines of fittings in the plan', () => {
   it('the footprint of an element is made of all its meshes, once', () => {
     let [listed, made] = [0, 0];
     const of = footprints(() => { listed++; return [dome('IfcSlab'), dome('IfcSlab'), { ...dome('IfcSlab'), expressId: 8 }]; },
-      () => { made++; return { axisMin: 0, axisMax: 1, contourCount: 1, contour: () => new Float32Array([0, 1, 2, 3, 4, 5]), free: () => {} }; });
+      (low, high) => low <= 0.5 && high >= 1, () => { made++; return { axisMin: 0, axisMax: 1, contourCount: 1, contour: () => new Float32Array([0, 1, 2, 3, 4, 5]), free: () => {} }; });
     assert.deepEqual(of(7)[1], [{ x: 0, y: 1 }, { x: 2, y: 3 }, { x: 4, y: 5 }]);
     of(7);
     assert.deepEqual([listed, made, of(9).length], [1, 2, 0]);
+  });
+
+  it('what is not in this plan has no footprint in it', () => {
+    const of = (low: number) => footprints(() => [dome('IfcSlab')], (from) => from < 1, () => ({ axisMin: low, axisMax: low + 1, contourCount: 1, contour: () => ring, free: () => {} }))(7).length;
+    assert.deepEqual([of(0), of(3)], [1, 0]);
+  });
+
+  it('the faces of a wall run on over the cut, those of a parapet do not', () => {
+    const faces = (high: number) => wallFaces([dome('IfcWall')], 1, () => ({ axisMin: 0, axisMax: high, contourCount: 1, contour: () => new Float32Array([0, 0, 2, 0, 2, 1]), free: () => {} }));
+    assert.deepEqual(faces(3).map((l) => [l.id, l.a.x, l.b.x, l.kind]), [[7, 0, 2, 'opening'], [7, 2, 2, 'opening'], [7, 2, 0, 'opening']]);
+    assert.deepEqual(faces(1), []);
   });
 });

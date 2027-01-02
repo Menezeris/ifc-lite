@@ -37,19 +37,21 @@ const state = (...selected: number[]): PlanState => ({ hidden: null, isolated: n
 const BLUE = '#2563eb';
 
 describe('the selection in 2D', () => {
-  it('over the model it is all there is: a fill to see through and a thick blue outline on white', () => {
+  it('over the model it is all there is: a fill to see through and one thick blue outline', () => {
     const marks = drawn((ctx) => new PlanPainter(sheet).mark(ctx, [10, 0, 0, 10, 0, 0], 1, state(1)));
-    assert.deepEqual(marks.map((m) => [m.what, m.x, m.color, m.px]), [['stroke', 100, '#ffffff', 6], ['fill', 100, BLUE, 0], ['stroke', 100, BLUE, 3]]);
-    assert.ok(marks[1].alpha >= 0.3 && marks[1].alpha <= 0.5, 'the drawing stays readable under it');
+    assert.deepEqual(marks.map((m) => [m.what, m.x, m.color, m.px]), [['fill', 100, BLUE, 0], ['stroke', 100, BLUE, 3]]);
+    assert.ok(marks[0].alpha >= 0.3 && marks[0].alpha <= 0.5, 'the drawing stays readable under it');
   });
-  it('an element only seen under the cut is marked by its edges', () => {
+  it('without a footprint an element is marked by its edges', () => {
     const marks = drawn((ctx) => new PlanPainter(sheet).mark(ctx, [10, 0, 0, 10, 0, 0], 1, state(3)));
-    assert.deepEqual(marks.map((m) => [m.x, m.color, m.px]), [[300, '#ffffff', 6], [300, BLUE, 3]]);
+    assert.deepEqual(marks.map((m) => [m.x, m.color, m.px]), [[300, BLUE, 3]]);
   });
-  it('a floor is marked by its whole footprint, lightly, and only when it is not cut', () => {
+  it('a floor is marked by its whole footprint, lightly and without its broken edges; a cut wall only by its cut', () => {
     const asked: number[] = [];
     const painter = new PlanPainter(sheet, (id) => { asked.push(id); return [[{ x: 400, y: 0 }, { x: 401, y: 0 }, { x: 401, y: 1 }]]; });
-    const fill = drawn((ctx) => painter.mark(ctx, [10, 0, 0, 10, 0, 0], 1, state(1, 3))).filter((m) => m.what === 'fill');
+    const marks = drawn((ctx) => painter.mark(ctx, [10, 0, 0, 10, 0, 0], 1, state(1, 3)));
+    const fill = marks.filter((m) => m.what === 'fill');
+    assert.deepEqual(marks.filter((m) => m.what === 'stroke').map((m) => m.x), [400, 100]);
     assert.deepEqual(asked, [3]);
     assert.deepEqual(fill.map((m) => m.x), [400, 100]);
     assert.ok(fill[0].alpha < fill[1].alpha);
@@ -57,6 +59,11 @@ describe('the selection in 2D', () => {
   it('nothing selected or a hidden element leaves the canvas empty', () => {
     assert.deepEqual(drawn((ctx) => new PlanPainter(sheet).mark(ctx, [10, 0, 0, 10, 0, 0], 1, state())), []);
     assert.deepEqual(drawn((ctx) => new PlanPainter(sheet).mark(ctx, [10, 0, 0, 10, 0, 0], 1, { ...state(1), hidden: new Set([1]) })), []);
+  });
+  it('a selected room is marked although its class is hidden', () => {
+    const painter = new PlanPainter(sheet, () => [[{ x: 500, y: 0 }, { x: 501, y: 0 }, { x: 501, y: 1 }]]);
+    const marks = (rooms: number[]) => drawn((ctx) => painter.mark(ctx, [10, 0, 0, 10, 0, 0], 1, { ...state(6), hidden: new Set([6]), rooms: new Set(rooms) })).map((m) => m.x);
+    assert.deepEqual([marks([6]), marks([])], [[500, 500], []]);
   });
   it('the clean plan fills it fully, over a PDF so that the drawing shows through', () => {
     const fill = (overPdf: boolean) => drawn((ctx) => new PlanPainter(sheet).paint(ctx, [10, 0, 0, 10, 0, 0], 1, state(1), overPdf, [])).find((m) => m.what === 'fill' && m.color === BLUE)!.alpha;

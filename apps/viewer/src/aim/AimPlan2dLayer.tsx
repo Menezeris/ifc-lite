@@ -25,8 +25,8 @@ import { planLevels } from './plan2d.js';
 import { pickFromPlan } from './plan2dHit.js';
 import { footprints } from './plan2dOutlines.js';
 import { planTransform, type PlanToScreen } from './plan2dPick.js';
-import { PlanPainter, type PlanState, type RoomLabel } from './plan2dPaint.js';
-import { PlanTooBigError, keptSheet, makeSheet, placedMeshes, sheetKey, type PlanSheet } from './plan2dSheet.js';
+import { PlanPainter, type LabelBox, type PlanState, type RoomLabel } from './plan2dPaint.js';
+import { PlanTooBigError, inPlan, keptSheet, makeSheet, placedMeshes, sheetKey, type PlanSheet } from './plan2dSheet.js';
 import { setPlanFrame, usePlan2d } from './plan2dStore.js';
 
 type State = ReturnType<typeof useViewerStore.getState>;
@@ -72,11 +72,11 @@ function roomLabels(state: State, meshes: ReadonlyMap<number, MeshData[]>, cutY:
 }
 
 /** What the painter needs in the frame; refs, because a frame is not a render of React. */
-interface Shown { sheet: PlanSheet | null; painter: PlanPainter | null; cutY: number; labels: RoomLabel[]; emptyUntil: number }
+interface Shown { sheet: PlanSheet | null; painter: PlanPainter | null; cutY: number; labels: RoomLabel[]; written: readonly LabelBox[]; emptyUntil: number }
 
 export function AimPlan2dLayer() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const shown = useRef<Shown>({ sheet: null, painter: null, cutY: 0, labels: [], emptyUntil: 0 });
+  const shown = useRef<Shown>({ sheet: null, painter: null, cutY: 0, labels: [], written: [], emptyUntil: 0 });
   const models = useViewerStore((s) => s.models);
   const geometry = useViewerStore((s) => s.geometryResult);
   const content = useViewerStore((s) => s.geometryContentVersion);
@@ -113,7 +113,7 @@ export function AimPlan2dLayer() {
     if (now.cutY !== at) Object.assign(now, { sheet: null, painter: null, cutY: at, emptyUntil: performance.now() + EMPTY_MS });
     const show = (sheet: PlanSheet) => {
       now.sheet = sheet;
-      now.painter = new PlanPainter(sheet, footprints(placedMeshes));
+      now.painter = new PlanPainter(sheet, footprints(placedMeshes, (low, high, type) => (type === 'IfcSpace' ? low <= at && high >= at : inPlan([0, low, 0, 0, high, 0], type, levels))));
       usePlan2d.setState({ drawing: 'ready' });
       getGlobalRenderer()?.requestRender();
     };
@@ -141,9 +141,9 @@ export function AimPlan2dLayer() {
     const renderer = getGlobalRenderer();
     if (!renderer) return;
     return pickFromPlan(renderer, () => {
-      const { sheet, cutY: y } = shown.current;
+      const { sheet, cutY: y, written } = shown.current;
       const toScreen = sheet && screenTransform(y);
-      return toScreen ? { sheet, toScreen, cutY: y } : null;
+      return toScreen ? { sheet, toScreen, cutY: y, labels: written, typeOf } : null;
     });
   }, []);
 
@@ -153,8 +153,9 @@ export function AimPlan2dLayer() {
       const canvas = canvasRef.current;
       const { painter, cutY: y, labels, emptyUntil } = shown.current;
       if (!canvas) return options;
+      shown.current.written = [];
       if (!clean) {
-        if (painter) paintFrame(canvas, painter, y, null, options);
+        if (painter) paintFrame(canvas, painter, y, labels, true, options);
         else if (canvas.width > 0) canvas.width = 0;
         return options;
       }
@@ -162,7 +163,7 @@ export function AimPlan2dLayer() {
         if (canvas.width > 0) canvas.width = 0;
         return options;
       }
-      if (painter) paintFrame(canvas, painter, y, labels, options);
+      if (painter) shown.current.written = paintFrame(canvas, painter, y, labels, false, options);
       return { ...options, isolatedIds: new Set<number>(), selectedId: null, selectedIds: new Set<number>(), clearColor: PAPER, environment: undefined, capHighlight: null };
     });
     getGlobalRenderer()?.requestRender();
@@ -186,8 +187,15 @@ function screenTransform(y: number): PlanToScreen | null {
   return planTransform(at, STEP_M, point(0, 0), point(STEP_M, 0), point(0, STEP_M));
 }
 
-/** `labels` null = the model is on screen in its colours and only the selection goes over it. */
-function paintFrame(canvas: HTMLCanvasElement, painter: PlanPainter, y: number, labels: readonly RoomLabel[] | null, options: Parameters<Parameters<typeof setPlanFrame>[0] & object>[0]): void {
+/** IFC class of an element by its global id. */
+function typeOf(id: number): string | undefined {
+  const s = useViewerStore.getState();
+  const ref = fromGlobalIdFromModels(s.models, id);
+  return ((ref && s.models.get(ref.modelId)?.ifcDataStore) ?? s.ifcDataStore)?.entities.getTypeName(ref?.expressId ?? id) || undefined;
+}
+
+/** `marksOnly` = the model is on screen in its colours and only the selection goes over it. */
+function paintFrame(canvas: HTMLCanvasElement, painter: PlanPainter, y: number, labels: readonly RoomLabel[], marksOnly: boolean, options: Parameters<Parameters<typeof setPlanFrame>[0] & object>[0]): LabelBox[] {
   const ratio = window.devicePixelRatio || 1;
   const [w, h] = [Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio)];
   if (canvas.width !== w || canvas.height !== h) {
@@ -196,16 +204,21 @@ function paintFrame(canvas: HTMLCanvasElement, painter: PlanPainter, y: number, 
     requestAnimationFrame(() => getGlobalRenderer()?.requestRender());
   }
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) return [];
   const s = useViewerStore.getState();
   const m = screenTransform(y);
-  if (!m) return ctx.clearRect(0, 0, w, h);
+  if (!m) {
+    ctx.clearRect(0, 0, w, h);
+    return [];
+  }
   const selected = new Set(options.selectedIds ?? []);
   if (options.selectedId != null) selected.add(options.selectedId);
+  const rooms = labels.filter((l) => !s.hiddenEntities.has(l.id));
   const state: PlanState = {
     hidden: options.hiddenIds ?? null, isolated: options.isolatedIds ?? null, ghostExcept: options.ghostExceptIds ?? null,
-    selected: selected.size > 0 ? selected : NO_IDS, colors: getGlobalRenderer()?.getScene().getColorOverrides() ?? null,
+    selected: selected.size > 0 ? selected : NO_IDS, rooms: new Set(rooms.flatMap((l) => (selected.has(l.id) ? [l.id] : []))), colors: getGlobalRenderer()?.getScene().getColorOverrides() ?? null,
   };
-  if (labels) painter.paint(ctx, m, ratio, state, usePlan2d.getState().pdfUnder, labels.filter((l) => !s.hiddenEntities.has(l.id)));
-  else painter.mark(ctx, m, ratio, state);
+  if (!marksOnly) return painter.paint(ctx, m, ratio, state, usePlan2d.getState().pdfUnder, rooms);
+  painter.mark(ctx, m, ratio, state);
+  return [];
 }

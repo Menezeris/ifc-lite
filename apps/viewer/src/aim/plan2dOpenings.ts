@@ -64,6 +64,38 @@ export async function doorSymbols(doors: readonly MeshData[], cutY: number, oper
   return (drawing.planSymbols ?? []).flatMap((s) => s.lines.map((l) => ({ id: s.entityId, a: l.start, b: l.end, kind: 'symbol' as const })));
 }
 
+/** The smallest convex ring around points; null when they enclose nothing. */
+export function hull(points: readonly PlanPoint[]): PlanPoint[] | null {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  const half = (from: readonly PlanPoint[]) => {
+    const out: PlanPoint[] = [];
+    for (const p of from) {
+      while (out.length > 1) {
+        const [a, b] = [out[out.length - 2], out[out.length - 1]];
+        if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 1e-9) break;
+        out.pop();
+      }
+      out.push(p);
+    }
+    return out.slice(0, -1);
+  };
+  const ring = [...half(sorted), ...half(sorted.reverse())];
+  return ring.length > 2 ? ring : null;
+}
+
+/** Where a click means a door: over its body between the jambs and inside the swing of its leaf. */
+export function doorZones(doors: readonly MeshData[], symbols: readonly PlanLine[]): { id: number; ring: PlanPoint[] }[] {
+  const points = new Map<number, PlanPoint[]>();
+  for (const { expressId, positions: p, origin } of doors) {
+    const body = points.get(expressId) ?? [];
+    for (let i = 0; i + 2 < p.length; i += 3) body.push({ x: p[i] + (origin?.[0] ?? 0), y: p[i + 2] + (origin?.[2] ?? 0) });
+    points.set(expressId, body);
+  }
+  const swings = new Map<number, PlanPoint[]>();
+  for (const { id, a, b } of symbols) swings.set(id, [...swings.get(id) ?? [], a, b]);
+  return [...points, ...swings].flatMap(([id, at]) => { const ring = hull(at); return ring ? [{ id, ring }] : []; });
+}
+
 // --- windows above the cut ---
 
 /** A window above the cut: where its opening is in the plan and between which heights. */
