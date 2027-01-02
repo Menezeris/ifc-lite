@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * What the viewer knows of an element for the host's Properties (AIM D-497), answered to `ELEMENT_TOOL {tool: 'read'}`:
+ * What the viewer knows of an element for the host's Properties (AIM D-515), answered to `ELEMENT_TOOL {tool: 'read'}`:
  * the values of its file in the shape of the host's own database, for a model the database does not have (a draft of the
  * drawing agent waits for its check, a version is only just being read), and the check its model waits for.
  */

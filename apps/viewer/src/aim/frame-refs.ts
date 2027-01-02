@@ -35,7 +35,7 @@ export function revealGatesForRefs(refs: Iterable<EntityRef>): void {
   revealTypes([...new Set(typesOf(refs))]);
 }
 
-/** The same for a group that is shown alone: a storey does not switch on the volumes of its rooms (AIM D-497). */
+/** The same for a group that is shown alone: a storey does not switch on the volumes of its rooms (AIM D-515). */
 export function revealGatesForGroup(refs: Iterable<EntityRef>): void {
   revealTypes([...new Set(groupTypesToReveal(typesOf(refs)))]);
 }

@@ -60,13 +60,13 @@ export const MODEL_CHECK_ACTION = 'model_check';
 export const QUICK_RECORD_ACTION = 'quick_record';
 
 /**
- * AIM D-497: the host shows its own Properties beside the model, so the viewer opens none of its own: a click on the
+ * AIM D-515: the host shows its own Properties beside the model, so the viewer opens none of its own: a click on the
  * icon asks the host. Announced only on a page of the shell that has the panel.
  */
 export const PROPERTIES_ACTION = 'properties';
 
 /**
- * AIM D-497: the host shows the tree of the building beside the model, so the viewer shows no Hierarchy of its own. The host
+ * AIM D-515: the host shows the tree of the building beside the model, so the viewer shows no Hierarchy of its own. The host
  * announces `tree`; the others ask for an order of it. `tree` from the icon of the rail folds an open tree again.
  */
 export const TREE_ACTION = 'tree';
@@ -121,9 +121,9 @@ interface HostActionsState {
   elementHistory: boolean;
   /** The host announced `quick_record` (AIM D-404). */
   quickRecord: boolean;
-  /** The host announced `properties` (AIM D-497). */
+  /** The host announced `properties` (AIM D-515). */
   hostProperties: boolean;
-  /** The host announced `tree` (AIM D-497). */
+  /** The host announced `tree` (AIM D-515). */
   hostTree: boolean;
 }
 
@@ -199,7 +199,7 @@ export function announcesProperties(data: unknown): boolean {
   return Array.isArray(raw) && raw.includes(PROPERTIES_ACTION);
 }
 
-/** Whether the host shows Properties in place of the viewer (AIM D-497). */
+/** Whether the host shows Properties in place of the viewer (AIM D-515). */
 export function hostShowsProperties(): boolean {
   return post !== null && useAimHostActions.getState().hostProperties;
 }
@@ -217,7 +217,7 @@ export function announcesTree(data: unknown): boolean {
   return Array.isArray(raw) && raw.includes(TREE_ACTION);
 }
 
-/** Whether the host shows the tree of the building in place of the viewer's Hierarchy (AIM D-497). */
+/** Whether the host shows the tree of the building in place of the viewer's Hierarchy (AIM D-515). */
 export function hostShowsTree(): boolean {
   return post !== null && useAimHostActions.getState().hostTree;
 }

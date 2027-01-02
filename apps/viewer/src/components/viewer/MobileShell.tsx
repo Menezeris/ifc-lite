@@ -25,7 +25,7 @@ import { useViewerStore } from '@/store';
 import { selectHasModelsLoaded } from '@/hooks/model-presence';
 import { mobileCommandPlacement, mobilePanelHost } from '@/lib/layout/form-factor';
 import type { AnalysisExtensionDefinition } from '@/services/analysis-extensions';
-import { ViewportSlot } from './KeptViewport'; // AIM-FORK: D-497, was ViewportContainer
+import { ViewportSlot } from './KeptViewport'; // AIM-FORK: D-515, was ViewportContainer
 import { HierarchyPanel } from './HierarchyPanel';
 import { MobileToolbar } from './MobileToolbar';
 import { useVisualViewportBottomInset } from './MobileBottomSheet';

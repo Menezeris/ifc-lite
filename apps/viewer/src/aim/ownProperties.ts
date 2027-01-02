@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * The host shows Properties itself (AIM D-497). The viewer's own are the fallback of the right column: they came back
+ * The host shows Properties itself (AIM D-515). The viewer's own are the fallback of the right column: they came back
  * with every panel that closed, with a reset of the layout and with the start. While the host has the panel, the column
  * folds instead. Only what has no place elsewhere opens that slot on purpose: the check of a model, the list of the
  * reality and a command that names the panel. The left column is the same with Hierarchy: whatever opens it (the start, a

@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * AIM D-497: hiding the page beside the model changes the width of the frame, so the viewer switches between the phone and
+ * AIM D-515: hiding the page beside the model changes the width of the frame, so the viewer switches between the phone and
  * the desktop layout. The viewport (its renderer and the GPU-instanced elements in it) has to live through the switch.
  */
 
@@ -32,7 +32,7 @@ afterEach(() => {
   useViewerStore.setState(formFactorState(false));
 });
 
-describe('one viewport for every layout (AIM D-497)', () => {
+describe('one viewport for every layout (AIM D-515)', () => {
   it('keeps the same viewport element when the layout goes to mobile and back', () => {
     resizeTo(1400, 900);
     const ui = renderViewerLayout();

@@ -29,7 +29,7 @@ export function gatesToReveal(ifcTypes: readonly string[], gate: Gate): GateKey[
 
 
 /**
- * The classes a group shown alone switches on (AIM D-497). A storey or a building holds its rooms next to its walls: their volumes would
+ * The classes a group shown alone switches on (AIM D-515). A storey or a building holds its rooms next to its walls: their volumes would
  * cover what the group is shown for, so the rooms and zones stay off. One room with its elements, or a group mostly of rooms (a zone with its doors), shows them.
  */
 const PLACES_SHARE = 0.25;

@@ -55,7 +55,7 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
   let runner: ModelsSetRunner | null = null;
   const { models } = bridge;
   setHostActionPost(bridge.post);
-  const unfold = foldPropertiesOfHost(); // AIM D-497
+  const unfold = foldPropertiesOfHost(); // AIM D-515
 
   const run = (raw: unknown) => {
     loadModelsSet().then((m) => {
@@ -76,7 +76,7 @@ export function createModelsSetHandler(bridge: ModelsSetBridge): ModelsSetHandle
   const handle = (data: unknown): boolean => {
     // AIM D-291 point 16: the Author tab and edit tools only for a model open for edits.
     if (handleEditAllowed(data)) {
-      // AIM D-497: the host's Properties show what was changed here and not saved yet
+      // AIM D-515: the host's Properties show what was changed here and not saved yet
       if (isAimEditAllowed()) void loadElementTool().then((m) => m.watchEdits(bridge.post)).catch((err: unknown) => console.warn('[aim-bridge] edits failed', err));
       return true;
     }

@@ -84,7 +84,7 @@ function closeGenericPanel(s: Store, id: ReturnType<typeof panelIdOf>): void {
 
 function openPanel(s: Store, key: PanelKey): void {
   const id = panelIdOf(key);
-  if (id === 'hierarchy') { if (!sendTree('spatial')) s.setLeftPanelCollapsed(false); } // the host may have the tree (D-497)
+  if (id === 'hierarchy') { if (!sendTree('spatial')) s.setLeftPanelCollapsed(false); } // the host may have the tree (D-515)
   else if (id === 'properties') openPropertiesSlot();
   else s.showWorkspacePanel(id, 'programmatic');
 }

@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * One 3D viewport for every layout (AIM-FORK, AIM D-497).
+ * One 3D viewport for every layout (AIM-FORK, AIM D-515).
  *
  * The phone layout, the desktop layout and the side-by-side drawing each place the viewport in another branch of the tree.
  * A switch between them used to mount a new viewport with a new renderer. The flat meshes came back from the store, the

@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * What the host's Properties panel needs of the viewer (AIM D-497), loaded with the first message:
+ * What the host's Properties panel needs of the viewer (AIM D-515), loaded with the first message:
  *   ELEMENT_TOOL {tool: 'edit', guid, pset, property, value}  writes one value of the file, `null` takes it away;
  *   ELEMENT_TOOL {tool: 'read', guids}                        answered by ELEMENT_READ (elementRead.ts);
  *   ELEMENT_TOOL {tool: 'verify', guid, target}               draws how a quantity was verified, `null` ends it;

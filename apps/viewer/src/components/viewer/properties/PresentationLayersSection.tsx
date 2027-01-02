@@ -30,7 +30,7 @@ export function PresentationLayersSection({ entityRef, loadLookup }: { entityRef
     {layers?.map(layer => <Button key={layer.expressId} type="button" variant="ghost" size="sm"
       className="h-auto w-full justify-start px-0 py-1 text-left font-normal text-primary hover:bg-muted/50 hover:text-primary"
       onClick={() => {
-        if (sendTree('layer')) return; // AIM-FORK: D-497
+        if (sendTree('layer')) return; // AIM-FORK: D-515
         const state = useViewerStore.getState();
         state.setHierarchyMode('presentation-layers');
         state.setPanelShownInSidebar('hierarchy', true);

@@ -14,7 +14,7 @@ import { HierarchyPanel } from './HierarchyPanel';
 import { StatusBar } from './StatusBar';
 import { FlavorDialogHost } from '@/components/extensions/FlavorDialogHost';
 import { lazyChunk } from '@/lib/lazy-chunk';
-import { KeptViewportHost, ViewportSlot } from './KeptViewport'; // AIM-FORK: D-497, was ViewportContainer
+import { KeptViewportHost, ViewportSlot } from './KeptViewport'; // AIM-FORK: D-515, was ViewportContainer
 import { ModelToolRail } from './model/ModelToolRail';
 import { ModelWorkspaceSplit } from './model/ModelWorkspaceSplit';
 import { useKeyboardShortcutsDialog } from './useKeyboardShortcutsDialog';
@@ -29,7 +29,6 @@ import { usePrivacyDisclosure } from '@/hooks/usePrivacyDisclosure';
 import { isSafeMode } from '@/lib/safe-mode';
 import { MobileShell } from './MobileShell';
 import { ShieldAlert } from 'lucide-react';
-import { useAimHostActions } from '@/aim/aimHostActions'; // AIM-FORK: D-497
 // >>> AIM-FORK: D-075 center panes and D-132 view tabs (logic in aim/useAimCenterPanes.ts)
 import { useAimCenterPanes } from '@/aim/useAimCenterPanes';
 // <<< AIM-FORK
@@ -228,15 +227,13 @@ export function ViewerLayout() {
   }, [leftPanelCollapsed, emptyFold]);
   const modeling = useModelHierarchyWidth(leftPanelRef, emptyFold, LEFT_PANEL_DEFAULT_SIZE);
 
-  // >>> AIM-FORK: D-075 document pane, D-132 view tabs (aim/useAimCenterPanes.ts)
+  // >>> AIM-FORK: D-075 document pane, D-132 view tabs (aim/useAimCenterPanes.ts); hostTree = the host has the tree, no left column (D-515)
   const {
     viewport3dPanelRef, onViewport3dResize,
     docPaneVisible, docPanelRef, onDocPaneResize, tileFrame,
-    mobileDocOnTop, mobileDocBehind,
+    mobileDocOnTop, mobileDocBehind, hostTree,
   } = useAimCenterPanes(isMobile);
   // <<< AIM-FORK
-  // AIM-FORK: the host has the tree (AIM D-497), the left column is not drawn at all
-  const hostTree = useAimHostActions((s) => s.hostTree);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Mobile/desktop mode; collapses the panels only when ENTERING mobile (#5837).
@@ -292,8 +289,7 @@ export function ViewerLayout() {
           : <RibbonToolbar onShowShortcuts={shortcutsDialog.toggle} />}
         <WorkspaceMigrationNotice />
 
-        <KeptViewportHost>{/* AIM-FORK: D-497, one viewport for the desktop and the mobile layout */}
-        {/* Main Content Area - Desktop Layout */}
+        <KeptViewportHost>{/* AIM-FORK: D-515, one viewport for the desktop and the mobile layout. Main Content Area - Desktop Layout */}
         {!isMobile && (
           <div ref={containerRef} className="flex-1 min-h-0 flex flex-col relative">
             {/* Top: hierarchy | viewport split, with the unified sidebar (#1208)
@@ -301,7 +297,7 @@ export function ViewerLayout() {
             <div className="flex-1 min-h-0 flex">
               <div className="flex-1 min-w-0">
                 <PanelGroup orientation="horizontal" className="h-full">
-                  {/* Left Panel - Hierarchy. AIM-FORK: not while the host shows the tree (AIM D-497) */}
+                  {/* Left Panel - Hierarchy. AIM-FORK: not while the host shows the tree (AIM D-515) */}
                   {!hostTree && <Panel
                     id="left-panel"
                     defaultSize={modeling ? 18 : LEFT_PANEL_DEFAULT_SIZE}
@@ -419,9 +415,7 @@ export function ViewerLayout() {
           {mobileDocOnTop && <div className="absolute inset-0 z-40 bg-background"><Suspense fallback={null}><DocumentPane /></Suspense></div>}
           {mobileDocBehind && <Suspense fallback={null}><AimMobileDocReturn /></Suspense>}</>} />}
         {/* <<< AIM-FORK */}
-
         </KeptViewportHost>{/* AIM-FORK */}
-
         {/* Extension dock.bottom slot — collapses to nothing when no
             extension contributes here. */}
         {!isMobile && (

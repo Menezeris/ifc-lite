@@ -49,7 +49,7 @@ const DrawingUnderlayPanel = lazyChunk(() => import('@/components/viewer/Drawing
 const AimUnderlaysPanel = lazyChunk(() => import('@/aim/AimUnderlaysPanel').then((m) => ({ default: m.AimUnderlaysPanel })));
 // <<< AIM-FORK
 import { AimModelCheckSlot } from '@/aim/AimModelCheckSlot'; // AIM D-405
-import { AimHostPropertiesGate } from '@/aim/AimHostPropertiesGate'; // AIM D-497
+import { AimHostPropertiesGate } from '@/aim/AimHostPropertiesGate'; // AIM D-515
 import { AimRealitySlot } from '@/aim/AimRealitySlot'; // AIM D-413
 const DocumentsPanel = lazyChunk(() => import('@/components/documents/DocumentsPanel').then((m) => ({ default: m.DocumentsPanel })));
 const AimLayersPanel = lazyChunk(() => import('@/aim/AimLayersPanel').then((m) => ({ default: m.AimLayersPanel })));

@@ -12,7 +12,7 @@ import { foldPropertiesOfHost, openPropertiesSlot, showsViewerProperties } from 
 const state = () => useViewerStore.getState();
 const announce = (own: boolean) => setHostActions([], false, [], false, false, false, false, own);
 
-describe('Properties of the host (AIM D-497)', () => {
+describe('Properties of the host (AIM D-515)', () => {
   let sent: unknown[] = [];
   let stop = () => {};
   beforeEach(() => {
@@ -82,7 +82,7 @@ describe('Properties of the host (AIM D-497)', () => {
     }
   });
 
-  it('folds Hierarchy while the host has the tree, and asks the host for it in an order (AIM D-497)', () => {
+  it('folds Hierarchy while the host has the tree, and asks the host for it in an order (AIM D-515)', () => {
     assert.equal(announcesTree({ actions: ['tree'] }), true);
     assert.equal(sendTree(), false);
     state().setLeftPanelCollapsed(false);

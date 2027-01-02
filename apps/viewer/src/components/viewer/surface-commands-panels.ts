@@ -89,7 +89,7 @@ export const PANEL_SURFACE_COMMANDS = [
     keywordsKey: 'commandPalette.paths.properties', detailKey: 'commandPalette.paths.properties',
     category: 'Panels', icon: Layout, surfaces: paletteOnly, enabled: alwaysEnabled,
     run: () => {
-      if (sendProperties()) return; // AIM-FORK: the host has its own Properties (D-497)
+      if (sendProperties()) return; // AIM-FORK: the host has its own Properties (D-515)
       closeActiveAnalysisExtension();
       liftStartFold('right'); // folded for the start screen, Properties must still appear
       useViewerStore.getState().showWorkspacePanel('properties', 'palette');
@@ -102,7 +102,7 @@ export const PANEL_SURFACE_COMMANDS = [
     keywordsKey: 'commandPalette.paths.tree', detailKey: 'commandPalette.paths.tree', category: 'Panels', icon: TreeDeciduous,
     surfaces: paletteOnly, enabled: alwaysEnabled,
     run: () => {
-      if (sendTree('spatial')) return; // AIM-FORK: D-497
+      if (sendTree('spatial')) return; // AIM-FORK: D-515
       closeActiveAnalysisExtension();
       const state = useViewerStore.getState();
       liftStartFold('left');

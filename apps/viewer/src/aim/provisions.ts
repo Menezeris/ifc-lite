@@ -15,7 +15,7 @@ import type { TreeNode } from '../components/viewer/hierarchy/types.js';
 import { TYPE_VISIBILITY_STORAGE_KEYS } from '../store/constants.js';
 
 let lent = false;
-/** Rooms and zones switched on by a command, not by a person: "show all" puts the scene back as it was, so they go off (AIM D-497). */
+/** Rooms and zones switched on by a command, not by a person: "show all" puts the scene back as it was, so they go off (AIM D-515). */
 const lentRooms = new Set<'spaces' | 'spatialZones'>();
 // switched off by hand while lent: what the person switches on next is theirs
 useViewerStore.subscribe((s) => { 

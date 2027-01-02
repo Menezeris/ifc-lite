@@ -321,7 +321,7 @@ export async function showElements(guids: readonly string[], question: string | 
 }
 
 function selected(): void {
-  // the properties of the element are in the panel of the host, the list stays (AIM D-497)
+  // the properties of the element are in the panel of the host, the list stays (AIM D-515)
   if (hostShowsProperties()) return;
   const { open, view } = get();
   const { selectedEntity, models } = useViewerStore.getState();

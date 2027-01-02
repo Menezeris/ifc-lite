@@ -43,7 +43,7 @@ describe('the layer of proposed provisions (AIM D-411)', () => {
     assert.equal(shown().virtualElements, true);
   });
 
-  it('"show all" takes back the rooms a command switched on, not the ones of a person (AIM D-497)', () => {
+  it('"show all" takes back the rooms a command switched on, not the ones of a person (AIM D-515)', () => {
     revealTypes(['IfcSpace']);
     assert.equal(shown().spaces, true);
     returnLentRooms();

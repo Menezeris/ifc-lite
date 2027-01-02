@@ -17,7 +17,7 @@ describe('frame-gates (AIM D-102)', () => {
     assert.deepEqual(gatesToReveal(['IfcSpace'], { spaces: true, spatialZones: false, virtualElements: false }), []);
   });
 
-  it('a storey shown alone keeps its rooms off, one room and a group of rooms show them (AIM D-497)', () => {
+  it('a storey shown alone keeps its rooms off, one room and a group of rooms show them (AIM D-515)', () => {
     const walls = Array.from({ length: 9 }, () => 'IfcWall');
     assert.deepEqual(groupTypesToReveal([...walls, 'IfcSpace', 'IFCSPACE']), walls);
     // A zone: its rooms with their doors.

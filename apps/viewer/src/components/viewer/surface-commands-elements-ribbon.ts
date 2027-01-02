@@ -14,12 +14,12 @@ import type { SurfaceCommandDefinition, SurfaceCommandState } from './surface-co
 const paletteAndRibbon = ['palette', 'ribbon'] as const;
 const alwaysEnabled = (_state: SurfaceCommandState): boolean => true;
 
-// >>> AIM-FORK: the order of the host's tree for each mode (D-497)
+// >>> AIM-FORK: the order of the host's tree for each mode (D-515)
 const HOST_TREE_ORDER = { spatial: 'spatial', type: 'class', 'ifc-type': 'type', material: 'material', groups: 'group', 'presentation-layers': 'layer' } as const;
 // <<< AIM-FORK
 
 function showHierarchy(mode: HierarchyMode): void {
-  if (sendTree(HOST_TREE_ORDER[mode])) return; // AIM-FORK: D-497
+  if (sendTree(HOST_TREE_ORDER[mode])) return; // AIM-FORK: D-515
   const state = useViewerStore.getState();
   state.setHierarchyMode(mode);
   state.setPanelShownInSidebar('hierarchy', true);

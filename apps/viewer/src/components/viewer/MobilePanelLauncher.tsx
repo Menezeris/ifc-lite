@@ -32,7 +32,7 @@ import { activeBottomPanel } from '@/lib/panels/bottom-panels';
 import { getPanelDef, type WorkspacePanelId } from '@/lib/panels/registry';
 import { MobilePanelHost } from './MobilePanelHost';
 import { openPropertiesSlot } from '@/aim/ownProperties';
-import { sendProperties, sendTree } from '@/aim/aimHostActions'; // AIM-FORK: AIM D-497
+import { sendProperties, sendTree } from '@/aim/aimHostActions'; // AIM-FORK: AIM D-515
 import { AimCheckMobileEntry } from '@/aim/AimModelCheckSlot'; // AIM-FORK: AIM D-405
 import { AimUnderlaysMobileEntry } from '@/aim/AimUnderlaysMobileEntry'; // AIM-FORK: AIM D-371
 import { AimSiteRecordsMobileEntry } from '@/aim/AimSiteRecordsMobileEntry'; // AIM-FORK: AIM D-448
@@ -111,7 +111,7 @@ export function MobilePanelLauncher() {
                   <li key={id} className={divider ? 'border-t border-border/70' : undefined}>
                     <button
                       className="flex w-full items-center gap-3 px-4 min-h-[44px] text-sm text-left active:bg-muted touch-manipulation"
-                      onClick={() => ((id === 'properties' && sendProperties()) || (id === 'hierarchy' && sendTree()) ? setListOpen(false) : openMobilePanel(id)) /* AIM-FORK: D-497 */}
+                      onClick={() => ((id === 'properties' && sendProperties()) || (id === 'hierarchy' && sendTree()) ? setListOpen(false) : openMobilePanel(id)) /* AIM-FORK: D-515 */}
                     >
                       <def.Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
                       {t(def.titleKey)}

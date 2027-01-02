@@ -76,7 +76,7 @@ const ALT_KEY = new Map<WorkspacePanelId, string>(
  *  viewer: the registry's takeover gate, plus Properties and Hierarchy whose
  *  own empty states the welcome tour anchors (`panelModelGateMode`). */
 function needsModel(id: WorkspacePanelId): boolean {
-  if (id === 'hierarchy' && hostShowsTree()) return false; // AIM-FORK: the tree of the host is there without a model (D-497)
+  if (id === 'hierarchy' && hostShowsTree()) return false; // AIM-FORK: the tree of the host is there without a model (D-515)
   return panelModelGateMode(id) === 'takeover' || id === 'properties' || id === 'hierarchy' || id === 'measurements';
 }
 
@@ -115,7 +115,7 @@ export function ActivityBar() {
   const paneEmpty = useRightPaneEmpty();
   const paneClosed = mode === 'collapsed' || paneEmpty;
   const togglePane = () => {
-    if (paneClosed && (paneEmpty || activePanel === 'properties') && sendProperties()) return; // the host has its own (D-497)
+    if (paneClosed && (paneEmpty || activePanel === 'properties') && sendProperties()) return; // the host has its own (D-515)
     setSidebarMode(paneClosed ? 'expanded' : 'collapsed');
     if (paneEmpty) openInHome('properties');
   };

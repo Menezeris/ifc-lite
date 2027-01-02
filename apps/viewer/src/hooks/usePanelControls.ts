@@ -134,7 +134,7 @@ export function usePanelControls(): PanelControls {
     // Hierarchy's home is the left slot, so reveal it instead of routing through
     // the right-pane / bottom-strip flags (#1267).
     if (isLeftPanel(id)) {
-      if (sendTree('spatial')) return; // AIM-FORK: the host has the tree of the building (D-497)
+      if (sendTree('spatial')) return; // AIM-FORK: the host has the tree of the building (D-515)
       liftStartFold('left');
       useViewerStore.getState().setLeftPanelCollapsed(false);
       return;
@@ -148,13 +148,13 @@ export function usePanelControls(): PanelControls {
     // A pane folded for the start screen LOOKS closed: a toggle reveals it
     // rather than flipping stored state the user cannot see.
     if (isLeftPanel(id)) {
-      if (sendTree()) return; // AIM-FORK: the host has the tree of the building (D-497)
+      if (sendTree()) return; // AIM-FORK: the host has the tree of the building (D-515)
       const s = useViewerStore.getState();
       if (liftStartFold('left')) { s.setLeftPanelCollapsed(false); return; }
       s.setLeftPanelCollapsed(!s.leftPanelCollapsed);
       return;
     }
-    // >>> AIM-FORK: the host has its own Properties (D-497)
+    // >>> AIM-FORK: the host has its own Properties (D-515)
     if (id === 'properties' && !showsViewerProperties(useViewerStore.getState()) && sendProperties()) return;
     // <<< AIM-FORK
     if (!isBottomPanel(id) && liftStartFold('right')) { useViewerStore.getState().openPanelInHome(id, source); return; }
