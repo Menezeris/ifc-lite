@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/scanSelect.ts a/apps/viewer/src/aim/scanSelect.ts
+index 03bf9216..2e47398d 100644
+--- b/apps/viewer/src/aim/scanSelect.ts
++++ a/apps/viewer/src/aim/scanSelect.ts
+@@ -23,7 +23,7 @@ export const UNDER_SCAN_M = 0.3;
+ export function elementUnderScan(scan: Vec, element: Vec, from: Vec, to: Vec): boolean {
+   const d = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+   const length = Math.hypot(d.x, d.y, d.z) || 1;
+-  return ((element.x - scan.x) * d.x + (element.y - scan.y) * d.y + (element.z - scan.z) * d.z) / length <= -UNDER_SCAN_M;
++  return ((element.x - scan.x) * d.x + (element.y - scan.y) * d.y + (element.z - scan.z) * d.z) / length <= UNDER_SCAN_M;
+ }
+ 
+ /** The scan whose points or surface the model of `expressId` is. */

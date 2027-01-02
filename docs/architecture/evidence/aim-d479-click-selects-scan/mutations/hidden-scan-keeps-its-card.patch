@@ -1,0 +1,13 @@
+diff --git b/apps/viewer/src/aim/scanSelect.ts a/apps/viewer/src/aim/scanSelect.ts
+index 582ca3d4..2e47398d 100644
+--- b/apps/viewer/src/aim/scanSelect.ts
++++ a/apps/viewer/src/aim/scanSelect.ts
+@@ -98,7 +98,7 @@ export function startScanSelect(next: BridgeModelsDeps): void {
+   });
+   // Hidden or removed from anywhere: nothing to show the card of.
+   const offScans = useAimScans.subscribe((s) => {
+-    void s;
++    if (s.selected && !isScanShown(s.selected, s.states)) s.select(null);
+   });
+   stop = () => { offViewer(); offScans(); };
+ }
