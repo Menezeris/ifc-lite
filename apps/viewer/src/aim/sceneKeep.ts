@@ -10,9 +10,10 @@
  */
 
 import { useViewerStore } from '../store/index.js';
-import type { CameraViewpoint } from '../store/types.js';
+import type { CameraViewpoint, SectionPlane } from '../store/types.js';
 
-const ROOM_CLASSES = ['spaces', 'spatialZones'] as const;
+/** Volumes that stand over what is in them. */
+export const ROOM_CLASSES = ['spaces', 'spatialZones'] as const;
 
 interface KeptScene {
   viewpoint: CameraViewpoint | null;
@@ -22,6 +23,8 @@ interface KeptScene {
   rooms: Record<(typeof ROOM_CLASSES)[number], boolean>;
   /** The group hides the rest or makes it translucent, so a scene without either means the person ended it. */
   rest: boolean;
+  /** The cuts before the box around an element (`keepCuts`); null = the group did not touch them. */
+  cuts: { active: SectionPlane; others: readonly SectionPlane[] } | null;
 }
 
 let kept: KeptScene | null = null;
@@ -40,7 +43,15 @@ export function keepScene(rest: boolean): void {
     hidden: new Set(state.hiddenEntities),
     rooms: { spaces: state.typeVisibility.spaces, spatialZones: state.typeVisibility.spatialZones },
     rest,
+    cuts: null,
   };
+}
+
+/** The box around an element replaces the cuts of the person, so the kept scene holds them too. */
+export function keepCuts(): void {
+  if (!kept || kept.cuts) return;
+  const { sectionPlane, inactiveSectionPlanes } = useViewerStore.getState();
+  kept.cuts = { active: sectionPlane, others: inactiveSectionPlanes };
 }
 
 /** Another command took the scene over, or the bridge ended: what was before no longer matters. */
@@ -57,8 +68,12 @@ export function returnScene(): boolean {
   if (before.rest && state.isolatedEntities === null && state.ghostExceptEntities === null) return false;
   state.restoreVisibilityState(before);
   const typeVisibility = { ...state.typeVisibility };
-  for (const key of ROOM_CLASSES) if (!before.rooms[key]) typeVisibility[key] = false;
+  // The box switches the rooms off itself, so after it both states come back.
+  for (const key of ROOM_CLASSES) if (!before.rooms[key] || before.cuts) typeVisibility[key] = before.rooms[key];
   useViewerStore.setState({ typeVisibility });
+  if (before.cuts) {
+    useViewerStore.setState({ sectionPlane: before.cuts.active, inactiveSectionPlanes: [...before.cuts.others], sectionUndo: null });
+  }
   if (before.viewpoint) state.cameraCallbacks.applyViewpoint?.(before.viewpoint, true);
   return true;
 }

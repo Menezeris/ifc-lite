@@ -350,6 +350,7 @@ export function applySectionBox(msg: SectionBoxMessage, g: GuidHelpers, attempt 
   if (msg.auto) {
     const ids = g.resolveGuids(state.models, msg.guids ?? []).map((r) => toGlobalIdFromModels(state.models, r.modelId, r.expressId));
     const auto = ids.length > 0 ? sectionBoxForEntities(ids) : null;
+    if (auto && msg.context) return import('./contextBox.js').then((m) => m.showInContext(ids, auto)).then(() => true);
     if (auto) {
       state.setSectionBox(auto);
       return Promise.resolve(true);

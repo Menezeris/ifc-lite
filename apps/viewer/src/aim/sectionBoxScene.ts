@@ -101,6 +101,16 @@ export function spaceRoomBox(id: number): FitBox | null {
   return space ? sectionBoxForSpace(space, collectCandidates(state, boundsOf, ref.modelId))?.box ?? space : null;
 }
 
+/** The top of the room when `ids` is one room with geometry (render frame), else null. */
+export function spaceTop(ids: readonly number[]): number | null {
+  if (ids.length !== 1) return null;
+  const state = useViewerStore.getState();
+  const ref = resolveEntityRef(ids[0]);
+  const store = ref.modelId === 'legacy' ? state.ifcDataStore : state.models.get(ref.modelId)?.ifcDataStore;
+  if ((store?.entities.getTypeName(ref.expressId) ?? '').toUpperCase() !== 'IFCSPACE') return null;
+  return boundsLookup(state, getGlobalRenderer()?.getScene())(ids[0])?.max.y ?? null;
+}
+
 function union(boxes: FitBox[]): FitBox | null {
   if (boxes.length === 0) return null;
   const min = { x: Infinity, y: Infinity, z: Infinity };

@@ -21,7 +21,7 @@ export const SOURCE = 'aim-bridge' as const;
  * drawn and answered by MODEL_DRAFT_DECIDE (D-480); `scene_return` = SCENE_KEEP, SCENE_RETURN, SCENE_FORGET and
  * SCENE_FRAME are read (D-520). Additive, older hosts ignore it.
  */
-export const VIEWER_CAPABILITIES = ['models_set', 'host_actions', 'aim_properties', 'photo_camera', 'note_place', 'visible_watch', 'model_drafts', 'scene_return'] as const;
+export const VIEWER_CAPABILITIES = ['models_set', 'host_actions', 'aim_properties', 'photo_camera', 'note_place', 'visible_watch', 'model_drafts', 'scene_return', 'context_box'] as const;
 
 export type ViewerCapability = (typeof VIEWER_CAPABILITIES)[number];
 

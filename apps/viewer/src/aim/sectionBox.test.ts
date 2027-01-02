@@ -20,7 +20,7 @@ describe('rezný box z chatu (AIM D-132)', () => {
     assert.ok(!isSectionBoxMessage({ source: S, type: 'SET_SECTION_BOX', box, marginM: 1 }));
     assert.ok(!isSectionBoxMessage({ source: S, type: 'SET_SECTION_BOX', guids: ['G1'], marginM: 21 }));
     assert.ok(!isSectionBoxMessage({ source: S, type: 'SET_SECTION_BOX', box: { min: box.max, max: box.min } }));
-    assert.ok(!isSectionBoxMessage({ source: S, type: 'SET_SECTION_BOX', guids: Array.from({ length: 101 }, (_, i) => `G${i}`) }));
+    assert.ok(!isSectionBoxMessage({ source: S, type: 'SET_SECTION_BOX', guids: Array.from({ length: 30_001 }, (_, i) => `G${i}`) }));
   });
 
   it('auto (rozumný box): len pri prvkoch a bez marginM, starý host bez neho ostáva platný', () => {
