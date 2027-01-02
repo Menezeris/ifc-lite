@@ -44,6 +44,8 @@ export const AIM_FEATURES_OFF = [
   'data.linked-records',
   'data.layers',
   'data.time-series',
+  // Zones drawn in the viewer are not used in AIM (D-523); IfcZone and IfcSpatialZone of the model stay.
+  'data.zones',
   // Scripting, flows and the built-in AI: the AIM connector is the AI of the platform.
   'automate.scripting',
   'automate.flows',

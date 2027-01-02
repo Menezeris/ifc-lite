@@ -4,19 +4,16 @@
 
 /**
  * AIM D-291 point 15, D-424: the lists of the viewer as the Database part of the host's register reads them. A list goes
- * nearly as it is kept, with the groups (rule-based Lenses), model tags and zones it names; only what holds in this
- * browser alone is changed: ids of elements to GlobalIds, ids of models to their names, zones from the render frame to
- * the axes of the file. The host turns them into views of the project and says what it has nothing like.
+ * nearly as it is kept, with the groups (rule-based Lenses) and model tags it names; only what holds in this browser
+ * alone is changed: ids of elements to GlobalIds, ids of models to their names. The host turns them into views of the
+ * project and says what it has nothing like. Zones drawn in the viewer are not used in AIM (D-523).
  */
 
 import { IfcTypeEnumToString, type IfcTypeEnum } from '@ifc-lite/data';
-import { federationFrameInfo, renderFrameWorldOffset, viewerToIfcAxes } from '@ifc-lite/geometry/world-frame';
 import type { ColumnDefinition, ListDefinition } from '@ifc-lite/lists';
 import type { Lens } from '@ifc-lite/lens';
 import { resolveCapturedEntityScope, type CapturedEntityScope, type EvaluatorModel, type FilterGroup } from '@ifc-lite/rules';
 import { evaluatorModelsFromState, isGroupingLens } from '@/lib/model-tags/evaluator-models';
-import { zoneWorldCorners } from '@/lib/zones/geometry';
-import type { Zone } from '@/lib/zones/types';
 import type { ViewerState } from '@/store';
 
 /** The host refuses more in one message. */
@@ -42,12 +39,7 @@ export interface RegisterList {
 
 export type RegisterDefinition =
   | { kind: 'grouping'; id: string; name: string; guids?: string[]; members: { name: string; groups: FilterGroup[] }[] }
-  | { kind: 'model_tag'; id: string; name: string; color?: string; models: string[] }
-  | {
-      kind: 'zone_set'; id: string; name: string;
-      /** In the axes of the file, metres, Z up. */
-      zones: { id: string; name: string; color?: string; footprint: [number, number][]; bottom: number; top: number }[];
-    };
+  | { kind: 'model_tag'; id: string; name: string; color?: string; models: string[] };
 
 export interface RegisterLists {
   lists: RegisterList[];
@@ -55,7 +47,7 @@ export interface RegisterLists {
 }
 
 export type RegisterListsState = Pick<ViewerState,
-  'models' | 'modelTags' | 'modelTagAssignments' | 'mutationViews' | 'savedLenses' | 'zoneSets' | 'geometryResult'>;
+  'models' | 'modelTags' | 'modelTagAssignments' | 'mutationViews' | 'savedLenses'>;
 
 const short = (name: string) => name.slice(0, NAME_MAX);
 
@@ -113,33 +105,17 @@ function groupingOf(lens: Lens, models: readonly EvaluatorModel[]): RegisterDefi
   return { kind: 'grouping', id: lens.id, name: short(lens.name), ...(guids ? { guids } : {}), members };
 }
 
-const hex = (color: readonly number[]) => `#${color.slice(0, 3).map((part) => Math.round(Math.min(1, Math.max(0, part)) * 255).toString(16).padStart(2, '0')).join('')}`;
-
-function zoneOf(zone: Zone, offset: { x: number; y: number; z: number }) {
-  const corners = zoneWorldCorners(zone).map(([x, y, z]) => {
-    const point = viewerToIfcAxes({ x, y, z });
-    return { x: point.x + offset.x, y: point.y + offset.y, z: point.z + offset.z };
-  });
-  // The first half of the corners is the bottom face.
-  const footprint = corners.slice(0, corners.length / 2).map(({ x, y }): [number, number] => [x, y]);
-  return { id: zone.id, name: short(zone.name), ...(zone.color ? { color: hex(zone.color) } : {}), footprint, bottom: corners[0].z, top: corners[corners.length - 1].z };
-}
-
 function definitionsOf(state: RegisterListsState, models: readonly EvaluatorModel[]): RegisterDefinition[] {
-  const offset = renderFrameWorldOffset(federationFrameInfo(state.models.values(), state.geometryResult));
   return [
     ...state.savedLenses.filter(isGroupingLens).flatMap((lens) => groupingOf(lens, models) ?? []),
     ...[...state.modelTags.values()].map((tag): RegisterDefinition => ({
       kind: 'model_tag', id: tag.id, name: short(tag.name), ...(tag.color ? { color: tag.color } : {}),
       models: [...state.models.values()].filter((model) => state.modelTagAssignments.get(model.id)?.has(tag.id)).map((model) => short(model.name)),
     })),
-    ...state.zoneSets.filter((set) => set.zones.length > 0).map((set): RegisterDefinition => ({
-      kind: 'zone_set', id: set.id, name: short(set.name), zones: set.zones.map((zone) => zoneOf(zone, offset)),
-    })),
   ];
 }
 
-/** What the lists name, also through another group: a grouping by its name or id, a tag and zones by their id. */
+/** What the lists name, also through another group: a grouping by its name or id, a tag by its id. */
 function namedBy(lists: readonly RegisterList[], all: readonly RegisterDefinition[]): RegisterDefinition[] {
   const named = new Set<RegisterDefinition>();
   const look = (text: string) => {
@@ -154,7 +130,7 @@ function namedBy(lists: readonly RegisterList[], all: readonly RegisterDefinitio
   return [...named];
 }
 
-/** The lists for the host. `all` = with every group, tag and zone made in this browser, otherwise only what the lists name. */
+/** The lists for the host. `all` = with every group and tag made in this browser, otherwise only what the lists name. */
 export function registerListsOf(defs: readonly ListDefinition[], state: RegisterListsState, all: boolean): RegisterLists {
   const models = evaluatorModelsFromState(state);
   const lists = defs.slice(0, MAX_LISTS).map((def) => registerListOf(def, models));

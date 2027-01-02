@@ -29,6 +29,7 @@ import { LandXmlAssumptionRefusalPromptSlot } from './LandXmlGeorefAssumptionsLa
 import { VisibilityChips } from '@/components/viewport-ui/hud/VisibilityChips';
 import { ToolOverlays } from './ToolOverlays';
 import { ZoneOverlay, ZoneAssignmentSyncMount } from './tools/ZoneOverlay';
+import { isAimUiProfile } from '@/aim/aimUiProfile'; // AIM-FORK: D-523
 import { AnnotationLayer } from './annotations/AnnotationLayer';
 // AIM-FORK (D-073): next line, Reality Capture pin billboard
 const CapturePinLayer = lazyChunk(() => import('../../aim/CapturePinLayer').then((m) => ({ default: m.CapturePinLayer })));
@@ -800,7 +801,8 @@ function ViewportContainerLive() {
         {bcfOverlayVisible && <BCFOverlay />}
         <BasepointOverlay />
         <StructuralGlyphLayer isolatedIds={computedIsolatedIds} />
-        <ZoneOverlay />
+        {/* AIM-FORK: zones drawn in the viewer are not used in AIM (D-523) */}
+        {!isAimUiProfile() && <ZoneOverlay />}
         <MeasurementSceneLayer />
         <ToolOverlays />
       </SceneOverlayRoot>
