@@ -53,21 +53,29 @@ describe('site note pins (D-362)', () => {
     assert.deepEqual(ids, ['photo', 'pano', 'note', 'private']);
   });
 
-  it('says how many records have no place while the pins are on, until it is closed', async () => {
+  it('says how many records have no place when the person switches the pins on, never by itself', async () => {
     const lostPin = { id: 'lost', kind: 'photo', note: true, anchorGuid: 'SCAN' } as CapturePinWire;
-    useCapturePinsStore.setState({ pins: [...PINS, lostPin] });
+    const all = [...PINS, lostPin];
+    useCapturePinsStore.setState({ pins: [], visible: false, sayLost: false });
     useViewerStore.setState({ models: new Map([['m', { id: 'm', visible: true }]]) as never });
     const container = render(<div><canvas /><CapturePinLayer /></div>);
     const notice = () => container.querySelector('[data-aim-lost-pins]');
+    act(() => useCapturePinsStore.getState().load({ captures: all, records: [], show: true } as never));
     await frames();
-    assert.equal(notice()?.getAttribute('data-aim-lost-pins'), '1');
+    assert.equal(useCapturePinsStore.getState().visible, true);
+    assert.equal(notice(), null, 'pins the host switched on say nothing');
     act(() => useCapturePinsStore.getState().setVisible(false));
-    assert.equal(notice(), null);
     act(() => useCapturePinsStore.getState().setVisible(true));
+    assert.equal(notice()?.getAttribute('data-aim-lost-pins'), '1');
     act(() => notice()?.querySelector('button')?.click());
     assert.equal(notice(), null);
-    act(() => useCapturePinsStore.getState().setPins([...PINS, lostPin, { ...lostPin, id: 'second' }]));
-    assert.equal(notice()?.getAttribute('data-aim-lost-pins'), '2');
+    act(() => useCapturePinsStore.getState().setPins([...all, { ...lostPin, id: 'second' }]));
+    assert.equal(notice(), null, 'closed stays closed when more records come');
+    act(() => useCapturePinEdit.getState().start('lost'));
+    await frames();
+    assert.equal(notice()?.getAttribute('data-aim-lost-pins'), '2', 'the move the person asked for cannot begin');
+    act(() => useCapturePinEdit.getState().stop());
+    act(() => useCapturePinsStore.getState().setVisible(true));
     // The card of a running edit takes its spot.
     act(() => useCapturePinEdit.getState().start('note'));
     await frames();

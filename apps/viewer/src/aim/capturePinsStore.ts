@@ -45,12 +45,16 @@ interface CapturePinsState {
   hasView: boolean;
   /** All pins shown in 3D and on plans (AIM D-278): off by default, the list of records toggles it; the pin of an open record always shows. */
   visible: boolean;
+  /** The person has just switched the pins on: say how many have no place. Pins the host switched on say nothing. */
+  sayLost: boolean;
   /** Emitter installed by AimBridge — posts CAPTURE_PIN_CLICK to the host. */
   emitClick: ((captureId: string, view?: CaptureView) => void) | null;
   setPins: (pins: CapturePinWire[]) => void;
   /** CAPTURES_LOAD of the host. */
   load: (data: { captures: CapturePinWire[]; records?: unknown; filtered?: boolean; show?: boolean; look?: unknown }) => void;
   setVisible: (visible: boolean) => void;
+  /** The line about pins without a place was closed. */
+  closeLost: () => void;
   /** CAPTURE_OPEN of the host. */
   selectPin: (id: string | null) => void;
   setEmitClick: (fn: CapturePinsState['emitClick']) => void;
@@ -71,17 +75,20 @@ export const useCapturePinsStore = create<CapturePinsState>((set, get) => ({
   canLook: false,
   hasView: false,
   visible: false,
+  sayLost: false,
   emitClick: null,
   setPins: (pins) => set({ pins }),
   load: ({ captures, records, filtered, show, look }) => {
     set({ pins: captures, records: readSiteRecords(records), filtered: filtered === true, canLook: look === true });
-    if (show) get().setVisible(true); // AIM D-284: a time filter came on in the host
+    if (show && !get().visible) set({ visible: true }); // AIM D-284: a time filter came on in the host
   },
   setVisible: (visible) => set((s) => ({
     visible,
+    sayLost: visible,
     // Off means off (AIM D-448): the pin of a photo opened earlier stayed. Only the photo the 3D looks from keeps its own.
     selectedId: visible || usePhotoCamera.getState().camera ? s.selectedId : null,
   })),
+  closeLost: () => set({ sayLost: false }),
   selectPin: (openId) => set((s) => ({ openId, selectedId: s.lookId ?? openId })),
   setEmitClick: (emitClick) => {
     if (!emitClick) get().closeLook();

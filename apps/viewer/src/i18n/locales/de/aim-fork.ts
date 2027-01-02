@@ -285,7 +285,7 @@ export const aimForkDe = {
   "aimFork.platformValues.assetCode": "Anlagencode",
   "aimFork.platformValues.earlierGuid": "Frühere GlobalId",
   "aimFork.platformValues.earlierGuidHint": "Das Element hatte in einer früheren Modellversion eine andere GlobalId",
-  "aimFork.records.pinsLost": "Ohne Pin: {count}. Der Ort dieser Einträge ist in keinem der geladenen Modelle. Sie stehen im Informationsregister.",
+  "aimFork.records.pinsLost": "Fotos und Notizen ohne Ort im Modell: {count}. Sie stehen im Informationsregister.",
   "aimFork.records.pinsLostClose": "Schließen",
   'aimFork.records.moveHint': "Klicke auf die neue Stelle oder ziehe die Markierung.",
   'aimFork.records.moveHintInside': "Klicke auf die neue Stelle oder ziehe die Markierung. Sie bleibt in ihrem Raum oder Bauteil.",

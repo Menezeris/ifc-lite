@@ -285,7 +285,7 @@ export const aimForkIt = {
   "aimFork.platformValues.assetCode": "Codice del bene",
   "aimFork.platformValues.earlierGuid": "GlobalId precedente",
   "aimFork.platformValues.earlierGuidHint": "L'elemento aveva un altro GlobalId in una versione precedente del modello",
-  "aimFork.records.pinsLost": "Senza segnaposto: {count}. Il luogo di queste note non è in nessuno dei modelli caricati. Si trovano nel registro delle informazioni.",
+  "aimFork.records.pinsLost": "Foto e note senza un luogo nel modello: {count}. Si trovano nel registro delle informazioni.",
   "aimFork.records.pinsLostClose": "Chiudi",
   'aimFork.records.moveHint': "Fai clic sulla nuova posizione o trascina il segnaposto.",
   'aimFork.records.moveHintInside': "Fai clic sulla nuova posizione o trascina il segnaposto. Resta nel suo locale o elemento.",

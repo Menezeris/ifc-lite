@@ -285,7 +285,7 @@ export const aimForkCs = {
   "aimFork.platformValues.assetCode": "Kód majetku",
   "aimFork.platformValues.earlierGuid": "Předchozí GlobalId",
   "aimFork.platformValues.earlierGuidHint": "Prvek měl ve starší verzi modelu jiné GlobalId",
-  "aimFork.records.pinsLost": "Bez pinu: {count}. Místo těchto záznamů není v žádném z načtených modelů. Najdeš je v registru informací.",
+  "aimFork.records.pinsLost": "Fotky a poznámky bez místa v modelu: {count}. Najdete je v registru informací.",
   "aimFork.records.pinsLostClose": "Zavřít",
   'aimFork.records.moveHint': "Klikni na nové místo nebo pin přetáhni.",
   'aimFork.records.moveHintInside': "Klikni na nové místo nebo pin přetáhni. Zůstane ve své místnosti nebo prvku.",
