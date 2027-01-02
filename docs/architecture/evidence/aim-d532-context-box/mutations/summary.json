@@ -1,0 +1,432 @@
+{
+  "ceiling-stays": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 5,
+      "total": 5
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 4,
+      "failed": 1,
+      "total": 5,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/contextBox.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/contextBox.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/contextBox.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/contextBox.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 4,
+          "failed": 1,
+          "total": 5,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/contextBox.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/contextBox.test.ts; that file has a green, attributable baseline.",
+    "base": "5dbd66546ee284392c013e6d4c851194cde48920",
+    "head": "67a7c7151a3b4c6e4e7d7b11e435599caec1d8ba",
+    "production": [
+      "apps/viewer/src/aim/contextBox.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/contextBox.test.ts"
+    ],
+    "invocationId": "4b77c70a-ceab-412c-af98-337d6c75c066",
+    "timing": {
+      "startedAt": "2027-01-02T18:31:03.201Z",
+      "finishedAt": "2027-01-02T18:31:31.276Z"
+    },
+    "restoration": "verified"
+  },
+  "context-without-auto": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 5,
+      "total": 5
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 4,
+      "failed": 1,
+      "total": 5,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/contextBox.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/contextBox.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/contextBox.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/contextBox.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 4,
+          "failed": 1,
+          "total": 5,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/contextBox.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/contextBox.test.ts; that file has a green, attributable baseline.",
+    "base": "5dbd66546ee284392c013e6d4c851194cde48920",
+    "head": "67a7c7151a3b4c6e4e7d7b11e435599caec1d8ba",
+    "production": [
+      "apps/viewer/src/aim/sectionBox.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/contextBox.test.ts"
+    ],
+    "invocationId": "315acd2c-b236-4cec-b263-399c5a6f52ce",
+    "timing": {
+      "startedAt": "2027-01-02T18:31:31.350Z",
+      "finishedAt": "2027-01-02T18:31:49.710Z"
+    },
+    "restoration": "verified"
+  },
+  "cuts-of-the-person-are-lost": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 5,
+      "total": 5
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 4,
+      "failed": 1,
+      "total": 5,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/contextBox.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/contextBox.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/contextBox.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/contextBox.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 4,
+          "failed": 1,
+          "total": 5,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/contextBox.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/contextBox.test.ts; that file has a green, attributable baseline.",
+    "base": "5dbd66546ee284392c013e6d4c851194cde48920",
+    "head": "67a7c7151a3b4c6e4e7d7b11e435599caec1d8ba",
+    "production": [
+      "apps/viewer/src/aim/sceneKeep.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/contextBox.test.ts"
+    ],
+    "invocationId": "2bda491c-468f-42f0-8043-594cbc091611",
+    "timing": {
+      "startedAt": "2027-01-02T18:31:49.771Z",
+      "finishedAt": "2027-01-02T18:32:06.795Z"
+    },
+    "restoration": "verified"
+  },
+  "isolation-stays": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 5,
+      "total": 5
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 4,
+      "failed": 1,
+      "total": 5,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/contextBox.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/contextBox.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/contextBox.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/contextBox.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 4,
+          "failed": 1,
+          "total": 5,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/contextBox.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/contextBox.test.ts; that file has a green, attributable baseline.",
+    "base": "5dbd66546ee284392c013e6d4c851194cde48920",
+    "head": "67a7c7151a3b4c6e4e7d7b11e435599caec1d8ba",
+    "production": [
+      "apps/viewer/src/aim/contextBox.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/contextBox.test.ts"
+    ],
+    "invocationId": "d7f8c73a-40d7-44ee-88a2-65026b40af8b",
+    "timing": {
+      "startedAt": "2027-01-02T18:32:06.859Z",
+      "finishedAt": "2027-01-02T18:32:26.598Z"
+    },
+    "restoration": "verified"
+  },
+  "rooms-stay-hidden": {
+    "observer": "tests",
+    "baseline": {
+      "kind": "pass",
+      "passed": 5,
+      "total": 5
+    },
+    "reverted": {
+      "kind": "assertion-failure",
+      "passed": 4,
+      "failed": 1,
+      "total": 5,
+      "evidence": []
+    },
+    "ledger": [
+      {
+        "file": "apps/viewer/src/aim/contextBox.test.ts",
+        "role": "executable",
+        "runKey": "test:apps/viewer/src/aim/contextBox.test.ts",
+        "adapter": "node-test",
+        "runner": {
+          "family": "node-test",
+          "command": [
+            "tsx",
+            "--import",
+            "./src/test/vite-module-hooks.mjs",
+            "--test-timeout=120000",
+            "--test-concurrency=1",
+            "--test",
+            "src/aim/contextBox.test.ts"
+          ]
+        },
+        "features": [],
+        "attribution": "runtime-v8-file",
+        "baseline": {
+          "kind": "pass",
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "exitCode": 0,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/contextBox.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        },
+        "reverted": {
+          "kind": "assertion-failure",
+          "passed": 4,
+          "failed": 1,
+          "total": 5,
+          "exitCode": 1,
+          "signal": null,
+          "toolchain": "node v22.24.0",
+          "attributed": true,
+          "files": [
+            "apps/viewer/src/aim/contextBox.test.ts"
+          ],
+          "testIdentities": [],
+          "evidence": []
+        }
+      }
+    ],
+    "schemaVersion": 2,
+    "channel": "pull-request",
+    "verdict": "OBSERVED",
+    "exitCode": 0,
+    "reason": "reverting production turned an assertion RED in apps/viewer/src/aim/contextBox.test.ts; that file has a green, attributable baseline.",
+    "base": "5dbd66546ee284392c013e6d4c851194cde48920",
+    "head": "67a7c7151a3b4c6e4e7d7b11e435599caec1d8ba",
+    "production": [
+      "apps/viewer/src/aim/sceneKeep.ts"
+    ],
+    "tests": [
+      "apps/viewer/src/aim/contextBox.test.ts"
+    ],
+    "invocationId": "d5d8eb09-0e5e-411b-ac23-a2339b888119",
+    "timing": {
+      "startedAt": "2027-01-02T18:32:26.673Z",
+      "finishedAt": "2027-01-02T18:32:47.602Z"
+    },
+    "restoration": "verified"
+  }
+}
