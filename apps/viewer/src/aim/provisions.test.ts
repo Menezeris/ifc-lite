@@ -7,7 +7,7 @@ import { beforeEach, describe, it } from 'node:test';
 
 import { useViewerStore } from '../store/index.js';
 import { getPersistedTypeVisibility } from '../store/constants.js';
-import { isProvisionRow, provisionAppearance, provisionsStartOff, revealProvisionRow, revealTypes, showProvisions } from './provisions.js';
+import { isProvisionRow, provisionAppearance, provisionsStartOff, returnLentRooms, revealProvisionRow, revealTypes, showProvisions } from './provisions.js';
 
 const shown = () => useViewerStore.getState().typeVisibility;
 
@@ -41,6 +41,18 @@ describe('the layer of proposed provisions (AIM D-411)', () => {
     useViewerStore.getState().toggleTypeVisibility('virtualElements');
     revealTypes(['IfcWall']);
     assert.equal(shown().virtualElements, true);
+  });
+
+  it('"show all" takes back the rooms a command switched on, not the ones of a person (AIM D-515)', () => {
+    revealTypes(['IfcSpace']);
+    assert.equal(shown().spaces, true);
+    returnLentRooms();
+    assert.equal(shown().spaces, false);
+    revealTypes(['IfcSpace']);
+    useViewerStore.getState().toggleTypeVisibility('spaces');
+    useViewerStore.getState().toggleTypeVisibility('spaces');
+    returnLentRooms();
+    assert.equal(shown().spaces, true);
   });
 
   it('starts off also after a visit that left it on, and the next model does not bring it back', () => {

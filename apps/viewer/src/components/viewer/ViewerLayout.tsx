@@ -14,7 +14,7 @@ import { HierarchyPanel } from './HierarchyPanel';
 import { StatusBar } from './StatusBar';
 import { FlavorDialogHost } from '@/components/extensions/FlavorDialogHost';
 import { lazyChunk } from '@/lib/lazy-chunk';
-import { ViewportContainer } from './ViewportContainer';
+import { KeptViewportHost, ViewportSlot } from './KeptViewport'; // AIM-FORK: D-515, was ViewportContainer
 import { ModelToolRail } from './model/ModelToolRail';
 import { ModelWorkspaceSplit } from './model/ModelWorkspaceSplit';
 import { useKeyboardShortcutsDialog } from './useKeyboardShortcutsDialog';
@@ -227,11 +227,11 @@ export function ViewerLayout() {
   }, [leftPanelCollapsed, emptyFold]);
   const modeling = useModelHierarchyWidth(leftPanelRef, emptyFold, LEFT_PANEL_DEFAULT_SIZE);
 
-  // >>> AIM-FORK: D-075 document pane, D-132 view tabs (aim/useAimCenterPanes.ts)
+  // >>> AIM-FORK: D-075 document pane, D-132 view tabs (aim/useAimCenterPanes.ts); hostTree = the host has the tree, no left column (D-515)
   const {
     viewport3dPanelRef, onViewport3dResize,
     docPaneVisible, docPanelRef, onDocPaneResize, tileFrame,
-    mobileDocOnTop, mobileDocBehind,
+    mobileDocOnTop, mobileDocBehind, hostTree,
   } = useAimCenterPanes(isMobile);
   // <<< AIM-FORK
   const containerRef = useRef<HTMLDivElement>(null);
@@ -289,7 +289,7 @@ export function ViewerLayout() {
           : <RibbonToolbar onShowShortcuts={shortcutsDialog.toggle} />}
         <WorkspaceMigrationNotice />
 
-        {/* Main Content Area - Desktop Layout */}
+        <KeptViewportHost>{/* AIM-FORK: D-515, one viewport for the desktop and the mobile layout. Main Content Area - Desktop Layout */}
         {!isMobile && (
           <div ref={containerRef} className="flex-1 min-h-0 flex flex-col relative">
             {/* Top: hierarchy | viewport split, with the unified sidebar (#1208)
@@ -297,8 +297,8 @@ export function ViewerLayout() {
             <div className="flex-1 min-h-0 flex">
               <div className="flex-1 min-w-0">
                 <PanelGroup orientation="horizontal" className="h-full">
-                  {/* Left Panel - Hierarchy */}
-                  <Panel
+                  {/* Left Panel - Hierarchy. AIM-FORK: not while the host shows the tree (AIM D-515) */}
+                  {!hostTree && <Panel
                     id="left-panel"
                     defaultSize={modeling ? 18 : LEFT_PANEL_DEFAULT_SIZE}
                     minSize={LEFT_PANEL_MIN_SIZE}
@@ -319,9 +319,9 @@ export function ViewerLayout() {
                           contributes. Sits beneath the hierarchy panel. */}
                       <ExtensionDockHost slot="dock.left" className="max-h-[40%] border-t" />
                     </div>
-                  </Panel>
+                  </Panel>}
 
-                  <PanelResizeHandle className="shell-splitter-v" />
+                  {!hostTree && <PanelResizeHandle className="shell-splitter-v" />}
 
                   {/* Center - Viewport */}
                   <Panel id="viewport-panel" defaultSize={100 - (modeling ? 18 : LEFT_PANEL_DEFAULT_SIZE)} minSize={30}>
@@ -351,7 +351,7 @@ export function ViewerLayout() {
                         // spanning the strip below.
                         <PanelGroup orientation="horizontal" className="h-full w-full">
                           <Panel id="viewport-3d-panel" defaultSize="60%" minSize="20%">
-                            <ViewportContainer />
+                            <ViewportSlot />
                           </Panel>
                           <PanelResizeHandle className="shell-splitter-v" />
                           <Panel id="drawing-side-panel" defaultSize="40%" minSize="20%">
@@ -366,7 +366,7 @@ export function ViewerLayout() {
                           </Panel>
                         </PanelGroup>
                       ) : (
-                        <ViewportContainer />
+                        <ViewportSlot />
                       )}
                       {/* >>> AIM-FORK */}
                       </div>
@@ -415,7 +415,7 @@ export function ViewerLayout() {
           {mobileDocOnTop && <div className="absolute inset-0 z-40 bg-background"><Suspense fallback={null}><DocumentPane /></Suspense></div>}
           {mobileDocBehind && <Suspense fallback={null}><AimMobileDocReturn /></Suspense>}</>} />}
         {/* <<< AIM-FORK */}
-
+        </KeptViewportHost>{/* AIM-FORK */}
         {/* Extension dock.bottom slot — collapses to nothing when no
             extension contributes here. */}
         {!isMobile && (

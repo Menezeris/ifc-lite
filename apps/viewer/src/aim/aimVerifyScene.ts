@@ -22,7 +22,7 @@ type State = ReturnType<typeof useViewerStore.getState>;
 type Plane = State['sectionPlane'];
 
 /** Rez a projekcia pred prvým rozbalením; vrátia sa, keď sa zatvorí posledný detail (ak ich medzitým nikto nezmenil). */
-let saved: { plane: Plane; projection: State['projectionMode'] } | null = null;
+let saved: { plane: Plane; projection: State['projectionMode']; camera: ReturnType<NonNullable<State['cameraCallbacks']['getViewpoint']>> } | null = null;
 let ourBox: Plane['box'] | null = null;
 /** Miestnosti skryté pohľadom (ich plochy by v reze prekryli scénu); po zatvorení sa ukážu. */
 let hiddenRooms: number[] = [];
@@ -63,7 +63,7 @@ export function applyVerifyView(target: string, roomGuid: string, inputs: readon
   const plan = verifyViewPlan(quantityKind(target), room, body, inputBoxes, option());
   const section = plan && sectionBoxFromBounds(plan.box);
   if (!plan || !section) return;
-  if (!saved) saved = { plane: state.sectionPlane, projection: state.projectionMode };
+  if (!saved) saved = { plane: state.sectionPlane, projection: state.projectionMode, camera: state.cameraCallbacks.getViewpoint?.() ?? null };
   // Telesá miestností sa v reze kreslia ako plné plochy cez celý pohľad (výber zapne triedu IfcSpace, farba
   // miestnosti prekryla podlahu aj steny): skryjú sa všetky vrátane overovanej, pôdorys ohraničia steny.
   showRooms();
@@ -103,4 +103,6 @@ export function restoreVerifyView(): void {
   const state = useViewerStore.getState();
   if (state.sectionPlane.box === box) useViewerStore.setState({ sectionPlane: s.plane });
   if (state.projectionMode !== s.projection) state.setProjectionMode(s.projection);
+  // the view was taken into the room, so the camera goes back out with it
+  if (s.camera) state.cameraCallbacks.applyViewpoint?.({ ...s.camera, projectionMode: s.projection }, true);
 }

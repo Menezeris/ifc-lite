@@ -15,8 +15,13 @@ import type { TreeNode } from '../components/viewer/hierarchy/types.js';
 import { TYPE_VISIBILITY_STORAGE_KEYS } from '../store/constants.js';
 
 let lent = false;
+/** Rooms and zones switched on by a command, not by a person: "show all" puts the scene back as it was, so they go off (AIM D-515). */
+const lentRooms = new Set<'spaces' | 'spatialZones'>();
 // switched off by hand while lent: what the person switches on next is theirs
-useViewerStore.subscribe((s) => { if (lent && !s.typeVisibility.virtualElements) lent = false; });
+useViewerStore.subscribe((s) => { 
+  if (lent && !s.typeVisibility.virtualElements) lent = false;
+  for (const key of lentRooms) if (!s.typeVisibility[key]) lentRooms.delete(key);
+});
 
 /** Shows the hidden classes the elements to be shown belong to, for this session only. */
 export function revealTypes(types: readonly string[]): void {
@@ -30,6 +35,15 @@ export function revealTypes(types: readonly string[]): void {
   }
   if (Object.keys(next).some((k) => next[k as keyof typeof next] !== typeVisibility[k as keyof typeof next])) useViewerStore.setState({ typeVisibility: next });
   if (lend) lent = true;
+  for (const key of ['spaces', 'spatialZones'] as const) if (next[key] && !typeVisibility[key]) lentRooms.add(key);
+}
+
+/** "Show all" after a command that switched the rooms or the zones on. What a person switched in between is theirs. */
+export function returnLentRooms(): void {
+  if (lentRooms.size === 0) return;
+  const off = Object.fromEntries([...lentRooms].map((key) => [key, false]));
+  lentRooms.clear();
+  useViewerStore.setState((s) => ({ typeVisibility: { ...s.typeVisibility, ...off } }));
 }
 
 /** The class by the hand of a person: it stays until they switch it off. */

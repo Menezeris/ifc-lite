@@ -25,6 +25,7 @@ import { applyStartLocale, handleSetLocale } from './aimLocale.js';
 import { isCommandMessage, type AppliedMessage, type CommandInboundMessage } from './command-protocol.js';
 import { ACK_TOTAL_MS, createAckBudget, withinBudget } from './ackBudget.js';
 import { createCommandGate, noteIssue, resetCommandState, settled, takeIssues, track } from './command-gate.js';
+import { hostShowsProperties, sendProperties } from './aimHostActions.js';
 import { isShownByHost } from './host-select-scene.js';
 import { useAimPanelStore } from './aimPanelStore.js';
 import { useCapturePinsStore } from './capturePinsStore.js';
@@ -390,19 +391,18 @@ export function AimBridge({ autoload, entry }: { autoload: AutoloadLatch; entry:
     }
     hadSelectionRef.current = true;
     // FOCUS výber nemení (#97 V1), každá selekcia je teda používateľova alebo zo SELECT.
-    // Mobil v embede (D-077 dodatok): tap síce prvok vyberie, ale Properties
-    // bottom sheet sa sám neotvorí a plávajúce tlačidlo je ľahké prehliadnuť —
-    // po selekcii sheet otvoríme; default tab je AIM inspector. Standalone sa nemení (guard
-    // embeddedRef na začiatku effectu). SELECT hosta ukazuje prvok v 3D, panel ho nezakryje (D-323).
-    const store = useViewerStore.getState();
-    if (!shownByHost && store.isMobile && store.rightPanelCollapsed) store.setRightPanelCollapsed(false);
-    const guid = guidForEntity(useViewerStore.getState().models, selectedEntity);
+    // Mobil v embede (D-077 dodatok): tap prvok vyberie, ale Properties bottom sheet sa sám neotvorí a tlačidlo je ľahké
+    // prehliadnuť, preto ho otvoríme. Standalone sa nemení (guard embeddedRef na začiatku effectu). SELECT hosta ukazuje prvok v 3D, panel ho nezakryje (D-323).
+    const { isMobile, models, rightPanelCollapsed, setRightPanelCollapsed } = useViewerStore.getState();
+    const tapped = !shownByHost && isMobile && rightPanelCollapsed;
+    if (tapped && !hostShowsProperties()) setRightPanelCollapsed(false);
+    const guid = guidForEntity(models, selectedEntity);
     verifySelected(guid ?? null); // fajočky výmer len pre tento prvok (D-185 UI)
     if (guid) {
-      // AIM layer rows wait for the host's answer:
-      // AIM_PANEL_DATA / AIM_PANEL_EMPTY (or the store times out quietly).
+      // AIM layer rows wait for the host's AIM_PANEL_DATA / AIM_PANEL_EMPTY (or the store times out quietly).
       useAimPanelStore.getState().beginLoading(guid);
       window.parent.postMessage({ source: SOURCE, type: 'ENTITY_SELECTED', guid } satisfies OutboundMessage, targetOrigin);
+      if (tapped) sendProperties(); // AIM D-515: the host's panel in place of the sheet
     } else {
       useAimPanelStore.getState().clear();
     }

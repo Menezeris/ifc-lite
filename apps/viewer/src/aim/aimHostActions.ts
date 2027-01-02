@@ -20,7 +20,7 @@ export type HostAction = (typeof HOST_ACTIONS)[number];
 export interface HostActionMessage {
   source: typeof SOURCE;
   type: 'HOST_ACTION';
-  action: HostAction | typeof RECORDS_GALLERY_ACTION | typeof DIGITIZATION_ACTION | typeof QR_LABEL_ACTION | typeof ELEMENT_HISTORY_ACTION | typeof QUICK_RECORD_ACTION | RegisterAction;
+  action: HostAction | typeof RECORDS_GALLERY_ACTION | typeof DIGITIZATION_ACTION | typeof QR_LABEL_ACTION | typeof ELEMENT_HISTORY_ACTION | typeof QUICK_RECORD_ACTION | typeof PROPERTIES_ACTION | TreeAction | RegisterAction;
   /** Only with `register_list` and `register_lists`: the lists for the register's Database part. */
   lists?: RegisterLists;
 }
@@ -58,6 +58,21 @@ export const MODEL_CHECK_ACTION = 'model_check';
  * may keep records.
  */
 export const QUICK_RECORD_ACTION = 'quick_record';
+
+/**
+ * AIM D-515: the host shows its own Properties beside the model, so the viewer opens none of its own: a click on the
+ * icon asks the host. Announced only on a page of the shell that has the panel.
+ */
+export const PROPERTIES_ACTION = 'properties';
+
+/**
+ * AIM D-515: the host shows the tree of the building beside the model, so the viewer shows no Hierarchy of its own. The host
+ * announces `tree`; the others ask for an order of it. `tree` from the icon of the rail folds an open tree again.
+ */
+export const TREE_ACTION = 'tree';
+export const TREE_ORDERS = ['class', 'type', 'material', 'group', 'layer'] as const;
+export type TreeOrder = (typeof TREE_ORDERS)[number];
+export type TreeAction = typeof TREE_ACTION | 'tree_space' | `tree_${TreeOrder}`;
 
 /**
  * AIM D-291 point 15 (viewer plan, 16 Dec): the shell's information register beside the model. `register_database`
@@ -106,9 +121,13 @@ interface HostActionsState {
   elementHistory: boolean;
   /** The host announced `quick_record` (AIM D-404). */
   quickRecord: boolean;
+  /** The host announced `properties` (AIM D-515). */
+  hostProperties: boolean;
+  /** The host announced `tree` (AIM D-515). */
+  hostTree: boolean;
 }
 
-export const useAimHostActions = create<HostActionsState>(() => ({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false, elementHistory: false, quickRecord: false }));
+export const useAimHostActions = create<HostActionsState>(() => ({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false, elementHistory: false, quickRecord: false, hostProperties: false, hostTree: false }));
 
 type Post = (msg: object) => void;
 
@@ -117,7 +136,7 @@ let post: Post | null = null;
 /** Set by AimBridge on connect, cleared on disconnect (the announced actions go with it). */
 export function setHostActionPost(next: Post | null): void {
   post = next;
-  if (!next) useAimHostActions.setState({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false, elementHistory: false, quickRecord: false });
+  if (!next) useAimHostActions.setState({ actions: [], recordsGallery: false, register: [], digitization: false, qrLabel: false, elementHistory: false, quickRecord: false, hostProperties: false, hostTree: false });
 }
 
 /** Any message to the connected host (AIM D-394: the changed file of a model); nothing happens without one. */
@@ -125,8 +144,8 @@ export function postToHost(msg: object): void {
   post?.(msg);
 }
 
-export function setHostActions(actions: HostAction[], recordsGallery = false, register: RegisterAction[] = [], digitization = false, qrLabel = false, elementHistory = false, quickRecord = false): void {
-  useAimHostActions.setState({ actions, recordsGallery, register, digitization, qrLabel, elementHistory, quickRecord });
+export function setHostActions(actions: HostAction[], recordsGallery = false, register: RegisterAction[] = [], digitization = false, qrLabel = false, elementHistory = false, quickRecord = false, hostProperties = false, hostTree = false): void {
+  useAimHostActions.setState({ actions, recordsGallery, register, digitization, qrLabel, elementHistory, quickRecord, hostProperties, hostTree });
 }
 
 /** True when a HOST_ACTIONS announcement lists `qr_label`. */
@@ -171,6 +190,43 @@ export function announcesQuickRecord(data: unknown): boolean {
 export function sendQuickRecord(): boolean {
   if (!post || !useAimHostActions.getState().quickRecord) return false;
   post({ source: SOURCE, type: 'HOST_ACTION', action: QUICK_RECORD_ACTION });
+  return true;
+}
+
+/** True when a HOST_ACTIONS announcement lists `properties`. */
+export function announcesProperties(data: unknown): boolean {
+  const raw = (data as { actions?: unknown } | null)?.actions;
+  return Array.isArray(raw) && raw.includes(PROPERTIES_ACTION);
+}
+
+/** Whether the host shows Properties in place of the viewer (AIM D-515). */
+export function hostShowsProperties(): boolean {
+  return post !== null && useAimHostActions.getState().hostProperties;
+}
+
+/** Opens the host's Properties; false when the host has none, the viewer's own open then. */
+export function sendProperties(): boolean {
+  if (!post || !hostShowsProperties()) return false;
+  post({ source: SOURCE, type: 'HOST_ACTION', action: PROPERTIES_ACTION });
+  return true;
+}
+
+/** True when a HOST_ACTIONS announcement lists `tree`. */
+export function announcesTree(data: unknown): boolean {
+  const raw = (data as { actions?: unknown } | null)?.actions;
+  return Array.isArray(raw) && raw.includes(TREE_ACTION);
+}
+
+/** Whether the host shows the tree of the building in place of the viewer's Hierarchy (AIM D-515). */
+export function hostShowsTree(): boolean {
+  return post !== null && useAimHostActions.getState().hostTree;
+}
+
+/** Opens the host's tree, by place or in another order; false when the host has none. Without an order it toggles. */
+export function sendTree(order?: 'spatial' | TreeOrder): boolean {
+  if (!post || !hostShowsTree()) return false;
+  const action: TreeAction = order === undefined ? TREE_ACTION : order === 'spatial' ? 'tree_space' : `tree_${order}`;
+  post({ source: SOURCE, type: 'HOST_ACTION', action });
   return true;
 }
 

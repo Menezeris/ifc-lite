@@ -99,7 +99,7 @@ async function isolate(msg: ApplyLensMessage, rules: Lens['rules'], tag: string,
   for (const [rule, ids] of matched) matched.set(rule, withoutPorts(ids));
   for (const ids of matched.values()) for (const id of ids) raw.add(id);
   // Izolované miestnosti (zóny) sú predvolene vypnutá trieda: bez zapnutia by izolácia ukázala prázdnu scénu (D-119).
-  revealGatesFor(raw);
+  revealGatesFor(raw, true);
   const xray = msg.xray === true;
   // `add` k izolácii (X-ray) z chatu rozšíri doterajšiu, nie nahradí (AIM D-101, #95) - ak ju kanál stále
   // drží a je to ten istý kanál. Kanál podľa stavu po vyhodnotení: príkaz hosta počas `await` ho prevezme.

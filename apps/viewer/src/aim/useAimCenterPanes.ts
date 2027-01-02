@@ -16,6 +16,7 @@
  * otvorené dokumenty čakajú v lište.
  */
 
+import { useAimHostActions } from './aimHostActions.js';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { PanelImperativeHandle } from 'react-resizable-panels';
 import { useViewerStore } from '@/store';
@@ -118,9 +119,11 @@ export function useAimCenterPanes(isMobile: boolean) {
     }
   }, []);
 
+  // The host shows the tree of the building (D-515): the layout draws no left column.
+  const hostTree = useAimHostActions((state) => state.hostTree);
   return {
     viewport3dPanelRef, onViewport3dResize,
     docPaneOpen, docPaneVisible, docPanelRef, onDocPaneResize, tileFrame,
-    mobileDocOnTop, mobileDocBehind: isMobile && docCount > 0 && mobileScene,
+    mobileDocOnTop, mobileDocBehind: isMobile && docCount > 0 && mobileScene, hostTree,
   };
 }

@@ -15,8 +15,10 @@ import { useViewerStore } from '../store/index.js';
 import { fromGlobalIdFromModels, toGlobalIdFromModels } from '../store/globalId.js';
 import type { InboundMessage, OpsSelector, resolveGuids, resolveSelector } from './bridge-protocol.js';
 import { nextIsolation, type CommandInboundMessage } from './command-protocol.js';
+import { hostShowsProperties } from './aimHostActions.js';
 import { keepSceneForHostSelect } from './host-select-scene.js';
-import { frameRefs, revealGatesForRefs } from './frame-refs.js';
+import { returnLentRooms } from './provisions.js';
+import { frameRefs, revealGatesForGroup, revealGatesForRefs } from './frame-refs.js';
 import { applyPanelView } from './aimPanelView.js';
 import { selectPanel } from './aimPanelViewPlan.js';
 import { useAimFocusRoomsStore } from './aimFocusRoomsStore.js';
@@ -172,7 +174,7 @@ export function runVisibilityCommand(
       // Priesvitný objem splynie s farbou miestnosti, preto aj nepriesvitná výplň podstavy (3D aj zhora, #319).
       const state = useViewerStore.getState();
       useAimFocusRoomsStore.getState().setFocus(volumes.map((r) => toGlobalIdFromModels(state.models, r.modelId, r.expressId)), d.FOCUS_COLOR);
-      if (msg.frame !== false) d.track(frameRefs(bim, refs, 'FOCUS', d.noteIssue));
+      if (msg.frame !== false) d.track(frameRefs(bim, refs, 'FOCUS', d.noteIssue, undefined, true));
       return true;
     }
     case 'SELECT': {
@@ -193,7 +195,7 @@ export function runVisibilityCommand(
           // Kamera ostáva ako pri kliku: ďalší pokyn ("a ten vedľa") platí na ten istý pohľad.
           clearFocus(bim);
           d.selectPickedGlobalId(toGlobalIdFromModels(useViewerStore.getState().models, found.ref.modelId, found.ref.expressId));
-          if (!keepSceneForHostSelect(Boolean(panel))) useViewerStore.getState().openPanelInHome('properties', 'programmatic');
+          if (!keepSceneForHostSelect(Boolean(panel)) && !hostShowsProperties()) useViewerStore.getState().openPanelInHome('properties', 'programmatic');
           if (panel) return applyPanelView(panel, found.ref, d.noteIssue);
         }));
         return true;
@@ -235,8 +237,8 @@ export function runVisibilityCommand(
       // AIM check 31 Dec (11): a row picked in the host whose element is hidden or outside the isolation comes into view;
       // otherwise the camera flew to an empty place and nothing said the element is hidden.
       if (msg.visible !== true) revealSelected(bim, refs);
-      if (!keepSceneForHostSelect(Boolean(panel))) useViewerStore.getState().openPanelInHome('properties', 'programmatic');
-      d.track(frameRefs(bim, refs, 'SELECT', d.noteIssue));
+      if (!keepSceneForHostSelect(Boolean(panel)) && !hostShowsProperties()) useViewerStore.getState().openPanelInHome('properties', 'programmatic');
+      d.track(frameRefs(bim, refs, 'SELECT', d.noteIssue, undefined, true));
       if (panel) d.track(applyPanelView(panel, ref, d.noteIssue));
       return true;
     }
@@ -286,9 +288,11 @@ export function runVisibilityCommand(
     }
     case 'ISOLATE': {
       const refs = refsForOp(d, msg.type, msg);
-      revealGatesForRefs(refs);
+      // The rooms the group before brought (a zone) do not stay over the next one.
+      returnLentRooms();
+      revealGatesForGroup(refs);
       if (refs.length > 0) isolateExactly(bim, refs);
-      if (refs.length > 0 && msg.frame === true) d.track(frameRefs(bim, refs, 'ISOLATE', d.noteIssue));
+      if (refs.length > 0 && msg.frame === true) d.track(frameRefs(bim, refs, 'ISOLATE', d.noteIssue, undefined, true));
       return true;
     }
     case 'ISOLATE_ADD':
@@ -300,6 +304,7 @@ export function runVisibilityCommand(
     }
     case 'SHOW_ALL':
       bim.viewer.resetVisibility();
+      returnLentRooms();
       return true;
     default:
       return false;

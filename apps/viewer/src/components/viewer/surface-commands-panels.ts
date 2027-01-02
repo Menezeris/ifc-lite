@@ -3,6 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /** Static panel palette entries. Dynamic extension and export rows stay with their providers. */
+import { sendProperties, sendTree } from '@/aim/aimHostActions'; // AIM-FORK
 import {
   BarChart3, Bot, Box, CalendarClock, ClipboardCheck, ClipboardPen, Cloud, Coins, Crosshair,
   FileCode2, FileSpreadsheet, FileText, FileWarning, GitBranch, GitCompareArrows,
@@ -88,6 +89,7 @@ export const PANEL_SURFACE_COMMANDS = [
     keywordsKey: 'commandPalette.paths.properties', detailKey: 'commandPalette.paths.properties',
     category: 'Panels', icon: Layout, surfaces: paletteOnly, enabled: alwaysEnabled,
     run: () => {
+      if (sendProperties()) return; // AIM-FORK: the host has its own Properties (D-515)
       closeActiveAnalysisExtension();
       liftStartFold('right'); // folded for the start screen, Properties must still appear
       useViewerStore.getState().showWorkspacePanel('properties', 'palette');
@@ -100,6 +102,7 @@ export const PANEL_SURFACE_COMMANDS = [
     keywordsKey: 'commandPalette.paths.tree', detailKey: 'commandPalette.paths.tree', category: 'Panels', icon: TreeDeciduous,
     surfaces: paletteOnly, enabled: alwaysEnabled,
     run: () => {
+      if (sendTree('spatial')) return; // AIM-FORK: D-515
       closeActiveAnalysisExtension();
       const state = useViewerStore.getState();
       liftStartFold('left');

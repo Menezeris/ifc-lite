@@ -8,6 +8,8 @@
  * are those of the person in the platform. State is in `aimModelCheckStore.ts`.
  */
 
+import { hostShowsProperties } from './aimHostActions.js';
+import { openPropertiesSlot } from './ownProperties.js';
 import { useViewerStore } from '@/store';
 import { liftStartFold } from '@/components/viewer/welcome/useEmptyStartFold';
 import { mobilePanelHost } from '@/lib/layout/form-factor';
@@ -188,10 +190,7 @@ export const looksAt = (w: CheckWaiting): boolean =>
 
 /** Without a model the right column is folded; the list lifts the fold and gives it back when it closes. */
 let lifted = false;
-const openColumn = () => {
-  lifted = liftStartFold('right') || lifted;
-  useViewerStore.getState().openPanelInHome('properties', 'programmatic');
-};
+const openColumn = () => { lifted = liftStartFold('right') || lifted; openPropertiesSlot(); };
 
 /** The run the button opens by itself: of the model in the scene, else the only one somebody waits for, else the only one. One that waits goes first. */
 function nearest(shown: CheckWaiting[]): CheckWaiting | undefined {
@@ -319,6 +318,7 @@ export async function showElements(guids: readonly string[], question: string | 
 }
 
 function selected(): void {
+  if (hostShowsProperties()) return; // they are in the panel of the host, the list stays (AIM D-515)
   const { open, view } = get();
   const { selectedEntity, models } = useViewerStore.getState();
   if (!open || view === 'element' || !selectedEntity) return;

@@ -13,6 +13,7 @@
 import type { BimContext, EntityRef } from '@ifc-lite/sdk';
 import { useViewerStore } from '../store/index.js';
 import { toGlobalIdFromModels } from '../store/globalId.js';
+import { groupTypesToReveal } from './frame-gates.js';
 import { revealTypes } from './provisions.js';
 
 /** Čaká na geometriu cieľa po zapnutí triedy (scéna sa prekreslí až v ďalších snímkach). */
@@ -31,14 +32,23 @@ function renderableIds(refs: readonly EntityRef[]): number[] {
 
 /** Zapne skryté triedy (miestnosti, zóny) prvkov, aby boli v scéne (D-102; z Lens a SHOW D-119). */
 export function revealGatesForRefs(refs: Iterable<EntityRef>): void {
+  revealTypes([...new Set(typesOf(refs))]);
+}
+
+/** The same for a group that is shown alone: a storey does not switch on the volumes of its rooms (AIM D-515). */
+export function revealGatesForGroup(refs: Iterable<EntityRef>): void {
+  revealTypes([...new Set(groupTypesToReveal(typesOf(refs)))]);
+}
+
+function typesOf(refs: Iterable<EntityRef>): string[] {
   const state = useViewerStore.getState();
-  const types = new Set<string>();
+  const types: string[] = [];
   for (const r of refs) {
     const store = state.models.get(r.modelId)?.ifcDataStore ?? state.ifcDataStore;
     const type = store?.entities?.getTypeName?.(r.expressId);
-    if (type) types.add(type);
+    if (type) types.push(type);
   }
-  revealTypes([...types]);
+  return types;
 }
 
 export async function frameRefs(
@@ -47,8 +57,10 @@ export async function frameRefs(
   label: string,
   noteIssue: (text: string) => void,
   sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+  group = false,
 ): Promise<void> {
-  revealGatesForRefs(refs);
+  if (group) revealGatesForGroup(refs);
+  else revealGatesForRefs(refs);
   const state = useViewerStore.getState();
   // Bez prepínača ide priblíženie hneď; po zapnutí triedy až keď má cieľ v scéne geometriu.
   const resolvable = Boolean(state.cameraCallbacks?.resolveHighlightIds);

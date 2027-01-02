@@ -35,9 +35,12 @@ describe('súhrn výberu pre view_state (AIM D-093)', () => {
     ]);
     assert.deepStrictEqual(r.summary.by_ifc_type.map((g) => g.key), ['IfcPlate', 'IfcMember']);
     assert.strictEqual(r.summary.by_ifc_type.reduce((s, g) => s + g.count, 0), 1810);
-    assert.strictEqual(r.guids.length, MAX_SELECTION_GUIDS);
+    assert.strictEqual(r.guids.length, 1810); // a whole facade fits (D-515)
+    const over = Array.from({ length: MAX_SELECTION_GUIDS + 1 }, (_, i) => plate(i, '1NP', 0));
+    assert.strictEqual(summarizeSelection(over).guids.length, MAX_SELECTION_GUIDS);
+    assert.strictEqual(summarizeSelection(over).truncated, true);
     assert.strictEqual(r.items.length, MAX_SELECTION_ITEMS);
-    assert.strictEqual(r.truncated, true);
+    assert.strictEqual(r.truncated, false);
   });
 
   it('rodičovská zostava sa ráta podľa GUID a nesie triedu a názov', () => {
