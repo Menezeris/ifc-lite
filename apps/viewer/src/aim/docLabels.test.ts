@@ -10,7 +10,7 @@ import { handleDocLabelsMessage, MAX_LABELS, useAimDocLabelsStore } from './docL
 const show = (labels: unknown, over: Record<string, unknown> = {}) =>
   handleDocLabelsMessage({ source: 'aim-bridge', type: 'DOCUMENT_LABELS_SHOW', documentId: 'doc', linked: 7, labels, ...over });
 
-describe('marks without an element (AIM D-532)', () => {
+describe('marks without an element (AIM D-536)', () => {
   it('takes only its own message', () => {
     assert.equal(handleDocLabelsMessage({ source: 'other', type: 'DOCUMENT_LABELS_SHOW' }), false);
     assert.equal(handleDocLabelsMessage({ source: 'aim-bridge', type: 'DOCUMENT_LINKS' }), false);

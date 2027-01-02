@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * "Značky" (AIM D-532, Samuel 2 Jan 2027): how many marks of the open drawing lead to an element. A click opens the
+ * "Značky" (AIM D-536, Samuel 2 Jan 2027): how many marks of the open drawing lead to an element. A click opens the
  * window of the host, where a Models admin ticks what the texts are compared with and sees the marks without an element.
  */
 

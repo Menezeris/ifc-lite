@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * Marks of a drawing that have no element (AIM D-532). The host compares every text of the drawing with the model and,
+ * Marks of a drawing that have no element (AIM D-536). The host compares every text of the drawing with the model and,
  * while its window "Značky" is open, sends the places without an element (`DOCUMENT_LABELS_SHOW`); they are drawn orange
  * over the page and a click tells the host which one it was (`DOCUMENT_LABEL_PICK`), so it can be joined by hand.
  * The button of the document bar asks the host for that window (`DOCUMENT_LABELS_OPEN`). The fork computes nothing.
