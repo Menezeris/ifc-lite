@@ -190,10 +190,7 @@ export const looksAt = (w: CheckWaiting): boolean =>
 
 /** Without a model the right column is folded; the list lifts the fold and gives it back when it closes. */
 let lifted = false;
-const openColumn = () => {
-  lifted = liftStartFold('right') || lifted;
-  openPropertiesSlot();
-};
+const openColumn = () => { lifted = liftStartFold('right') || lifted; openPropertiesSlot(); };
 
 /** The run the button opens by itself: of the model in the scene, else the only one somebody waits for, else the only one. One that waits goes first. */
 function nearest(shown: CheckWaiting[]): CheckWaiting | undefined {
@@ -321,8 +318,7 @@ export async function showElements(guids: readonly string[], question: string | 
 }
 
 function selected(): void {
-  // the properties of the element are in the panel of the host, the list stays (AIM D-515)
-  if (hostShowsProperties()) return;
+  if (hostShowsProperties()) return; // they are in the panel of the host, the list stays (AIM D-515)
   const { open, view } = get();
   const { selectedEntity, models } = useViewerStore.getState();
   if (!open || view === 'element' || !selectedEntity) return;
