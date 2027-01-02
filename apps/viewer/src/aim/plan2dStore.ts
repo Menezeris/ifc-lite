@@ -16,8 +16,10 @@ import { PLAN_CUT, type PlanLook } from './planProtocol.js';
 
 export { PLAN_LOOKS, type PlanLook } from './planProtocol.js';
 
-/** The clean drawing: being made, on screen, or not possible (the model stays visible then). */
-export type PlanDrawingState = 'idle' | 'working' | 'ready' | 'too-big' | 'failed';
+/** The clean drawing: being made, on screen while a newer one is made (`updating`), on screen, or not possible (the model stays visible then). */
+export type PlanDrawingState = 'idle' | 'working' | 'updating' | 'ready' | 'too-big' | 'failed';
+
+export const planOnScreen = (state: PlanDrawingState): boolean => state === 'ready' || state === 'updating';
 
 interface Plan2dStore {
   /** The storey on screen in 2D; null = 3D. */

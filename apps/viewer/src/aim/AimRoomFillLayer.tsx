@@ -34,7 +34,7 @@ import { useAimFocusRoomsStore } from './aimFocusRoomsStore.js';
 import { roomColorMap } from './aimRoomColors.js';
 import { meshesOf, numberedRooms, ROOM_CHECK_COLOR, ROOM_OK_COLOR } from './aimRoomMeshes.js';
 import { useRoomsView } from './roomsView.js';
-import { usePlan2d } from './plan2dStore.js';
+import { planOnScreen, usePlan2d } from './plan2dStore.js';
 import { SPACE_MAX_OPACITY } from './aimSpaceColor.js';
 
 /** Farba vybranej miestnosti, ktorú Lens neofarbila. */
@@ -92,7 +92,7 @@ function viewColors(state: State): Map<number, string> {
 function roomColors(state: State, meshes: Map<number, MeshData[]>): Map<number, string> {
   // The floor plan marks the selected room itself (D-488): two marks over each other read as neither.
   const plan = usePlan2d.getState();
-  const selected = plan.storey !== null && plan.drawing === 'ready' ? [] : state.selectedEntityIds.size > 0 ? state.selectedEntityIds : state.selectedEntityId !== null ? [state.selectedEntityId] : [];
+  const selected = plan.storey !== null && planOnScreen(plan.drawing) ? [] : state.selectedEntityIds.size > 0 ? state.selectedEntityIds : state.selectedEntityId !== null ? [state.selectedEntityId] : [];
   const focus = useAimFocusRoomsStore.getState();
   return roomColorMap({
     checked: viewColors(state), lens: state.lensColorMap, selected, isRoom: (id) => meshes.has(id), focused: focus.ids,
@@ -199,8 +199,8 @@ export function AimRoomFillLayer() {
   const geometryResult = useViewerStore((s) => s.geometryResult);
   const project = useViewerStore((s) => s.cameraCallbacks.projectToScreen);
   const colored = useColored();
-  const planned = usePlan2d((s) => s.storey !== null && s.drawing === 'ready');
-  const planNames = usePlan2d((s) => s.storey !== null && s.look === 'clean' && s.drawing === 'ready' && !s.pdfUnder);
+  const planned = usePlan2d((s) => s.storey !== null && planOnScreen(s.drawing));
+  const planNames = usePlan2d((s) => s.storey !== null && s.look === 'clean' && planOnScreen(s.drawing) && !s.pdfUnder);
   const tick = useProjectorTick(downCut && colored && !!project);
   const camera = downCut ? getGlobalRenderer()?.getCamera() : null;
   const plan3d = downCut && !!camera && looksDown(camera.getPosition(), camera.getTarget());

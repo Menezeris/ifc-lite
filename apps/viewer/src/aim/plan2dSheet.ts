@@ -149,9 +149,12 @@ export function sheetKey(s: State, { cutY, floorY, topY }: PlanLevels, retyped: 
 }
 
 const pause = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+/** Work between two pauses. One costs some 4 ms, and the source gives every instanced duct alone: a pause after each took 12 of 14 s. */
+const WORK_MS = 24;
 
 /** The same meshes in small batches, one element never split, with the page free to answer between them. */
-export function inBatches(source: DrawingMeshSource, isCurrent: () => boolean, rest = pause): DrawingMeshSource {
+export function inBatches(source: DrawingMeshSource, isCurrent: () => boolean, rest = pause, now = () => performance.now()): DrawingMeshSource {
+  let since = now();
   return {
     async *pass(kind) {
       for await (const batch of source.pass(kind)) {
@@ -161,7 +164,10 @@ export function inBatches(source: DrawingMeshSource, isCurrent: () => boolean, r
           while (to < sorted.length && sorted[to].expressId === sorted[to - 1].expressId) to++;
           yield sorted.slice(from, to);
           from = to;
-          await rest();
+          if (now() - since > WORK_MS) {
+            await rest();
+            since = now();
+          }
           if (!isCurrent()) throw new DOMException('A newer plan replaced this one', 'AbortError');
         }
       }
@@ -198,10 +204,10 @@ function operationOf(s: State, id: number): string | null {
 }
 
 /**
- * Makes the sheet of `levels`: `onSheet` gets the cut surfaces first and the full plan with the edges under it after.
+ * Makes the sheet of `levels`: with `cutFirst` `onSheet` gets the cut surfaces alone before the full plan with the edges under it.
  * Rejects with an AbortError once `isCurrent` says no, with `PlanTooBigError` above the size budget.
  */
-export async function makeSheet(key: string, levels: PlanLevels, retypedClasses: RetypedClasses, isCurrent: () => boolean, onSheet: (sheet: PlanSheet) => void): Promise<void> {
+export async function makeSheet(key: string, levels: PlanLevels, retypedClasses: RetypedClasses, isCurrent: () => boolean, cutFirst: boolean, onSheet: (sheet: PlanSheet, full: boolean) => void): Promise<void> {
   const { cutY, floorY } = levels;
   const s = useViewerStore.getState();
   const renderer = getGlobalRenderer();
@@ -241,10 +247,12 @@ export async function makeSheet(key: string, levels: PlanLevels, retypedClasses:
       { includeHiddenLines: hidden, useGPU: false, mergeLines: true, includeProjection: edges, includeEdges: edges, outlineProvider: edges ? fittingOutlines() : undefined },
     );
     const below = Math.max(cutY - floorY, 0) + UNDER_FLOOR_M;
-    const cut = await draw(source(near), cutY, below, false);
-    if (!isCurrent()) throw aborted();
-    onSheet(toSheet(cut));
-    await pause();
+    if (cutFirst) {
+      const cut = await draw(source(near), cutY, below, false);
+      if (!isCurrent()) throw aborted();
+      onSheet(toSheet(cut), false);
+      await pause();
+    }
     const seen = await draw(source(near), cutY, below, true, true);
     const full = toSheet(seen, cutY - floorY - SILL_FROM_M);
 
@@ -270,7 +278,7 @@ export async function makeSheet(key: string, levels: PlanLevels, retypedClasses:
     if (!isCurrent()) throw aborted();
     // A shard that arrived meanwhile may be missing: the caller starts again with the new key.
     if (instancedEpoch() === epoch) keep(key, full);
-    onSheet(full);
+    onSheet(full, true);
   } finally {
     generator.dispose();
   }

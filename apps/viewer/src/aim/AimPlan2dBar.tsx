@@ -21,7 +21,7 @@ import { usePlan2d, type PlanDrawingState } from './plan2dStore.js';
 const warn = (issue: string) => console.warn('[aim-plan-2d]', issue);
 
 /** States of the clean drawing the person should know about. */
-const NOTES: Partial<Record<PlanDrawingState, 'working' | 'tooBig' | 'failed'>> = { working: 'working', 'too-big': 'tooBig', failed: 'failed' };
+const NOTES: Partial<Record<PlanDrawingState, 'working' | 'tooBig' | 'failed'>> = { working: 'working', updating: 'working', 'too-big': 'tooBig', failed: 'failed' };
 
 export function AimPlan2dBar() {
   const { t } = useTranslation();
