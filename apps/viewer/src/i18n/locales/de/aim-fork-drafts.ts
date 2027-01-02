@@ -9,6 +9,7 @@ export const aimForkDraftsDe = {
   'aimFork.drafts.title': "KI-Entwurf",
   'aimFork.drafts.hint': "Nur eine grobe Form, im Modell ist noch nichts. Ziehen Sie sie an ihren Platz und geben Sie sie frei.",
   'aimFork.drafts.hintRemove': "Dieses Element würde entfernt. Im Modell hat sich noch nichts geändert.",
+  'aimFork.drafts.hintFixed': "Leitungen und Geräte des Vorschlags in wahrer Größe. Geben Sie ihn frei oder mit einer Notiz zur Änderung zurück.",
   'aimFork.drafts.onlyLook': "Nur eine grobe Form. Den Platz gibt frei, wer das Modell bearbeiten darf.",
   'aimFork.drafts.returned': "An die KI zurückgegeben mit der Notiz:",
   'aimFork.drafts.approved': "Der Platz ist freigegeben. Die KI zeichnet das Element dort, sobald Sie sie weitermachen lassen.",

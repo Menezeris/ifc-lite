@@ -7,6 +7,7 @@ export const aimForkDraftsEn = {
   'aimFork.drafts.title': "AI draft",
   'aimFork.drafts.hint': "A rough shape only, nothing is in the model yet. Drag it to its place, then approve it.",
   'aimFork.drafts.hintRemove': "This element would be removed. Nothing has changed in the model yet.",
+  'aimFork.drafts.hintFixed': "Pipes and devices of the proposal at their real size. Approve it, or return it with a note on what to change.",
   'aimFork.drafts.onlyLook': "A rough shape only. Whoever may edit the model approves its place.",
   'aimFork.drafts.returned': "Returned to the AI with the note:",
   'aimFork.drafts.approved': "The place is approved. The AI draws the element there once you tell it to go on.",

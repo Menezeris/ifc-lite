@@ -9,6 +9,7 @@ export const aimForkDraftsCs = {
   'aimFork.drafts.title': "Návrh od AI",
   'aimFork.drafts.hint': "Zatím jen hrubý tvar, v modelu ještě nic není. Přetáhněte ho na místo a schvalte.",
   'aimFork.drafts.hintRemove': "Tento prvek by se odstranil. V modelu se zatím nic nezměnilo.",
+  'aimFork.drafts.hintFixed': "Potrubí a zařízení návrhu ve skutečné velikosti. Schvalte jej, nebo jej vraťte s poznámkou, co změnit.",
   'aimFork.drafts.onlyLook': "Zatím jen hrubý tvar. Místo schvaluje ten, kdo může model upravovat.",
   'aimFork.drafts.returned': "Vráceno AI s poznámkou:",
   'aimFork.drafts.approved': "Místo je schválené. AI tam prvek nakreslí, až jí řeknete, ať pokračuje.",

@@ -19,7 +19,7 @@ import { useViewerStore } from '../store/index.js';
 import { AimModelDraftCard } from './AimModelDraftCard.js';
 import { resolveGuids } from './bridge-protocol.js';
 import { modelKey } from './derivations.js';
-import { carried, type DraftPart, gripOf, isOpen, type ModelDraft, ringOf, snapTurn, toModel, toWorld, turned, type Vec3, type World } from './modelDraft.js';
+import { carried, type DraftPart, gripOf, isOpen, type ModelDraft, ringOf, snapTurn, stays, toModel, toWorld, turned, type Vec3, type World } from './modelDraft.js';
 import { draftMeshes, LINE, toneOf } from './modelDraftMesh.js';
 import { closeDraft, decide, partsOf, place, useModelDrafts } from './modelDraftsStore.js';
 
@@ -32,7 +32,7 @@ const MAX_DRAG_M = 300;
 const PADDING = 5;
 
 /** The parts the person moves: one picked on the card, or all of them. */
-export const heldOf = (parts: readonly DraftPart[], part: string | null) => parts.filter((p) => !p.removes && (part === null || p.id === part));
+export const heldOf = (parts: readonly DraftPart[], part: string | null) => parts.filter((p) => !stays(p) && (part === null || p.id === part));
 
 export function showDraft(parts: readonly DraftPart[], offset: World): void {
   const points = parts.flatMap((p) => ringOf(p).flatMap(([x, y]) => [toWorld([x, y, p.at[2]], offset), toWorld([x, y, p.at[2] + p.height], offset)]));

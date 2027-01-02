@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { act } from 'react';
 import { cleanup, render } from '@/test/render.js';
 import { useViewerStore } from '@/store';
-import { AimModelDrafts } from './AimModelDrafts';
+import { AimModelDrafts, heldOf } from './AimModelDrafts';
 import { carried, type DraftPart, gripOf, type ModelDraft, ringOf, snapTurn, toModel, toWorld, turned } from './modelDraft.js';
 import { draftMeshes } from './modelDraftMesh.js';
 import { decide, handleModelDrafts, partsOf, place, setModelDraftsPost, useModelDrafts } from './modelDraftsStore.js';
@@ -33,6 +33,13 @@ describe('the shape of a draft (AIM D-480)', () => {
     const [a, b] = turned(parts, all('p1', 'p2'), [2, 0], 90);
     assert.deepEqual([a.at, a.turn, b.at, b.turn], [[2, -2, 0], 90, [2, 2, 0], 90]);
     assert.deepEqual(ringOf(a)[0].map((v) => Math.round(v * 10) / 10), [2.5, -3]);
+  });
+
+  it('leaves the pieces of a network where they are (AIM D-495)', () => {
+    const parts = [box({ fixed: true, can_turn: false }), box({ id: 'p2' })];
+    assert.deepEqual(carried(parts, all('p1', 'p2'), [1, 0, 0]).map((p) => p.at[0]), [10, 11]);
+    assert.equal(turned(parts, all('p1', 'p2'), [0, 0], 90)[0].turn, 0);
+    assert.deepEqual(heldOf(parts, null).map((p) => p.id), ['p2']);
   });
 
   it('moves only what is held and never the mark of a removal', () => {

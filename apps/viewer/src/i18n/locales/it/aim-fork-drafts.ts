@@ -9,6 +9,7 @@ export const aimForkDraftsIt = {
   'aimFork.drafts.title': "Proposta dell'IA",
   'aimFork.drafts.hint': "Solo una forma approssimativa, nel modello non c'è ancora nulla. Trascinala al suo posto e approvala.",
   'aimFork.drafts.hintRemove': "Questo elemento verrebbe rimosso. Nel modello non è ancora cambiato nulla.",
+  'aimFork.drafts.hintFixed': "Tubazioni e apparecchi della proposta a grandezza reale. Approvala oppure rimandala con una nota su cosa cambiare.",
   'aimFork.drafts.onlyLook': "Solo una forma approssimativa. Il posto lo approva chi può modificare il modello.",
   'aimFork.drafts.returned': "Restituita all'IA con la nota:",
   'aimFork.drafts.approved': "Il posto è approvato. L'IA vi disegna l'elemento appena le dici di continuare.",
