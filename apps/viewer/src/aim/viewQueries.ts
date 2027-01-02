@@ -233,6 +233,8 @@ export function queryViewState(state: State, g: GuidHelpers) {
   const selected = state.selectedEntityIds.size > 0
     ? [...state.selectedEntityIds]
     : state.selectedEntityId !== null ? [state.selectedEntityId] : [];
+  // AIM D-525: several lit elements without the multi-selection are the parts of one selected whole, which is the primary one.
+  const wholeId = selected.length > 1 && state.selectedEntitiesSet.size === 0 ? state.selectedEntityId : null;
   const bbox = renderBoundsOfIds(state, selected);
   const guidOf = (id: number) => g.guidForEntity(state.models, resolveEntityRef(id));
   return {
@@ -242,7 +244,7 @@ export function queryViewState(state: State, g: GuidHelpers) {
     plan_2d: planInfo(),
     section,
     camera: camera ? describeCamera(camera, offset, state.projectionMode) : null,
-    selection: { ...summarizeSelection(selected.map((id) => selectedEntityInfo(state, id, g))), ...(bbox ? { bbox: describeBox(renderBoxToIfc(bbox, offset)) } : {}) },
+    selection: { ...summarizeSelection(selected.map((id) => selectedEntityInfo(state, id, g)), wholeId === null ? null : selectedEntityInfo(state, wholeId, g)), ...(bbox ? { bbox: describeBox(renderBoxToIfc(bbox, offset)) } : {}) },
     hidden_count: state.hiddenEntities.size,
     isolated_count: state.isolatedEntities ? state.isolatedEntities.size : null,
     // GUIDy do stropu mosta: host z nich uloží a obnoví pohľad (AIM D-122); APPLIED ich nenesie.

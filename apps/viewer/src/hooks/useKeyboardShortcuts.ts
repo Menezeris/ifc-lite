@@ -25,6 +25,8 @@ import {
   executeBasketRemove, executeBasketSaveView,
 } from '@/store/basket/basketCommands';
 
+import { tabSelectsWhole } from '@/aim/selectWhole'; // AIM-FORK: D-525
+
 interface KeyboardShortcutsOptions { enabled?: boolean }
 
 function escapeGlobal(closeAll: boolean): void {
@@ -155,6 +157,7 @@ const RUNNERS: readonly [KeyCommandId, CommandRun][] = [
   ['measure.toggleXray', () => { useViewerStore.getState().toggleSnapXray(); }],
   ['section.previousPlane', () => stepSectionPlane(-1)],
   ['section.nextPlane', () => stepSectionPlane(1)],
+  ['selection.whole', tabSelectsWhole], // AIM-FORK: Tab selects the whole assembly or system (AIM D-525)
   ['selection.escape', () => { escapeGlobal(false); }],
   ['ui.closeAllPanels', () => { escapeGlobal(true); }],
   ['ui.toggleTheme', () => { useViewerStore.getState().toggleTheme(); }],

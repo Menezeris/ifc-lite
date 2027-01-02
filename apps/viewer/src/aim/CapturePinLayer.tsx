@@ -59,6 +59,12 @@ function AimModelDraftsSlot() {
   const any = useModelDrafts((s) => s.drafts.length > 0);
   return any ? <Suspense fallback={null}><AimModelDrafts /></Suspense> : null;
 }
+/** Touch has no Tab: a button for the whole assembly or system of the picked part (AIM D-525) - module only with a finger. */
+const AimWholeChip = lazy(() => import('./AimWholeChip.js').then((m) => ({ default: m.AimWholeChip })));
+function AimWholeSlot() {
+  const on = useViewerStore((s) => s.selectedEntity !== null);
+  return on && window.matchMedia?.('(pointer: coarse)').matches ? <Suspense fallback={null}><AimWholeChip /></Suspense> : null;
+}
 /** The floor plan of the 3D | 2D switch (D-477): the clean drawing and the clicks on cut walls - module only in 2D. */
 const AimPlan2dLayer = lazy(() => import('./AimPlan2dLayer.js').then((m) => ({ default: m.AimPlan2dLayer })));
 function AimPlan2dSlot() {
@@ -180,7 +186,7 @@ export function CapturePinLayer() {
 
   // Výplň miestností (D-119, D-125), čiara trasy (D-137) a malá legenda idú v tom istom lenivom module: ViewportContainer je na strope veľkosti.
   if (!bounds) {
-    return <><AimPlan2dSlot /><AimRoomFillLayer /><AimRouteLayer /><AimProposalGhostLayer /><AimRoomsLayer /><AimLegendSlot /><AimLostPinsNotice lost={lost} /><AimPhotoLookOverView /><AimScanAlignSlot /><AimModelDraftsSlot /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
+    return <><AimPlan2dSlot /><AimRoomFillLayer /><AimRouteLayer /><AimProposalGhostLayer /><AimRoomsLayer /><AimLegendSlot /><AimLostPinsNotice lost={lost} /><AimPhotoLookOverView /><AimScanAlignSlot /><AimModelDraftsSlot /><AimWholeSlot /><div ref={containerRef} className="absolute inset-0 pointer-events-none" /></>;
   }
 
   return (
@@ -196,6 +202,7 @@ export function CapturePinLayer() {
     <AimPhotoLookOverView />
     <AimScanAlignSlot />
     <AimModelDraftsSlot />
+    <AimWholeSlot />
     <div
       ref={containerRef}
       className="absolute inset-0 pointer-events-none overflow-hidden"

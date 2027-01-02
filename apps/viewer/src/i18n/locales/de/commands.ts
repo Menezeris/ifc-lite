@@ -65,6 +65,7 @@ export const commandsDe = {
   "commands.script.save": "Skript speichern (Skripteditor)",
   "commands.script.undo": "Im Skripteditor rückgängig machen",
   "commands.script.redo": "Im Skripteditor wiederholen",
+  "commands.selection.whole": "Ganze Baugruppe oder ganzes System des gewählten Teils auswählen; mit Umschalt zurück",
   "commands.selection.escape": "Aktuellen Schritt abbrechen, Werkzeug verlassen, dann Auswahl leeren (Sichtbarkeit bleibt erhalten)",
   "commands.visibility.hideSelection": "Auswahl ausblenden",
   "commands.visibility.showAll": "Alle anzeigen",

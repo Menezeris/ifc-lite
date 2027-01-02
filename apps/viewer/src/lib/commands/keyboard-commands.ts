@@ -171,6 +171,7 @@ export const KEY_COMMANDS = [
   { id: 'schedule.cancelDrag', labelKey: 'commands.schedule.cancelDrag', category: 'tools', when: 'schedule.drag', keys: [k('escape')] },
 
   // ── Selection ─────────────────────────────────────────────────────────
+  { id: 'selection.whole', labelKey: 'commands.selection.whole', category: 'selection', when: 'global', keys: [k('tab'), k('tab', { shift: true })] }, // AIM-FORK: D-525
   { id: 'selection.escape', labelKey: 'commands.selection.escape', category: 'selection', when: 'global', keys: [k('escape')] },
 
   // ── Visibility ────────────────────────────────────────────────────────
