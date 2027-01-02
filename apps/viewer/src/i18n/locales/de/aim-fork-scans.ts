@@ -36,4 +36,10 @@ export const aimForkScansDe = {
   "aimFork.scans.restart": "Neu beginnen",
   "aimFork.scans.flip": "Der Scan liegt auf der Seite",
   "aimFork.scans.cancel": "Abbrechen",
+  "aimFork.scans.card": "Scan",
+  "aimFork.scans.hide": "Ausblenden",
+  "aimFork.scans.hideHint": "Blendet den Scan aus. Er bleibt geladen und ist sofort wieder da.",
+  "aimFork.scans.remove": "Entfernen",
+  "aimFork.scans.removeHint": "Entfernt den Scan aus der Ansicht. Die Datei bleibt im Register.",
+  "aimFork.scans.close": "Schließen",
 } satisfies Catalogue;

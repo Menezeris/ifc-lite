@@ -36,4 +36,10 @@ export const aimForkScansSk = {
   "aimFork.scans.restart": "Začať znova",
   "aimFork.scans.flip": "Sken leží na boku",
   "aimFork.scans.cancel": "Zrušiť",
+  "aimFork.scans.card": "Sken",
+  "aimFork.scans.hide": "Skryť",
+  "aimFork.scans.hideHint": "Vypne sken. Ostane načítaný, takže ho hneď zapneš späť.",
+  "aimFork.scans.remove": "Odobrať",
+  "aimFork.scans.removeHint": "Odoberie sken z pohľadu. Súbor ostane v registri.",
+  "aimFork.scans.close": "Zavrieť",
 } satisfies Catalogue;

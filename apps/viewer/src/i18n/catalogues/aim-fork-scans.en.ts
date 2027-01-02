@@ -34,4 +34,10 @@ export const aimForkScansEn = {
   'aimFork.scans.restart': 'Start again',
   'aimFork.scans.flip': 'The scan lies on its side',
   'aimFork.scans.cancel': 'Cancel',
+  'aimFork.scans.card': 'Scan',
+  'aimFork.scans.hide': 'Hide',
+  'aimFork.scans.hideHint': 'Switches the scan off. It stays loaded, so it is back at once.',
+  'aimFork.scans.remove': 'Take off',
+  'aimFork.scans.removeHint': 'Takes the scan off the view. The file stays in the register.',
+  'aimFork.scans.close': 'Close',
 } as const;

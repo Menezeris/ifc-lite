@@ -12,11 +12,10 @@ import { useTranslation } from '@/i18n';
 import { useViewerStore } from '@/store';
 import type { UnderlaysMenuUi } from './AimUnderlaysMenu';
 import { hasPoints, isScanModel, scanKey, scanViewOf, useAimScans, type ScanEntry, type ScanView } from './aimScans.js';
-import { parseScanPlacement } from './scanPlacement.js';
+import { scanNote } from './scanNote.js';
 import { showScanAs, startAlignment, toggleScan } from './scansRunner.js';
 
 const VIEWS: readonly ScanView[] = ['surface', 'points'];
-const megabytes = (bytes: number) => Math.max(1, Math.round(bytes / 1_000_000));
 
 export function AimScansMenu({ ui }: { ui: UnderlaysMenuUi }) {
   const { Button, menu, icon } = ui;
@@ -26,20 +25,7 @@ export function AimScansMenu({ ui }: { ui: UnderlaysMenuUi }) {
   const modelShown = useViewerStore((s) => [...s.models.values()].some((m) => m.visible && !isScanModel(states, m.id)));
   const anyOn = Object.values(states).some((s) => s.status === 'on');
 
-  const note = (scan: ScanEntry): string => {
-    const view = scanViewOf(scan, views);
-    const state = states[scanKey(scan.documentId, view)];
-    const sizeBytes = view === 'surface' ? scan.surface?.sizeBytes ?? null : scan.sizeBytes;
-    if (state?.status === 'loading') return t('aimFork.scans.loading', { percent: state.percent });
-    if (state?.status === 'error') return t('aimFork.scans.failed', { reason: state.message });
-    const placement = parseScanPlacement(scan.placement);
-    return [
-      scan.place,
-      sizeBytes === null ? null : `${megabytes(sizeBytes)} MB`,
-      !hasPoints(scan) ? t('aimFork.scans.surfaceOnly') : placement ? t('aimFork.scans.aligned') : t('aimFork.scans.notAligned'),
-      scan.surfaceProgress === 'making' ? t('aimFork.scans.surfaceMaking') : scan.surfaceProgress === 'failed' ? t('aimFork.scans.surfaceFailed') : null,
-    ].filter(Boolean).join(' · ');
-  };
+  const note = (scan: ScanEntry) => scanNote(t, scan, states, views);
 
   return (
     <menu.Menu>
