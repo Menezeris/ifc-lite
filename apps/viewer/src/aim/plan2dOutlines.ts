@@ -11,7 +11,9 @@
 
 import * as IfcWasm from '@ifc-lite/wasm';
 import type { Drawing2DGenerator } from '@ifc-lite/drawing-2d';
+import type { MeshData } from '@ifc-lite/geometry';
 import { createMeshOutlineProvider, type MeshOutline2dFn } from '@/hooks/meshOutlineProvider';
+import type { PlanPoint } from './plan2dSheet.js';
 
 type OutlineProvider = NonNullable<NonNullable<Parameters<Drawing2DGenerator['generateFromSource']>[2]>['outlineProvider']>;
 
@@ -27,4 +29,26 @@ export function fittingOutlines(outline = bound): OutlineProvider | undefined {
   if (!outline) return undefined;
   const provider = createMeshOutlineProvider(outline);
   return (mesh, axis, flipped) => (isFitting(mesh.ifcType) ? provider(mesh, axis, flipped) : null);
+}
+
+/**
+ * Footprint of one element from above, to mark what is not cut (a floor, a ceiling tile, a table): its visible edges alone
+ * are interrupted wherever a wall stands on it. The meshes are listed on the first question only.
+ */
+export function footprints(meshes: () => readonly MeshData[], outline = bound): (id: number) => PlanPoint[][] {
+  const provider = outline && createMeshOutlineProvider(outline);
+  const known = new Map<number, PlanPoint[][]>();
+  let byId: Map<number, MeshData[]> | null = null;
+  return (id) => {
+    const had = known.get(id);
+    if (had || !provider) return had ?? [];
+    if (!byId) {
+      byId = new Map();
+      for (const m of meshes()) byId.set(m.expressId, [...byId.get(m.expressId) ?? [], m]);
+    }
+    const rings = (byId.get(id) ?? []).flatMap((m) => provider(m, 'y', false)?.contours ?? [])
+      .map((c) => Array.from({ length: Math.floor(c.length / 2) }, (_, i) => ({ x: c[2 * i], y: c[2 * i + 1] })));
+    known.set(id, rings);
+    return rings;
+  };
 }

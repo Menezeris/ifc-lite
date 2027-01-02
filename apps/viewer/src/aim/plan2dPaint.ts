@@ -9,7 +9,7 @@
  * dimmed in the model is so here, and a colour given to an element (Lens, a comparison) fills its cut.
  */
 
-import type { PlanLine, PlanPolygon, PlanSheet } from './plan2dSheet.js';
+import type { PlanLine, PlanPoint, PlanPolygon, PlanSheet } from './plan2dSheet.js';
 import { isWallLike } from './plan2dOpenings.js';
 import type { PlanToScreen } from './plan2dPick.js';
 
@@ -45,6 +45,15 @@ const LIGHT_CUT_PX = 1.25;
 const SILL_PX = 1.1;
 const EDGE_PX = 0.8;
 const SELECTED = '#2563eb';
+const SELECTED_PX = 3;
+const HALO_PX = 6;
+const SELECTED_FILL = 0.85;
+/** Fill of the selection where a PDF or the model shows through it. */
+const SELECTED_SEE = 0.4;
+/** Fill of an element under the cut: what stands on it stays readable. */
+const SELECTED_UNDER = 0.15;
+/** With more selected than this only their edges are marked. */
+const MAX_FOOTPRINTS = 100;
 const DIMMED = 0.18;
 
 export type CutLook = 'wall' | 'slab' | 'light';
@@ -79,7 +88,8 @@ export class PlanPainter {
   private readonly frames: { inside: Path2D; outside: Path2D[] } | null = null;
   private edges: { state: PlanState; under: LinePaths; over: LinePaths; cut: LinePaths } | null = null;
 
-  constructor(private readonly sheet: PlanSheet) {
+  /** `footprint` = outline of an element that is not cut, for the selection. */
+  constructor(private readonly sheet: PlanSheet, private readonly footprint: (id: number) => PlanPoint[][] = () => []) {
     const surface = (p: PlanPolygon): Surface => {
       const path = new Path2D();
       for (const ring of p.rings) ringPath(path, ring);
@@ -159,30 +169,60 @@ export class PlanPainter {
     stroke(cut.strong, WALL_EDGE, CUT_PX);
     stroke(over.dimmed, SILL, SILL_PX, DIMMED);
     stroke(over.strong, SILL, SILL_PX, base);
-    this.selection(ctx, state, shown, stroke);
+    this.selection(ctx, scale, state, overPdf);
     if (!overPdf) roomLabels(ctx, toScreen, ratio, labels);
     ctx.globalAlpha = 1;
   }
 
-  private selection(
-    ctx: CanvasRenderingContext2D, state: PlanState, shown: readonly Surface[],
-    stroke: (path: Path2D, color: string, width: number) => void,
-  ): void {
+  /**
+   * Only the selection, over whatever is on screen: the colours of the model and its PDF. The renderer's own highlight
+   * lies under the PDF there and cannot be seen.
+   */
+  mark(ctx: CanvasRenderingContext2D, toScreen: PlanToScreen, ratio: number, state: PlanState): void {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.setTransform(...(toScreen.map((n) => n * ratio) as PlanToScreen));
+    ctx.lineJoin = 'round';
+    this.selection(ctx, Math.sqrt(Math.abs(toScreen[0] * toScreen[3] - toScreen[1] * toScreen[2])), state, true);
+    ctx.globalAlpha = 1;
+  }
+
+  /** `see` = something has to stay readable under the fill. The outline is blue on white, so it stands out on any drawing. */
+  private selection(ctx: CanvasRenderingContext2D, scale: number, state: PlanState, see: boolean): void {
     if (state.selected.size === 0) return;
+    const picked = (id: number) => state.selected.has(id) && isShown(id, state);
     const edges = new Path2D();
-    for (const lines of [this.sheet.lines, this.sheet.cutLines]) {
-      for (const line of lines) if (state.selected.has(line.id) && isShown(line.id, state)) trace(edges, line);
-    }
-    stroke(edges, SELECTED, 2);
-    for (const s of shown) {
-      if (!state.selected.has(s.id)) continue;
-      ctx.save();
-      // A selected wall leaves the high window in it free, as when it is drawn.
-      for (const clip of s.framed || s.look === 'wall' ? this.frames?.outside ?? [] : []) ctx.clip(clip, 'evenodd');
-      ctx.globalAlpha = 0.85; ctx.fillStyle = SELECTED; ctx.fill(s.path, 'evenodd');
-      stroke(s.path, SELECTED, 2);
-      ctx.restore();
-    }
+    for (const lines of [this.sheet.lines, this.sheet.cutLines]) for (const line of lines) if (picked(line.id)) trace(edges, line);
+    const surfaces = this.surfaces.filter((s) => picked(s.id));
+    const uncut = new Set(state.selected);
+    for (const s of surfaces) uncut.delete(s.id);
+    const under = new Path2D();
+    if (uncut.size <= MAX_FOOTPRINTS) for (const id of uncut) if (picked(id)) for (const ring of this.footprint(id)) ringPath(under, ring);
+    const each = (draw: (path: Path2D) => void) => {
+      for (const s of surfaces) {
+        ctx.save();
+        // A selected wall leaves the high window in it free, as when it is drawn.
+        for (const clip of s.framed || s.look === 'wall' ? this.frames?.outside ?? [] : []) ctx.clip(clip, 'evenodd');
+        draw(s.path);
+        ctx.restore();
+      }
+    };
+    const outline = (color: string, width: number) => {
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width / scale;
+      ctx.stroke(under);
+      ctx.stroke(edges);
+      each((path) => ctx.stroke(path));
+    };
+    // The white first: inside a thin wall it lies under the fill.
+    outline('#ffffff', HALO_PX);
+    ctx.fillStyle = SELECTED;
+    ctx.globalAlpha = SELECTED_UNDER;
+    ctx.fill(under, 'nonzero');
+    ctx.globalAlpha = see ? SELECTED_SEE : SELECTED_FILL;
+    each((path) => ctx.fill(path, 'evenodd'));
+    outline(SELECTED, SELECTED_PX);
   }
 }
 

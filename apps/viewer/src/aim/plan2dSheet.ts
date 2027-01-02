@@ -131,6 +131,12 @@ const visibleGeometry = (s: State) => (s.models.size === 0
   ? [{ modelId: 'legacy', geometry: s.geometryResult }]
   : [...s.models].filter(([, m]) => m.visible).map(([modelId, m]) => ({ modelId, geometry: m.geometryResult })));
 
+/** Meshes of the visible models where the models stand. */
+export const placedMeshes = (s: State = useViewerStore.getState()): MeshData[] => visibleGeometry(s).flatMap(({ modelId, geometry }) => {
+  const move = displayedTranslation(s.modelPlacement, modelId);
+  return (geometry?.meshes ?? []).map((m) => placedMesh(m, move));
+});
+
 /** Everything a sheet depends on; visibility, colours and selection are applied when it is drawn. */
 export function sheetKey(s: State, { cutY, floorY, topY }: PlanLevels, retyped: RetypedClasses): string {
   const models = visibleGeometry(s).map(({ modelId, geometry }) => `${modelId}:${idOf(geometry)}:${geometry?.meshes.length ?? 0}`);
@@ -197,10 +203,7 @@ export async function makeSheet(key: string, levels: PlanLevels, retypedClasses:
   const renderer = getGlobalRenderer();
   const epoch = instancedEpoch();
   assertInstancedReady(s, renderer);
-  let meshes = visibleGeometry(s).flatMap(({ modelId, geometry }) => {
-    const move = displayedTranslation(s.modelPlacement, modelId);
-    return (geometry?.meshes ?? []).map((m) => placedMesh(m, move));
-  });
+  let meshes = placedMeshes(s);
   const byType = drawingMeshFilter({
     meshes, typeVisibility: s.typeVisibility, structuralViewMode: s.structuralViewMode, retypedClasses,
     hiddenIds: new Set(), isolatedIds: null, computedIsolatedIds: null,

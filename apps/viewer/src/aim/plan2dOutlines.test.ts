@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Drawing2DGenerator, createSectionConfig } from '@ifc-lite/drawing-2d';
 import type { MeshData } from '@ifc-lite/geometry';
-import { fittingOutlines, isFitting } from './plan2dOutlines.js';
+import { fittingOutlines, footprints, isFitting } from './plan2dOutlines.js';
 
 const SEGMENTS = 24;
 /** A bowl whose rim lies lower than its middle, so its own surface covers the rim. */
@@ -51,5 +51,14 @@ describe('outlines of fittings in the plan', () => {
     const calls: string[] = [];
     await visibleEdges('IfcStairFlight', calls);
     assert.deepEqual(calls, []);
+  });
+
+  it('the footprint of an element is made of all its meshes, once', () => {
+    let [listed, made] = [0, 0];
+    const of = footprints(() => { listed++; return [dome('IfcSlab'), dome('IfcSlab'), { ...dome('IfcSlab'), expressId: 8 }]; },
+      () => { made++; return { axisMin: 0, axisMax: 1, contourCount: 1, contour: () => new Float32Array([0, 1, 2, 3, 4, 5]), free: () => {} }; });
+    assert.deepEqual(of(7)[1], [{ x: 0, y: 1 }, { x: 2, y: 3 }, { x: 4, y: 5 }]);
+    of(7);
+    assert.deepEqual([listed, made, of(9).length], [1, 2, 0]);
   });
 });

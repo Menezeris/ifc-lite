@@ -4,6 +4,7 @@
 
 /**
  * The floor plan of 2D (AIM D-477) in the scene. Its cut surfaces take the clicks in both looks (`plan2dHit.ts`).
+ * In the colours of the model the canvas holds only the selection, which would otherwise lie under the PDF.
  * The clean look is a canvas over the 3D one that never takes a click, painted in the very
  * frame the renderer draws, so it cannot lag behind a pan or a zoom. While it is on screen the renderer leaves the
  * model's surfaces out (`isolatedIds` empty) but still picks them: a click on a wall is the ordinary click of the
@@ -22,9 +23,10 @@ import { cutsRoom, spaceFootprint } from './aimRoomFill.js';
 import { meshesOf } from './aimRoomMeshes.js';
 import { planLevels } from './plan2d.js';
 import { pickFromPlan } from './plan2dHit.js';
+import { footprints } from './plan2dOutlines.js';
 import { planTransform, type PlanToScreen } from './plan2dPick.js';
-import { PlanPainter, type RoomLabel } from './plan2dPaint.js';
-import { PlanTooBigError, keptSheet, makeSheet, sheetKey, type PlanSheet } from './plan2dSheet.js';
+import { PlanPainter, type PlanState, type RoomLabel } from './plan2dPaint.js';
+import { PlanTooBigError, keptSheet, makeSheet, placedMeshes, sheetKey, type PlanSheet } from './plan2dSheet.js';
 import { setPlanFrame, usePlan2d } from './plan2dStore.js';
 
 type State = ReturnType<typeof useViewerStore.getState>;
@@ -111,7 +113,7 @@ export function AimPlan2dLayer() {
     if (now.cutY !== at) Object.assign(now, { sheet: null, painter: null, cutY: at, emptyUntil: performance.now() + EMPTY_MS });
     const show = (sheet: PlanSheet) => {
       now.sheet = sheet;
-      now.painter = new PlanPainter(sheet);
+      now.painter = new PlanPainter(sheet, footprints(placedMeshes));
       usePlan2d.setState({ drawing: 'ready' });
       getGlobalRenderer()?.requestRender();
     };
@@ -147,11 +149,15 @@ export function AimPlan2dLayer() {
 
   const clean = usePlan2d((s) => s.look === 'clean');
   useEffect(() => {
-    if (!clean) return;
     setPlanFrame((options) => {
       const canvas = canvasRef.current;
       const { painter, cutY: y, labels, emptyUntil } = shown.current;
       if (!canvas) return options;
+      if (!clean) {
+        if (painter) paintFrame(canvas, painter, y, null, options);
+        else if (canvas.width > 0) canvas.width = 0;
+        return options;
+      }
       if (!painter && performance.now() > emptyUntil) {
         if (canvas.width > 0) canvas.width = 0;
         return options;
@@ -180,7 +186,8 @@ function screenTransform(y: number): PlanToScreen | null {
   return planTransform(at, STEP_M, point(0, 0), point(STEP_M, 0), point(0, STEP_M));
 }
 
-function paintFrame(canvas: HTMLCanvasElement, painter: PlanPainter, y: number, labels: readonly RoomLabel[], options: Parameters<Parameters<typeof setPlanFrame>[0] & object>[0]): void {
+/** `labels` null = the model is on screen in its colours and only the selection goes over it. */
+function paintFrame(canvas: HTMLCanvasElement, painter: PlanPainter, y: number, labels: readonly RoomLabel[] | null, options: Parameters<Parameters<typeof setPlanFrame>[0] & object>[0]): void {
   const ratio = window.devicePixelRatio || 1;
   const [w, h] = [Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio)];
   if (canvas.width !== w || canvas.height !== h) {
@@ -195,8 +202,10 @@ function paintFrame(canvas: HTMLCanvasElement, painter: PlanPainter, y: number, 
   if (!m) return ctx.clearRect(0, 0, w, h);
   const selected = new Set(options.selectedIds ?? []);
   if (options.selectedId != null) selected.add(options.selectedId);
-  painter.paint(ctx, m, ratio, {
+  const state: PlanState = {
     hidden: options.hiddenIds ?? null, isolated: options.isolatedIds ?? null, ghostExcept: options.ghostExceptIds ?? null,
     selected: selected.size > 0 ? selected : NO_IDS, colors: getGlobalRenderer()?.getScene().getColorOverrides() ?? null,
-  }, usePlan2d.getState().pdfUnder, labels.filter((l) => !s.hiddenEntities.has(l.id)));
+  };
+  if (labels) painter.paint(ctx, m, ratio, state, usePlan2d.getState().pdfUnder, labels.filter((l) => !s.hiddenEntities.has(l.id)));
+  else painter.mark(ctx, m, ratio, state);
 }
