@@ -27,3 +27,13 @@ export function gatesToReveal(ifcTypes: readonly string[], gate: Gate): GateKey[
   return [...keys];
 }
 
+
+/**
+ * The classes a group shown alone switches on (AIM D-497). A storey or a building holds its rooms next to its walls: their volumes would
+ * cover what the group is shown for, so the rooms and zones stay off. One room with its elements, or a group of rooms only, shows them.
+ */
+export function groupTypesToReveal(types: readonly string[]): string[] {
+  const isPlace = (t: string) => ['IFCSPACE', 'IFCSPATIALZONE'].includes(t.toUpperCase());
+  const places = types.filter(isPlace).length;
+  return places > 1 && places < types.length ? types.filter((t) => !isPlace(t)) : [...types];
+}

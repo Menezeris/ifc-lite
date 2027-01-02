@@ -14,7 +14,7 @@ import { HierarchyPanel } from './HierarchyPanel';
 import { StatusBar } from './StatusBar';
 import { FlavorDialogHost } from '@/components/extensions/FlavorDialogHost';
 import { lazyChunk } from '@/lib/lazy-chunk';
-import { ViewportContainer } from './ViewportContainer';
+import { KeptViewportHost, ViewportSlot } from './KeptViewport'; // AIM-FORK: D-497, was ViewportContainer
 import { ModelToolRail } from './model/ModelToolRail';
 import { ModelWorkspaceSplit } from './model/ModelWorkspaceSplit';
 import { useKeyboardShortcutsDialog } from './useKeyboardShortcutsDialog';
@@ -292,6 +292,7 @@ export function ViewerLayout() {
           : <RibbonToolbar onShowShortcuts={shortcutsDialog.toggle} />}
         <WorkspaceMigrationNotice />
 
+        <KeptViewportHost>{/* AIM-FORK: D-497, one viewport for the desktop and the mobile layout */}
         {/* Main Content Area - Desktop Layout */}
         {!isMobile && (
           <div ref={containerRef} className="flex-1 min-h-0 flex flex-col relative">
@@ -354,7 +355,7 @@ export function ViewerLayout() {
                         // spanning the strip below.
                         <PanelGroup orientation="horizontal" className="h-full w-full">
                           <Panel id="viewport-3d-panel" defaultSize="60%" minSize="20%">
-                            <ViewportContainer />
+                            <ViewportSlot />
                           </Panel>
                           <PanelResizeHandle className="shell-splitter-v" />
                           <Panel id="drawing-side-panel" defaultSize="40%" minSize="20%">
@@ -369,7 +370,7 @@ export function ViewerLayout() {
                           </Panel>
                         </PanelGroup>
                       ) : (
-                        <ViewportContainer />
+                        <ViewportSlot />
                       )}
                       {/* >>> AIM-FORK */}
                       </div>
@@ -418,6 +419,8 @@ export function ViewerLayout() {
           {mobileDocOnTop && <div className="absolute inset-0 z-40 bg-background"><Suspense fallback={null}><DocumentPane /></Suspense></div>}
           {mobileDocBehind && <Suspense fallback={null}><AimMobileDocReturn /></Suspense>}</>} />}
         {/* <<< AIM-FORK */}
+
+        </KeptViewportHost>{/* AIM-FORK */}
 
         {/* Extension dock.bottom slot — collapses to nothing when no
             extension contributes here. */}

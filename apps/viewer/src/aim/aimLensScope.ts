@@ -24,7 +24,7 @@ import { captureArtifactScope } from '@/lib/captured-artifact-scope';
 import { evaluateLensGroups } from '@/lib/lens/evaluate-lens-groups';
 import { definedModelTagIdsOf, evaluatorModelsFromState } from '@/lib/model-tags/evaluator-models';
 import type { EntityRef } from '@ifc-lite/sdk';
-import { revealGatesForRefs } from './frame-refs.js';
+import { revealGatesForGroup, revealGatesForRefs } from './frame-refs.js';
 import { legendPanelRect, type LegendSize } from './aimLensPlan.js';
 import { useAimLegendStore } from './aimLegendStore.js';
 
@@ -34,14 +34,15 @@ const POLL_MS = 100;
 const WAIT_MS = 6000;
 
 /** Zapne skryté triedy (miestnosti, zóny), ak medzi prvkami nejaké sú. */
-export function revealGatesFor(globalIds: Iterable<number>): void {
+export function revealGatesFor(globalIds: Iterable<number>, group = false): void {
   const models = useViewerStore.getState().models;
   const refs: EntityRef[] = [];
   for (const id of globalIds) {
     const ref = fromGlobalIdFromModels(models, id);
     if (ref) refs.push(ref);
   }
-  revealGatesForRefs(refs);
+  if (group) revealGatesForGroup(refs);
+  else revealGatesForRefs(refs);
 }
 
 /**

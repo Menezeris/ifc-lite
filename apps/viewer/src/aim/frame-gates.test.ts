@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { gatesToReveal } from './frame-gates.js';
+import { gatesToReveal, groupTypesToReveal } from './frame-gates.js';
 
 describe('frame-gates (AIM D-102)', () => {
   it('zapne len skryté triedy cieľa: miestnosť a zónu', () => {
@@ -15,5 +15,12 @@ describe('frame-gates (AIM D-102)', () => {
     assert.deepEqual(gatesToReveal(['IfcVirtualElement'], off), ['virtualElements']);
     assert.deepEqual(gatesToReveal(['IfcWall', 'IfcDoor'], off), []);
     assert.deepEqual(gatesToReveal(['IfcSpace'], { spaces: true, spatialZones: false, virtualElements: false }), []);
+  });
+
+  it('a storey shown alone keeps its rooms off, one room and a group of rooms show them (AIM D-497)', () => {
+    assert.deepEqual(groupTypesToReveal(['IfcWall', 'IfcSpace', 'IFCSPACE', 'IfcVirtualElement']), ['IfcWall', 'IfcVirtualElement']);
+    assert.deepEqual(groupTypesToReveal(['IfcSpace', 'IfcDoor', 'IfcLamp']), ['IfcSpace', 'IfcDoor', 'IfcLamp']);
+    assert.deepEqual(groupTypesToReveal(['IfcSpace', 'IfcSpace']), ['IfcSpace', 'IfcSpace']);
+    assert.deepEqual(groupTypesToReveal([]), []);
   });
 });

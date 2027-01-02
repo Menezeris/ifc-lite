@@ -13,6 +13,7 @@ import {
   extractQuantitiesOnDemand, extractTypePropertiesOnDemand, extractTypeQuantitiesOnDemand, ProjectUnits,
   type IfcDataStore, type MaterialInfo,
 } from '@ifc-lite/parser';
+import { RelationshipType } from '@ifc-lite/data';
 import { currentProjectUnitContext } from '@/lib/units/current-project-unit-context';
 import { getIfcLengthUnitScale } from '@/lib/geo/effective-georef';
 import { sharedEffectivePhysicalEntityIds } from '@/lib/physical-objects';
@@ -35,6 +36,8 @@ const plain = (v: unknown): Value => {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   return Array.isArray(v) ? v.map(plain).filter((x) => x !== null).join(', ') : String(v);
 };
+/** A derived unit written out in base units, as people read it. */
+const NAMED_UNITS: Readonly<Record<string, string>> = { 'kg/(K·s³)': 'W/(m²·K)', 'kg·m/(K·s³)': 'W/(m·K)' };
 const text = (v: string | undefined): string | null => v?.trim() || null;
 
 type Pset = { name: string; properties: ReadonlyArray<{ name: string; value: unknown; dataType?: string; unit?: string }> };
@@ -46,7 +49,7 @@ function psetsOf(sets: readonly Pset[], project: ProjectUnits, units: Units): Se
     for (const p of set.properties) {
       (out[set.name] ??= {})[p.name] = plain(p.value);
       const unit = p.unit ?? resolveMeasureDisplay(p.value, p.dataType, project, {}).unit;
-      if (unit && !unit.startsWith('#')) (units[set.name] ??= {})[p.name] = unit;
+      if (unit && !unit.startsWith('#')) (units[set.name] ??= {})[p.name] = NAMED_UNITS[unit] ?? unit;
     }
   }
   return out;
@@ -64,11 +67,12 @@ function qsetsOf(sets: readonly Qset[], project: ProjectUnits, units: Units): Se
   return out;
 }
 
+/** In the host's database a thickness is in millimetres; the parser gives metres. */
 function materialOf(m: MaterialInfo | null) {
   if (!m || m.unresolved) return [];
   const item = (x: { materialName?: string; name?: string; thickness?: number; fraction?: number; category?: string; materialCategory?: string }) => ({
     ...(x.materialName ?? x.name ? { name: x.materialName ?? x.name } : {}),
-    ...(x.thickness !== undefined ? { thickness: x.thickness } : {}),
+    ...(x.thickness !== undefined ? { thickness: Math.round(x.thickness * 1e6) / 1e3 } : {}),
     ...(x.fraction !== undefined ? { fraction: x.fraction } : {}),
     ...(x.category ?? x.materialCategory ? { category: x.category ?? x.materialCategory } : {}),
   });
@@ -88,11 +92,13 @@ function nodeOf(store: IfcDataStore, modelId: string, expressId: number, guid: s
   const typeProperties = psetsOf(type?.properties ?? [], project, units);
   const quantities = qsetsOf(extractQuantitiesOnDemand(store, expressId), project, units);
   const typeQuantities = qsetsOf(extractTypeQuantitiesOnDemand(store, expressId)?.quantities ?? [], project, units);
+  // a type without property sets has a name too
+  const typeId = store.relationships?.getRelated(expressId, RelationshipType.DefinesByType, 'inverse')[0];
   const storeyId = store.spatialHierarchy?.elementToStorey.get(expressId);
   return {
     id: '', objectType: 'asset', ref: text(attributes.tag), name: text(attributes.name) ?? text(attributes.longName),
     ifcClass: store.entities.getTypeName(expressId) || null, predefinedType: null, userDefinedType: text(attributes.objectType),
-    typeName: text(type?.typeName), guid, properties, typeProperties, values: [], documents: 0, relations: [],
+    typeName: text(typeId === undefined ? undefined : store.entities.getName(typeId)) ?? text(type?.typeName), guid, properties, typeProperties, values: [], documents: 0, relations: [],
     facts: {
       model, revision: 0, schema: store.schemaVersion,
       attributes: { Name: text(attributes.name), LongName: text(attributes.longName), Description: text(attributes.description), ObjectType: text(attributes.objectType), Tag: text(attributes.tag), GlobalId: guid },
